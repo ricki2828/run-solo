@@ -3,8 +3,8 @@
 Review P0-1 (23-Nov): every model call failed for nine days (OpenRouter http_402, credit out) and nothing said so; the
 briefing retried every 6 hours forever. Now, across chat, briefing and proactive jobs (any backend):
   - 3 jobs in a row whose model call failed -> one alert per streak (alerts table -> flush-alerts cron -> notify);
-  - a refusal (http_401/402/403: login, credit or quota) -> one alert per streak at once, and background work (briefings,
-    proactive messages) stops calling the model for HARD_PAUSE_H. A restart (a key or backend change) lifts the pause, so
+  - a refusal (http_401/402: login, credit or quota) -> one alert per streak at once, and background work (briefings,
+    proactive messages) stops calling the model for HARD_PAUSE_H (HARD_PAUSE_CLI_H on claude-cli). A restart (a key or backend change) lifts the pause, so
     the first job after it is the probe. Chat still tries: a runner's message is one call, and its success ends the streak.
 Gate outcomes (caps, holds, coalesced, no session) say nothing about the model and are skipped.
 """
@@ -21,11 +21,12 @@ from ..timeutil import now_utc, parse_iso
 log = logging.getLogger("companion")
 
 STREAK_ALERT = 3
-HARD = ("http_401", "http_402", "http_403")
-HARD_PAUSE_H = 24
+# 403 is left out: OpenRouter answers one flagged message with a moderation 403, which says nothing about the backend.
+HARD = ("http_401", "http_402")
+HARD_PAUSE_H = 24        # OpenRouter credit does not come back by itself
+HARD_PAUSE_CLI_H = 5     # a Max usage limit resets within hours
 FAIL_PREFIXES = ("http_", "timeout", "transport", "bad_json", "bad_response", "llm_unavailable", "deadline", "empty")
 PROCESS_START = now_utc()
-LOOKBACK = 50
 
 
 def classify(outcome: str | None) -> str | None:
@@ -41,8 +42,9 @@ def classify(outcome: str | None) -> str | None:
 def streak(c) -> list[dict]:
     """The current run of failed jobs, newest first (empty when the newest classified job succeeded)."""
     out: list[dict] = []
+    # No LIMIT: the alert key is the streak's first job, so the scan must reach it (rows stream; it stops at the last ok).
     for r in c.execute("SELECT id, kind, outcome, COALESCE(replied_at, claimed_at, created_at) AS ts FROM coach_jobs "
-                       "WHERE kind IN ('chat','briefing','proactive') AND outcome IS NOT NULL ORDER BY id DESC LIMIT ?", (LOOKBACK,)):
+                       "WHERE kind IN ('chat','briefing','proactive') AND outcome IS NOT NULL ORDER BY id DESC"):
         k = classify(r["outcome"])
         if k == "ok":
             break
@@ -66,11 +68,10 @@ def record(c, s, now: datetime) -> None:
     where = getattr(s, "llm_label", "openrouter")
     if _hard(st[0]["outcome"]):
         what = {"http_402": "out of credit or over its usage limit (OpenRouter credit, or Ricki's Max usage limit)",
-                "http_401": "not logged in or the key was refused",
-                "http_403": "refused the request"}.get(st[0]["outcome"][:8], "refused the request")
+                "http_401": "not logged in or the key was refused"}.get(st[0]["outcome"][:8], "refused the request")
         if add_alert(c, f"coach-llm-hard:{first}", "Run Supreme coach: the model backend refused",
                      f"Backend {where} is {what} ({st[0]['outcome']}). Briefings and proactive messages stop calling it for "
-                     f"{HARD_PAUSE_H} h or until companion.service restarts; chat replies fall back to the template.", now):
+                     f"{pause_h(s)} h or until companion.service restarts; chat replies fall back to the template.", now):
             log.error("coach llm refused: %s (backend %s)", st[0]["outcome"], where)
     if len(st) >= STREAK_ALERT:
         if add_alert(c, f"coach-llm-down:{first}", "Run Supreme coach: model calls failing",
@@ -80,8 +81,12 @@ def record(c, s, now: datetime) -> None:
             log.error("coach llm failing: %d jobs in a row (%s)", len(st), counts)
 
 
-def background_blocked(c, now: datetime) -> bool:
-    """True while the newest model result is a refusal from this process's lifetime, younger than HARD_PAUSE_H."""
+def pause_h(s) -> int:
+    return HARD_PAUSE_CLI_H if getattr(s, "llm_backend", "openrouter") == "claude-cli" else HARD_PAUSE_H
+
+
+def background_blocked(c, now: datetime, s=None) -> bool:
+    """True while the newest model result is a refusal from this process's lifetime, younger than the pause."""
     st = streak(c)
     if not st or not _hard(st[0]["outcome"]):
         return False
@@ -89,7 +94,7 @@ def background_blocked(c, now: datetime) -> bool:
         ts = parse_iso(st[0]["ts"])
     except (TypeError, ValueError):
         return False
-    return ts >= PROCESS_START and now - ts < timedelta(hours=HARD_PAUSE_H)
+    return ts >= PROCESS_START and now - ts < timedelta(hours=pause_h(s))
 
 
 def failing(path: str) -> int:

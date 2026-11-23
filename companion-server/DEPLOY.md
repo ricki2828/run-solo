@@ -156,6 +156,10 @@ Install (after the code is deployed with sync-and-restart.sh):
     cp ~/services/run-supreme-companion/deploy/companion-llm.service ~/.config/systemd/user/
     systemctl --user daemon-reload && systemctl --user enable --now companion-llm.service
     curl -s --unix-socket ~/companion-data/llm/llm.sock http://llm/healthz      # {"ok": true, ...}
+    # One real call through the installed sandbox (healthz alone only proves the binary exists); expect 200 and
+    # prompt_tokens under ~2k (no CLAUDE.md loaded):
+    curl -s --unix-socket ~/companion-data/llm/llm.sock -H 'Content-Type: application/json' -H 'X-Deadline-S: 40' \
+      http://llm/v1/chat/completions -d '{"model":"anthropic/claude-haiku-5.5","messages":[{"role":"user","content":"Say ok."}]}'
     cp ~/services/run-supreme-companion/deploy/companion.service.d/llm.conf ~/.config/systemd/user/companion.service.d/
     systemctl --user daemon-reload && systemctl --user restart companion.service
     curl -s http://127.0.0.1:8051/healthz      # "llm_backend": "claude-cli", "coach_llm_failing": 0
@@ -165,7 +169,15 @@ OpenRouter); `systemctl --user disable --now companion-llm.service`.
 
 Failure alerts (any backend): 3 coach jobs in a row with no model answer -> one alert per streak; a refusal (401/402/403:
 login, credit, quota) -> one alert at once and briefings/proactive stop calling the model for 24 h or until a restart.
-`/healthz` carries `coach_llm_failing`; `deploy/health-watch-llm.patch` is the matching health-watch.sh change.
+`/healthz` carries `coach_llm_failing`. Health watch: `cd ~/services/run-supreme-companion && patch -p1 < deploy/health-watch-llm.patch`
+(health-watch.sh is host-only; the patch adds the streak and the sidecar's own healthz).
+
+Scope: on claude-cli, model-written run/evening cards go only to the coach allowlist and operators; every other runner gets the
+template (`backend_scope`). Chat, briefings and proactive already need the allowlist. Pause after a 401/402: 5 h on
+claude-cli (Max limits reset), 24 h on OpenRouter.
+
+After a code deploy (sync-and-restart.sh restarts only companion.service and the render worker), also
+`systemctl --user restart companion-llm.service` so the sidecar runs the same commit.
 
 ## 4. Public exposure (Cloudflare tunnel, same pattern as the other services)
 

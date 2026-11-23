@@ -1,17 +1,22 @@
---- a/deploy/health-watch.sh	(host-only script, ~/services/run-supreme-companion/deploy/health-watch.sh)
+--- a/deploy/health-watch.sh
 +++ b/deploy/health-watch.sh
-@@
+@@ -13,6 +13,19 @@
+   esac
    od=$(printf '%s' "$h" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("overdue_outbox",0))' 2>/dev/null || echo 0)
    [ "${od:-0}" -gt 0 ] && problem="outbox has $od overdue messages (Telegram sends failing?)"
-+  # Coach model calls (review P0-1): 3+ coach jobs in a row with no model answer, on any backend.
++  # Coach model calls (review P0-1): 3+ coach jobs in a row with no model answer, any backend. Fixed text: the 6 h
++  # de-duplication compares the whole problem string.
 +  lf=$(printf '%s' "$h" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("coach_llm_failing",0))' 2>/dev/null || echo 0)
-+  [ -z "$problem" ] && [ "${lf:-0}" -ge 3 ] && problem="coach model calls failing ($lf jobs in a row)"
++  [ -z "$problem" ] && [ "${lf:-0}" -ge 3 ] && problem="coach model calls failing (3+ jobs in a row; see the alerts table)"
 +  # The claude-cli sidecar, when the coach uses it.
 +  if [ -z "$problem" ] && printf '%s' "$h" | grep -q '"llm_backend":"claude-cli"'; then
-+    systemctl --user is-active --quiet companion-llm.service || problem="companion-llm.service is not running"
-+    if [ -z "$problem" ]; then
++    if ! systemctl --user is-active --quiet companion-llm.service; then
++      problem="companion-llm.service is not running"
++    else
 +      l=$(curl -s -m5 --unix-socket "$HOME/companion-data/llm/llm.sock" http://llm/healthz || true)
-+      case "$l" in *'"ok": true'*) ;; *) problem="companion-llm sidecar unhealthy: $(printf '%s' "$l" | head -c 200)" ;; esac
++      case "$l" in *'"ok": true'*) ;; *) problem="companion-llm sidecar unhealthy (curl --unix-socket ~/companion-data/llm/llm.sock http://llm/healthz)" ;; esac
 +    fi
 +  fi
  fi
+ [ -z "$problem" ] && { rm -f "$STATE"; exit 0; }
+ now=$(date +%s); last=$(cat "$STATE" 2>/dev/null | cut -d' ' -f1); lastp=$(cut -d' ' -f2- "$STATE" 2>/dev/null)

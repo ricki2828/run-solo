@@ -50,7 +50,7 @@ SCOPE_MEMORY_MAX = "700M"
 WORKDIR = "/var/tmp/companion-llm"   # outside $HOME: no CLAUDE.md above it (~12k tokens a call otherwise)
 ENV_KEEP = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_CONFIG_HOME")
 MODEL_RE = re.compile(r"^(?:anthropic/)?claude-(haiku|sonnet|opus)\b", re.I)
-QUOTA_RE = re.compile(r"usage limit|limit reached|hit your limit|out of (?:extra )?usage|credit balance|quota|weekly limit", re.I)
+QUOTA_RE = re.compile(r"usage limit|hit your (?:usage |weekly )?limit|out of (?:extra )?usage|credit balance is too low|weekly limit", re.I)
 AUTH_RE = re.compile(r"not logged in|/login|log ?in again|invalid api key|authenticat|oauth|token (?:has )?expired|unauthori[sz]ed", re.I)
 
 ENVELOPE = {
@@ -133,25 +133,31 @@ def plan_for(body: Any) -> Plan:
     return Plan(model, system, render(rest), schema, mode, thinking_off=reasoning.get("enabled") is False)
 
 
+def esc(text: str) -> str:
+    """Inside the transcript nothing may open or close a tag: runner text and tool results are data (review P2-3)."""
+    return (text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def render(messages: list[dict]) -> str:
     """The turns after the system prompt as one prompt. A single user turn goes as it is; a longer exchange (history, tool
-    calls and results, a repair note) as a tagged transcript ending with the request for the next assistant turn."""
+    calls and results, a repair note) as a tagged transcript, every content escaped, ending with the request for the next
+    assistant turn."""
     if len(messages) == 1 and messages[0].get("role") == "user":
         return text_of(messages[0].get("content"))
     out = ["<conversation>"]
     for m in messages:
         role = m.get("role")
         if role == "tool":
-            out.append(f'<tool_result id="{m.get("tool_call_id", "")}">\n{text_of(m.get("content"))}\n</tool_result>')
+            out.append(f'<tool_result id="{esc(str(m.get("tool_call_id", "")))}">\n{esc(text_of(m.get("content")))}\n</tool_result>')
             continue
-        text = text_of(m.get("content"))
+        text = esc(text_of(m.get("content")))
         if role == "assistant":
             if text:
                 out.append(f"<assistant>\n{text}\n</assistant>")
             for k, call in enumerate(m.get("tool_calls") or []):
                 fn = call.get("function") if isinstance(call, dict) and isinstance(call.get("function"), dict) else {}
-                out.append(f'<tool_call id="{call.get("id", f"call_{k}") if isinstance(call, dict) else ""}" name="{fn.get("name", "")}">'
-                           f'{fn.get("arguments", "{}")}</tool_call>')
+                cid = str(call.get("id", f"call_{k}")) if isinstance(call, dict) else ""
+                out.append(f'<tool_call id="{esc(cid)}" name="{esc(str(fn.get("name", "")))}">{esc(str(fn.get("arguments", "{}")))}</tool_call>')
         else:
             out.append(f"<user>\n{text}\n</user>")
     out.append("</conversation>\nWrite the assistant's next turn.")
@@ -423,9 +429,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                      out["usage"]["prompt_tokens"], out["usage"]["completion_tokens"])
             self._send(200, out)
         except BrokerError as e:
+            self.close_connection = True   # the body may be unread (early 400): never reuse this connection
             log.warning("llm call failed status=%d code=%s %.1fs", e.status, e.code, time.monotonic() - t0)
             self._send(e.status, {"error": {"message": e.code, "code": e.status}})
         except Exception as e:   # never take the server down
+            self.close_connection = True
             log.error("llm call crashed: %s", type(e).__name__)
             self._send(502, {"error": {"message": "broker_error", "code": 502}})
 

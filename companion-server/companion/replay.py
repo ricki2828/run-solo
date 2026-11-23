@@ -709,7 +709,7 @@ def dry_run(settings: Settings, facts_dir: str, every_s: int, from_text: str | N
             src.close()
             dst.close()
         Path(path).chmod(0o600)
-        s2 = replace(replay_settings(settings), db_path=path, openrouter_key=None, weather_enabled=False,
+        s2 = replace(replay_settings(settings), db_path=path, openrouter_key=None, llm_backend="openrouter", weather_enabled=False,
                      sends_paused=False, media_enabled=False)  # a dry run renders nothing
         svc = Service(s2, httpx.Client(timeout=5))
         with db.tx(path) as c:  # carry on from wherever a real replay got to, but as a fresh, idle process

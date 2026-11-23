@@ -455,7 +455,7 @@ class Briefings:
             with db.tx(self.s.db_path) as c:
                 if self.gate(c, uid) is not None or self.blocked(c, uid, now):
                     return False
-                if llmhealth.background_blocked(c, now):
+                if llmhealth.background_blocked(c, now, self.s):
                     return False   # the backend refused (credit, quota or login): no retry until it is fixed (llmhealth)
                 if c.execute("SELECT 1 FROM coach_jobs WHERE user_id=? AND kind='briefing' AND state='pending'", (uid,)).fetchone():
                     return False
