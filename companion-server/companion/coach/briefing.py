@@ -64,7 +64,7 @@ from typing import Any
 from .. import db
 from .. import checkins as ci
 from ..timeutil import iso, now_utc, parse_iso, to_local
-from . import budget
+from . import budget, llmhealth
 from .tools import MEMORY_KEYS, ReadTools
 
 log = logging.getLogger("companion")
@@ -455,6 +455,8 @@ class Briefings:
             with db.tx(self.s.db_path) as c:
                 if self.gate(c, uid) is not None or self.blocked(c, uid, now):
                     return False
+                if llmhealth.background_blocked(c, now):
+                    return False   # the backend refused (credit, quota or login): no retry until it is fixed (llmhealth)
                 if c.execute("SELECT 1 FROM coach_jobs WHERE user_id=? AND kind='briefing' AND state='pending'", (uid,)).fetchone():
                     return False
                 user = self._user(c, uid)
@@ -545,6 +547,7 @@ class Briefings:
             with db.tx(self.s.db_path) as c:
                 c.execute("UPDATE coach_jobs SET state='failed', outcome=? WHERE id=? AND state='running'",
                           (f"error:{type(e).__name__}", claimed["job_id"]))
+        llmhealth.after_job(self.s, now)
         return True
 
     def _cancel(self, c, job_id: int, why: str) -> bool:
@@ -607,9 +610,9 @@ class Briefings:
             if ledger_id is None:
                 return None, why
             remaining = deadline - time.monotonic()
-            if not self.s.openrouter_key or remaining < 1.0:
-                self.coach._settle(ledger_id, now, None, "no_key" if not self.s.openrouter_key else "deadline", None)
-                return None, "no_key" if not self.s.openrouter_key else "deadline"
+            if not self.s.llm_ready or remaining < 1.0:
+                self.coach._settle(ledger_id, now, None, "no_key" if not self.s.llm_ready else "deadline", None)
+                return None, "no_key" if not self.s.llm_ready else "deadline"
             data, why = self.coach._post(self.coach.request_body(messages, True), min(self.s.coach_turn_timeout_s, remaining))
             if data is None:
                 self.coach._settle(ledger_id, now, None, why, None)

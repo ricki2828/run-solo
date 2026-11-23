@@ -29,12 +29,12 @@ from typing import Any
 
 import httpx
 
-from .. import db
+from .. import db, llm
 from ..channels import ChannelError, chip_data, utf16_len
 from ..notes import clean as clean_text
 from ..rails import add_alert, tag
 from ..timeutil import iso, now_utc, parse_iso
-from . import budget, prompt as coach_prompt, redflag, screen, validator
+from . import budget, llmhealth, prompt as coach_prompt, redflag, screen, validator
 from .ext import triage as coach_triage
 from .briefing import Briefings
 from .ext import ToolContext, actions as coach_actions
@@ -663,7 +663,7 @@ class CoachChat:
 
     def _screen(self, job: Claimed, now: datetime) -> tuple[str, str | None]:
         """The classifier on the merged turn. -> ("hit", kind) | ("clear", None or "injury") | ("error", why)."""
-        if not self.s.openrouter_key:
+        if not self.s.llm_ready:
             return "error", "no_key"
         with db.tx(self.s.db_path) as c:
             ledger_id, why = budget.reserve(c, self.s, job.user_id, job.job_id, budget.screen_estimate(self.s, len(job.message)),
@@ -671,7 +671,7 @@ class CoachChat:
         if ledger_id is None:
             return "error", why
         body = screen.request_body(self.s.coach_screen_model, job.message, self.s.coach_screen_max_tokens)
-        data, why = screen.call(self.svc.http, self.s.openrouter_url, self.s.openrouter_key, body, self.s.coach_screen_timeout_s)
+        data, why = screen.call(self.s, self.svc.http, body, self.s.coach_screen_timeout_s)
         if data is None:
             self._settle(ledger_id, now, None, why, None)
             return "error", why
@@ -739,6 +739,7 @@ class CoachChat:
             self._message(c, job.user_id, job.job_id, "coach", reply, now)
             self._fallback_alert(c, now)
         log.info("coach job=%s source=%s outcome=%s", job.job_id, source, outcome)
+        llmhealth.after_job(self.s, now)
         self.send_job(job.job_id)
         coach_actions.refresh_memory(self.svc, job.user_id)   # PR4: the worker, after the reply is out; never the webhook
 
@@ -768,7 +769,8 @@ class CoachChat:
             "model": self.s.coach_model,
             "messages": messages,
             "tools": [{"type": "function", "function": {"name": t["name"], "description": t["description"],
-                                                        "parameters": t["input_schema"]}} for t in self.prompt.tools],
+                                                        "parameters": t["input_schema"]}} for t in self.prompt.tools
+                      if not (t["name"] == "web_search" and self.s.llm_backend != "openrouter")],   # research is OpenRouter-only
             "tool_choice": "none" if final else "auto",
             # Zero data retention, no training, and no silent hop to another provider (W4). No `order`: the ZDR endpoints
             # for Sonnet 5.5 are Google and Bedrock, not Anthropic first-party.
@@ -805,7 +807,7 @@ class CoachChat:
         sources = [job.message] + [h["content"] for h in job.history]
         tool_sources: list[str] = []   # the only place a link may come from: runner text and run notes never count
         res = AgentResult(None, [], "ok", sources)
-        if not self.s.openrouter_key or self.prompt is None:
+        if not self.s.llm_ready or self.prompt is None:
             self._settle(job.ledger_id, now, None, "no_key", None)
             res.outcome = "no_key"
             return res
@@ -932,9 +934,9 @@ class CoachChat:
             if left < 1.0:
                 break
             try:
-                r = self.svc.http.post(f"{self.s.openrouter_url}/chat/completions",
-                                       headers={"Authorization": f"Bearer {self.s.openrouter_key}", "X-Title": "Run Supreme coach"},
-                                       json=body, timeout=left)
+                r = llm.post(self.s, self.svc.http, body, left, "Run Supreme coach")
+            except llm.Unavailable:
+                return None, llm.UNAVAILABLE   # the sidecar is down: "coach unavailable", no retry
             except httpx.TimeoutException:
                 return None, "timeout"
             except httpx.HTTPError:
@@ -944,7 +946,7 @@ class CoachChat:
                 last = f"http_{r.status_code}"
                 continue
             if r.status_code != 200:
-                log.warning("coach openrouter http_%s: %s", r.status_code, error_reason(r))
+                log.warning("coach %s http_%s: %s", self.s.llm_backend, r.status_code, error_reason(r))
                 return None, f"http_{r.status_code}"
             try:
                 data = r.json()

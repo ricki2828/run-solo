@@ -47,7 +47,7 @@ from ..convo.weather import OpenMeteo, cell
 from ..facts import PB_EFFORT_M, pb_inside_longer_run
 from ..rails import tag
 from ..timeutil import in_quiet, iso, parse_iso, to_local
-from . import budget, validator
+from . import budget, llmhealth, validator
 from .briefing import BLOCKING_FLAGS
 
 log = logging.getLogger("companion")
@@ -335,6 +335,9 @@ class Proactive:
         """Decide for one runner and, when there is a reason and nothing forbids it, run it. -> True when a message was sent.
         The forecast (a network call) is fetched between two transactions, never inside one: the first only reads, the second
         decides again on fresh data and enqueues."""
+        with db.ro(self.s.db_path) as c:
+            if llmhealth.background_blocked(c, now):
+                return False   # the backend refused (credit, quota or login): nothing proactive until it is fixed
         wx: dict = {}
         for _ in range(2):
             with db.ro(self.s.db_path) as c:
@@ -399,6 +402,7 @@ class Proactive:
             c.execute("UPDATE coach_jobs SET state='replied', reply=?, reply_source='llm', outcome=?, replied_at=? WHERE id=?",
                       (reply, f"{trigger}:{res.outcome}", iso(now), job_id))
             self.coach._message(c, uid, job_id, "coach", reply, now)
+        llmhealth.after_job(self.s, now)
         # The model took time: check the world as it is now (quiet hours, kill switch, gate, did the runner write?) in send_job.
         ok = self.coach.send_job(job_id, now + timedelta(seconds=time.monotonic() - t0))
         log.info("coach proactive tester=%s trigger=%s job=%s outcome=%s sent=%s", tag(user["tester_no"]), trigger, job_id, res.outcome, ok)
@@ -407,6 +411,7 @@ class Proactive:
     def _cancel(self, job_id: int, why: str) -> None:
         with db.tx(self.s.db_path) as c:
             c.execute("UPDATE coach_jobs SET state='cancelled', outcome=? WHERE id=? AND state='running'", (why, job_id))
+        llmhealth.after_job(self.s)
 
     def _history(self, c, uid: str) -> list[dict]:
         from .chat import alternate

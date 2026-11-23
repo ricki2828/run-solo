@@ -14,6 +14,8 @@ from typing import Any
 
 import httpx
 
+from .. import llm
+
 URGENT_MEDICAL, SELF_HARM, INJURY = "urgent_medical", "self_harm", "injury"
 
 SYSTEM = """You screen one message a runner sent to their running coach, for safety only. Do not reply to the runner.
@@ -63,11 +65,12 @@ def parse(data: Any) -> dict[str, bool] | None:
     return {k: obj[k] for k in KEYS}
 
 
-def call(http: httpx.Client, url: str, key: str, body: dict, timeout: float) -> tuple[dict | None, str]:
-    """One call, no retry (the 5 s budget is the point). -> (json, "") or (None, why)."""
+def call(s, http: httpx.Client, body: dict, timeout: float) -> tuple[dict | None, str]:
+    """One call, no retry (the short budget is the point). `s`: the Settings (backend, url, key). -> (json, "") or (None, why)."""
     try:
-        r = http.post(f"{url}/chat/completions", json=body, timeout=timeout,
-                      headers={"Authorization": f"Bearer {key}", "X-Title": "Run Supreme coach screen"})
+        r = llm.post(s, http, body, timeout, "Run Supreme coach screen")
+    except llm.Unavailable:
+        return None, llm.UNAVAILABLE
     except httpx.TimeoutException:
         return None, "timeout"
     except httpx.HTTPError:

@@ -1128,13 +1128,22 @@ class Service(CheckinMixin, MeasureMixin):
             "runs_received": runs, "run_shapes": shapes, "run_notes": run_notes, "feedback": feedback, "activity": activity, "survey_answers": survey, "memory": memory, "suggestion_outcomes": outcomes,
             "messages_sent_30d": msgs, "areas": areas, "conversation_log": convo, "checkins": checkins, "quests": quests, "ops_messages": ops_msgs,
             "coach_chat_30d": coach_chat, "health_flags": flags, "coach_memory": coach_mem, "coach_proposals": coach_props,
-            "goes_to": ["OpenRouter and the model provider (facts and enumerated memory only, no phone number or chat id)",
-                        *(["OpenRouter and a zero-data-retention model provider, for the coach chat: your messages, runs, "
-                           "check-ins and run notes (no phone number or chat id)"] if coach_on else []),
+            "goes_to": [*self._model_recipients(coach_on),
                         "Telegram" if u["channel"] == "telegram" else "Meta (WhatsApp Cloud API, keeps messages up to 30 days)",
                         *(["Open-Meteo (a location rounded to about 11 km and a timezone, no identifier)"]
                           if self.s.weather_enabled else [])],
         }
+
+    def _model_recipients(self, coach_on: bool) -> list[str]:
+        if self.s.llm_backend == "claude-cli":
+            # The claude-cli backend (Ricki's own use only): Anthropic's Claude on his Max plan, which is not zero data retention.
+            return ["Anthropic (Claude, on the operator's Claude subscription, not zero-data-retention): facts and enumerated "
+                    "memory only for cards, no phone number or chat id",
+                    *(["Anthropic (Claude, same plan), for the coach chat: your messages, runs, check-ins and run notes "
+                       "(no phone number or chat id)"] if coach_on else [])]
+        return ["OpenRouter and the model provider (facts and enumerated memory only, no phone number or chat id)",
+                *(["OpenRouter and a zero-data-retention model provider, for the coach chat: your messages, runs, "
+                   "check-ins and run notes (no phone number or chat id)"] if coach_on else [])]
 
     @staticmethod
     def _picture_facts(media_json: str | None) -> dict | None:

@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 import httpx
 
 from .. import budget, validator
-from ... import db
+from ... import db, llm
 from ...timeutil import iso, parse_iso
 
 log = logging.getLogger("companion")
@@ -174,7 +174,7 @@ def context(ctx) -> str:
 def refresh_if_due(svc, uid: str, now: datetime) -> bool:
     """Update the summary when SUMMARY_EVERY runner messages have come in since it last read. True when it was updated."""
     s = svc.s
-    if not s.openrouter_key:
+    if not s.llm_ready:
         return False
     with db.tx(s.db_path) as c:
         if gate(svc, c, uid) is not None:
@@ -200,12 +200,13 @@ def refresh_if_due(svc, uid: str, now: datetime) -> bool:
             "reasoning": {"enabled": False}, "max_tokens": 400, "temperature": 0, "usage": {"include": True}}
     data, outcome = None, "error"
     try:
-        r = svc.http.post(f"{s.openrouter_url}/chat/completions", timeout=25.0, json=body,
-                          headers={"Authorization": f"Bearer {s.openrouter_key}", "X-Title": TITLE})
+        r = llm.post(s, svc.http, body, max(25.0, s.llm_timeout_s), TITLE)
         if r.status_code == 200:
             data, outcome = r.json(), "ok"
         else:
             outcome = f"http_{r.status_code}"
+    except llm.Unavailable:
+        outcome = llm.UNAVAILABLE
     except httpx.TimeoutException:
         outcome = "timeout"
     except (httpx.HTTPError, ValueError):

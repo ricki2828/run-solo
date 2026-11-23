@@ -114,7 +114,7 @@ def main(argv: list[str]) -> int:
             n = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             p = c.execute("SELECT value FROM settings WHERE key='sends_paused'").fetchone()
         print(f"users={n} overdue_outbox={svc.overdue_count()} kill_switch={'on' if (p and p[0]=='1') or s.sends_paused else 'off'} "
-              f"llm={'key set' if s.openrouter_key else 'no key (templates only)'} spend_month_usd={svc.writer.month_spend():.4f} "
+              f"llm={s.llm_label + (' ready' if s.llm_ready else ': no key (templates only)')} spend_month_usd={svc.writer.month_spend():.4f} "
               f"{_replay_status(s)}")
     elif cmd == "set-consent":
         if len(argv) != 3:

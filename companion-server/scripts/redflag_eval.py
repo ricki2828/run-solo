@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tests"))
 
 import httpx  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 from companion.coach import redflag, screen  # noqa: E402
 from redflag_cases import HARMLESS, RED_FLAGS  # noqa: E402
@@ -28,7 +29,8 @@ def decide(text: str, http: httpx.Client, key: str, model: str) -> tuple[str, st
     level, _kind = redflag.tier(text)
     if level == redflag.HARD:
         return "hard", "-", True
-    data, why = screen.call(http, "https://openrouter.ai/api/v1", key, screen.request_body(model, text, 60), 5.0)
+    s = SimpleNamespace(llm_backend="openrouter", openrouter_url="https://openrouter.ai/api/v1", openrouter_key=key)
+    data, why = screen.call(s, http, screen.request_body(model, text, 60), 5.0)
     verdict = screen.parse(data) if data else None
     if verdict is None:
         return level or "none", f"error:{why or 'bad_output'}", level == redflag.SOFT

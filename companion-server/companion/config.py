@@ -43,6 +43,9 @@ def _url_index(v: str | None) -> int:
 
 
 DEFAULT_TEST_END = "2026-12-15"
+LLM_BACKENDS = ("openrouter", "claude-cli")
+CLI_TIMEOUTS = {"llm_timeout_s": 30.0, "coach_screen_timeout_s": 20.0, "coach_turn_timeout_s": 60.0,
+                "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
 
 
 def _iso_date(v: str | None, default: str = DEFAULT_TEST_END) -> str:
@@ -121,6 +124,10 @@ class Settings:
 
     openrouter_key: str | None = field(default=None, repr=False)
     openrouter_url: str = "https://openrouter.ai/api/v1"
+    # COMPANION_LLM_BACKEND: "openrouter" (default) or "claude-cli" (the companion-llm sidecar runs `claude -p` on Ricki's
+    # Max login; companion/llm.py). Max is for Ricki's own use: with other runners on the coach, go back to openrouter.
+    llm_backend: str = "openrouter"
+    llm_socket: str = "~/companion-data/llm/llm.sock"
     model: str = "anthropic/claude-haiku-4.5"
     monthly_cap_usd: float = 20.0  # OpenRouter key limit on the dashboard is the hard backstop (DEPLOY.md, kill switches)
     # One runner's ceiling inside the shared cap, so one runner cannot drain it for everyone (templates only above it).
@@ -225,6 +232,15 @@ class Settings:
     stale_card_hours: float = 6.0
     default_quiet: tuple[int, int] = (21 * 60 + 30, 7 * 60)  # minutes after local midnight
 
+    @property
+    def llm_ready(self) -> bool:
+        """A model can be called: an OpenRouter key, or the claude-cli sidecar backend."""
+        return self.llm_backend == "claude-cli" or bool(self.openrouter_key)
+
+    @property
+    def llm_label(self) -> str:
+        return "claude-cli (Max subscription)" if self.llm_backend == "claude-cli" else "openrouter"
+
     def is_operator(self, user_id: str) -> bool:
         ops = self.coach_memory_override if self.coach_operators is None else self.coach_operators
         return user_id in ops
@@ -249,7 +265,16 @@ class Settings:
         key = e.get("COMPANION_OPENROUTER_KEY")
         if not key and _flag(e.get("COMPANION_ALLOW_SHARED_KEY")):
             key = e.get("OPENROUTER_API_KEY")  # dogfood only
+        backend = (e.get("COMPANION_LLM_BACKEND") or "openrouter").strip().lower()
+        if backend not in LLM_BACKENDS:
+            raise RuntimeError(f"COMPANION_LLM_BACKEND must be one of {', '.join(LLM_BACKENDS)}")
+        # A cold `claude -p` takes 3-8 s (measured 23-Nov), so the OpenRouter timeouts (screen 5 s, cards 8 s) would fail
+        # every call. These are the claude-cli defaults; the OpenRouter ones are unchanged.
+        slow = CLI_TIMEOUTS if backend == "claude-cli" else {}
         return cls(
+            llm_backend=backend,
+            llm_socket=os.path.expanduser(e.get("COMPANION_LLM_SOCKET") or "~/companion-data/llm/llm.sock"),
+            **slow,
             db_path=e.get("COMPANION_DB", os.path.expanduser("~/companion-data/companion.db")),
             pepper=pepper.encode(),
             allowed_ids=_csv(e.get("COMPANION_ALLOWED_IDS")),

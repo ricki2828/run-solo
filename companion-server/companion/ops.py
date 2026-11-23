@@ -57,6 +57,11 @@ def status(s: Settings) -> list[str]:
         ops = c.execute("SELECT COUNT(*) FROM users WHERE ops_paused=1").fetchone()[0]
         stopped = c.execute("SELECT COUNT(*) FROM users WHERE paused=1 AND ops_paused=0").fetchone()[0]
         spend = c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM llm_calls WHERE ts >= ?", (start,)).fetchone()[0]
+        # The coach (chat, briefing, screen, memory) is billed in cost_ledger, not llm_calls: the digest showed 0.00 while the
+        # coach had spent $5 and run out of credit (review P0-1, 23-Nov).
+        coach_spend = c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM cost_ledger WHERE ts >= ? AND state='settled'",
+                                (start,)).fetchone()[0]
+        coach_calls = c.execute("SELECT COUNT(*) FROM cost_ledger WHERE ts >= ? AND state='settled'", (start,)).fetchone()[0]
         refused = c.execute("SELECT n FROM enrol_refused WHERE day=?", (today,)).fetchone()
         refused_all = c.execute("SELECT COALESCE(SUM(n),0) FROM enrol_refused").fetchone()[0]
         kill = c.execute("SELECT value FROM settings WHERE key='sends_paused'").fetchone()
@@ -66,6 +71,9 @@ def status(s: Settings) -> list[str]:
         f"ops_paused={ops} stopped_by_runner={stopped}",
         f"llm_month_usd={spend:.2f} cap_usd={cap:g} used={spend / cap * 100 if cap else 0:.0f}% "
         f"{'(templates only)' if cap and spend >= cap else ''}".rstrip(),
+        (f"llm_backend=claude-cli (Max subscription: calls are not billed) coach_calls_month={coach_calls}"
+         if s.llm_backend == "claude-cli" else
+         f"llm_backend=openrouter coach_month_usd={coach_spend:.2f} coach_cap_usd={s.coach_monthly_cap_usd:g} coach_calls_month={coach_calls}"),
         f"enrol_refused_today={refused[0] if refused else 0} enrol_refused_total={refused_all}",
         f"global_pause={'ON' if (kill and kill[0] == '1') or s.sends_paused else 'off'} "
         f"alerts_unsent={len(pending_alerts(s.db_path))}"

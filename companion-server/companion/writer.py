@@ -15,7 +15,7 @@ from typing import Any, Sequence
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import db
+from . import db, llm
 from .config import Settings
 from .facts import GOAL_NAME_IN_TEXT_RE, Fact, FactsResult
 from .grounding import LONG_UNITS, NUM_RE, NUM_WORDS, UNIT_AFTER_NUM, UNIT_CANON, numbers_in, units_in  # noqa: F401 (re-exported)
@@ -286,7 +286,7 @@ class Writer:
         why_not = self._blocked(user_id)
         if why_not:
             return Written(fallback.headline, fallback.body, "template", why_not)
-        if not self.s.openrouter_key:
+        if not self.s.llm_ready:
             return Written(fallback.headline, fallback.body, "template", "no_key")
         if self.month_spend() >= self.s.monthly_cap_usd or self.shared_spend() >= self.s.coach_monthly_cap_usd:
             return Written(fallback.headline, fallback.body, "template", "spend_cap")
@@ -354,11 +354,7 @@ class Writer:
         last = "error"
         for attempt in (0, 1):
             try:
-                r = self.http.post(
-                    f"{self.s.openrouter_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {self.s.openrouter_key}", "X-Title": "Run Supreme companion"},
-                    json=body, timeout=self.s.llm_timeout_s,
-                )
+                r = llm.post(self.s, self.http, body, self.s.llm_timeout_s, "Run Supreme companion")
                 if r.status_code == 429 or r.status_code >= 500:
                     last = f"http_{r.status_code}"
                     continue
@@ -366,6 +362,9 @@ class Writer:
                     self._log(self.s.model, None, 0.0, f"http_{r.status_code}", user_id)
                     return None, f"http_{r.status_code}"
                 return r.json(), ""  # may be any JSON shape; _accept checks it
+            except llm.Unavailable:
+                last = llm.UNAVAILABLE   # the sidecar is down: no retry (its breaker is open anyway)
+                break
             except httpx.TimeoutException:
                 last = "timeout"
             except (httpx.HTTPError, ValueError):

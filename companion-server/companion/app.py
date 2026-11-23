@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_
 
 from . import logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
+from .coach import llmhealth
 from .config import Settings
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
@@ -193,7 +194,9 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     @app.get("/healthz")
     def healthz():
-        return {"ok": True, "overdue_outbox": svc.overdue_count(), "replay_held": svc.replay_held()}
+        return {"ok": True, "overdue_outbox": svc.overdue_count(), "replay_held": svc.replay_held(),
+                # coach jobs in a row with no model answer (llmhealth); health-watch alerts at 3+
+                "coach_llm_failing": llmhealth.failing(svc.s.db_path), "llm_backend": svc.s.llm_backend}
 
     # --- enrolment (no token yet) ---
     @app.post("/v1/enrol/start")

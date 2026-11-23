@@ -1,0 +1,35 @@
+[Unit]
+Description=Run Supreme companion: LLM sidecar (claude -p on Ricki's Max login, over a unix socket)
+Documentation=file://%h/services/run-supreme-companion/DEPLOY.md
+
+[Service]
+# OpenAI-shaped chat-completions in, the same shape out, over ~/companion-data/llm/llm.sock (dir 0700, socket 0600, peer
+# uid checked). companion.service cannot run claude itself (ProtectHome=tmpfs, MemoryMax=200M, no user bus) and must not
+# be loosened; this unit holds no companion secret (no bot token, no DB), only access to the claude login it runs.
+# Used only when companion.service has COMPANION_LLM_BACKEND=claude-cli (deploy/companion.service.d/llm.conf).
+WorkingDirectory=%h/services/run-supreme-companion
+ExecStart=%h/services/run-supreme-companion/.venv/bin/python -m companion.llm_broker --socket %h/companion-data/llm/llm.sock --claude %h/.npm-global/bin/claude --workdir /var/tmp/companion-llm
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=5
+UMask=0077
+# The broker itself. Each claude call runs in its own transient scope (systemd-run --user --scope, MemoryMax=700M), and at
+# most 2 at once, so the claude processes are not counted here.
+MemoryMax=150M
+TasksMax=100
+
+# Light sandbox: claude needs the user bus (systemd-run), its login under ~/.claude and the network.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h/companion-data/llm %h/.claude %h/.claude.json /var/tmp
+ReadOnlyPaths=%h/.ssh
+InaccessiblePaths=-%h/.secrets
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

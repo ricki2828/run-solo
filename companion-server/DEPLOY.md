@@ -136,6 +136,37 @@ Turn media on: add `COMPANION_MEDIA=1` to `~/.secrets/run-supreme-companion.env`
 then `systemctl --user restart companion.service`. Turn it off by removing the line; with the flag off the companion never
 touches the socket. Gate: sec-review-225 F1 (fixed), F2 (this unit), F5 (privacy copy live: redeploy the site first).
 
+## 3c. Model backend: claude-cli sidecar (Ricki's Max subscription)
+
+`COMPANION_LLM_BACKEND=claude-cli` sends every coach model call (cards, chat, screen, briefing, memory) to
+`companion-llm.service`, which runs `claude -p` on Ricki's paid Max login. Default is `openrouter`, unchanged.
+**Max is for Ricki's personal use: when the coach has other runners or testers, delete the drop-in and go back to an
+OpenRouter key.** Web search (`web_search`) is OpenRouter-only and is not offered on claude-cli.
+
+Why a sidecar: companion.service cannot run claude (ProtectHome=tmpfs hides the binary and login, MemoryMax=200M, no user
+bus) and must not be loosened. The sidecar holds no companion secret. Socket `~/companion-data/llm/llm.sock` (dir 0700,
+socket 0600, peer uid checked); at most 2 claude calls at once, each in its own `systemd-run --user --scope`
+(MemoryMax=700M), cwd under a private `/var/tmp/companion-llm` (no CLAUDE.md loaded), `--tools ""`, `--effort low`,
+allowlisted env (no API keys). Timeouts on this backend: screen 20 s, cards 30 s, chat turn 60 s, job 150 s (210 s with a
+slow tool). Measured 23-Nov: screen ~1.5 s, briefing ~3 s, a chat turn with one tool call ~11 s.
+
+Install (after the code is deployed with sync-and-restart.sh):
+
+    mkdir -p -m 700 ~/companion-data/llm
+    cp ~/services/run-supreme-companion/deploy/companion-llm.service ~/.config/systemd/user/
+    systemctl --user daemon-reload && systemctl --user enable --now companion-llm.service
+    curl -s --unix-socket ~/companion-data/llm/llm.sock http://llm/healthz      # {"ok": true, ...}
+    cp ~/services/run-supreme-companion/deploy/companion.service.d/llm.conf ~/.config/systemd/user/companion.service.d/
+    systemctl --user daemon-reload && systemctl --user restart companion.service
+    curl -s http://127.0.0.1:8051/healthz      # "llm_backend": "claude-cli", "coach_llm_failing": 0
+
+Rollback: `rm ~/.config/systemd/user/companion.service.d/llm.conf`, daemon-reload, restart companion.service (back to
+OpenRouter); `systemctl --user disable --now companion-llm.service`.
+
+Failure alerts (any backend): 3 coach jobs in a row with no model answer -> one alert per streak; a refusal (401/402/403:
+login, credit, quota) -> one alert at once and briefings/proactive stop calling the model for 24 h or until a restart.
+`/healthz` carries `coach_llm_failing`; `deploy/health-watch-llm.patch` is the matching health-watch.sh change.
+
 ## 4. Public exposure (Cloudflare tunnel, same pattern as the other services)
 
 Add to `~/.cloudflared/config.yml` **above** the final `http_status:404` rule. Only `/v1/*` and `/hooks/*` are routed:

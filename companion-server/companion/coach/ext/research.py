@@ -216,8 +216,10 @@ def call(name: str, args: dict, ctx) -> dict:
     if why:
         raise ValueError(why)
     s = ctx.settings
-    if not s.openrouter_key:
-        raise ValueError("web search is not available right now")
+    if s.llm_backend != "openrouter" or not s.openrouter_key:
+        # The search and its citations (the medical allowlist checks them) are OpenRouter's web plugin; the claude-cli
+        # backend runs with no tools, so there is no web search on it.
+        raise ValueError("web search is not available right now: answer from what you know and say you could not look it up")
     with db.tx(s.db_path) as c:
         zone = (c.execute("SELECT zone_id FROM users WHERE id=?", (ctx.user_id,)).fetchone() or {"zone_id": "UTC"})["zone_id"]
         ledger_id, why = budget.reserve(c, s, ctx.user_id, ctx.job_id or 0, RESERVE_USD, ctx.now, None, zone, purpose="research")
