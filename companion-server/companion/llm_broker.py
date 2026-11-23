@@ -50,7 +50,8 @@ SCOPE_MEMORY_MAX = "700M"
 WORKDIR = "/var/tmp/companion-llm"   # outside $HOME: no CLAUDE.md above it (~12k tokens a call otherwise)
 ENV_KEEP = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TZ", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_CONFIG_HOME")
 MODEL_RE = re.compile(r"^(?:anthropic/)?claude-(haiku|sonnet|opus)\b", re.I)
-QUOTA_RE = re.compile(r"usage limit|hit your (?:usage |weekly )?limit|out of (?:extra )?usage|credit balance is too low|weekly limit", re.I)
+QUOTA_RE = re.compile(r"usage limit|hit your (?:usage |weekly )?limit|(?:5-hour|session|weekly|opus) limit reached|"
+                      r"out of (?:extra )?usage|credit balance is too low|weekly limit", re.I)
 AUTH_RE = re.compile(r"not logged in|/login|log ?in again|invalid api key|authenticat|oauth|token (?:has )?expired|unauthori[sz]ed", re.I)
 
 ENVELOPE = {
@@ -135,7 +136,7 @@ def plan_for(body: Any) -> Plan:
 
 def esc(text: str) -> str:
     """Inside the transcript nothing may open or close a tag: runner text and tool results are data (review P2-3)."""
-    return (text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return (text or "").replace("<", "\u2039").replace(">", "\u203a")   # ‹ › like validator.defang; & is left alone
 
 
 def render(messages: list[dict]) -> str:

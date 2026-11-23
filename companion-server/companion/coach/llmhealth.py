@@ -42,9 +42,10 @@ def classify(outcome: str | None) -> str | None:
 def streak(c) -> list[dict]:
     """The current run of failed jobs, newest first (empty when the newest classified job succeeded)."""
     out: list[dict] = []
-    # No LIMIT: the alert key is the streak's first job, so the scan must reach it (rows stream; it stops at the last ok).
+    # The alert key is the streak's first job, so the scan must reach it: 5000 rows is far past any real streak (it stops at
+    # the last ok) and bounds the cost on /healthz and inside briefing.enqueue's write lock.
     for r in c.execute("SELECT id, kind, outcome, COALESCE(replied_at, claimed_at, created_at) AS ts FROM coach_jobs "
-                       "WHERE kind IN ('chat','briefing','proactive') AND outcome IS NOT NULL ORDER BY id DESC"):
+                       "WHERE kind IN ('chat','briefing','proactive') AND outcome IS NOT NULL ORDER BY id DESC LIMIT 5000"):
         k = classify(r["outcome"])
         if k == "ok":
             break

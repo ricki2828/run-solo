@@ -167,8 +167,9 @@ Install (after the code is deployed with sync-and-restart.sh):
 Rollback: `rm ~/.config/systemd/user/companion.service.d/llm.conf`, daemon-reload, restart companion.service (back to
 OpenRouter); `systemctl --user disable --now companion-llm.service`.
 
-Failure alerts (any backend): 3 coach jobs in a row with no model answer -> one alert per streak; a refusal (401/402/403:
-login, credit, quota) -> one alert at once and briefings/proactive stop calling the model for 24 h or until a restart.
+Failure alerts (any backend): 3 coach jobs in a row with no model answer -> one alert per streak; a refusal (401/402:
+login, credit, quota) -> one alert at once and briefings/proactive stop calling the model (5 h on claude-cli, 24 h on
+OpenRouter) or until a restart.
 `/healthz` carries `coach_llm_failing`. Health watch: `cd ~/services/run-supreme-companion && patch -p1 < deploy/health-watch-llm.patch`
 (health-watch.sh is host-only; the patch adds the streak and the sidecar's own healthz).
 
