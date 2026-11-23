@@ -27,7 +27,7 @@
 <body>
 <main>
   <h1>Run Supreme privacy policy</h1>
-  <p class="meta">Applies to the Run Supreme Android app. Last updated 25 October 2026.</p>
+  <p class="meta">Applies to the Run Supreme Android app. Last updated 23 November 2026.</p>
 
   <p>Run Supreme is a running app with no account and no ads. The companion (section 2b) counts button taps and activity per tester; see "Counting taps and activity". This page says
   plainly what stays on your phone, what outside services receive so the app can work, and
@@ -158,7 +158,7 @@
     heat taken out, the number the verdict shows), the gap between your fastest and slowest rep, and your recovery pace.
     The name of one of the app's built-in sessions, such as Norwegian 4x4, goes as is. If you built the session yourself, its
     name is never sent: only a short code made from it (the words themselves never leave your phone), so the companion can
-    tell it is the same session again. The writing service (OpenRouter) is only told the name of a built-in session;</li>
+    tell it is the same session again. The writing service (Anthropic's Claude) is only told the name of a built-in session;</li>
     <li><strong>for a goal run</strong> (such as a 5K or 8 km goal): the goal's name, whether you reached it and, for a
     distance goal, the target time the app showed you at the start (worked out from your own recent runs, as you ran them)
     with the run it came from, such as "5K on 26 Oct". It is a training number, the same kind as your pace;</li>
@@ -238,8 +238,7 @@
   session, so both agree.</p>
   <p>The server keeps these as a small table (the kind, target, your best, progress, state, end date, the month it was offered and when you took it, and the trail name only with the place option).
   It deletes a quest 90 days after it ends, or 90 days after the month it was offered in if you never took it, and turning the place option off
-  deletes the names at once. The server also remembers which of your already uploaded runs finished a quest, so that run's card can carry the line. The quests are in the data the server returns about you, and Delete everything removes them. Backups can keep them for up to 14 days. They never go to OpenRouter,
-  the model provider or the card renderer: every quest line is a fixed template filled in on our server.</p>
+  deletes the names at once. The server also remembers which of your already uploaded runs finished a quest, so that run's card can carry the line. The quests are in the data the server returns about you, and Delete everything removes them. Backups can keep them for up to 14 days. They never go to the model provider (Anthropic) or the card renderer: every quest line is a fixed template filled in on our server.</p>
   <p><strong>Paused weeks.</strong> The app's weekly streak can pause a week when you are sore or ill. If you answered a check-in with sore or ill, the
   server tells the app which weeks (as Monday dates, for the last 8 weeks that its 14-day check-in answers still cover) it counted as such, so the
   streak can pause. It does not say which of the two it was, or why. You can also pause a week yourself in the app, and that stays on your phone.</p>
@@ -286,11 +285,10 @@
   <p>The answers are fixed choices, not text you type. Soreness and illness are health information. The companion uses them
   for one thing, to go lighter: for 3 days after a skip for tiredness or soreness, and for a week if you say you are ill (Busy and Weather only move the session). When you say sore or ill it also
   tells you to get it looked at or to see a doctor if it hangs around. It gives no medical advice and makes no diagnosis.</p>
-  <p>These answers stay on our server and in your chat. For the companion's notes they are <strong>never sent to OpenRouter</strong> or the model provider,
+  <p>These answers stay on our server and in your chat. For the companion's notes they are <strong>never sent to the model provider (Anthropic)</strong>,
   to Open-Meteo or to the card renderer: every line that uses one is a fixed template filled in on our server, and a run note
   can carry one such line after the writing service has finished. If you turn on the coach chat, the coach reads your
-  check-in answers and run notes from the last 14 days to reply, so they go to Claude models through OpenRouter (hosted by Google Cloud
-  or Amazon Web Services) with zero data retention, as in "Coach chat" below. The picture of a moved session shows only that it moved and to
+  check-in answers and run notes from the last 14 days to reply, so they go to Anthropic's Claude models, as in "Coach chat" below (zero data retention is not promised there). The picture of a moved session shows only that it moved and to
   which day, never why. A pinned card for the week shows your planned and finished distances per day. <strong>We keep each answer for 14 days and then delete it.</strong>
   They are left out of the nightly backup, so a backup never holds them. They are in the data the server returns about you, and the
   app lists them under What the companion knows. Delete everything removes them at once.</p>
@@ -304,11 +302,11 @@
   <p><strong>Notes you add.</strong> On Telegram, each run note in your chat has an Add a note button. Tap it and the next message you
   type (up to 500 characters, within 10 minutes) is saved as a note on that run. Without the coach chat, this is the only typed text the
   companion keeps. It is used in two plain ways only: the Sunday recap may quote your note back to you, and a few words
-  (niggle, sore, injury, tired, sick) make the next suggestions gentler for a week. Without the coach chat a note is never sent to OpenRouter
+  (niggle, sore, injury, tired, sick) make the next suggestions gentler for a week. Without the coach chat a note is never sent to Anthropic
   or any AI provider, and never leaves our server except in your own chat. With the coach chat on, the coach reads your notes (see "Coach chat" below). Without the coach chat, anything else you type to the companion, except feedback you send with Tell Ricki (below), gets a
   fixed reply and is not kept. With it on, what you type to the coach and its replies are kept for 30 days.</p>
   <p><strong>Tell Ricki.</strong> Tap Tell Ricki on the Sunday card, or send /feedback, and the next message you type
-  (up to 1000 characters, within 30 minutes) is saved as feedback. Ricki reads it. It is never sent to OpenRouter or any AI
+  (up to 1000 characters, within 30 minutes) is saved as feedback. Ricki reads it. It is never sent to Anthropic or any AI
   provider, and the reply is a fixed line. We keep it for 30 days and then delete it, it is left out of the nightly backup, and
   it is deleted at once when you delete your data.</p>
   <p><strong>Counting taps and activity.</strong> To judge whether the coach is useful, the server counts what you do with it,
@@ -328,10 +326,9 @@
   <h3>Coach chat</h3>
   <p>The coach chat is optional and off until you agree to it in the app (Settings, Companion, the companion agreement, version 3). It is for questions about your training, in your own Telegram chat.
   The coach answers your training questions in Telegram and writes briefings before your runs.
-  To reply, your run summaries, check-in and background answers, run notes, health flags, first name and what you type go to Claude models, via OpenRouter, with zero data retention.
-  That includes your background answers (goal, usual days, niggle area and why you run, but not weight) and any active health flags (ill, injury, urgent or wellbeing), plus each run's per-kilometre paces, rep times and trail details, and the run notes and check-in answers from the last 14 days. The model is a Claude model from Anthropic, but OpenRouter picks the host for each call: in our records the calls were served by Google Cloud (Vertex AI) or Amazon Web Services (Bedrock), not by Anthropic directly. We have not confirmed the regions.
-  It can search the web, with no personal details.
-  The question is a generic one, with no name, phone number, email, address, place or age (our server refuses a query that has one), and OpenRouter's web search plugin sends it to a search provider. Zero data retention is requested for the search too, but we have not confirmed that every search provider honours it, and no web search has run in our records yet.
+  To reply, your run summaries, check-in and background answers, run notes, health flags, first name and what you type go to Claude models made by Anthropic. Right now the coach's model calls run on the app owner's (Ricki's) personal Claude subscription and go to Anthropic directly, not through OpenRouter or another host. <strong>This is not a zero-data-retention setup.</strong> Anthropic treats it as consumer-account data, under <a href="https://privacy.claude.com/en/articles/10023548-how-long-do-you-store-my-data">Anthropic's consumer retention terms</a> and its <a href="https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training">model-training article</a>: a deleted conversation is removed from Anthropic's back-end within 30 days; if that Claude account has "improve Claude" (model training) switched on, the data may be used for training and kept, de-identified, for up to 5 years; chats flagged under Anthropic's usage policy may be kept up to 2 years. We have not verified which training setting is on for that account, so assume training is possible. While this is in use, model-written coach content (cards, briefings, chat) is produced only for the app owner and a short list of approved testers; everyone else gets fixed, pre-written text and nothing about them goes to the model.
+  That includes your background answers (goal, usual days, niggle area and why you run, but not weight) and any active health flags (ill, injury, urgent or wellbeing), plus each run's per-kilometre paces, rep times and trail details, and the run notes and check-in answers from the last 14 days.
+  Web search is currently off: the coach cannot search the web. If it is switched back on we will describe it here first.
   Your GPS tracks and heart rate recordings stay on your phone.
   Chats are kept for 30 days. They are then deleted, and are left out of the nightly backup.
   Turn the coach off in Settings, Companion, and your chats and coach memory are deleted.
@@ -348,7 +345,7 @@
   (niggles, injuries and illness) are separate: the coach keeps them only if you tick "Keep health notes too", which starts unticked. With it
   unticked the coach will not save anything about injury, pain or illness, and it leaves them out of the chat summary. Your GPS tracks and
   heart rate recordings are not part of coach memory and stay on your phone.</p>
-  <p>The notes are stored on our server in Germany. The notes and the chat summary go to the model with every coach reply, as context, and your recent messages go with them when the summary is rewritten. They go to Claude models via OpenRouter, hosted by Google Cloud or Amazon Web Services (we have not confirmed the regions), under a zero-data-retention setting: the providers are asked not to keep or train on them. Nothing in your
+  <p>The notes are stored on our server in Germany. The notes and the chat summary go to the model with every coach reply, as context, and your recent messages go with them when the summary is rewritten. They go to Anthropic's Claude models, on the app owner's personal Claude subscription (see "Coach chat" above for how Anthropic keeps that data and when it may train on it); we do not claim zero data retention. Nothing in your
   notes is written to our server logs. You can see every note by sending /memory in Telegram, and delete any of them. Notes are kept until you delete them or delete your data; they are not purged at 30 days like chat messages. The live
   database is not yet encrypted at rest; backups are encrypted.</p>
   <p><strong>Deleting it.</strong> Delete everything (in the app), DELETE (in the chat) or the web delete page removes all coach memory
@@ -385,11 +382,10 @@
     rounded area (about 11 km) and your time zone, to ask for the forecast there. No name, account or device ID goes with it.
     Open-Meteo sees our server's IP address, not yours. If you ask the coach for the weather somewhere, the place you type also goes to Open-Meteo, as in "Coach chat". See section 3 for the weather request the app itself makes.</li>
     <li><strong>OpenStreetMap</strong> (Nominatim and Overpass), only if you ask the coach for a physio or doctor. It receives the place you typed, and a point rounded to about 1 km, as in "Coach chat".</li>
-    <li><strong>OpenRouter</strong>, and the AI hosts it routes to (Google Cloud and Amazon Web Services serving Claude models), which write the words of each note and, if you turn on the coach chat, power it. For the notes, they receive only
-    the facts of the run as short sentences (for a trail run, whether the companion read it as easy, tempo or long from its distance, time and heart rate zones; and, when it compares two runs, your True Pace for both), and your answers to the background questions as fixed options. For the notes, they never receive your check-in answers,
+    <li><strong>Anthropic</strong> (Claude), through the app owner's personal Claude subscription (we no longer use OpenRouter or its hosts for this), which writes the words of each note and, if you turn on the coach chat, powers it. For the notes, it receives only
+    the facts of the run as short sentences (for a trail run, whether the companion read it as easy, tempo or long from its distance, time and heart rate zones; and, when it compares two runs, your True Pace for both), and your answers to the background questions as fixed options. For the notes, it never receives your check-in answers,
     phone number, Telegram chat, name, any note you type, or the route outline, per-kilometre paces or rep times, which are
-    used only to draw the picture. The coach chat is different: it does receive these (see "Coach chat"). We ask for providers that do not keep or train on what they receive
-    (zero retention), and the request is refused if none is available. If the writing service fails, the note is written from a
+    used only to draw the picture. The coach chat is different: it does receive these (see "Coach chat"). Anthropic's consumer terms apply, not a zero-retention agreement: see <a href="https://privacy.claude.com/en/articles/10023548-how-long-do-you-store-my-data">Anthropic's consumer retention terms</a> (kept up to 30 days after deletion; up to 5 years de-identified if model training is on for the account; up to 2 years if flagged). We have not verified the training setting on that account. If the writing service fails, the note is written from a
     template on our server instead.</li>
     <li><strong>Telegram</strong>, which delivers the notes and sees them like any message in a chat. Telegram's own privacy
     policy applies to the chat.</li>
