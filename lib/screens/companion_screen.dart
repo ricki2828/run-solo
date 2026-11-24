@@ -108,7 +108,7 @@ const String kCompanionCoachSent =
 const String kCompanionCoachWho =
     'Anthropic\'s Claude models, on the app owner\'s personal Claude '
     'subscription. This is not zero data retention. Web search is '
-    'off. Your GPS tracks and heart rate recordings stay on your phone.';
+    'currently off. Your GPS tracks and heart rate recordings stay on your phone.';
 
 const String kCompanionCoachHowLong =
     'Chats are kept for 30 days. Turn the coach off in Settings, '

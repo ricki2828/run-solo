@@ -226,7 +226,8 @@ void main() {
       expect(kCompanionCheckins, contains('14 days'));
       // With coach chat on the coach reads the answers (coach/tools.py get_checkins): the copy must say so.
       expect(kCompanionCheckins, contains('coach chat'));
-      expect(kCompanionCheckins, contains('zero data retention'));
+      expect(kCompanionCheckins, contains('zero data retention is not promised'));
+      expect(kCompanionCheckins, isNot(contains('OpenRouter')));
       expect(kCompanionCheckins, isNot(contains('no writing service')));
     });
   });
