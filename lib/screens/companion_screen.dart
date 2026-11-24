@@ -27,9 +27,8 @@ const String kCompanionCheckins =
     'and ill are health information; the companion uses them only to go '
     'lighter. Without the coach chat they never leave our server. If you '
     'turn on the coach chat, the coach reads your check-in answers and run '
-    'notes from the last 14 days to reply, so they go to Claude models '
-    'through OpenRouter (hosted by Google Cloud or Amazon Web Services) with '
-    'zero data retention. No weather '
+    'notes from the last 14 days to reply, so they go to Anthropic\'s '
+    'Claude models (zero data retention is not promised there). No weather '
     'service ever sees them. Answers are kept 14 days, then '
     'deleted, and they are left out of backups. They show below under '
     'Check-ins, and Delete everything removes them at once. Home asks our '
@@ -54,8 +53,8 @@ const String kCompanionSent =
 
 const String kCompanionWhere =
     'To our server, which keeps it to write your notes. A writing service '
-    '(OpenRouter) turns the numbers into a few words; it is asked not to keep '
-    'anything. Notes reach you through Telegram. When WhatsApp arrives, Meta '
+    '(Anthropic\'s Claude) turns the numbers into a few words. '
+    'Notes reach you through Telegram. When WhatsApp arrives, Meta '
     'keeps WhatsApp messages for up to 30 days.';
 
 const String kCompanionDelete =
@@ -74,8 +73,8 @@ const String kCompanionConsentSent =
     'still be recognised. Never your GPS points or the street.';
 
 const String kCompanionConsentWho =
-    'Our server, a writing service (OpenRouter) that is asked not '
-    'to keep anything, and Telegram, which delivers your notes.';
+    'Our server, a writing service (Anthropic\'s Claude), and '
+    'Telegram, which delivers your notes.';
 
 const String kCompanionConsentHowLong =
     'Check-in answers 14 days, then deleted. Run data until you '
@@ -93,8 +92,8 @@ const String kCompanionReconsentSent =
 
 const String kCompanionReconsentWho =
     'Our server. With the coach chat on, also '
-    'Claude models through OpenRouter, which read '
-    'the last 14 days, with zero data retention. '
+    'Anthropic\'s Claude models, which read the last 14 days. '
+    'This is not zero data retention. '
     'No weather service sees them.';
 
 const String kCompanionReconsentHowLong =
@@ -107,9 +106,9 @@ const String kCompanionCoachSent =
     'notes, health flags, first name and what you type.';
 
 const String kCompanionCoachWho =
-    'Claude models, via OpenRouter, with zero data retention. It '
-    'can search the web, with no personal details. Your GPS '
-    'tracks and heart rate recordings stay on your phone.';
+    'Anthropic\'s Claude models, on the app owner\'s personal Claude '
+    'subscription. This is not zero data retention. Web search is '
+    'off. Your GPS tracks and heart rate recordings stay on your phone.';
 
 const String kCompanionCoachHowLong =
     'Chats are kept for 30 days. Turn the coach off in Settings, '
@@ -121,8 +120,8 @@ const String kCompanionMemorySent =
     'if you tick the box below.';
 
 const String kCompanionMemoryWho =
-    'Claude models via OpenRouter (hosted by Google Cloud or '
-    'Amazon Web Services), with zero data retention, to reply to '
+    'Anthropic\'s Claude models, on the app owner\'s personal Claude '
+    'subscription (not zero data retention), to reply to '
     'you. You can see every note by sending /\u2060memory in '
     'Telegram. Your GPS tracks and heart rate recordings stay on '
     'your phone.';
@@ -194,12 +193,11 @@ const List<String> kCompanionWeatherSheet = [
 const String kCompanionCoachTitle = 'Chat with the coach';
 
 const String kCompanionCoachBody =
-    'The coach answers your training questions in Telegram and writes '
-    'briefings before your runs. To reply, your run summaries, check-in and '
-    'background answers, run notes, health flags, first name and what you '
-    'type go to Claude models, via OpenRouter, with zero data retention. It can search the web, '
-    'with no personal details. Your GPS tracks and heart rate recordings '
-    'stay on your phone. Chats are kept for 30 days. '
+    'To reply, your run summaries, check-in and background answers, run '
+    'notes, health flags, first name and what you type go to Claude models '
+    'made by Anthropic. This is not a zero-data-retention setup. Web search '
+    'is currently off: the coach cannot search the web. Your GPS tracks and '
+    'heart rate recordings stay on your phone. Chats are kept for 30 days. '
     'Turn the coach off in Settings, Companion, and your chats and '
     'coach memory are deleted.';
 

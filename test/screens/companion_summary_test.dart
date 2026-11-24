@@ -29,7 +29,7 @@ void main() {
       ('could still be recognised', 'could still be recognised'),
     ],
     kCompanionConsentWho: [
-      ('OpenRouter', 'OpenRouter'),
+      ('Anthropic', 'Anthropic'),
       ('Telegram', 'delivers the notes'),
     ],
     kCompanionConsentHowLong: [
@@ -42,24 +42,23 @@ void main() {
       ('later day', 'a later day'),
     ],
     kCompanionReconsentWho: [
-      ('Claude models through OpenRouter', 'OpenRouter'),
-      ('zero data retention', 'zero data retention'),
+      ('Anthropic\'s Claude models', 'Anthropic\'s Claude models'),
+      ('not zero data retention', 'zero data retention'),
     ],
     kCompanionReconsentHowLong: [('14 days', '14 days')],
     kCompanionCoachSent: [('run notes', 'run notes')],
     kCompanionCoachWho: [
-      ('OpenRouter', 'OpenRouter'),
-      ('zero data retention', 'zero data retention'),
+      ('Anthropic\'s Claude models', 'Anthropic\'s Claude models'),
+      ('personal Claude subscription', 'personal Claude subscription'),
+      ('not zero data retention', 'zero-data-retention'),
+      ('Web search is off', 'Web search is currently off'),
     ],
     kCompanionCoachHowLong: [('30 days', '30 days')],
     kCompanionMemorySent: [('summary of your chats', 'Health notes')],
     kCompanionMemoryWho: [
-      ('Claude models via OpenRouter', 'Claude models via OpenRouter'),
-      (
-        'Google Cloud or Amazon Web Services',
-        'Google Cloud or Amazon Web Services',
-      ),
-      ('zero data retention', 'zero-data-retention'),
+('Anthropic\'s Claude models', 'Anthropic\'s Claude models'),
+      ('personal Claude subscription', 'personal Claude subscription'),
+      ('zero data retention', 'zero data retention'),
     ],
     kCompanionMemoryHowLong: [('Turn off memory', 'Turn off memory')],
     kCompanionWeatherSent: [('11 km', 'about 11 km')],
