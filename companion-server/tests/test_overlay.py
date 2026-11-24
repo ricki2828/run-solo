@@ -258,9 +258,16 @@ def test_profile_set_omit_and_null_delete(oc):
     assert oc.put("/v1/overlay/profile", json={"sex": "f"}, headers=h).status_code == 200
     p = q(oc, "SELECT birth_year, sex, vo2, vo2_method, vo2_as_of FROM overlay_profile")[0]
     assert p == {"birth_year": 1982, "sex": "f", "vo2": 48.5, "vo2_method": "vdot", "vo2_as_of": "2026-11-20"}
+    with db.tx(oc.svc.s.db_path) as c:   # a stored number from before the switch went off
+        c.execute("INSERT INTO health_age_daily VALUES (?,?,?,?,?,?,?,?)",
+                  (oc.uid, (today_of(oc) - timedelta(days=1)).isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
+    assert oc.put("/v1/overlay/profile", json={"vo2": None}, headers=h).status_code == 200
+    assert len(q(oc, "SELECT * FROM health_age_daily")) == 1   # profile still complete: the snapshot stays
     oc.put("/v1/overlay/profile", json={"birth_year": None, "sex": None}, headers=h)
     p = q(oc, "SELECT birth_year, sex, vo2 FROM overlay_profile")[0]
-    assert p == {"birth_year": None, "sex": None, "vo2": 48.5}
+    assert p == {"birth_year": None, "sex": None, "vo2": None}
+    assert q(oc, "SELECT * FROM health_age_daily") == []   # review r2: Health Age off deletes the stored numbers
+    assert oc.get("/v1/overlay", headers=h).json()["health_age"] is None
     for b in ({"birth_year": 1800}, {"sex": "x"}, {"vo2": {"value": 5, "method": "vdot", "as_of": "2026-11-20"}},
               {"vo2": {"value": 50, "method": "lab", "as_of": "2026-11-20"}}, {"birth_year": "1982"}, {"weight": 70}):
         assert oc.put("/v1/overlay/profile", json=b, headers=h).status_code == 422, b
@@ -622,8 +629,13 @@ def test_week_text_refuses_bidi_and_zero_width_characters(oc):
     """Review P3-3: Unicode category Cf (bidi overrides, zero-width) is refused in title and size."""
     on(oc)
     s = {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}
-    for bad in ({"title": "Easy\u202erun"}, {"title": "Easy\u200brun"}, {"size": "40\u2066min"}, {"title": "\ufeffEasy"}):
+    for bad in ({"title": "Easy\u202erun"}, {"title": "Easy\u200brun"}, {"size": "40\u2066min"}, {"title": "\ufeffEasy"},
+                {"title": "Easy\u2028run"}, {"title": "Easy\u200erun"}):
         r = oc.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [{**s, **bad}]}, headers=auth(oc.token))
         assert r.status_code == 422, bad
     assert oc.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [{**s, "title": "Läuft é ✓"}]},
                   headers=auth(oc.token)).status_code == 200
+    # Review r2: the ZWJ inside emoji and the soft hyphen are not refused (only bidi, invisible spaces, separators).
+    for ok in ("Run \U0001f3c3\u200d\u2640\ufe0f", "Tempo\u00adrun"):
+        assert oc.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [{**s, "title": ok}]},
+                      headers=auth(oc.token)).status_code == 200, ok

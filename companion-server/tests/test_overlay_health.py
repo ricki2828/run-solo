@@ -82,8 +82,10 @@ def test_zone_factors_follow_the_knots_and_estimate_runs_without_zones():
     assert z13["years"] == -1.2 and z45["years"] == -1.0
     z13, _ = ha.zone_factors([run(None, "easy", dur=150 * 4 * 60)])   # no zones: an easy run counts its duration
     assert z13["years"] == pytest.approx(0) and z13["status"] == "estimated"
-    z13, _ = ha.zone_factors([run(None, "tempo", dur=3600)])           # a tempo run without zones adds nothing
-    assert z13["years"] == 3.7
+    z13, z45 = ha.zone_factors([run(None, "tempo", dur=3600)])         # review P3-4: no zones and nothing easy = unknown
+    assert z13 == {"key": "z13", "years": None, "status": "missing"} and z45["status"] == "missing"
+    z13, _ = ha.zone_factors([run(None, "tempo", dur=3600), run({"z2": 0.0})])   # a zone-bearing run, even all zero, counts
+    assert z13["status"] == "ok" and z13["years"] == 3.7
     assert ha.zone_factors([])[0]["status"] == "missing"
 
 

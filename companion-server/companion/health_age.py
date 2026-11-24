@@ -71,7 +71,7 @@ def _clamp(key: str, v: float) -> float:
 # ------------------------------------------------------------------------------------------------- B2 seam
 def chrono_age_and_referent(profile: Mapping[str, Any] | None, today: date) -> tuple[float, float] | None:
     """THE one place age and sex are read (B2). -> (chronological age in years, FRIEND p50 VO2 for that age and sex), or None
-    when either is not on the server. If Ricki declines B2, this returns None for everyone and nothing else changes."""
+    when either is not on the server. gates() then says need_profile, so no number is computed or stored."""
     if not profile or profile.get("birth_year") is None or profile.get("sex") not in ("m", "f"):
         return None
     age = float(today.year - int(profile["birth_year"]))
@@ -137,7 +137,7 @@ def combine(factors: Sequence[Mapping[str, Any]]) -> float:
 
 def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str, Any]], runs_28: Sequence[Any],
           today: date) -> list[str]:
-    """What still blocks the first number: need_vo2, need_answers, need_run. [] = a number may be shown."""
+    """What still blocks the first number: need_profile, need_vo2, need_answers, need_run. [] = a number may be shown."""
     why = []
     p = profile or {}
     if chrono_age_and_referent(profile, today) is None:

@@ -114,7 +114,7 @@ Gate: on. Body: this week's and next week's planned sessions; the latest call re
  "slots": [{"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min", "state": "planned"}]}
 ```
 - `monday` must be a Monday. Each `date` must fall in `[monday, monday+13]`. At most 28 slots. `slot_id` `^[a-z0-9_]{1,16}$`,
-  unique in the call. `title` 1..60 chars, `size` 0..24 chars (printable, no control characters or links). `slots: []` clears the plan.
+  unique in the call. `title` 1..60 chars, `size` 0..24 chars (printable, no control characters, links, bidi controls, invisible spaces or line separators; emoji with a zero-width joiner are fine; 422 otherwise). `slots: []` clears the plan.
 - Reply 200 `{"status": "ok", "slots": N}`.
 
 ### `PUT /v1/overlay/profile` (B2)
@@ -124,7 +124,8 @@ Gate: on. Every key optional; an omitted key leaves the stored value; `null` del
 ```
 - `birth_year` 1920..(this year - 10). `sex` `m | f`. `vo2.value` 10..90 ml/kg/min, `vo2.method` `cooper | vdot`, `vo2.as_of` a date
   not in the future. VO2 comes from the app's `FitnessHero.vo2`, not from the run upload.
-- Turning the app's Health Age switch off sends `{"birth_year": null, "sex": null}`.
+- Turning the app's Health Age switch off sends `{"birth_year": null, "sex": null}`. Whenever birth year or sex is missing after a call, every stored Health Age
+  snapshot for the runner is deleted, so the tile shows nothing (`why: ["need_profile", ...]`) until both come back.
 - Reply 200 `{"status": "ok"}`.
 
 ## Telegram `habits` slot (B4)

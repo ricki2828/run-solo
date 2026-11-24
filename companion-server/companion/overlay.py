@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 import threading
 import time
 from collections import defaultdict, deque
@@ -43,6 +42,10 @@ OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", 
 OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
 _SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
+# Bidi controls, invisible spaces and line/paragraph separators (review r2: not all of category Cf, so the ZWJ in emoji
+# such as a runner with a skin tone or gender, and the soft hyphen, still pass).
+_HIDDEN = frozenset("\u061c\u200b\u200c\u200e\u200f\u2028\u2029\u202a\u202b\u202c\u202d\u202e"
+                    "\u2060\u2061\u2062\u2063\u2064\u2066\u2067\u2068\u2069\ufeff")
 _LINKISH = re.compile(r"(https?://|www\.|@|\.(com|net|org|io|xyz)\b)", re.I)
 
 
@@ -75,7 +78,7 @@ class HabitsIn(BaseModel):
 def _clean_text(v: str | None) -> str | None:
     if v is None:
         return v
-    if not _SAFE_TEXT.match(v) or _LINKISH.search(v) or any(unicodedata.category(ch) == "Cf" for ch in v):   # bidi, zero-width
+    if not _SAFE_TEXT.match(v) or _LINKISH.search(v) or any(ch in _HIDDEN for ch in v):
         raise ValueError("plain text only")
     return v
 
@@ -351,6 +354,10 @@ class Overlay:
                           (float(v.value) if v else None, v.method if v else None, v.as_of.isoformat() if v else None, uid))
             c.execute("UPDATE overlay_profile SET updated_at=? WHERE user_id=?", (iso(now), uid))
             c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
+            p = c.execute("SELECT birth_year, sex FROM overlay_profile WHERE user_id=?", (uid,)).fetchone()
+            if p["birth_year"] is None or p["sex"] is None:
+                # Health Age off (or the referent gone): the stored numbers carry chrono_age, so they go too (decision B2).
+                c.execute("DELETE FROM health_age_daily WHERE user_id=?", (uid,))
         log.info("overlay profile user=%s keys=%s", uid, len(sent))
         return True
 
