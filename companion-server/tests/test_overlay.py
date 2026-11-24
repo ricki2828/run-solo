@@ -626,7 +626,7 @@ def test_delete_is_never_rate_limited(oc):
 
 
 def test_week_text_refuses_bidi_and_zero_width_characters(oc):
-    """Review P3-3: Unicode category Cf (bidi overrides, zero-width) is refused in title and size."""
+    """Review P3-3 / r2: the overlay._HIDDEN set (bidi controls, invisible spaces, line separators) is refused in title and size."""
     on(oc)
     s = {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}
     for bad in ({"title": "Easy\u202erun"}, {"title": "Easy\u200brun"}, {"size": "40\u2066min"}, {"title": "\ufeffEasy"},
