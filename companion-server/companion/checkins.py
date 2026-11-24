@@ -57,7 +57,7 @@ CODES: dict[str, tuple[str, str]] = {
     "p.sleep": ("postrun", "sleep"), "p.stress": ("postrun", "stress"), "p.heat": ("postrun", "heat"),
     "p.none": ("postrun", "none"),
     "s.3": ("shape", "3"), "s.4": ("shape", "4"), "s.5": ("shape", "5"), "s.away": ("shape", "away"), "s.chg": ("shape", ""),
-    # fitness overlay habits (B4): `ci1:<32hex>:h.a2` is 42 bytes
+    # fitness overlay habits (B4): `ci1:<32hex>:h.a2` is 41 bytes
     "h.fy": ("h_food", "yes"), "h.fn": ("h_food", "no"), "h.sy": ("h_sleep", "yes"), "h.sn": ("h_sleep", "no"),
     "h.a0": ("h_alcohol", "none"), "h.a1": ("h_alcohol", "few"), "h.a2": ("h_alcohol", "lot"), "h.ed": ("h_edit", ""),
 }
