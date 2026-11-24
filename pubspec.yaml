@@ -13,6 +13,10 @@ dependencies:
     sdk: flutter
   run_engine:
     path: packages/run_engine
+  # Daily check-in, week strip and Health Age (opt-in, owner-only). Pure
+  # Flutter; the app supplies HTTP, the token and the theme.
+  supreme_overlay:
+    path: packages/supreme_overlay
   # App files dir (settings sidecar, run files).
   path_provider: ^2.1.5
   # sha256 of downloaded offline map packs (pure Dart, already in the lock).
