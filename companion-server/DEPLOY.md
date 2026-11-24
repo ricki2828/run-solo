@@ -139,9 +139,10 @@ touches the socket. Gate: sec-review-225 F1 (fixed), F2 (this unit), F5 (privacy
 ## 3c. Model backend: claude-cli sidecar (Ricki's Max subscription)
 
 `COMPANION_LLM_BACKEND=claude-cli` sends every coach model call (cards, chat, screen, briefing, memory) to
-`companion-llm.service`, which runs `claude -p` on Ricki's paid Max login. Default is `openrouter`, unchanged.
-**Max is for Ricki's personal use: when the coach has other runners or testers, delete the drop-in and go back to an
-OpenRouter key.** Web search (`web_search`) is OpenRouter-only and is not offered on claude-cli.
+`companion-llm.service`, which runs `claude -p` on Ricki's paid Max login. Since 24-Nov this is the default when the
+variable is unset (it matches the published privacy page); OpenRouter needs `COMPANION_LLM_BACKEND=openrouter` set explicitly.
+**Max is for Ricki's personal use: when the coach has other runners or testers, re-publish the privacy page and app
+consent copy first, then set `COMPANION_LLM_BACKEND=openrouter` with an OpenRouter key.** Web search (`web_search`) is OpenRouter-only and is not offered on claude-cli.
 
 Why a sidecar: companion.service cannot run claude (ProtectHome=tmpfs hides the binary and login, MemoryMax=200M, no user
 bus) and must not be loosened. The sidecar holds no companion secret. Socket `~/companion-data/llm/llm.sock` (dir 0700,
@@ -164,8 +165,8 @@ Install (after the code is deployed with sync-and-restart.sh):
     systemctl --user daemon-reload && systemctl --user restart companion.service
     curl -s http://127.0.0.1:8051/healthz      # "llm_backend": "claude-cli", "coach_llm_failing": 0
 
-Rollback: `rm ~/.config/systemd/user/companion.service.d/llm.conf`, daemon-reload, restart companion.service (back to
-OpenRouter); `systemctl --user disable --now companion-llm.service`.
+Rollback: set `Environment=COMPANION_LLM_BACKEND=openrouter` in the drop-in (removing it no longer switches back),
+daemon-reload, restart companion.service (back to OpenRouter; the page and app copy then need changing too); `systemctl --user disable --now companion-llm.service`.
 
 Failure alerts (any backend): 3 coach jobs in a row with no model answer -> one alert per streak; a refusal (401/402:
 login, credit, quota) -> one alert at once and briefings/proactive stop calling the model (5 h on claude-cli, 24 h on
