@@ -48,7 +48,7 @@ from .timeutil import (in_quiet, iso, now_utc, parse_iso, quiet_end_utc, resolve
                        valid_zone, week_key)
 from .writer import Writer, Written, digest_lines
 from .coach.chat import COACH_PAUSED, CoachChat
-from .overlay import Overlay
+from .overlay import OP_KEEP_DAYS as OVERLAY_OP_KEEP_DAYS, Overlay
 from . import health_age as cv_health_age
 from .coach.ext import actions as coach_actions
 
@@ -438,6 +438,7 @@ NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message con
     "cost_ledger": "the cost and token counts of each coach model call, so the caps can be counted; no content",
     "coach_briefings": "the coach's spoken-briefing template for the next planned session: words with slots, never a number",
     "coach_loc_wait": "a waiting 'Share location' request: the kind of care wanted and a time, never a position",
+    "habit_ops": "ids of habit edits already applied (8 days), so a resent edit is not applied twice; no answer",
 }
 
 
@@ -2720,6 +2721,7 @@ class Service(CheckinMixin, MeasureMixin):
             gone += c.execute("DELETE FROM feedback WHERE ts < ?" + held,
                               (iso(now - timedelta(days=cv_feedback.FEEDBACK_RETENTION_DAYS)),)).rowcount
             c.execute("DELETE FROM feedback_mode WHERE expires_at < ?", (iso(now - timedelta(hours=1)),))
+            c.execute("DELETE FROM habit_ops WHERE applied_at < ?", (iso(now - timedelta(days=OVERLAY_OP_KEEP_DAYS)),))
             idle = [r["id"] for r in c.execute(
                 # B5b: overlay use counts as activity. Every MAX argument is non-NULL (multi-argument MAX is NULL if any is).
                 "SELECT id FROM users WHERE MAX(COALESCE(last_run_utc, ''), COALESCE(last_overlay_at, ''), created_at) < ? "

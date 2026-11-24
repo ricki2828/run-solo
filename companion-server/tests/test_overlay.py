@@ -548,3 +548,82 @@ def test_goes_to_has_the_habits_line_only_with_overlay_and_coach_on(oc):
         assert HABITS_TO_COACH not in svc._model_recipients(coach_on, overlay_on)
     on(oc)   # overlay on, coach off (no coach in this app): the export lists no habits line
     assert HABITS_TO_COACH not in oc.get("/v1/me", headers=auth(oc.token)).json()["goes_to"]
+
+
+# ================================================================= review round 4
+def test_b7_window_uses_the_runners_zone_not_utc(oc, monkeypatch):
+    """12:00Z on 24-Nov is 01:00 on 25-Nov in Auckland (NZDT, +13). Local M = 25-Nov: 24-Nov (local M-1) is editable and
+    21-Nov (local M-4) is not. In UTC, M would be 24-Nov: 24-Nov would be rejected and 21-Nov accepted."""
+    noon = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(overlay_mod, "now_utc", lambda: noon)
+    assert oc.put("/v1/me/timezone", json={"zone_id": "Pacific/Auckland"}, headers=auth(oc.token)).status_code == 200
+    on(oc)
+    r = oc.post("/v1/overlay/habits", json={"edits": [edit("op-zone01", date(2026, 11, 24), "food", "yes", noon),
+                                                      edit("op-zone02", date(2026, 11, 21), "food", "yes", noon)]},
+                headers=auth(oc.token)).json()
+    assert [x["status"] for x in r["results"]] == ["applied", "rejected"]
+    assert oc.get("/v1/overlay", headers=auth(oc.token)).json()["today"] == "2026-11-25"
+
+
+def test_an_op_id_replay_never_overwrites_a_newer_edit(oc):
+    """Review P3-1: A, then B with the same edited_at (B wins), then A again: answered applied, B stays."""
+    on(oc)
+    y = today_of(oc) - timedelta(days=1)
+    t = now_utc() - timedelta(minutes=1)
+    a = edit("op-replA1", y, "food", "yes", t)
+    oc.post("/v1/overlay/habits", json={"edits": [a]}, headers=auth(oc.token))
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-replB1", y, "food", "no", t)]}, headers=auth(oc.token))
+    r = oc.post("/v1/overlay/habits", json={"edits": [a]}, headers=auth(oc.token)).json()
+    assert r["results"] == [{"op_id": "op-replA1", "status": "applied"}]
+    assert q(oc, "SELECT value, op_id FROM daily_habits") == [{"value": "no", "op_id": "op-replB1"}]
+
+
+def test_applied_op_ids_are_purged_after_8_days_and_go_with_the_overlay(oc):
+    on(oc)
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-purg01", today_of(oc) - timedelta(days=1), "food", "yes")]},
+            headers=auth(oc.token))
+    assert len(q(oc, "SELECT * FROM habit_ops")) == 1
+    with db.tx(oc.svc.s.db_path) as c:
+        c.execute("UPDATE users SET last_run_utc=?", (iso(FROZEN),))
+    oc.svc.purge(FROZEN + timedelta(days=7))
+    assert len(q(oc, "SELECT * FROM habit_ops")) == 1
+    oc.svc.purge(FROZEN + timedelta(days=9))
+    assert q(oc, "SELECT * FROM habit_ops") == []
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-purg02", today_of(oc) - timedelta(days=1), "food", "no")]},
+            headers=auth(oc.token))
+    oc.delete("/v1/overlay", headers=auth(oc.token))
+    assert q(oc, "SELECT * FROM habit_ops") == []
+
+
+def test_habit_ops_columns_refuse_null(oc):
+    cols = ["user_id", "op_id", "day", "row", "applied_at"]
+    vals = [oc.uid, "op-x", "2026-11-23", "food", "t"]
+    con = db.connect(oc.svc.s.db_path)
+    try:
+        for i in range(len(cols)):
+            bad = list(vals)
+            bad[i] = None
+            with pytest.raises(sqlite3.IntegrityError):
+                con.execute(f"INSERT INTO habit_ops ({','.join(cols)}) VALUES (?,?,?,?,?)", bad)
+        con.rollback()
+    finally:
+        con.close()
+
+
+def test_delete_is_never_rate_limited(oc):
+    """Review P3-2: after the 120 calls an hour are used up, switching off still works."""
+    on(oc)
+    codes = [oc.get("/v1/overlay", headers=auth(oc.token)).status_code for _ in range(120)]
+    assert codes[-1] == 429
+    assert oc.delete("/v1/overlay", headers=auth(oc.token)).status_code == 200
+
+
+def test_week_text_refuses_bidi_and_zero_width_characters(oc):
+    """Review P3-3: Unicode category Cf (bidi overrides, zero-width) is refused in title and size."""
+    on(oc)
+    s = {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}
+    for bad in ({"title": "Easy\u202erun"}, {"title": "Easy\u200brun"}, {"size": "40\u2066min"}, {"title": "\ufeffEasy"}):
+        r = oc.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [{**s, **bad}]}, headers=auth(oc.token))
+        assert r.status_code == 422, bad
+    assert oc.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [{**s, "title": "Läuft é ✓"}]},
+                  headers=auth(oc.token)).status_code == 200

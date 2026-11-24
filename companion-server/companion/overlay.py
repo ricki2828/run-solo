@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 import threading
 import time
 from collections import defaultdict, deque
@@ -38,7 +39,8 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 }
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
-OVERLAY_TABLES = ("daily_habits", "week_slots", "overlay_profile", "health_age_daily")
+OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily")
+OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
 _SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
 _LINKISH = re.compile(r"(https?://|www\.|@|\.(com|net|org|io|xyz)\b)", re.I)
@@ -73,7 +75,7 @@ class HabitsIn(BaseModel):
 def _clean_text(v: str | None) -> str | None:
     if v is None:
         return v
-    if not _SAFE_TEXT.match(v) or _LINKISH.search(v):
+    if not _SAFE_TEXT.match(v) or _LINKISH.search(v) or any(unicodedata.category(ch) == "Cf" for ch in v):   # bidi, zero-width
         raise ValueError("plain text only")
     return v
 
@@ -233,13 +235,14 @@ class Overlay:
     @staticmethod
     def upsert_habit(c, uid: str, day: date, row: str, value: str | None, edited_at: datetime, source: str,
                      op_id: str | None, now: datetime) -> str:
-        """One row, last-write-wins on edited_at (B7). -> applied | stale. A retry of the stored op_id is applied (no write).
-        An equal edited_at: the later arrival wins (a new seq). Value None writes the 'cleared' tombstone."""
+        """One row, last-write-wins on edited_at (B7). -> applied | stale. An op_id already applied answers "applied" and writes
+        nothing (a replay after a newer edit with the same edited_at must not overwrite it). An equal edited_at otherwise: the
+        later arrival wins (a new seq). Value None writes the 'cleared' tombstone."""
         stored = CLEARED if value is None else value
+        if op_id is not None and c.execute("SELECT 1 FROM habit_ops WHERE user_id=? AND op_id=?", (uid, op_id)).fetchone():
+            return "applied"
         cur = c.execute("SELECT edited_at, op_id FROM daily_habits WHERE user_id=? AND day=? AND row=?",
                         (uid, day.isoformat(), row)).fetchone()
-        if cur is not None and op_id is not None and cur["op_id"] == op_id:
-            return "applied"
         at = iso(edited_at)
         if cur is not None and cur["edited_at"] > at:
             return "stale"
@@ -248,6 +251,9 @@ class Overlay:
                   "ON CONFLICT(user_id, day, row) DO UPDATE SET value=excluded.value, edited_at=excluded.edited_at, "
                   "source=excluded.source, op_id=excluded.op_id, seq=excluded.seq WHERE excluded.edited_at >= daily_habits.edited_at",
                   (uid, day.isoformat(), row, stored, at, source, op_id, seq))
+        if op_id is not None:
+            c.execute("INSERT OR IGNORE INTO habit_ops (user_id, op_id, day, row, applied_at) VALUES (?,?,?,?,?)",
+                      (uid, op_id, day.isoformat(), row, iso(now)))
         c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
         return "applied"
 

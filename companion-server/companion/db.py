@@ -452,6 +452,17 @@ CREATE TABLE IF NOT EXISTS daily_habits (
   seq INTEGER NOT NULL,
   PRIMARY KEY (user_id, day, row)
 );
+-- op_ids already applied (B7 replay safety): a known op_id is answered "applied" and writes nothing. Ids and dates only, no
+-- value. Kept OP_KEEP_DAYS (8), then purged.
+CREATE TABLE IF NOT EXISTS habit_ops (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  op_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  row TEXT NOT NULL,
+  applied_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, op_id)
+);
+CREATE INDEX IF NOT EXISTS habit_ops_age ON habit_ops (applied_at);
 -- The runner's week: the app's planned sessions (source app_plan, replaced whole by each PUT /v1/overlay/week-plan, B3).
 CREATE TABLE IF NOT EXISTS week_slots (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

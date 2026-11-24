@@ -96,15 +96,18 @@ def zone_factors(runs: Sequence[Mapping[str, Any]]) -> tuple[dict, dict]:
         return ({"key": "z13", "years": None, "status": "missing"}, {"key": "z45", "years": None, "status": "missing"})
     from .convo.touches import _zone_minutes
     z13 = z45 = 0.0
-    estimated = False
+    estimated = counted = False
     for r in runs:
         z = _zone_minutes(r)
         if z:
             z13 += sum(v for k, v in z.items() if k <= 3)
             z45 += sum(v for k, v in z.items() if k >= 4)
+            counted = True
         elif r.get("type") in ("easy", "long"):
             z13 += (r.get("duration_s") or 0) / 60.0
-            estimated = True
+            estimated = counted = True
+    if not counted:   # no run with zones and none that counts as easy or long: unknown, not zero minutes (+3.7 y)
+        return ({"key": "z13", "years": None, "status": "missing"}, {"key": "z45", "years": None, "status": "missing"})
     weeks = WINDOW_DAYS / 7
     st = "estimated" if estimated else "ok"
     return ({"key": "z13", "years": _clamp("z13", _interp(Z13_KNOTS, z13 / weeks)), "status": st},
@@ -137,6 +140,8 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
     """What still blocks the first number: need_vo2, need_answers, need_run. [] = a number may be shown."""
     why = []
     p = profile or {}
+    if chrono_age_and_referent(profile, today) is None:
+        why.append("need_profile")   # no birth year or sex: no referent, so no VO2 term; the series must not start without it
     if p.get("vo2") is None or p.get("vo2_as_of") is None or (today - date.fromisoformat(p["vo2_as_of"])).days > VO2_MAX_AGE_DAYS:
         why.append("need_vo2")
     by_day: dict[str, set[str]] = {}

@@ -13,7 +13,7 @@ Additive only: a field may be added to a reply, never removed or renamed, and `v
 - **Every gate miss answers `404 {"detail":"not found"}`, never 403** (B6: the app wipes its token on 401/403).
 - 401 only for a missing or unknown device token (same `current_user` as `/v1/runs`). The package client hands 401 to the host's
   `onUnauthorized` and never wipes the token itself.
-- Rate limit: 120 overlay calls per hour per runner, all overlay routes together. Over it: `429 {"detail":"slow down"}`.
+- Rate limit: 120 overlay calls per hour per runner, all overlay routes together except `DELETE /v1/overlay` (never limited). Over it: `429 {"detail":"slow down"}`.
   The client treats 429 like 5xx: keep the queue and retry with backoff.
 - Body cap 8 KB (all of `/v1`): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
 - Every reply carries `Cache-Control: no-store`.
@@ -87,7 +87,8 @@ Gate: on. Reply 200:
   status `ok | estimated | missing`.
 - Today's snapshot is stored once yesterday's three rows are in, or from 12:00 local, whichever is first; until then the
   newest stored snapshot is shown.
-- `why`: what still blocks the first number, any of `need_vo2`, `need_answers` (fewer than 4 of the last 7 days fully answered),
+- `why`: what still blocks the first number, any of `need_profile` (no birth year or sex on the server; added in round 4,
+  additive), `need_vo2`, `need_answers` (fewer than 4 of the last 7 days fully answered),
   `need_run` (no run in 28 d). `[]` once a number exists.
 
 ### `POST /v1/overlay/habits`

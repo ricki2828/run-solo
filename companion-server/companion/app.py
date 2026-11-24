@@ -339,7 +339,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         return JSONResponse(out, headers=NO_STORE)
 
     @app.delete("/v1/overlay")
-    def overlay_off(uid: str = Depends(overlay_user)):
+    def overlay_off(uid: str = Depends(current_user)):   # not rate limited: switching off must never be refused
         svc.overlay.turn_off(uid)   # always works, even with the flag off: switching off must never fail
         return JSONResponse({"status": "off"}, headers=NO_STORE)
 

@@ -131,7 +131,8 @@ def test_gates_and_compute_without_age_gives_offset_only():
     r = ha.compute(prof(48.0, by=None), full_week(), [run({"z2": 600})], TODAY)
     assert r["health_age"] is None and r["chrono_age"] is None and isinstance(r["offset_y"], float)
     assert next(f for f in r["factors"] if f["key"] == "vo2")["status"] == "missing"   # VO2 needs the age/sex referent
-    assert r["why"] == []
+    assert r["why"] == ["need_profile"]   # review P2-1: no number (and no snapshot) without the referent
+    assert ha.compute(prof(48.0, sex=None), full_week(), [run({"z2": 600})], TODAY)["why"] == ["need_profile"]
     r = ha.compute(prof(48.0), full_week(), [run({"z2": 600})], TODAY)
     assert r["health_age"] == pytest.approx(44 + r["offset_y"], abs=0.06) and r["why"] == []
     assert ha.compute(prof(None), full_week()[:9], [], TODAY)["why"] == ["need_vo2", "need_answers", "need_run"]
@@ -230,3 +231,20 @@ def test_the_snapshot_waits_for_yesterday_or_noon(store):
 def test_tick_skips_a_runner_held_by_a_replay(store):
     assert ha.tick(store, NOW, lambda c, u: None, "('u_x')") == 0
     assert ha.tick(store, NOW, lambda c, u: None) == 1
+
+
+def test_no_snapshot_without_birth_year_or_sex(store):
+    with db.tx(store) as c:
+        c.execute("UPDATE overlay_profile SET sex=NULL")
+    assert ha.ensure_today(store, "u_x", NOW)["why"] == ["need_profile"]
+    with db.ro(store) as c:
+        assert c.execute("SELECT COUNT(*) FROM health_age_daily").fetchone()[0] == 0
+        assert ha.tile(c, "u_x", TODAY) == (None, ["need_profile"])
+
+
+def test_zone_minutes_are_missing_when_no_run_counts():
+    """Review P3-4: only runs without zones that are not easy or long: unknown, not 0 minutes (+3.7 y)."""
+    z13, z45 = ha.zone_factors([run(None, "tempo"), run(None, "interval")])
+    assert z13 == {"key": "z13", "years": None, "status": "missing"} and z45["status"] == "missing"
+    z13, _ = ha.zone_factors([run(None, "tempo"), run({"z2": 0.0})])   # one run with zone data (even 0) counts
+    assert z13["years"] == 3.7
