@@ -178,13 +178,15 @@ OverlayController makeController(
   OverlayTimer? timer,
   Future<void> Function()? onUnauthorized,
   Future<String?> Function()? token,
+  OverlayStateStore? store,
 }) => OverlayController(
   client: OverlayClient(
     transport: t,
     token: token ?? () async => 'tok',
     onUnauthorized: onUnauthorized ?? () async {},
   ),
-  dataDir: dir,
+  dataDir: store == null ? dir : null,
+  store: store,
   now: () => now ?? tue,
   timer: timer,
 )..enabled = true;

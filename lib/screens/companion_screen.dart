@@ -3,9 +3,27 @@ import 'package:flutter/services.dart';
 
 import '../app/services.dart';
 import '../state/companion.dart';
+import '../state/overlay_flags.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/section_card.dart';
+
+/// The "Daily check-in & Health Age" switch: what it does, where the answers
+/// live and who sees them. Same facts as privacy section 2d.
+const String kOverlayBlurb =
+    'Three quick taps each morning about yesterday, and a Health Age. Your '
+    'answers and Health Age are kept on your own server until you delete '
+    'them or switch this off. Your coach (Claude) can see them.';
+
+const String kOverlayOffTitle = 'Switch off daily check-in?';
+const String kOverlayOffBody =
+    'This deletes your daily answers, your week plan and your Health Age '
+    'from your server, and the copy on this phone. The habit history is '
+    'gone for good. Your runs are not touched.';
+
+const String kOverlayAgeSexBlurb =
+    'Sends your birth year and sex to your server so Health Age can show '
+    'an age, not only years against it. Off: only the offset is shown.';
 
 /// What the consent screen says, in one place so the screen, the privacy page
 /// and the store copy can be checked against it. Plain words, no em dashes.
@@ -631,6 +649,37 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
     setState(() => _problem = ctl.problem);
   }
 
+  Future<void> _setOverlay(bool on) async {
+    final host = AppServices.of(context).overlay!;
+    if (!on) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('companion-overlay-off-dialog'),
+          title: const Text(kOverlayOffTitle),
+          content: const Text(kOverlayOffBody),
+          actions: [
+            TextButton(
+              key: const ValueKey('companion-overlay-off-cancel'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Keep it on'),
+            ),
+            TextButton(
+              key: const ValueKey('companion-overlay-off-confirm'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Delete and switch off'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+    setState(() => _problem = null);
+    await host.setOn(on);
+    if (!mounted) return;
+    setState(() => _problem = host.problem);
+  }
+
   Future<void> _remove() async {
     final ctl = AppServices.of(context).companion!;
     setState(() {
@@ -842,6 +891,39 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
           builder: (context, _) =>
               CompanionMemorySettings(controller: services.companion!),
         ),
+        if (services.overlay != null)
+          ListenableBuilder(
+            listenable: services.overlay!,
+            builder: (context, _) {
+              final host = services.overlay!;
+              if (!host.available) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _Heading('Daily check-in'),
+                  _SwitchRow(
+                    title: 'Daily check-in & Health Age',
+                    blurb: kOverlayBlurb,
+                    switchKey: const ValueKey('companion-overlay-switch'),
+                    on: host.on,
+                    onChanged: _busy || host.busy ? null : _setOverlay,
+                  ),
+                  // Hidden until Ricki decides (B2): while the flag is false
+                  // nothing about age or sex is sent.
+                  if (kOverlaySendsAgeSex && host.on)
+                    _SwitchRow(
+                      title: 'Health Age uses my birth year and sex',
+                      blurb: kOverlayAgeSexBlurb,
+                      switchKey: const ValueKey(
+                        'companion-overlay-agesex-switch',
+                      ),
+                      on: host.ageSexOn,
+                      onChanged: host.busy ? null : host.setAgeSex,
+                    ),
+                ],
+              );
+            },
+          ),
         const _Heading('Weather'),
         ListenableBuilder(
           listenable: services.companion!,

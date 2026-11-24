@@ -23,18 +23,20 @@ typedef OverlayTimer = Timer Function(Duration after, void Function() run);
 class OverlayController extends ChangeNotifier {
   OverlayController({
     required this.client,
-    required Directory dataDir,
+    Directory? dataDir,
+    OverlayStateStore? store,
     DateTime Function()? now,
     OverlayTimer? timer,
     this.random,
     OverlayBackoff? backoff,
-  }) : _file = OverlayStateFile(dataDir),
+  }) : assert(dataDir != null || store != null),
+       _file = store ?? OverlayStateFile(dataDir!),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _backoff = backoff ?? OverlayBackoff();
 
   final OverlayClient client;
-  final OverlayStateFile _file;
+  final OverlayStateStore _file;
   final DateTime Function() _now;
   final OverlayTimer _timer;
 
@@ -286,6 +288,14 @@ class OverlayController extends ChangeNotifier {
   }
 
   // ------------------------------------------------------- on / off
+
+  /// A call elsewhere (the plan or profile send) got 404: the server has the
+  /// overlay off for this runner. Hides everything; the queue is kept.
+  Future<void> markServerOff() async {
+    _cache.markOff(_now());
+    await _persist();
+    notifyListeners();
+  }
 
   /// `PUT /v1/overlay`. On success the cache is fetched.
   Future<OverlayOutcome> turnOn() async {
