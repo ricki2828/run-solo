@@ -357,9 +357,27 @@ def test_delete_me_removes_overlay_rows(oc):
         assert q(oc, f"SELECT COUNT(*) n FROM {t}")[0]["n"] == 0
 
 
-def test_backup_leaves_the_overlay_tables_out():
-    from companion.backup import PRIVATE_TABLES
-    assert {"daily_habits", "week_slots", "overlay_profile", "health_age_daily"} <= set(PRIVATE_TABLES)
+def test_the_nightly_backup_keeps_the_overlay_tables(oc, tmp_path):
+    """B5c (Ricki, 24-Nov): the overlay tables are backed up; a restore brings every row back."""
+    from companion.backup import PRIVATE_TABLES, backup, restore
+    assert not {"daily_habits", "week_slots", "overlay_profile", "health_age_daily"} & set(PRIVATE_TABLES)
+    on(oc)
+    h = auth(oc.token)
+    y = today_of(oc) - timedelta(days=1)
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-bkup01", y, "food", "yes")]}, headers=h)
+    oc.put("/v1/overlay/profile", json={"birth_year": 1982, "sex": "m"}, headers=h)
+    oc.put("/v1/overlay/week-plan", json={"monday": (y - timedelta(days=y.weekday())).isoformat(),
+                                          "slots": [{"slot_id": "a", "date": y.isoformat(), "kind": "run", "title": "x"}]}, headers=h)
+    with db.tx(oc.svc.s.db_path) as c:
+        c.execute("INSERT INTO health_age_daily VALUES (?,?,?,?,?,?,?,?)", (oc.uid, y.isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
+    key = tmp_path / "k.key"
+    key.write_bytes(b"k" * 32)
+    enc = backup(oc.svc.s.db_path, str(tmp_path / "bk"), str(key))
+    out = str(tmp_path / "restored.db")
+    restore(enc, out, str(key))
+    c = sqlite3.connect(out)
+    for t in ("daily_habits", "week_slots", "overlay_profile", "health_age_daily"):
+        assert c.execute(f"SELECT COUNT(*) FROM {t} WHERE user_id=?", (oc.uid,)).fetchone()[0] == 1, t
 
 
 # ================================================================= B1: a Gym enrol never revokes Run
@@ -480,8 +498,12 @@ def test_coach_get_checkins_has_habits_only_while_the_overlay_is_on(oc):
     assert "habits" not in tools.get_checkins()
     on(oc)
     h = auth(oc.token)
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-cg0001", y, "food", "no")]}, headers=h)
+    assert "habits" not in tools.get_checkins()   # round 2: the overlay is on but the coach gate is not: no habits block
+    oc.svc.coach.gate = lambda c, uid: None       # the coach gate passes (this app has no coach configured)
+    h = auth(oc.token)
     oc.post("/v1/overlay/habits", json={"edits": [edit("op-nnnn01", y, "food", "no"), edit("op-nnnn02", y, "alcohol", "lot"),
-                                                  edit("op-nnnn03", y, "sleep", None)]}, headers=h)
+                                                  edit("op-nnnn03", y, "sleep", None)]}, headers=h)   # a cleared row is unanswered
     with db.tx(oc.svc.s.db_path) as c:   # older than 28 days: left out
         c.execute("INSERT INTO daily_habits VALUES (?,?,?,?,?, 'run', NULL, 9)", (oc.uid, (y - timedelta(days=40)).isoformat(), "food", "yes", iso(now_utc())))
     got = ReadTools(oc.svc, schemas, oc.uid, now_utc()).get_checkins()["habits"]

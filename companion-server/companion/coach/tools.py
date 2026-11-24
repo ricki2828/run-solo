@@ -345,7 +345,8 @@ class ReadTools:
         None when the overlay is off. A cleared row is unknown and left out."""
         from ..overlay import CLEARED, HABIT_DAYS
         with db.ro(self.svc.s.db_path) as c:
-            if self.svc.overlay.gate(c, self.uid) is not None:
+            # round 2: the overlay gate AND the coach gate (the coach reads habits only for a runner who has both)
+            if self.svc.overlay.gate(c, self.uid) is not None or self.svc.coach.gate(c, self.uid) is not None:
                 return None
             u = self._user(c)
             today = to_local(self.now, u["zone_id"]).date()

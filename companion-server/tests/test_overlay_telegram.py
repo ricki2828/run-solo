@@ -235,3 +235,25 @@ def test_habits_need_no_check_in_consent_and_then_never_hand_off(tmp_path, fakes
         assert len(e.habits()) == 3
         assert e.q("SELECT COUNT(*) n FROM checkin_slots WHERE slot='today'")[0]["n"] == 0
         assert e.q("SELECT COUNT(*) n FROM question_cap")[0]["n"] == 0
+
+
+def test_a_skip_tap_after_the_handoff_is_applied_on_the_new_card(env):
+    """Round 2 (1): the handoff makes a new ci_today card; today's slot points at it, so the morning buttons are live."""
+    env.step(at(2026, 10, 15, 7, 30))
+    now = at(2026, 10, 15, 7, 31)
+    for code in ("h.fy", "h.sy", "h.a0"):
+        env.tap(code, now)
+    today = env.slot("today")
+    card = env.q("SELECT kind, run_id FROM cards WHERE card_id=?", today["card_id"])[0]
+    assert card == {"kind": "ci_today", "run_id": "ci:today:2026-10-15"} and today["is_photo"] == 0
+    assert edited(env.tap("t.skip", now, slot=today))[0].startswith("No problem\nWhat's up?")
+    assert env.q("SELECT value FROM checkin_answers WHERE kind='today' AND local_date='2026-10-15'") == [{"value": "skip"}]
+
+
+def test_a_cleared_row_counts_as_unanswered_for_the_planner_and_the_collapse(env):
+    """Round 2 (3): 'cleared' is unanswered."""
+    with db.tx(env.path) as c:
+        for row, v in (("food", "yes"), ("sleep", "no"), ("alcohol", "cleared")):
+            c.execute("INSERT INTO daily_habits VALUES (?,?,?,?,?, 'run', NULL, 1)", (env.uid, "2026-10-14", row, v, iso(at(2026, 10, 15, 7))))
+    assert env.step(at(2026, 10, 15, 7, 30)) == 1          # the cleared row is missing, so the message goes
+    assert env.sends()[0]["text"].startswith("Yesterday, Wed 14\nAte well: Yes\nSlept well: No\nDrinks: ?")

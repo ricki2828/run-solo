@@ -438,7 +438,7 @@ CREATE INDEX IF NOT EXISTS cost_ledger_ts ON cost_ledger (ts);
 CREATE INDEX IF NOT EXISTS cost_ledger_user ON cost_ledger (user_id, ts);
 -- Fitness overlay (companion.overlay, eng-review fitness-overlay-p1). Only for a runner past the overlay gate (flag, allowlist,
 -- overlay_optin). Kept while the overlay is on: the 14-day check-in purge does not touch these (B5a). DELETE /v1/overlay and
--- DELETE /v1/me remove them. Exported under habits / week_slots / overlay_profile / health_age. Left out of the backup (B5c pending).
+-- DELETE /v1/me remove them. Exported under habits / week_slots / overlay_profile / health_age. In the nightly backup (B5c, Ricki 24-Nov).
 -- daily_habits: one row per (day, row). day = the local day the food and drink belong to; sleep = the night after day (B7).
 -- value 'cleared' is a tombstone that keeps edited_at, so an older queued edit cannot bring the row back. Readers treat it as unknown.
 CREATE TABLE IF NOT EXISTS daily_habits (

@@ -143,8 +143,8 @@ stored area. A `gym` enrol never revokes Run's token.
 
 ## Export (`GET /v1/me`)
 
-New keys: `habits` (daily_habits), `week_slots`, `overlay_profile`, `health_age` (health_age_daily). The overlay tables are left out
-of the nightly backup for now (B5c pending Ricki).
+New keys: `habits` (daily_habits), `week_slots`, `overlay_profile`, `health_age` (health_age_daily). The overlay tables are in the
+nightly encrypted backup (14-day retention; B5c, Ricki 24-Nov), so a deleted row can remain in a backup for up to 14 days.
 
 ## Retention
 
