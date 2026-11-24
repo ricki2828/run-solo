@@ -470,7 +470,7 @@ CREATE TABLE IF NOT EXISTS week_slots (
 CREATE INDEX IF NOT EXISTS week_slots_week ON week_slots (user_id, week_monday);
 -- Age, sex and VO2 for Health Age (B2): sent only while the app's Health Age switch is on; null = not on the server.
 CREATE TABLE IF NOT EXISTS overlay_profile (
-  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,   -- NOT NULL: a TEXT primary key accepts NULL in SQLite
   birth_year INTEGER,
   sex TEXT CHECK (sex IN ('m','f')),
   vo2 REAL,
