@@ -199,3 +199,34 @@ def test_overlay_off_computes_nothing(store):
     with db.tx(store) as c:
         c.execute("UPDATE users SET overlay_optin=0")
     assert ha.ensure_today(store, "u_x", NOW) is None
+
+
+def test_a_late_upload_counts_and_a_replay_run_does_not(store):
+    with db.tx(store) as c:
+        c.execute("DELETE FROM runs")
+        c.execute("INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, "
+                  "zone_min, received_at, stale, real_upload) VALUES ('u_x','late',?,?,0,'UTC','easy',1800,5000,'{\"z2\":30}',?,1,1)",
+                  (iso(NOW - timedelta(days=3)), iso(NOW - timedelta(days=3) + timedelta(minutes=30)), iso(NOW)))
+        c.execute("INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, "
+                  "zone_min, received_at, stale, real_upload) VALUES ('u_x','replay',?,?,0,'UTC','easy',1800,5000,'{\"z2\":600}',?,0,0)",
+                  (iso(NOW - timedelta(days=2)), iso(NOW - timedelta(days=2) + timedelta(minutes=30)), iso(NOW)))
+    with db.ro(store) as c:
+        _p, _r, runs = ha._inputs(c, "u_x", TODAY, "UTC", NOW)
+    assert [r["start_utc"] for r in runs] == [iso(NOW - timedelta(days=3))]
+
+
+def test_the_snapshot_waits_for_yesterday_or_noon(store):
+    with db.tx(store) as c:
+        c.execute("DELETE FROM daily_habits WHERE day=? AND row='alcohol'", ((TODAY - timedelta(days=1)).isoformat(),))
+    early = datetime(2026, 11, 24, 0, 5, tzinfo=timezone.utc)
+    assert ha.ensure_today(store, "u_x", early) is None                                 # yesterday incomplete, before noon
+    with db.ro(store) as c:
+        assert c.execute("SELECT COUNT(*) FROM health_age_daily").fetchone()[0] == 0
+    assert ha.ensure_today(store, "u_x", datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc))["why"] == []
+    with db.ro(store) as c:
+        assert c.execute("SELECT COUNT(*) FROM health_age_daily").fetchone()[0] == 1
+
+
+def test_tick_skips_a_runner_held_by_a_replay(store):
+    assert ha.tick(store, NOW, lambda c, u: None, "('u_x')") == 0
+    assert ha.tick(store, NOW, lambda c, u: None) == 1

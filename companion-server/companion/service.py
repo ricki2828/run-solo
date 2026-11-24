@@ -2736,7 +2736,7 @@ class Service(CheckinMixin, MeasureMixin):
         if not self.s.overlay:
             return
         try:
-            cv_health_age.tick(self.s.db_path, now, self.overlay.gate)
+            cv_health_age.tick(self.s.db_path, now, self.overlay.gate, replay_hold(now))
         except Exception as e:   # never stop the outbox loop for a score
             log.error("health age tick failed: %s", type(e).__name__)
 

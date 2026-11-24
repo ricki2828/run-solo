@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field
 from . import db
 from . import checkin_copy as cc
 from . import default_week as dw
-from .timeutil import iso, now_utc, parse_iso, to_local
+from .timeutil import iso, now_utc, to_local
 
 log = logging.getLogger("companion")
 
@@ -383,9 +383,3 @@ class Overlay:
                 "WHERE user_id=? ORDER BY local_date, formula_v", (uid,))],
         }
 
-
-def parse_day(s: str) -> date:
-    return date.fromisoformat(s)
-
-
-__all__ = ["Overlay", "HabitsIn", "WeekPlanIn", "ProfileIn", "OverlayOnIn", "UserLimiter", "parse_iso"]

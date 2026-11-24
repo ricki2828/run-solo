@@ -14,6 +14,7 @@ Additive only: a field may be added to a reply, never removed or renamed, and `v
 - 401 only for a missing or unknown device token (same `current_user` as `/v1/runs`). The package client hands 401 to the host's
   `onUnauthorized` and never wipes the token itself.
 - Rate limit: 120 overlay calls per hour per runner, all overlay routes together. Over it: `429 {"detail":"slow down"}`.
+  The client treats 429 like 5xx: keep the queue and retry with backoff.
 - Body cap 8 KB (all of `/v1`): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
 - Every reply carries `Cache-Control: no-store`.
 
@@ -80,9 +81,12 @@ Gate: on. Reply 200:
    "computed_on": "2026-11-24", "label": "lifestyle score, population-median referent",
    "factors": [{"key": "vo2", "years": -2.1, "status": "ok"}, {"key": "z13", "years": 0.4, "status": "estimated"}]}
   ```
-  `value` and `chrono_age` are `null` when age or sex is not on the server (B2 fallback): then `offset_y` only. `change_28d` is null
+  `value` and `chrono_age` are `null` when age or sex is not on the server (B2 fallback): then `offset_y` only, and that offset
+  has NO VO2 term (the VO2 referent is the FRIEND median for age and sex), so an app adding age locally must add VO2 too. `change_28d` is null
   until a snapshot 28 days back exists; `trend` is true after 14 snapshots. Factor keys: `vo2 z13 z45 alcohol sleep food`;
   status `ok | estimated | missing`.
+- Today's snapshot is stored once yesterday's three rows are in, or from 12:00 local, whichever is first; until then the
+  newest stored snapshot is shown.
 - `why`: what still blocks the first number, any of `need_vo2`, `need_answers` (fewer than 4 of the last 7 days fully answered),
   `need_run` (no run in 28 d). `[]` once a number exists.
 

@@ -34,6 +34,9 @@ OVERLAP = 0.75
 TOTAL_CAP = 10.0
 MIN_ANSWERED_OF_7 = 4
 TREND_AFTER = 14
+# Today's snapshot waits until yesterday is complete (its three rows are in) or this local time, whichever comes first, so a
+# snapshot taken just after midnight does not freeze before the 07:30 habits message has been answered.
+COMPUTE_AFTER_MIN = 12 * 60
 ALCOHOL_G = {"none": 0.0, "few": 20.0, "lot": 60.0}
 
 # (input, years) knots, linear between them, flat past the ends
@@ -168,8 +171,9 @@ def _inputs(c, uid: str, today: date, zone_id: str, now: datetime):
     rows = [dict(r) for r in c.execute("SELECT day, row, value FROM daily_habits WHERE user_id=? AND day>=? AND day<=? AND value<>'cleared'",
                                        (uid, lo, hi))]
     since = iso(now - timedelta(days=WINDOW_DAYS))
+    # every real run in the window, a late upload (stale=1) included; a run the coach replay created (real_upload=0) is not one
     runs = [dict(r) for r in c.execute("SELECT type, duration_s, zone_min, start_utc, zone_id FROM runs WHERE user_id=? AND start_utc>=? "
-                                       "AND start_utc<=? AND stale=0", (uid, since, iso(now)))]
+                                       "AND start_utc<=? AND COALESCE(real_upload, 1)=1", (uid, since, iso(now)))]
     return (dict(prof) if prof else None), rows, runs
 
 
@@ -179,11 +183,15 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
         u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
         if not u or not u["overlay_optin"]:
             return None
-        today = to_local(now, u["zone_id"]).date()
+        loc = to_local(now, u["zone_id"])
+        today = loc.date()
         if c.execute("SELECT 1 FROM health_age_daily WHERE user_id=? AND local_date=? AND formula_v=?",
                      (uid, today.isoformat(), FORMULA_V)).fetchone():
             return None
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
+        yday = (today - timedelta(days=1)).isoformat()
+        if loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN and len({r["row"] for r in rows if r["day"] == yday}) < 3:
+            return None   # yesterday is not complete yet: wait (the tile keeps showing the newest stored snapshot)
         res = compute(prof, rows, runs, today)
         if not res["why"]:
             c.execute("INSERT OR IGNORE INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, "
@@ -213,10 +221,11 @@ def tile(c, uid: str, today: date) -> tuple[dict | None, list[str]]:
              "computed_on": snap["local_date"], "label": LABEL, "factors": json.loads(snap["factors_json"])}, [])
 
 
-def tick(db_path: str, now: datetime, gate) -> int:
-    """Daily compute for every runner with the overlay on (the outbox loop calls this; once per local day per runner)."""
+def tick(db_path: str, now: datetime, gate, held: str = "()") -> int:
+    """Daily compute for every runner with the overlay on (the outbox loop calls this; once per local day per runner).
+    `held`: service.replay_hold(now), so a runner under a coach replay is left alone."""
     with db.ro(db_path) as c:
-        uids = [r["id"] for r in c.execute("SELECT id FROM users WHERE overlay_optin=1")]
+        uids = [r["id"] for r in c.execute(f"SELECT id FROM users WHERE overlay_optin=1 AND id NOT IN {held}")]
         uids = [u for u in uids if gate(c, u) is None]
     n = 0
     for uid in uids:

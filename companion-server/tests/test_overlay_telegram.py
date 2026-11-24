@@ -215,3 +215,23 @@ def test_the_habits_message_does_not_count_towards_the_day_cap(env):
     with db.ro(env.path) as c:
         user = dict(c.execute("SELECT * FROM users").fetchone())
         assert env.svc._nonrun_today(c, user, at(2026, 10, 15, 7, 31)) == 0
+
+
+def test_habits_need_no_check_in_consent_and_then_never_hand_off(tmp_path, fakes):
+    """The habits slot has no check-in gate (B4); without check-in consent the today card is never wanted, so no handoff."""
+    s = make_settings(tmp_path, overlay=True, overlay_allowlist=frozenset({"T1"}))
+    app = create_app(s, httpx.Client(transport=httpx.MockTransport(fakes.handler)), run_worker=False)
+    with TestClient(app) as c:
+        t = enrol(c)
+        e = Env(c, fakes, t)
+        e.seed()
+        c.put("/v1/overlay", headers=auth(t))
+        e.base = len(fakes.tg)
+        assert e.q("SELECT checkin_consent FROM users")[0]["checkin_consent"] is None
+        assert e.step(at(2026, 10, 15, 7, 30)) == 1
+        now = at(2026, 10, 15, 7, 31)
+        for code in ("h.fy", "h.sy", "h.a0"):
+            e.tap(code, now)
+        assert len(e.habits()) == 3
+        assert e.q("SELECT COUNT(*) n FROM checkin_slots WHERE slot='today'")[0]["n"] == 0
+        assert e.q("SELECT COUNT(*) n FROM question_cap")[0]["n"] == 0

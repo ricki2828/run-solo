@@ -1,32 +1,33 @@
 """Fitness overlay Phase 1, server (PR-A): contract OVERLAY_API.md, spec eng-review fitness-overlay-p1.
 
-Every test pins its clock (T0 or `at(...)`), never a wall-clock offset, except where a route uses the server's now and the
-test only needs "today" from it (then dates are computed from the same now the route uses, via the runner's zone)."""
-import json
+The overlay's clock is frozen at FROZEN (companion.overlay.now_utc is patched for every test), so "today" and the editable
+days never depend on the wall clock."""
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from companion import checkin_copy as cc
 from companion import db
+from companion import overlay as overlay_mod
 from companion.app import create_app
-from companion.channels import TelegramChannel
-from companion.overlay import CLEARED, Overlay, clamp_edited_at, editable_days
-from companion.service import RunIn
-from companion.timeutil import iso, now_utc, to_local
-from conftest import OWNER, auth, chat_code, confirm, enrol, make_settings, post_tg, status, tg_callback, tg_update
+from companion.overlay import CLEARED, clamp_edited_at, editable_days
+from companion.timeutil import iso, to_local
+from conftest import OWNER, auth, chat_code, confirm, enrol, make_settings, post_tg, status, tg_update
 
-ROME = ZoneInfo("Europe/Rome")
 _upd = iter(range(910000, 990000))
 OTHER = "444555666"
+FROZEN = datetime(2026, 11, 24, 10, 0, tzinfo=timezone.utc)
 
 
-def at(y, mo, d, h=0, mi=0) -> datetime:
-    return datetime(y, mo, d, h, mi, tzinfo=ROME).astimezone(timezone.utc)
+def now_utc() -> datetime:
+    return FROZEN
+
+
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch):
+    monkeypatch.setattr(overlay_mod, "now_utc", now_utc)
 
 
 def mk(tmp_path, fakes, **over):
@@ -498,3 +499,30 @@ def test_tools_json_mentions_the_habits_block():
     tools = d["tools"] if isinstance(d, dict) else d
     desc = next(t["description"] for t in tools if t["name"] == "get_checkins")
     assert "habits" in desc and "28 days" in desc
+
+
+def test_the_app_columns_refuse_null(oc):
+    con = db.connect(oc.svc.s.db_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("INSERT INTO devices (token_hash, user_id, created_at, app) VALUES (?,?,?,?)", ("hn", oc.uid, "t", None))
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("INSERT INTO enrolments (nonce, created_at, expires_at, poll_hash, app) VALUES (?,?,?,?,?)", ("n", "t", "t", "p", None))
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("INSERT INTO enrolments (nonce, created_at, expires_at, poll_hash, app) VALUES (?,?,?,?,?)", ("n2", "t", "t", "p", "web"))
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("UPDATE users SET overlay_optin=NULL WHERE id=?", (oc.uid,))
+        con.rollback()
+    finally:
+        con.close()
+
+
+# ================================================================= copy: a separate habits line, only with the overlay and the coach on
+def test_goes_to_has_the_habits_line_only_with_overlay_and_coach_on(oc):
+    from companion.service import HABITS_TO_COACH
+    svc = oc.svc
+    assert HABITS_TO_COACH in svc._model_recipients(True, True)
+    for coach_on, overlay_on in ((True, False), (False, True), (False, False)):
+        assert HABITS_TO_COACH not in svc._model_recipients(coach_on, overlay_on)
+    on(oc)   # overlay on, coach off (no coach in this app): the export lists no habits line
+    assert HABITS_TO_COACH not in oc.get("/v1/me", headers=auth(oc.token)).json()["goes_to"]
