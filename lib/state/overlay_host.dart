@@ -96,6 +96,7 @@ class OverlayHost extends ChangeNotifier {
   bool _ageSex = false;
   bool _loaded = false;
   bool _busy = false;
+  bool _wasEnrolled = false;
   DateTime? _lastHome;
   static const Duration _homeEvery = Duration(minutes: 1);
   String? problem;
@@ -119,6 +120,7 @@ class OverlayHost extends ChangeNotifier {
     } catch (e) {
       companionLog('could not read the overlay switch (${e.runtimeType})');
     }
+    _wasEnrolled = companion.enrolled;
     _apply();
     notifyListeners();
   }
@@ -128,7 +130,11 @@ class OverlayHost extends ChangeNotifier {
   }
 
   void _onCompanion() {
-    if (!companion.enrolled && (_switch || _ageSex)) {
+    if (companion.enrolled) _wasEnrolled = true;
+    // Only on a real transition from linked to not linked (unlinked, or the
+    // token was wiped), never on the not-yet-loaded state at start-up.
+    if (_wasEnrolled && !companion.enrolled && (_switch || _ageSex)) {
+      _wasEnrolled = false;
       // Unlinked or token wiped: forget this runner's overlay locally. The
       // server side goes with the companion's own delete.
       _switch = false;

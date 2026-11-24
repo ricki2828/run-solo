@@ -78,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<_HomeData>? _data;
   PermissionSnapshot? _perms;
   HistoryStore? _history;
+  BlockPlanController? _plans;
 
   /// The event row shows only once a course exists (A10.4, K1).
   static bool _hasEventCourse(LiveContextSource live) => live.hasEventCourse;
@@ -107,6 +108,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _history?.derivedChanged.removeListener(_onDerivedChanged);
       _history = history..derivedChanged.addListener(_onDerivedChanged);
     }
+    // A changed plan goes to the overlay's week strip (when it is on).
+    final plans = AppServices.of(context).plans;
+    if (_plans != plans) {
+      _plans?.removeListener(_onPlansChanged);
+      _plans = plans..addListener(_onPlansChanged);
+    }
     _refresh();
   }
 
@@ -114,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _history?.derivedChanged.removeListener(_onDerivedChanged);
+    _plans?.removeListener(_onPlansChanged);
     super.dispose();
   }
 
@@ -310,6 +318,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _openPlan() async {
     await Navigator.of(context).pushNamed(Routes.plan);
     if (mounted) setState(_refresh);
+  }
+
+  void _onPlansChanged() {
+    if (mounted) unawaited(_syncOverlay(AppServices.of(context), force: true));
   }
 
   /// The overlay's Home sync: send what is queued, fetch, then feed the

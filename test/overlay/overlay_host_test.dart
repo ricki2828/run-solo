@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/platform/transfer_gateway.dart';
 import 'package:run_solo/state/companion.dart';
+import 'package:run_solo/state/intervals_icu.dart';
 import 'package:run_solo/state/overlay_flags.dart';
 import 'package:run_solo/state/overlay_host.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
@@ -105,6 +107,47 @@ void main() {
         expect(rig.host.problem, isNotNull);
       },
     );
+  });
+
+  group('start-up and unlinking', () {
+    test(
+      'the not-yet-loaded companion does not make the host forget',
+      () async {
+        final srv = FakeOverlayServer();
+        final store = MemorySecretStore()
+          ..values[CompanionController.tokenName] = 'tok-123'
+          ..values[CompanionController.consentName] = '4'
+          ..values[OverlayHost.switchName] = '1';
+        final ctl = CompanionController(
+          store: store,
+          transfer: FakeTransferGateway(),
+          client: CompanionClient(
+            baseUrl: 'https://c.test',
+            http: rigHttp(srv),
+          ),
+        );
+        final dir = Directory.systemTemp.createTempSync('overlay_start_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final host = OverlayHost(companion: ctl, dataDir: dir);
+        addTearDown(host.dispose);
+        await host.load();
+        ctl.notifyListeners();
+        await ctl.load();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(store.values[OverlayHost.switchName], '1');
+      },
+    );
+
+    test('unlinking forgets the switch and the local copy', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      expect(File('${rig.dir.path}/overlay_state.json').existsSync(), isTrue);
+      await rig.companion.deleteEverything();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(rig.secrets.values.containsKey(OverlayHost.switchName), isFalse);
+      expect(File('${rig.dir.path}/overlay_state.json').existsSync(), isFalse);
+      expect(rig.host.on, isFalse);
+    });
   });
 
   group('token handling (B6)', () {
