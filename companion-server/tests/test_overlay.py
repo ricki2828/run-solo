@@ -466,3 +466,35 @@ def test_b5a_the_14_day_checkin_purge_leaves_habits_alone(oc):
         c.execute("UPDATE users SET last_run_utc=? WHERE id=?", (iso(T0), oc.uid))
     oc.svc.purge(T0)
     assert q(oc, "SELECT COUNT(*) n FROM daily_habits")[0]["n"] == 1
+
+
+# ================================================================= coach: get_checkins carries a 28-d habits block while the overlay is on
+def test_coach_get_checkins_has_habits_only_while_the_overlay_is_on(oc):
+    from companion.coach.tools import ReadTools
+    import json as _json
+    schemas = _json.load(open(oc.svc.s.coach_dir + "/tools.json"))
+    schemas = schemas["tools"] if isinstance(schemas, dict) else schemas
+    y = today_of(oc) - timedelta(days=1)
+    tools = ReadTools(oc.svc, schemas, oc.uid, now_utc())
+    assert "habits" not in tools.get_checkins()
+    on(oc)
+    h = auth(oc.token)
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-nnnn01", y, "food", "no"), edit("op-nnnn02", y, "alcohol", "lot"),
+                                                  edit("op-nnnn03", y, "sleep", None)]}, headers=h)
+    with db.tx(oc.svc.s.db_path) as c:   # older than 28 days: left out
+        c.execute("INSERT INTO daily_habits VALUES (?,?,?,?,?, 'run', NULL, 9)", (oc.uid, (y - timedelta(days=40)).isoformat(), "food", "yes", iso(now_utc())))
+    got = ReadTools(oc.svc, schemas, oc.uid, now_utc()).get_checkins()["habits"]
+    assert got["days"] == [{"day": y.isoformat(), "weekday": got["days"][0]["weekday"], "food": "no", "alcohol": "lot"}]
+    assert "unknown" in got["meaning"]["missing"]
+    oc.delete("/v1/overlay", headers=h)
+    assert "habits" not in ReadTools(oc.svc, schemas, oc.uid, now_utc()).get_checkins()
+
+
+def test_tools_json_mentions_the_habits_block():
+    import json as _json
+    import os as _os
+    p = _os.path.join(_os.path.dirname(__file__), "..", "..", "coach", "tools.json")
+    d = _json.load(open(p))
+    tools = d["tools"] if isinstance(d, dict) else d
+    desc = next(t["description"] for t in tools if t["name"] == "get_checkins")
+    assert "habits" in desc and "28 days" in desc

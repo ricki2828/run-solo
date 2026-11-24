@@ -97,7 +97,7 @@ def fixture_db(tmp_path):
         con.execute("INSERT INTO users (id, channel, chat_ref, created_at, consent_at, checkin_consent, tester_no, paused, ops_paused) "
                     "VALUES (?,?,?,?,?,?,?,?,?)", (uid, "telegram", "ref" + uid, common.iso(joined), common.iso(joined), consent, n,
                                                    kw.get("paused", 0), kw.get("ops_paused", 0)))
-        con.execute("INSERT INTO devices VALUES (?,?,?)", ("h" + uid, uid, common.iso(joined)))
+        con.execute("INSERT INTO devices (token_hash, user_id, created_at) VALUES (?,?,?)", ("h" + uid, uid, common.iso(joined)))
 
     user("u1", 1, NOW - timedelta(days=4))                        # no run, day 4: N1
     user("u2", 2, NOW - timedelta(days=12))                       # ran once, silent 10 days: N2
