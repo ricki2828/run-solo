@@ -1,0 +1,391 @@
+"""Fitness overlay, Phase 1 (contract: companion-server/OVERLAY_API.md; spec: eng-review fitness-overlay-p1).
+
+Daily habits (food, sleep, alcohol), the runner's week, the Health Age profile, and the gate. Every gate miss is a 404 at
+the route (B6: the app wipes its token on 401/403). Logs carry counts only, never a habit value.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from collections import defaultdict, deque
+from datetime import date, datetime, timedelta
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field_validator, model_validator
+
+from . import db
+from . import checkin_copy as cc
+from . import default_week as dw
+from .timeutil import iso, now_utc, parse_iso, to_local
+
+log = logging.getLogger("companion")
+
+FORMULA_V = 1
+HABIT_DAYS = 28           # habits returned / read: [M-27, M]
+EDIT_BACK_DAYS = 3        # editable: M-3 .. M-1 (B7)
+EDIT_PAST_CLAMP = timedelta(days=4)
+EDIT_FUTURE_CLAMP = timedelta(minutes=2)
+MAX_EDITS = 20
+MAX_SLOTS = 28
+CALLS_PER_HOUR = 120
+
+ROW_VALUES: dict[str, frozenset[str]] = {
+    "food": frozenset({"yes", "no"}),
+    "sleep": frozenset({"yes", "no"}),
+    "alcohol": frozenset({"none", "few", "lot"}),
+}
+ROWS = ("food", "sleep", "alcohol")
+CLEARED = "cleared"
+OVERLAY_TABLES = ("daily_habits", "week_slots", "overlay_profile", "health_age_daily")
+
+_SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
+_LINKISH = re.compile(r"(https?://|www\.|@|\.(com|net|org|io|xyz)\b)", re.I)
+
+
+# ------------------------------------------------------------------------------------------------- request models
+class OverlayOnIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class HabitEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$")
+    day: date
+    row: Literal["food", "sleep", "alcohol"]
+    value: Literal["yes", "no", "none", "few", "lot"] | None
+    edited_at: datetime
+
+    @field_validator("edited_at")
+    @classmethod
+    def _aware(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("edited_at needs a timezone")
+        return v
+
+
+class HabitsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    edits: list[HabitEdit] = Field(min_length=1, max_length=MAX_EDITS)
+
+
+def _clean_text(v: str | None) -> str | None:
+    if v is None:
+        return v
+    if not _SAFE_TEXT.match(v) or _LINKISH.search(v):
+        raise ValueError("plain text only")
+    return v
+
+
+class WeekSlotIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    slot_id: str = Field(pattern=r"^[a-z0-9_]{1,16}$")
+    date: date
+    kind: Literal["run", "gym", "race_sim", "fixed", "rest"]
+    title: str = Field(min_length=1, max_length=60)
+    size: str | None = Field(default=None, max_length=24)
+    state: Literal["planned", "done", "moved", "skipped"] = "planned"
+
+    _t = field_validator("title", "size")(_clean_text)
+
+
+class WeekPlanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    monday: date
+    slots: list[WeekSlotIn] = Field(max_length=MAX_SLOTS)
+
+    @model_validator(mode="after")
+    def _week(self):
+        if self.monday.weekday() != 0:
+            raise ValueError("monday must be a Monday")
+        end = self.monday + timedelta(days=13)
+        ids = set()
+        for s in self.slots:
+            if not self.monday <= s.date <= end:
+                raise ValueError("slot date outside the two weeks")
+            if s.slot_id in ids:
+                raise ValueError("duplicate slot_id")
+            ids.add(s.slot_id)
+        return self
+
+
+class Vo2In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: StrictFloat | StrictInt = Field(ge=10, le=90)
+    method: Literal["cooper", "vdot"]
+    as_of: date
+
+
+class ProfileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    birth_year: StrictInt | None = None
+    sex: Literal["m", "f"] | None = None
+    vo2: Vo2In | None = None
+
+    @field_validator("birth_year")
+    @classmethod
+    def _year(cls, v):
+        if v is not None and not 1920 <= v <= now_utc().year - 10:
+            raise ValueError("birth_year out of range")
+        return v
+
+    @field_validator("vo2")
+    @classmethod
+    def _not_future(cls, v):
+        if v is not None and v.as_of > (now_utc() + timedelta(days=1)).date():
+            raise ValueError("vo2.as_of is in the future")
+        return v
+
+
+# ------------------------------------------------------------------------------------------------- pure helpers
+def local_today(zone_id: str | None, now: datetime) -> date:
+    return to_local(now, zone_id).date()
+
+
+def editable_days(today: date) -> list[date]:
+    return [today - timedelta(days=k) for k in range(EDIT_BACK_DAYS, 0, -1)]
+
+
+def clamp_edited_at(edited_at: datetime, now: datetime) -> datetime:
+    return min(max(edited_at, now - EDIT_PAST_CLAMP), now + EDIT_FUTURE_CLAMP)
+
+
+def monday_of(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+class UserLimiter:
+    """CALLS_PER_HOUR overlay calls per runner (all overlay routes together). In memory: one uvicorn worker."""
+
+    def __init__(self, n: int = CALLS_PER_HOUR, window_s: int = 3600):
+        self.n, self.w, self.hits = n, window_s, defaultdict(deque)
+        self.lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            q = self.hits[key]
+            while q and q[0] < now - self.w:
+                q.popleft()
+            if len(q) >= self.n:
+                return False
+            q.append(now)
+            return True
+
+
+# ------------------------------------------------------------------------------------------------- the service part
+class Overlay:
+    def __init__(self, svc):
+        self.svc, self.s = svc, svc.s
+
+    # ---- gate
+    def allowlisted(self, u: Any) -> bool:
+        a = self.s.overlay_allowlist
+        return bool(a) and (u["id"] in a or (bool(u["tester_no"]) and f"T{u['tester_no']}" in a)
+                            or f"{u['channel']}:{u['chat_ref']}" in a)
+
+    def available(self, u: Any) -> bool:
+        """Flag on and the runner allowlisted: the app may offer the switch (next_session.overlay)."""
+        return bool(self.s.overlay) and self.allowlisted(u)
+
+    def gate(self, c, uid: str) -> str | None:
+        """None when the overlay is ON for this runner, else why not. Read fresh from the database."""
+        if not self.s.overlay:
+            return "off"
+        u = c.execute("SELECT id, tester_no, channel, chat_ref, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
+        if not u:
+            return "gone"
+        if not self.allowlisted(u):
+            return "allowlist"
+        if not u["overlay_optin"]:
+            return "optin"
+        return None
+
+    def available_for(self, c, uid: str) -> bool:
+        u = c.execute("SELECT id, tester_no, channel, chat_ref FROM users WHERE id=?", (uid,)).fetchone()
+        return bool(u) and self.available(u)
+
+    # ---- switch
+    def turn_on(self, uid: str, now: datetime | None = None) -> bool:
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if not self.available_for(c, uid):
+                return False
+            c.execute("UPDATE users SET overlay_optin=1, last_overlay_at=? WHERE id=?", (iso(now), uid))
+        log.info("overlay on user=%s", uid)
+        return True
+
+    def turn_off(self, uid: str) -> None:
+        """Delete every overlay row and switch off. Works with the flag off too (switching off must always work)."""
+        with db.tx(self.s.db_path) as c:
+            self.delete_rows(c, uid)
+            c.execute("UPDATE users SET overlay_optin=0 WHERE id=?", (uid,))
+        db.checkpoint_truncate(self.s.db_path)
+        log.info("overlay off user=%s", uid)
+
+    @staticmethod
+    def delete_rows(c, uid: str) -> None:
+        for t in OVERLAY_TABLES:
+            c.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
+
+    # ---- habits
+    @staticmethod
+    def upsert_habit(c, uid: str, day: date, row: str, value: str | None, edited_at: datetime, source: str,
+                     op_id: str | None, now: datetime) -> str:
+        """One row, last-write-wins on edited_at (B7). -> applied | stale. A retry of the stored op_id is applied (no write).
+        An equal edited_at: the later arrival wins (a new seq). Value None writes the 'cleared' tombstone."""
+        stored = CLEARED if value is None else value
+        cur = c.execute("SELECT edited_at, op_id FROM daily_habits WHERE user_id=? AND day=? AND row=?",
+                        (uid, day.isoformat(), row)).fetchone()
+        if cur is not None and op_id is not None and cur["op_id"] == op_id:
+            return "applied"
+        at = iso(edited_at)
+        if cur is not None and cur["edited_at"] > at:
+            return "stale"
+        seq = c.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM daily_habits WHERE user_id=?", (uid,)).fetchone()[0]
+        c.execute("INSERT INTO daily_habits (user_id, day, row, value, edited_at, source, op_id, seq) VALUES (?,?,?,?,?,?,?,?) "
+                  "ON CONFLICT(user_id, day, row) DO UPDATE SET value=excluded.value, edited_at=excluded.edited_at, "
+                  "source=excluded.source, op_id=excluded.op_id, seq=excluded.seq WHERE excluded.edited_at >= daily_habits.edited_at",
+                  (uid, day.isoformat(), row, stored, at, source, op_id, seq))
+        c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
+        return "applied"
+
+    def apply_edits(self, uid: str, edits: list[HabitEdit], source: str, now: datetime | None = None) -> dict | None:
+        """POST /v1/overlay/habits. None = gate miss (404)."""
+        now = now or now_utc()
+        results: list[dict] = []
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            today = local_today(zone_id, now)
+            window = set(editable_days(today))
+            for e in edits:
+                if e.day not in window:
+                    results.append({"op_id": e.op_id, "status": "rejected", "reason": "day"})
+                    continue
+                if e.value is not None and e.value not in ROW_VALUES[e.row]:
+                    results.append({"op_id": e.op_id, "status": "rejected", "reason": "value"})
+                    continue
+                st = self.upsert_habit(c, uid, e.day, e.row, e.value, clamp_edited_at(e.edited_at.astimezone(now.tzinfo), now),
+                                       source, e.op_id, now)
+                results.append({"op_id": e.op_id, "status": st})
+            habits = self._habits(c, uid, today)
+        n = {k: sum(1 for r in results if r["status"] == k) for k in ("applied", "stale", "rejected")}
+        log.info("overlay habits user=%s applied=%s stale=%s rejected=%s", uid, n["applied"], n["stale"], n["rejected"])
+        return {"results": results, "habits": habits}
+
+    @staticmethod
+    def _habits(c, uid: str, today: date) -> list[dict]:
+        lo = (today - timedelta(days=HABIT_DAYS - 1)).isoformat()
+        return [{"day": r["day"], "row": r["row"], "value": None if r["value"] == CLEARED else r["value"],
+                 "edited_at": r["edited_at"], "source": r["source"]}
+                for r in c.execute("SELECT day, row, value, edited_at, source FROM daily_habits WHERE user_id=? AND day>=? AND day<=? "
+                                   "ORDER BY day, CASE row WHEN 'food' THEN 0 WHEN 'sleep' THEN 1 ELSE 2 END",
+                                   (uid, lo, today.isoformat()))]
+
+    @staticmethod
+    def day_rows(c, uid: str, day: date) -> dict[str, str]:
+        """The answered rows of one day (cleared = unknown, left out)."""
+        return {r["row"]: r["value"] for r in c.execute(
+            "SELECT row, value FROM daily_habits WHERE user_id=? AND day=? AND value<>?", (uid, day.isoformat(), CLEARED))}
+
+    # ---- week
+    def put_week_plan(self, uid: str, body: WeekPlanIn, now: datetime | None = None) -> int | None:
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            c.execute("DELETE FROM week_slots WHERE user_id=? AND source='app_plan'", (uid,))
+            for s in body.slots:
+                c.execute("INSERT INTO week_slots (user_id, slot_id, week_monday, date, kind, title, size, state, source, filled_by, "
+                          "updated_at) VALUES (?,?,?,?,?,?,?,?,'app_plan','run',?) ON CONFLICT(user_id, slot_id) DO UPDATE SET "
+                          "week_monday=excluded.week_monday, date=excluded.date, kind=excluded.kind, title=excluded.title, "
+                          "size=excluded.size, state=excluded.state, source=excluded.source, filled_by=excluded.filled_by, "
+                          "updated_at=excluded.updated_at",
+                          (uid, s.slot_id, monday_of(s.date).isoformat(), s.date.isoformat(), s.kind, s.title, s.size, s.state,
+                           iso(now)))
+            c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
+        log.info("overlay week plan user=%s slots=%s", uid, len(body.slots))
+        return len(body.slots)
+
+    def _week(self, c, uid: str, zone_id: str, today: date, now: datetime) -> dict:
+        monday = monday_of(today)
+        rows = c.execute("SELECT slot_id, date, kind, title, size, state, source FROM week_slots WHERE user_id=? AND week_monday=? "
+                         "ORDER BY date, slot_id", (uid, monday.isoformat())).fetchall()
+        if rows:
+            return {"monday": monday.isoformat(), "source": "app_plan", "slots": [dict(r) for r in rows]}
+        hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
+        mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
+        slots = []
+        for x in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now):
+            if x.day > monday + timedelta(days=6):
+                break
+            slots.append({"slot_id": f"d{x.day:%Y%m%d}", "date": x.day.isoformat(), "kind": "run",
+                          "title": x.name or cc.WORD.get(x.type, "Run"), "size": f"{dw._km(x.distance_m)} km",
+                          "state": "planned", "source": "default"})
+        return {"monday": monday.isoformat(), "source": "default", "slots": slots}
+
+    # ---- profile
+    def put_profile(self, uid: str, body: ProfileIn, now: datetime | None = None) -> bool:
+        now = now or now_utc()
+        sent = body.model_fields_set
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return False
+            c.execute("INSERT OR IGNORE INTO overlay_profile (user_id, updated_at) VALUES (?,?)", (uid, iso(now)))
+            if "birth_year" in sent:
+                c.execute("UPDATE overlay_profile SET birth_year=? WHERE user_id=?", (body.birth_year, uid))
+            if "sex" in sent:
+                c.execute("UPDATE overlay_profile SET sex=? WHERE user_id=?", (body.sex, uid))
+            if "vo2" in sent:
+                v = body.vo2
+                c.execute("UPDATE overlay_profile SET vo2=?, vo2_method=?, vo2_as_of=? WHERE user_id=?",
+                          (float(v.value) if v else None, v.method if v else None, v.as_of.isoformat() if v else None, uid))
+            c.execute("UPDATE overlay_profile SET updated_at=? WHERE user_id=?", (iso(now), uid))
+            c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
+        log.info("overlay profile user=%s keys=%s", uid, len(sent))
+        return True
+
+    # ---- read
+    def get(self, uid: str, now: datetime | None = None) -> dict | None:
+        """GET /v1/overlay. None = gate miss (404). Computes today's Health Age first if it is not stored yet."""
+        from . import health_age as ha
+        now = now or now_utc()
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+        ha.ensure_today(self.s.db_path, uid, now)
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            today = local_today(zone_id, now)
+            tile, why = ha.tile(c, uid, today)
+            return {"v": 1, "generated_at": iso(now), "today": today.isoformat(),
+                    "editable_days": [d.isoformat() for d in editable_days(today)],
+                    "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now),
+                    "health_age": tile, "why": why, "formula_v": FORMULA_V}
+
+    # ---- export (GET /v1/me)
+    @staticmethod
+    def export(c, uid: str) -> dict:
+        return {
+            "habits": [dict(r) for r in c.execute("SELECT day, row, value, edited_at, source FROM daily_habits WHERE user_id=? "
+                                                  "ORDER BY day, row", (uid,))],
+            "week_slots": [dict(r) for r in c.execute("SELECT slot_id, week_monday, date, kind, title, size, state, source, updated_at "
+                                                      "FROM week_slots WHERE user_id=? ORDER BY date, slot_id", (uid,))],
+            "overlay_profile": next((dict(r) for r in c.execute(
+                "SELECT birth_year, sex, vo2, vo2_method, vo2_as_of, updated_at FROM overlay_profile WHERE user_id=?", (uid,))), None),
+            "health_age": [dict(r) for r in c.execute(
+                "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at FROM health_age_daily "
+                "WHERE user_id=? ORDER BY local_date, formula_v", (uid,))],
+        }
+
+
+def parse_day(s: str) -> date:
+    return date.fromisoformat(s)
+
+
+__all__ = ["Overlay", "HabitsIn", "WeekPlanIn", "ProfileIn", "OverlayOnIn", "UserLimiter", "parse_iso"]

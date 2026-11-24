@@ -48,6 +48,8 @@ from .timeutil import (in_quiet, iso, now_utc, parse_iso, quiet_end_utc, resolve
                        valid_zone, week_key)
 from .writer import Writer, Written, digest_lines
 from .coach.chat import COACH_PAUSED, CoachChat
+from .overlay import Overlay
+from . import health_age as cv_health_age
 from .coach.ext import actions as coach_actions
 
 log = logging.getLogger("companion")
@@ -417,6 +419,7 @@ EXPORTED_TABLES = {
     "feedback": "feedback", "quests": "quests", "inbound_events": "activity", "survey_answers": "survey_answers",
     "ops_sends": "ops_messages", "coach_messages": "coach_chat_30d", "health_flags": "health_flags",
     "coach_memory": "coach_memory", "coach_proposals": "coach_proposals",
+    "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
 }
 NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message content of its own
     "devices": "hashed device tokens", "enrolments": "short-lived sign-up nonces", "outbox": "send queue, ids only",
@@ -436,6 +439,11 @@ NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message con
     "coach_briefings": "the coach's spoken-briefing template for the next planned session: words with slots, never a number",
     "coach_loc_wait": "a waiting 'Share location' request: the kind of care wanted and a time, never a position",
 }
+
+
+# goes_to line while the overlay is on and the coach is on: the coach model reads the habit answers (decision A2).
+HABITS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your daily habit answers "
+                   "(food, sleep, drinks) for the last 28 days, kept while the fitness overlay is on")
 
 
 class RateLimited(Exception):
@@ -464,6 +472,7 @@ class Service(CheckinMixin, MeasureMixin):
         self.media = from_settings(settings.render_socket)  # a socket client only; nothing connects unless media_enabled is on
         db.init(settings.db_path)
         self.coach = CoachChat(self)   # inert unless COMPANION_COACH_CHAT, an allowlist and a compiled skill
+        self.overlay = Overlay(self)   # fitness overlay; inert unless COMPANION_OVERLAY and the overlay allowlist
         self.purge_health_when_off()   # one-off clean-up of notes saved before the health tick existed (idempotent)
 
     def coach_available_for(self, u: dict) -> bool:
@@ -497,17 +506,24 @@ class Service(CheckinMixin, MeasureMixin):
             r = c.execute("SELECT user_id FROM devices WHERE token_hash = ?", (self.token_hash(token),)).fetchone()
         return r["user_id"] if r else None
 
+    def authenticate_device(self, token: str) -> tuple[str, str] | None:
+        """(user id, app) for a device token, or None."""
+        with db.ro(self.s.db_path) as c:
+            r = c.execute("SELECT user_id, app FROM devices WHERE token_hash = ?", (self.token_hash(token),)).fetchone()
+        return (r["user_id"], r["app"] or "run") if r else None
+
     def _mac(self, value: str) -> str:
         return hmac.new(self.s.pepper, value.encode(), hashlib.sha256).hexdigest()
 
-    def enrol_start(self, now: datetime | None = None) -> dict:
-        """The nonce travels through chat; the poll secret never does. Only the app holds both."""
+    def enrol_start(self, now: datetime | None = None, app: str = "run") -> dict:
+        """The nonce travels through chat; the poll secret never does. Only the app holds both. `app` (run | gym) says which
+        app's token the confirm will rotate (B1)."""
         now = now or now_utc()
         nonce = secrets.token_urlsafe(18)
         poll_secret = secrets.token_urlsafe(24)
         with db.tx(self.s.db_path) as c:
-            c.execute("INSERT INTO enrolments (nonce, created_at, expires_at, poll_hash) VALUES (?,?,?,?)",
-                      (nonce, iso(now), iso(now + timedelta(minutes=ENROL_TTL_MIN)), self._mac(poll_secret)))
+            c.execute("INSERT INTO enrolments (nonce, created_at, expires_at, poll_hash, app) VALUES (?,?,?,?,?)",
+                      (nonce, iso(now), iso(now + timedelta(minutes=ENROL_TTL_MIN)), self._mac(poll_secret), app))
         links: dict[str, str] = {}
         if self.s.telegram_bot and "telegram" in self.channels:
             links["telegram"] = f"https://t.me/{self.s.telegram_bot}?start={nonce}"
@@ -550,16 +566,21 @@ class Service(CheckinMixin, MeasureMixin):
                     result = "wrong"
             else:
                 uid = e["user_id"]
+                app = e["app"] or "run"
                 token = secrets.token_urlsafe(32)  # 256 bits; only the keyed hash is stored, and it is never re-readable
-                c.execute("DELETE FROM devices WHERE user_id=?", (uid,))  # re-enrol rotates, but only now
-                c.execute("INSERT INTO devices (token_hash, user_id, created_at) VALUES (?,?,?)",
-                          (self.token_hash(token), uid, iso(now)))
-                # A fresh enrolment starts with weather off on the phone, so the server must match: forget the
-                # switch and any stored area (reinstall, new phone, 401 wipe of the same chat).
-                c.execute("UPDATE users SET weather_optin=0 WHERE id=?", (uid,))
-                c.execute("DELETE FROM convo_area WHERE user_id=?", (uid,))
-                c.execute("UPDATE users SET paused=0, checkin_consent=NULL, consent_version=?, consent_at=?, consent_msg_id=?, chat_name=? WHERE id=?",
-                          (self.s.consent_version, iso(now), e["consent_msg_id"], e["chat_name"], uid))
+                # re-enrol rotates, but only now, and only this app's token (B1: a Gym enrol never revokes Run's)
+                c.execute("DELETE FROM devices WHERE user_id=? AND app=?", (uid, app))
+                c.execute("INSERT INTO devices (token_hash, user_id, created_at, app) VALUES (?,?,?,?)",
+                          (self.token_hash(token), uid, iso(now), app))
+                if app == "run":
+                    # A fresh Run enrolment starts with weather off on the phone, so the server must match: forget the
+                    # switch and any stored area (reinstall, new phone, 401 wipe of the same chat). Run's settings only.
+                    c.execute("UPDATE users SET weather_optin=0 WHERE id=?", (uid,))
+                    c.execute("DELETE FROM convo_area WHERE user_id=?", (uid,))
+                    c.execute("UPDATE users SET paused=0, checkin_consent=NULL, consent_version=?, consent_at=?, consent_msg_id=?, chat_name=? WHERE id=?",
+                              (self.s.consent_version, iso(now), e["consent_msg_id"], e["chat_name"], uid))
+                else:
+                    c.execute("UPDATE users SET chat_name=COALESCE(?, chat_name) WHERE id=?", (e["chat_name"], uid))
                 chat_name = e["chat_name"]
                 c.execute("UPDATE enrolments SET state='claimed', code=NULL WHERE nonce=?", (nonce,))
                 result = "ok"
@@ -1109,6 +1130,8 @@ class Service(CheckinMixin, MeasureMixin):
             coach_props = [dict(r) for r in c.execute("SELECT change, from_day, to_day, label, state, created_at, decided_at "
                                                       "FROM coach_proposals WHERE user_id=? ORDER BY id", (uid,))]
             coach_on = self.coach.gate(c, uid) in (None, "paused")
+            overlay_rows = self.overlay.export(c, uid)
+            overlay_on = self.overlay.gate(c, uid) is None
             shapes = [{"run_id": r["run_id"], "route": json.loads(r["route_json"]) if r["route_json"] else None,
                        "splits": json.loads(r["splits_json"]) if r["splits_json"] else None,
                        "reps": json.loads(r["reps_json"]) if r["reps_json"] else None,
@@ -1128,22 +1151,25 @@ class Service(CheckinMixin, MeasureMixin):
             "runs_received": runs, "run_shapes": shapes, "run_notes": run_notes, "feedback": feedback, "activity": activity, "survey_answers": survey, "memory": memory, "suggestion_outcomes": outcomes,
             "messages_sent_30d": msgs, "areas": areas, "conversation_log": convo, "checkins": checkins, "quests": quests, "ops_messages": ops_msgs,
             "coach_chat_30d": coach_chat, "health_flags": flags, "coach_memory": coach_mem, "coach_proposals": coach_props,
-            "goes_to": [*self._model_recipients(coach_on),
+            **overlay_rows,
+            "goes_to": [*self._model_recipients(coach_on, overlay_on),
                         "Telegram" if u["channel"] == "telegram" else "Meta (WhatsApp Cloud API, keeps messages up to 30 days)",
                         *(["Open-Meteo (a location rounded to about 11 km and a timezone, no identifier)"]
                           if self.s.weather_enabled else [])],
         }
 
-    def _model_recipients(self, coach_on: bool) -> list[str]:
+    def _model_recipients(self, coach_on: bool, overlay_on: bool = False) -> list[str]:
+        # The habits line is separate and only there while the overlay is on (the testers' 14-day check-in copy is untouched).
+        habits = ([HABITS_TO_COACH] if coach_on and overlay_on else [])
         if self.s.llm_backend == "claude-cli":
             # The claude-cli backend (Ricki's own use only): Anthropic's Claude on his Max plan, which is not zero data retention.
             return ["Anthropic (Claude, on the operator's Claude subscription, not zero-data-retention): facts and enumerated "
                     "memory only for cards, no phone number or chat id",
                     *(["Anthropic (Claude, same plan), for the coach chat: your messages, runs, check-ins and run notes "
-                       "(no phone number or chat id)"] if coach_on else [])]
+                       "(no phone number or chat id)"] if coach_on else []), *habits]
         return ["OpenRouter and the model provider (facts and enumerated memory only, no phone number or chat id)",
                 *(["OpenRouter and a zero-data-retention model provider, for the coach chat: your messages, runs, "
-                   "check-ins and run notes (no phone number or chat id)"] if coach_on else [])]
+                   "check-ins and run notes (no phone number or chat id)"] if coach_on else []), *habits]
 
     @staticmethod
     def _picture_facts(media_json: str | None) -> dict | None:
@@ -2349,7 +2375,7 @@ class Service(CheckinMixin, MeasureMixin):
         """Messages other than a run card already sent to this runner on their local day (an operator note is not one)."""
         loc = to_local(now, user["zone_id"]).date()
         lo, hi = cv_ci_at_local(loc, 0, user["zone_id"]), cv_ci_at_local(loc + timedelta(days=1), 0, user["zone_id"])
-        return c.execute("SELECT COUNT(*) FROM cards WHERE user_id=? AND kind NOT IN ('run','ops','ci_week') "
+        return c.execute("SELECT COUNT(*) FROM cards WHERE user_id=? AND kind NOT IN ('run','ops','ci_week','ci_habits') "
                          "AND sent_at>=? AND sent_at<?", (user["id"], iso(lo), iso(hi))).fetchone()[0]
 
     def _day_cap(self, user: dict, kind: str, now: datetime) -> tuple[str, datetime | None] | None:
@@ -2402,7 +2428,9 @@ class Service(CheckinMixin, MeasureMixin):
                 SKIP_WHY.set("check-in would land after its deadline (quiet hours)")
                 return "skipped", None   # a check-in is dropped, never sent late (C2)
             return "defer", until
-        capped = self._day_cap(user, item["kind"], now)
+        # the overlay's habits log is the runner's own opt-in daily entry: it neither counts towards nor is held by the day cap
+        habits = item["kind"] == "ci" and (item["ref"] or "").startswith("habits|")
+        capped = None if habits else self._day_cap(user, item["kind"], now)
         if capped is not None:
             if capped[0] == "skipped":
                 SKIP_WHY.set(f"{item['kind']}: the day's unprompted-message cap is full")
@@ -2693,7 +2721,9 @@ class Service(CheckinMixin, MeasureMixin):
                               (iso(now - timedelta(days=cv_feedback.FEEDBACK_RETENTION_DAYS)),)).rowcount
             c.execute("DELETE FROM feedback_mode WHERE expires_at < ?", (iso(now - timedelta(hours=1)),))
             idle = [r["id"] for r in c.execute(
-                f"SELECT id FROM users WHERE COALESCE(last_run_utc, created_at) < ? AND id NOT IN {replay_hold(now)}",
+                # B5b: overlay use counts as activity. Every MAX argument is non-NULL (multi-argument MAX is NULL if any is).
+                "SELECT id FROM users WHERE MAX(COALESCE(last_run_utc, ''), COALESCE(last_overlay_at, ''), created_at) < ? "
+                f"AND id NOT IN {replay_hold(now)}",
                 (iso(now - timedelta(days=RETENTION_INACTIVE_DAYS)),))]
         if gone:   # old page images of purged answers and feedback must not wait in the WAL (P1)
             db.checkpoint_truncate(self.s.db_path)
@@ -2701,16 +2731,27 @@ class Service(CheckinMixin, MeasureMixin):
             db.hard_delete_user(self.s.db_path, uid)
             log.info("retention-deleted user=%s", uid)
 
+    def tick_overlay(self, now: datetime) -> None:
+        """Health Age once per local day for every runner with the overlay on. Cheap when nobody is on; never sends anything."""
+        if not self.s.overlay:
+            return
+        try:
+            cv_health_age.tick(self.s.db_path, now, self.overlay.gate)
+        except Exception as e:   # never stop the outbox loop for a score
+            log.error("health age tick failed: %s", type(e).__name__)
+
     def tick(self, now: datetime | None = None) -> None:
         now = now or now_utc()
         self.tick_replay_flag(now)
         self.plan_checkins(now)   # before the evening suggestion: a question that is due in the same window goes first
+        self.plan_habits(now)     # fitness overlay: yesterday's habits, from 07:30 (inert unless COMPANION_OVERLAY)
         self.plan_evening(now)
         self.plan_recap(now)
         self.plan_trust(now)
         self.plan_ellis(now)
         self.plan_monthly(now)
         self.run_outbox(now)
+        self.tick_overlay(now)
         with db.tx(self.s.db_path) as c:
             r = c.execute("SELECT value FROM settings WHERE key='last_purge'").fetchone()
             due = not r or parse_iso(r["value"]) < now - timedelta(hours=1)

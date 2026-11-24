@@ -33,8 +33,9 @@ MAX_MOVES = 6
 
 # Slots (C2): when each is planned, how long it stays worth sending, and how long a tap on it still counts.
 SLOTS = ("ready", "today", "postrun", "shape")
-SEND_WINDOW_MIN = {"ready": 75, "today": 90, "postrun": 120, "shape": 120}   # after its due time; a later send is dropped
-TAP_DAYS_AFTER = {"ready": 0, "today": 0, "postrun": 1, "shape": 2}          # local days after its date a tap still counts
+SEND_WINDOW_MIN = {"ready": 75, "today": 90, "postrun": 120, "shape": 120, "habits": 240}   # after its due time; a later send is dropped
+TAP_DAYS_AFTER = {"ready": 0, "today": 0, "postrun": 1, "shape": 2, "habits": 2}          # local days after its date a tap still counts
+HABITS_AT_MIN = 7 * 60 + 30   # the fitness overlay's habits message, for yesterday: max(07:30, quiet-hours end) (B4)
 MIN_RUNS_FOR_START_TIME = 3   # fewer runs than this and the card never states a start time
 TODAY_LEAD_MIN = 15       # the morning card goes this long before the usual start
 TODAY_MIN_LEAD_MIN = 5    # ... and never closer to the start than this (after quiet hours it would arrive too late)
@@ -56,9 +57,13 @@ CODES: dict[str, tuple[str, str]] = {
     "p.sleep": ("postrun", "sleep"), "p.stress": ("postrun", "stress"), "p.heat": ("postrun", "heat"),
     "p.none": ("postrun", "none"),
     "s.3": ("shape", "3"), "s.4": ("shape", "4"), "s.5": ("shape", "5"), "s.away": ("shape", "away"), "s.chg": ("shape", ""),
+    # fitness overlay habits (B4): `ci1:<32hex>:h.a2` is 42 bytes
+    "h.fy": ("h_food", "yes"), "h.fn": ("h_food", "no"), "h.sy": ("h_sleep", "yes"), "h.sn": ("h_sleep", "no"),
+    "h.a0": ("h_alcohol", "none"), "h.a1": ("h_alcohol", "few"), "h.a2": ("h_alcohol", "lot"), "h.ed": ("h_edit", ""),
 }
 CODE_OF = {(k, v): c for c, (k, v) in CODES.items()}
-SLOT_OF_KIND = {"ready": "ready", "today": "today", "why": "today", "undo": "today", "postrun": "postrun", "shape": "shape"}
+SLOT_OF_KIND = {"ready": "ready", "today": "today", "why": "today", "undo": "today", "postrun": "postrun", "shape": "shape",
+                "h_food": "habits", "h_sleep": "habits", "h_alcohol": "habits", "h_edit": "habits"}
 
 
 @dataclass(frozen=True)

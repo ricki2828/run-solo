@@ -34,12 +34,15 @@ CREATE TABLE IF NOT EXISTS users (
   coach_consent_at TEXT,                           -- when the runner agreed to the coach chat in the app (consent 3); NULL = never, or withdrawn
   memory_health_optin INTEGER NOT NULL DEFAULT 0,  -- consent v4 "Keep health notes too" tick (default off); only meaningful at consent >= 4
   memory_sync_optin INTEGER NOT NULL DEFAULT 1,    -- consent v4 training-numbers sync switch (default on); only meaningful at consent >= 4
+  overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT/DELETE /v1/overlay)
+  last_overlay_at TEXT,                            -- last overlay write; the idle purge counts it as activity (B5b)
   UNIQUE (channel, chat_ref)
 );
 CREATE TABLE IF NOT EXISTS devices (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym'))   -- which app holds the token; a confirm rotates only its own app's (B1)
 );
 CREATE TABLE IF NOT EXISTS enrolments (
   nonce TEXT PRIMARY KEY,
@@ -51,7 +54,8 @@ CREATE TABLE IF NOT EXISTS enrolments (
   code TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
   consent_msg_id TEXT,
-  chat_name TEXT
+  chat_name TEXT,
+  app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym'))
 );
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -432,6 +436,60 @@ CREATE TABLE IF NOT EXISTS cost_ledger (
 );
 CREATE INDEX IF NOT EXISTS cost_ledger_ts ON cost_ledger (ts);
 CREATE INDEX IF NOT EXISTS cost_ledger_user ON cost_ledger (user_id, ts);
+-- Fitness overlay (companion.overlay, eng-review fitness-overlay-p1). Only for a runner past the overlay gate (flag, allowlist,
+-- overlay_optin). Kept while the overlay is on: the 14-day check-in purge does not touch these (B5a). DELETE /v1/overlay and
+-- DELETE /v1/me remove them. Exported under habits / week_slots / overlay_profile / health_age. Left out of the backup (B5c pending).
+-- daily_habits: one row per (day, row). day = the local day the food and drink belong to; sleep = the night after day (B7).
+-- value 'cleared' is a tombstone that keeps edited_at, so an older queued edit cannot bring the row back. Readers treat it as unknown.
+CREATE TABLE IF NOT EXISTS daily_habits (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  row TEXT NOT NULL CHECK (row IN ('food','sleep','alcohol')),
+  value TEXT NOT NULL CHECK (value IN ('yes','no','none','few','lot','cleared')),
+  edited_at TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('run','gym','telegram')),
+  op_id TEXT,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day, row)
+);
+-- The runner's week: the app's planned sessions (source app_plan, replaced whole by each PUT /v1/overlay/week-plan, B3).
+CREATE TABLE IF NOT EXISTS week_slots (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slot_id TEXT NOT NULL,
+  week_monday TEXT NOT NULL,
+  date TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('run','gym','race_sim','fixed','rest')),
+  title TEXT NOT NULL,
+  size TEXT,
+  state TEXT NOT NULL CHECK (state IN ('planned','done','moved','skipped')),
+  source TEXT NOT NULL CHECK (source IN ('app_plan','default','coach','manual')),
+  filled_by TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, slot_id)
+);
+CREATE INDEX IF NOT EXISTS week_slots_week ON week_slots (user_id, week_monday);
+-- Age, sex and VO2 for Health Age (B2): sent only while the app's Health Age switch is on; null = not on the server.
+CREATE TABLE IF NOT EXISTS overlay_profile (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  birth_year INTEGER,
+  sex TEXT CHECK (sex IN ('m','f')),
+  vo2 REAL,
+  vo2_method TEXT CHECK (vo2_method IN ('cooper','vdot')),
+  vo2_as_of TEXT,
+  updated_at TEXT NOT NULL
+);
+-- Health Age, computed once per local day and stored; a new formula_v starts a new series and is never recomputed backwards.
+CREATE TABLE IF NOT EXISTS health_age_daily (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  local_date TEXT NOT NULL,
+  formula_v INTEGER NOT NULL,
+  chrono_age REAL,
+  offset_y REAL NOT NULL,
+  health_age REAL,
+  factors_json TEXT NOT NULL,
+  computed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, local_date, formula_v)
+);
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
 -- lose them. A week and a number only, never an id. stop_counts counts STOP messages that paused a runner.
@@ -512,7 +570,8 @@ def init(path: str) -> None:
                 if "duplicate column" not in str(e):
                     raise
         for col, typ in (("tester_no", "INTEGER"), ("ops_paused", "INTEGER NOT NULL DEFAULT 0"), ("ops_paused_reason", "TEXT"),
-                         ("coach_consent_at", "TEXT"), ("memory_health_optin", "INTEGER NOT NULL DEFAULT 0"), ("memory_sync_optin", "INTEGER NOT NULL DEFAULT 1")):
+                         ("coach_consent_at", "TEXT"), ("memory_health_optin", "INTEGER NOT NULL DEFAULT 0"), ("memory_sync_optin", "INTEGER NOT NULL DEFAULT 1"),
+                         ("overlay_optin", "INTEGER NOT NULL DEFAULT 0"), ("last_overlay_at", "TEXT")):
             if col not in cols:  # databases created before the tester rails
                 try:
                     c.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
@@ -525,6 +584,13 @@ def init(path: str) -> None:
             except sqlite3.OperationalError as e:
                 if "duplicate column" not in str(e):
                     raise
+        for tbl in ("devices", "enrolments"):   # B1: which app a token / an enrolment belongs to (existing rows are Run's)
+            if "app" not in {r["name"] for r in c.execute(f"PRAGMA table_info({tbl})")}:
+                try:
+                    c.execute(f"ALTER TABLE {tbl} ADD COLUMN app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym'))")
+                except sqlite3.OperationalError as e:
+                    if "duplicate column" not in str(e):
+                        raise
         c.execute("CREATE INDEX IF NOT EXISTS llm_calls_user ON llm_calls (user_id, ts)")
         c.commit()
         number_testers(c)
