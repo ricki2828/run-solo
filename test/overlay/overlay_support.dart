@@ -224,6 +224,7 @@ Future<OverlayRig> overlayRig({
   FakeOverlayServer? server,
   bool switchedOn = false,
   bool fetch = true,
+  bool memoryStore = false,
 }) async {
   final srv = server ?? FakeOverlayServer();
   final http = FakeCompanionHttp()..handler = srv.handle;
@@ -242,7 +243,12 @@ Future<OverlayRig> overlayRig({
     srv.overlayOn = true;
     await store.write(OverlayHost.switchName, '1');
   }
-  final host = OverlayHost(companion: ctl, dataDir: dir, now: now);
+  final host = OverlayHost(
+    companion: ctl,
+    dataDir: dir,
+    now: now,
+    stateStore: memoryStore ? MemoryOverlayStateStore() : null,
+  );
   await host.load();
   if (switchedOn && fetch) await host.overlay.open();
   return OverlayRig(srv, http, ctl, host, dir);

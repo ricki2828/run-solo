@@ -56,6 +56,7 @@ class OverlayHost extends ChangeNotifier {
     DateTime Function()? now,
     AppSettings Function()? settingsOf,
     OverlayController? overlay,
+    OverlayStateStore? stateStore,
   }) : _now = now ?? DateTime.now,
        _settings = settingsOf,
        overlay =
@@ -67,6 +68,7 @@ class OverlayHost extends ChangeNotifier {
                onUnauthorized: companion.handleUnauthorized,
              ),
              dataDir: dataDir,
+             store: stateStore,
              now: now,
            ) {
     companion.addListener(_onCompanion);

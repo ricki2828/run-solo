@@ -19,7 +19,7 @@ const String kOverlayOffTitle = 'Switch off daily check-in?';
 const String kOverlayOffBody =
     'This deletes your daily answers, your week plan and your Health Age '
     'from your server, and the copy on this phone. The habit history is '
-    'gone for good. Your runs are not touched.';
+    'deleted for good. Your runs are not touched.';
 
 const String kOverlayAgeSexBlurb =
     'Sends your birth year and sex to your server so Health Age can show '

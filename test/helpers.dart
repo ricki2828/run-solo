@@ -19,6 +19,7 @@ import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/target_pace.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/quests/quest_store.dart';
+import 'package:run_solo/state/overlay_host.dart';
 import 'package:run_solo/state/send_runs.dart';
 import 'package:run_solo/state/sessions.dart';
 import 'package:run_solo/state/settings.dart';
@@ -65,9 +66,11 @@ AppServices fakeServices({
   FakePlaceGateway? places,
   List<ExportTarget>? exportTargets,
   CompanionController? companion,
+  OverlayHost? overlay,
   TargetPaceController? targetPaces,
 }) => AppServices.fake(
   companion: companion,
+  overlay: overlay,
   targetPaces: targetPaces,
   places: places,
   exportTargets: exportTargets,
