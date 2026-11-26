@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
@@ -67,7 +69,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<List<RunSummary>>? _runs;
   Future<engine.HomeEstimates?>? _estimates;
   Future<String?>? _raceLine;
@@ -76,11 +78,27 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<_HomeData>? _data;
   PermissionSnapshot? _perms;
   HistoryStore? _history;
+  BlockPlanController? _plans;
 
   /// The event row shows only once a course exists (A10.4, K1).
   static bool _hasEventCourse(LiveContextSource live) => live.hasEventCourse;
 
   DateTime get _now => (widget.now ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the app: send what the overlay queued and fetch (cheap, and
+    // nothing at all while the overlay is off).
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_syncOverlay(AppServices.of(context), force: true));
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -90,12 +108,20 @@ class _HomeScreenState extends State<HomeScreen> {
       _history?.derivedChanged.removeListener(_onDerivedChanged);
       _history = history..derivedChanged.addListener(_onDerivedChanged);
     }
+    // A changed plan goes to the overlay's week strip (when it is on).
+    final plans = AppServices.of(context).plans;
+    if (_plans != plans) {
+      _plans?.removeListener(_onPlansChanged);
+      _plans = plans..addListener(_onPlansChanged);
+    }
     _refresh();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _history?.derivedChanged.removeListener(_onDerivedChanged);
+    _plans?.removeListener(_onPlansChanged);
     super.dispose();
   }
 
@@ -117,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
     services.permissions.status().then((p) {
       if (mounted) setState(() => _perms = p);
     });
+    unawaited(_syncOverlay(services));
     // The coach's next session, quietly: nothing shows if it fails.
     final companion = services.companion;
     if (companion != null) {
@@ -293,6 +320,50 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(_refresh);
   }
 
+  void _onPlansChanged() {
+    if (mounted) unawaited(_syncOverlay(AppServices.of(context), force: true));
+  }
+
+  /// The overlay's Home sync: send what is queued, fetch, then feed the
+  /// server the plan and the VO2 estimate. Quiet: a failure shows nothing.
+  Future<void> _syncOverlay(AppServices services, {bool force = false}) async {
+    final host = services.overlay;
+    if (host == null) return;
+    try {
+      await services.companion?.load();
+      await host.load();
+      await services.companion?.refreshNext();
+      final data = await _data;
+      if (!mounted) return;
+      engine.BlockView? view;
+      if (data != null && !data.failed) {
+        final settings = services.settings.settings;
+        view =
+            PlanContext(
+              runs: data.runs,
+              scores: data.scores,
+              now: _now,
+              maxHr: services.maxHr.maxHr,
+            ).view(
+              services.plans.plan,
+              loadDismissed: LoadDismissal.dismissed(settings, _now),
+            );
+      }
+      // No data (or a failed read) with a plan on file is not "no plan":
+      // leave the server's week as it is.
+      final planKnown =
+          services.plans.plan == null || (data != null && !data.failed);
+      await host.onHome(
+        planKnown: planKnown,
+        plan: view,
+        hero: services.live?.fitnessHero(),
+        force: force,
+      );
+    } catch (e) {
+      debugPrint('overlay: home sync failed (${e.runtimeType})');
+    }
+  }
+
   void _openRun(RunSummary r) {
     Navigator.of(context).pushNamed(
       r.isFourByFour ? Routes.verdict : Routes.runDetail,
@@ -458,6 +529,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 Navigator.of(context)
                                     .pushNamed(Routes.settings),
                           ),
+                          // The daily check-in (about yesterday) and the week
+                          // strip sit above the coach's card; nothing at all
+                          // unless the overlay is on (opt-in, owner-only).
+                          if (services.overlay != null) ...[
+                            OverlayHomeSlot(
+                              host: services.overlay!,
+                              part: OverlayPart.checkin,
+                            ),
+                            OverlayHomeSlot(
+                              host: services.overlay!,
+                              part: OverlayPart.week,
+                            ),
+                          ],
                           // Coach "next session" sits right under the hero
                           // (UI review finding 11); empty when there is none.
                           if (services.companion != null)
@@ -467,6 +551,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                 controller: services.companion!,
                                 now: _now,
                               ),
+                            ),
+                          if (services.overlay != null)
+                            OverlayHomeSlot(
+                              host: services.overlay!,
+                              part: OverlayPart.health,
                             ),
                           const SizedBox(height: Space.x16),
                           _GetBetter(

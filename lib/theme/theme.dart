@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'overlay_look.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
@@ -49,7 +50,7 @@ ThemeData runSoloTheme({Brightness brightness = Brightness.light}) {
     fontFamily: RunSoloType.ui,
     textTheme: RunSoloType.textTheme(t.inkPrimary, t.inkSecondary),
     dividerColor: t.lineHair,
-    extensions: [t],
+    extensions: [t, overlayThemeFor(t)],
     appBarTheme: AppBarTheme(
       backgroundColor: t.bgBase,
       foregroundColor: t.inkPrimary,

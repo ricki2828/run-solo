@@ -137,6 +137,9 @@ jobs:
       - name: run_engine deps (flutter analyze from the root also analyzes the package)
         working-directory: packages/run_engine
         run: dart pub get
+      - name: supreme_overlay deps (the shared overlay package has its own tests)
+        working-directory: packages/supreme_overlay
+        run: flutter pub get
       - name: Pigeon output is committed and current
         run: |
           dart run pigeon --input pigeons/platform_api.dart
@@ -145,7 +148,7 @@ jobs:
         # Generated Pigeon output is excluded: it is checked for drift above, not formatted.
         run: |
           dart format --output=none --set-exit-if-changed \
-            lib/main.dart lib/screens lib/theme lib/platform/platform.dart test pigeons packages/run_engine
+            lib/main.dart lib/screens lib/theme lib/platform/platform.dart test pigeons packages/run_engine packages/supreme_overlay
       - name: Event names come from the flavour config (K1 trademark rule)
         run: python3 tools/check_event_names.py
       - name: Analyze
@@ -155,6 +158,9 @@ jobs:
       - name: run_engine tests
         working-directory: packages/run_engine
         run: dart test
+      - name: supreme_overlay tests (no URLs, secrets or host imports; models, outbox, widgets)
+        working-directory: packages/supreme_overlay
+        run: flutter test
       - name: Render goldens (artifact; commit into test/golden/goldens to enable the golden tests)
         # The aarch64 dev host cannot render them; this Linux runner is the
         # reference. Never fails the job, and still runs when a golden test

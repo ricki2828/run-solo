@@ -629,6 +629,7 @@ class CoachNext {
     this.supportsGoalTarget = false,
     this.supportsGoalEased = false,
     this.supportsPbTime = false,
+    this.overlayAvailable = false,
   });
   final CoachSession? session;
   final CoachLine? line;
@@ -666,6 +667,11 @@ class CoachNext {
   /// it a pb is only sent for a run that is that distance.
   final bool supportsPbTime;
 
+  /// The server offers the daily check-in and Health Age overlay to this
+  /// runner (`"overlay": true`; the key is absent otherwise). Only then does
+  /// Settings show the switch. Says nothing about whether it is switched on.
+  final bool overlayAvailable;
+
   bool get isEmpty => session == null && line == null;
 
   /// Null when the body is not a version-1 reply.
@@ -687,6 +693,7 @@ class CoachNext {
       supportsGoalTarget: j['accepts_goal_target'] == true,
       supportsGoalEased: j['accepts_goal_eased'] == true,
       supportsPbTime: j['accepts_pb_time'] == true,
+      overlayAvailable: j['overlay'] == true,
     );
   }
 }
@@ -1503,6 +1510,11 @@ class CompanionController extends ChangeNotifier {
       companionLog('consent sync failed (${e.runtimeType})', secrets: [t]);
     }
   }
+
+  /// The server offers the fitness overlay to this runner. Not tied to
+  /// [coachNext], which is null on a day with no session and no coach line.
+  bool get overlayOffered =>
+      enrolled && consentCurrent && (_coachNext?.overlayAvailable ?? false);
 
   /// What Home shows from the coach; null when there is nothing to show
   /// (companion off, not linked, not agreed, offline with no cache, error).
@@ -2354,6 +2366,10 @@ class CompanionController extends ChangeNotifier {
     notifyListeners();
     return false;
   }
+
+  /// A feature that called the server with this token got a 401: the same
+  /// handling as every call above (the token and its settings are wiped).
+  Future<void> handleUnauthorized() => _wipe();
 
   Future<void> _wipe() async {
     _attempt++;

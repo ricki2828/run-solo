@@ -28,3 +28,4 @@ export 'lane_block.dart';
 export 'pack_hero.dart';
 export 'streak_card.dart';
 export 'story_button.dart';
+export 'overlay_slots.dart';

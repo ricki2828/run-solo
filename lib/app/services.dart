@@ -22,6 +22,7 @@ import '../platform/pigeon_gateway.dart';
 import '../platform/transfer_gateway.dart';
 import '../state/block_plan.dart';
 import '../state/companion.dart';
+import '../state/overlay_host.dart';
 import '../state/courses.dart';
 import '../state/progress/seen_moments_store.dart';
 import '../state/quests/quest_build.dart' show kQuestsEnabled;
@@ -87,6 +88,7 @@ class AppServices {
     this.live,
     this.topo,
     this.companion,
+    this.overlay,
     PlaceGateway? placeGateway,
     List<ExportTarget>? exportTargets,
     Future<Directory> Function()? tempDir,
@@ -354,6 +356,11 @@ class AppServices {
   /// only), which hides every companion surface.
   final CompanionController? companion;
 
+  /// The daily check-in, week strip and Health Age (Run's side of the fitness
+  /// overlay); null when there is no companion. Shows nothing until the server
+  /// offers it and the runner switches it on.
+  final OverlayHost? overlay;
+
   /// The live compare's context at Start (LC1); null in tests and the fake
   /// APK. Only used when `kLiveCompare` is on (the default).
   final LiveContextSource? live;
@@ -555,6 +562,7 @@ class AppServices {
     PlaceGateway? places,
     List<ExportTarget>? exportTargets,
     CompanionController? companion,
+    OverlayHost? overlay,
     TargetPaceController? targetPaces,
   }) {
     final rec = recorder ?? FakeRecorderGateway(autoTick: true, now: now);
@@ -604,6 +612,7 @@ class AppServices {
       weather: weather,
       topo: topo,
       companion: companion,
+      overlay: overlay,
       placeGateway: places,
       tempDir: () async => Directory.systemTemp,
       exportTargets:
@@ -686,6 +695,15 @@ class AppServices {
             ),
       transfer: transfer,
       companion: companion,
+      // Not under state/: that folder is in the Auto Backup rules, and the
+      // daily answers are meant to live only on the runner's own server.
+      overlay: companion == null
+          ? null
+          : OverlayHost(
+              companion: companion,
+              dataDir: Directory('${support.path}/overlay'),
+              settingsOf: () => settings.settings,
+            ),
       health: PigeonHealthGateway(),
       storage: PigeonStorageGateway(),
       placeGateway: PigeonPlaceGateway(),
