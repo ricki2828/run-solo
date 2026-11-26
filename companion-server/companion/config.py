@@ -44,6 +44,7 @@ def _url_index(v: str | None) -> int:
 
 DEFAULT_TEST_END = "2026-12-15"
 LLM_BACKENDS = ("openrouter", "claude-cli")
+DEFAULT_LLM_BACKEND = "claude-cli"   # matches the published privacy page; see Settings.llm_backend
 CLI_TIMEOUTS = {"llm_timeout_s": 30.0, "coach_screen_timeout_s": 20.0, "coach_turn_timeout_s": 60.0,
                 "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
 
@@ -124,8 +125,11 @@ class Settings:
 
     openrouter_key: str | None = field(default=None, repr=False)
     openrouter_url: str = "https://openrouter.ai/api/v1"
-    # COMPANION_LLM_BACKEND: "openrouter" (default) or "claude-cli" (the companion-llm sidecar runs `claude -p` on Ricki's
-    # Max login; companion/llm.py). Max is for Ricki's own use: with other runners on the coach, go back to openrouter.
+    # COMPANION_LLM_BACKEND: "claude-cli" (the deployed default since 24-Nov: the companion-llm sidecar runs `claude -p` on
+    # Ricki's Max login; companion/llm.py) or "openrouter" (must be set explicitly). The published privacy page and the app's
+    # consent copy say Anthropic via the owner's subscription, so dropping the env var must not silently move to OpenRouter.
+    # Max is for Ricki's own use: before other runners join, set openrouter AND re-publish the page and app copy first.
+    # The field default below stays "openrouter" only for directly built Settings (tests); from_env is the deployed path.
     llm_backend: str = "openrouter"
     llm_socket: str = "~/companion-data/llm/llm.sock"
     model: str = "anthropic/claude-haiku-4.5"
@@ -265,7 +269,7 @@ class Settings:
         key = e.get("COMPANION_OPENROUTER_KEY")
         if not key and _flag(e.get("COMPANION_ALLOW_SHARED_KEY")):
             key = e.get("OPENROUTER_API_KEY")  # dogfood only
-        backend = (e.get("COMPANION_LLM_BACKEND") or "openrouter").strip().lower()
+        backend = (e.get("COMPANION_LLM_BACKEND") or DEFAULT_LLM_BACKEND).strip().lower()
         if backend not in LLM_BACKENDS:
             raise RuntimeError(f"COMPANION_LLM_BACKEND must be one of {', '.join(LLM_BACKENDS)}")
         # A cold `claude -p` takes 3-8 s (measured 23-Nov), so the OpenRouter timeouts (screen 5 s, cards 8 s) would fail

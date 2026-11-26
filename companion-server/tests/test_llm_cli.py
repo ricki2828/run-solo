@@ -287,12 +287,16 @@ def test_socket_down_is_llm_unavailable_with_a_breaker_and_no_retry(tmp_path, mo
     llm.reset()
 
 
-def test_openrouter_stays_the_default_backend_and_unknown_backends_fail_loudly():
+def test_claude_cli_is_the_default_backend_and_unknown_backends_fail_loudly():
+    """24-Nov: the privacy page and the app copy say Anthropic via the owner's subscription, so an unset (or empty)
+    COMPANION_LLM_BACKEND must mean claude-cli; OpenRouter only when asked for by name."""
     env = {"COMPANION_PEPPER": "p" * 20}
-    s = Settings.from_env(env)
+    for e in (env, {**env, "COMPANION_LLM_BACKEND": ""}):
+        c = Settings.from_env(e)
+        assert c.llm_backend == "claude-cli" and c.llm_ready and c.llm_label.startswith("claude-cli")
+        assert c.coach_screen_timeout_s >= 15 and c.llm_timeout_s >= 20 and c.coach_job_deadline_s >= 120
+    s = Settings.from_env({**env, "COMPANION_LLM_BACKEND": "openrouter"})
     assert s.llm_backend == "openrouter" and s.coach_screen_timeout_s == 5.0 and not s.llm_ready
-    c = Settings.from_env({**env, "COMPANION_LLM_BACKEND": "claude-cli"})
-    assert c.llm_ready and c.coach_screen_timeout_s >= 15 and c.llm_timeout_s >= 20 and c.coach_job_deadline_s >= 120
     with pytest.raises(RuntimeError):
         Settings.from_env({**env, "COMPANION_LLM_BACKEND": "anthropic-api"})
 
