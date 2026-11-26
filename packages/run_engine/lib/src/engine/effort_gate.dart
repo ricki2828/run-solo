@@ -72,10 +72,7 @@ abstract final class VoEffortGate {
     if (avg == null) return null;
     if (avg >= hardHrFraction * maxHr) return true;
     if (e.avgHr == null) {
-      final km = [
-        for (final h in e.kmHr)
-          if (h != null) h,
-      ];
+      final km = [for (final h in e.kmHr) ?h];
       if (km.isNotEmpty) {
         final hi = km.where((h) => h >= zone4From * maxHr).length;
         if (hi / km.length >= zoneShare) return true;
