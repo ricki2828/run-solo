@@ -92,6 +92,11 @@ class OverlayHost extends ChangeNotifier {
   static const String vo2SentName = 'companion_overlay_vo2_sent';
   static const String profileSentName = 'companion_overlay_profile_sent';
 
+  /// Set when Health Age went off (or its data went missing) and the nulls
+  /// have not yet reached the server; kept until a PUT returns ok.
+  static const String profileNullPendingName =
+      'companion_overlay_profile_null_pending';
+
   bool _switch = false;
   bool _ageSex = false;
   bool _loaded = false;
@@ -102,8 +107,7 @@ class OverlayHost extends ChangeNotifier {
   String? problem;
 
   /// The server offers the overlay to this runner.
-  bool get available =>
-      companion.enrolled && (companion.coachNext?.overlayAvailable ?? false);
+  bool get available => companion.overlayOffered;
 
   /// Available and the runner switched it on.
   bool get on => available && _switch;
@@ -152,6 +156,7 @@ class OverlayHost extends ChangeNotifier {
       planSentName,
       vo2SentName,
       profileSentName,
+      profileNullPendingName,
     ]) {
       try {
         await companion.store.delete(n);
@@ -200,14 +205,25 @@ class OverlayHost extends ChangeNotifier {
 
   /// Settings sub-switch; reachable only while [kOverlaySendsAgeSex].
   Future<void> setAgeSex(bool value) async {
-    if (!kOverlaySendsAgeSex || !on) return;
-    _ageSex = value;
-    await companion.store.write(ageSexName, value ? '1' : '0');
-    // On: forget what was sent so the first send always happens. Off: keep it,
-    // so the nulls differ from it and go out (the server then deletes both).
-    if (value) await companion.store.delete(profileSentName);
-    notifyListeners();
-    await syncProfile();
+    if (!kOverlaySendsAgeSex || !on || _busy) return;
+    _busy = true;
+    try {
+      _ageSex = value;
+      await companion.store.write(ageSexName, value ? '1' : '0');
+      if (value) {
+        // The first send always happens.
+        await companion.store.delete(profileSentName);
+        await companion.store.delete(profileNullPendingName);
+      } else {
+        // Off: the nulls go out until the server has said ok.
+        await companion.store.write(profileNullPendingName, '1');
+      }
+      notifyListeners();
+      await syncProfile();
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
   // ---------------------------------------------------------- Home sync
@@ -217,6 +233,7 @@ class OverlayHost extends ChangeNotifier {
   Future<void> onHome({
     engine.BlockView? plan,
     engine.FitnessHero? hero,
+    bool planKnown = true,
     bool force = false,
   }) async {
     if (!on) return;
@@ -225,7 +242,7 @@ class OverlayHost extends ChangeNotifier {
     if (!force && last != null && _now().difference(last) < _homeEvery) return;
     _lastHome = _now();
     await overlay.resume();
-    await syncPlan(plan);
+    if (planKnown) await syncPlan(plan);
     await syncVo2(hero);
     await syncProfile();
   }
@@ -250,6 +267,9 @@ class OverlayHost extends ChangeNotifier {
     // Same plan, new day: only the date part differs, resend once a day.
     final o = await overlay.client.putWeekPlan(dayKey(monday), slots);
     if (o == OverlayOutcome.ok) {
+      await companion.store.write(planSentName, key);
+    } else if (o == OverlayOutcome.refused) {
+      // A 422 will be a 422 again for the same plan: do not send it every pass.
       await companion.store.write(planSentName, key);
     } else if (o == OverlayOutcome.off) {
       await overlay.markServerOff();
@@ -289,12 +309,38 @@ class OverlayHost extends ChangeNotifier {
     return out.take(28).toList();
   }
 
-  static String _clip(String s, int n) => s.length <= n ? s : s.substring(0, n);
+  /// At most [n] characters, never cutting a surrogate pair in half.
+  static String _clip(String s, int n) {
+    if (s.length <= n) return s;
+    var end = n;
+    final last = s.codeUnitAt(end - 1);
+    if (last >= 0xD800 && last <= 0xDBFF) end--;
+    return s.substring(0, end);
+  }
 
   /// `vo2` from [engine.FitnessHero], when it changed.
-  Future<void> syncVo2(engine.FitnessHero? hero) => hero == null
-      ? Future.value()
-      : sendVo2(vo2: hero.vo2, sourceLabel: hero.sourceLabel, asOf: hero.asOf);
+  Future<void> syncVo2(engine.FitnessHero? hero) async {
+    if (hero != null) {
+      return sendVo2(
+        vo2: hero.vo2,
+        sourceLabel: hero.sourceLabel,
+        asOf: hero.asOf,
+      );
+    }
+    // No estimate any more: clear the server's copy once (`null` deletes it).
+    if (!on) return;
+    String? sent;
+    try {
+      sent = await companion.store.read(vo2SentName);
+    } catch (_) {}
+    if (sent == null) return;
+    final o = await overlay.client.putProfile({'vo2': null});
+    if (o == OverlayOutcome.ok) {
+      await companion.store.delete(vo2SentName);
+    } else if (o == OverlayOutcome.off) {
+      await overlay.markServerOff();
+    }
+  }
 
   /// Sends the VO2 estimate when its value, method or date changed. The
   /// Cooper test is `cooper`; every run-derived estimate is `vdot`.
@@ -318,37 +364,56 @@ class OverlayHost extends ChangeNotifier {
     final o = await overlay.client.putProfile({
       'vo2': {'value': value, 'method': method, 'as_of': dayKey(day)},
     });
-    if (o == OverlayOutcome.ok) await companion.store.write(vo2SentName, key);
+    if (o == OverlayOutcome.ok) {
+      await companion.store.write(vo2SentName, key);
+      await overlay.refresh();
+    } else if (o == OverlayOutcome.off) {
+      await overlay.markServerOff();
+    }
   }
 
   /// Birth year and sex, only behind [kOverlaySendsAgeSex] and its own
-  /// switch. Switching the sub-switch off sends nulls once.
+  /// switch. Switch off, or a birth year or sex that went missing, sends
+  /// nulls (the server then deletes both and every Health Age snapshot) and
+  /// keeps trying until the server says ok.
   Future<void> syncProfile() async {
     if (!on || !kOverlaySendsAgeSex) return;
     final s = _settings?.call();
+    String? sent;
+    var nullPending = false;
+    try {
+      sent = await companion.store.read(profileSentName);
+      nullPending = await companion.store.read(profileNullPendingName) == '1';
+    } catch (_) {}
+    final sex = switch (s?.profileSex) {
+      ProfileSex.male => 'm',
+      ProfileSex.female => 'f',
+      _ => null,
+    };
+    final by = s?.birthYear;
     final Map<String, Object?> body;
-    if (ageSexOn && s != null) {
-      final sex = switch (s.profileSex) {
-        ProfileSex.male => 'm',
-        ProfileSex.female => 'f',
-        _ => null,
-      };
-      final by = s.birthYear;
-      if (sex == null || by == null) return;
+    if (ageSexOn && sex != null && by != null) {
       body = {'birth_year': by, 'sex': sex};
     } else {
       body = {'birth_year': null, 'sex': null};
+      // Nothing was ever sent and nothing is pending: nothing to delete.
+      final sentData =
+          sent != null &&
+          sent.contains('"birth_year":') &&
+          !sent.contains('"birth_year":null');
+      if (!nullPending && !sentData) return;
     }
     final key = jsonEncode(body);
-    String? sent;
-    try {
-      sent = await companion.store.read(profileSentName);
-    } catch (_) {}
-    if (sent == key) return;
-    if (sent == null && !ageSexOn) return;
+    if (sent == key && !nullPending) return;
     final o = await overlay.client.putProfile(body);
     if (o == OverlayOutcome.ok) {
       await companion.store.write(profileSentName, key);
+      if (body['birth_year'] == null) {
+        await companion.store.delete(profileNullPendingName);
+      }
+      await overlay.refresh();
+    } else if (o == OverlayOutcome.off) {
+      await overlay.markServerOff();
     }
   }
 

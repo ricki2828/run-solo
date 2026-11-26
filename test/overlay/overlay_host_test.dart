@@ -19,6 +19,17 @@ void main() {
   });
 
   group('availability', () {
+    test('a day with no session and no coach line still offers it', () async {
+      final rig = await overlayRig(
+        server: FakeOverlayServer(emptyNext: true),
+        switchedOn: true,
+      );
+      addTearDown(rig.dispose);
+      expect(rig.companion.coachNext, isNull);
+      expect(rig.host.available, isTrue);
+      expect(rig.host.on, isTrue);
+    });
+
     test('no "overlay" key: nothing is offered, nothing is on', () async {
       final rig = await overlayRig(server: FakeOverlayServer(offered: false));
       addTearDown(rig.dispose);
@@ -117,7 +128,7 @@ void main() {
         final srv = FakeOverlayServer();
         final store = MemorySecretStore()
           ..values[CompanionController.tokenName] = 'tok-123'
-          ..values[CompanionController.consentName] = '5'
+          ..values[CompanionController.consentName] = '4'
           ..values[OverlayHost.switchName] = '1';
         final ctl = CompanionController(
           store: store,
@@ -316,6 +327,56 @@ void main() {
         expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(2));
       },
     );
+  });
+
+  group('age and sex: nulls are retried until the server says ok', () {
+    test('a failed null PUT is sent again on the next pass', () async {
+      final rig = await overlayRig(
+        switchedOn: true,
+        settingsOf: () =>
+            const AppSettings(birthYear: 1982, profileSex: ProfileSex.male),
+      );
+      addTearDown(rig.dispose);
+      await rig.host.setAgeSex(true);
+      final plain = rig.server.handle;
+      rig.http.handler = (r) =>
+          r.method == 'PUT' && r.uri.path == '/v1/overlay/profile'
+          ? const CompanionReply(503, '')
+          : plain(r);
+      await rig.host.setAgeSex(false);
+      rig.http.handler = plain;
+      await rig.host.syncProfile();
+      final bodies = [
+        for (final r in rig.server.to('PUT', '/v1/overlay/profile'))
+          utf8.decode(r.body!),
+      ];
+      expect(bodies.last, contains('"birth_year":null'));
+      await rig.host.syncProfile();
+      expect(
+        rig.server.to('PUT', '/v1/overlay/profile').length,
+        bodies.length,
+        reason: 'once the server said ok, no more sends',
+      );
+    });
+
+    test('birth year or sex gone missing while on sends nulls', () async {
+      var settings = const AppSettings(
+        birthYear: 1982,
+        profileSex: ProfileSex.male,
+      );
+      final rig = await overlayRig(
+        switchedOn: true,
+        settingsOf: () => settings,
+      );
+      addTearDown(rig.dispose);
+      await rig.host.setAgeSex(true);
+      settings = const AppSettings(profileSex: ProfileSex.male);
+      await rig.host.syncProfile();
+      final last = utf8.decode(
+        rig.server.to('PUT', '/v1/overlay/profile').last.body!,
+      );
+      expect(jsonDecode(last), {'birth_year': null, 'sex': null});
+    });
   });
 
   group('transport adapter', () {

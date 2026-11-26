@@ -84,8 +84,15 @@ class OverlayStateFile implements OverlayStateStore {
   Future<void> _writeNow(Map<String, Object?> doc) async {
     await dir.create(recursive: true);
     final tmp = File('${file.path}.${_seq++}.tmp');
-    await tmp.writeAsString(jsonEncode(doc), flush: true);
-    await tmp.rename(file.path);
+    try {
+      await tmp.writeAsString(jsonEncode(doc), flush: true);
+      await tmp.rename(file.path);
+    } catch (_) {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   @override

@@ -51,6 +51,13 @@ class OverlayController extends ChangeNotifier {
   bool _flushAgain = false;
   bool _fresh = false;
   bool _disposed = false;
+
+  /// Bumped by [clearLocal]: a reply that started before it is dropped.
+  int _epoch = 0;
+
+  /// Bumped by every successful habits POST: a GET that started before it
+  /// may be older than the POST's own rows, so it is dropped.
+  int _postSeq = 0;
   Timer? _retry;
   DateTime? _retryAt;
   DateTime? _editing;
@@ -167,8 +174,15 @@ class OverlayController extends ChangeNotifier {
   /// `GET /v1/overlay`.
   Future<void> refresh() async {
     if (!_enabled) return;
+    final epoch = _epoch;
+    final seq = _postSeq;
     final r = await client.fetch();
-    if (_disposed) return;
+    if (_disposed || epoch != _epoch || !_enabled) return;
+    if (seq != _postSeq && r.outcome == OverlayOutcome.ok) {
+      // An edit landed while this read was out: this copy may be older.
+      unawaited(refresh());
+      return;
+    }
     switch (r.outcome) {
       case OverlayOutcome.ok:
         _cache.store(r.json!, _now());
@@ -224,10 +238,12 @@ class OverlayController extends ChangeNotifier {
       if (_outbox.prune(_now()) > 0) await _persist();
       if (_outbox.isEmpty) break;
       final batch = _outbox.batch();
+      final epoch = _epoch;
       final r = await client.postHabits(batch);
-      if (_disposed) return;
+      if (_disposed || epoch != _epoch || !_enabled) return;
       switch (r.outcome) {
         case OverlayOutcome.ok:
+          _postSeq++;
           _backoff.succeeded();
           _cancelRetry();
           for (final e in batch) {
@@ -242,7 +258,8 @@ class OverlayController extends ChangeNotifier {
           }
           await _persist();
           notifyListeners();
-          final unsettled = batch.any((e) => !r.statuses.containsKey(e.opId));
+          // Unknown or missing status: still queued, so back off, never spin.
+          final unsettled = batch.any((e) => _outbox.hasOp(e.opId));
           if (unsettled) {
             _scheduleRetry();
             return;
@@ -324,6 +341,7 @@ class OverlayController extends ChangeNotifier {
   /// Forgets the cache and the queue and deletes the file (host: the
   /// companion was turned off or the token was wiped).
   Future<void> clearLocal() async {
+    _epoch++;
     _cancelRetry();
     _cache.clear();
     _outbox.clear();

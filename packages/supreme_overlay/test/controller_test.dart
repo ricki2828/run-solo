@@ -272,4 +272,66 @@ void main() {
     await c.open();
     expect(c.visible, isTrue);
   });
+
+  test(
+    'a read still out when the switch goes off does not bring it back',
+    () async {
+      final gate = Completer<void>();
+      final t = _GatedTransport(gate);
+      t.handler = (r) => r.method == 'GET'
+          ? jsonReply(overlayJson())
+          : jsonReply({'status': 'ok'});
+      final c = makeController(t, dir);
+      await c.open(); // first GET passes (gate not armed)
+      t.armed = true;
+      final slowRead = c.refresh(); // blocked on the gate
+      await Future<void>.delayed(Duration.zero);
+      expect(await c.turnOff(), OverlayOutcome.ok);
+      gate.complete();
+      await slowRead;
+      expect(c.visible, isFalse);
+      expect(File('${dir.path}/overlay_state.json').existsSync(), isFalse);
+    },
+  );
+
+  test('an unknown status backs off instead of spinning', () async {
+    final t = serverLike(() => overlayJson());
+    final waits = <Duration>[];
+    final c = makeController(
+      t,
+      dir,
+      timer: (d, run) {
+        waits.add(d);
+        return Timer(const Duration(days: 1), () {});
+      },
+    );
+    await c.open();
+    t.handler = (r) => r.method == 'POST'
+        ? jsonReply({
+            'results': [
+              {
+                'op_id': (jsonDecode(r.body!)['edits'] as List).first['op_id'],
+                'status': 'weird',
+              },
+            ],
+          })
+        : jsonReply(overlayJson());
+    await c.setHabit(yesterday, HabitRow.food, 'no');
+    await c.flush();
+    expect(t.to('POST', '/v1/overlay/habits'), hasLength(1));
+    expect(waits, hasLength(1));
+    expect(c.hasPending, isTrue);
+  });
+}
+
+class _GatedTransport extends FakeTransport {
+  _GatedTransport(this.gate);
+  final Completer<void> gate;
+  bool armed = false;
+
+  @override
+  Future<OverlayReply> send(OverlayRequest request) async {
+    if (armed && request.method == 'GET') await gate.future;
+    return super.send(request);
+  }
 }

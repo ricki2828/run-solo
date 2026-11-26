@@ -26,6 +26,9 @@ class OverlayOutbox {
   bool get isEmpty => _pending.isEmpty;
   int get length => _pending.length;
 
+  /// True while an edit with this op id is still queued.
+  bool hasOp(String opId) => _pending.values.any((e) => e.opId == opId);
+
   HabitEdit? edit(String day, HabitRow row) => _pending['$day|${row.wire}'];
 
   /// True when the server refused the last edit for this row.

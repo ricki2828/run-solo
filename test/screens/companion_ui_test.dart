@@ -584,8 +584,7 @@ void main() {
         'health_notes': false,
         'training_sync': false,
       });
-      expect(kCompanionConsentVersion, 5);
-      expect(kCompanionCoachConsent, 4);
+      expect(kCompanionConsentVersion, 4);
       expect(ctl.memoryOn, isTrue);
       expect(ctl.healthNotesOn, isFalse);
       expect(ctl.trainingSyncOn, isFalse);
@@ -593,7 +592,7 @@ void main() {
         find.byKey(const ValueKey('companion-memory-offer')),
         findsNothing,
       );
-      expect(secrets.values[CompanionController.consentName], '5');
+      expect(secrets.values[CompanionController.consentName], '4');
     });
 
     testWidgets(
@@ -607,7 +606,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('companion-memory-agree')));
         await pumpTimes(tester, 4);
         expect(lastConsent(), {
-          'consent_version': 5,
+          'consent_version': 4,
           'health_notes': true,
           'training_sync': false,
         });
@@ -656,7 +655,7 @@ void main() {
         );
         await pumpTimes(tester, 4);
         expect(lastConsent(), {
-          'consent_version': 5,
+          'consent_version': 4,
           'health_notes': true,
           'training_sync': false,
         });
@@ -666,10 +665,10 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('companion-memory-off')));
         await pumpTimes(tester, 4);
-        expect(lastConsent(), {'consent_version': 4, 'coach_memory': false});
+        expect(lastConsent(), {'consent_version': 3, 'coach_memory': false});
         expect(ctl.memoryOn, isFalse);
         expect(ctl.consentCurrent, isTrue);
-        expect(secrets.values[CompanionController.consentName], '4');
+        expect(secrets.values[CompanionController.consentName], '3');
         expect(ctl.memoryDeclined, isTrue);
         // and it can be brought back
         await scrollTo(
@@ -748,7 +747,7 @@ void main() {
         expect(ctl.healthNotesOn, isTrue);
         expect(ctl.trainingSyncOn, isFalse);
         expect(lastConsent(), {
-          'consent_version': 5,
+          'consent_version': 4,
           'health_notes': true,
           'training_sync': false,
         });
@@ -843,7 +842,7 @@ void main() {
       expect(lastConsent(), {'consent_version': kCompanionCoachConsent});
       expect(ctl.coachOn, isTrue);
       expect(ctl.coachOffered, isFalse);
-      expect(secrets.values[CompanionController.consentName], '4');
+      expect(secrets.values[CompanionController.consentName], '3');
       expect(ctl.memoryOffered, isTrue);
       expect(find.byKey(const ValueKey('companion-coach-offer')), findsNothing);
     });

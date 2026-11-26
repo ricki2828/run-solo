@@ -119,14 +119,16 @@ Map<String, Object?> healthAgeReply({
 
 /// The coach's `GET /v1/me/next-session` body, with or without the
 /// `"overlay": true` key.
-String nextSessionBody({required bool overlay}) =>
-    '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":'
-    '{"date":"2026-09-26","type":"quality","minutes":null,"distance_m":6000,'
-    '"week":3,"weeks":4,"moved":false,"original_date":null,'
-    '"label":"Quality session, 6 km"},"coach_line":{"kind":"run",'
-    '"headline":"Easy run done right","body":"Your heart rate stayed low '
-    'the whole way. Keep it like this.","sent_at":"2026-09-24T05:46:00Z"}'
-    '${overlay ? ',"overlay":true' : ''}}';
+String nextSessionBody({required bool overlay, bool empty = false}) => empty
+    ? '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":null,'
+          '"coach_line":null${overlay ? ',"overlay":true' : ''}}'
+    : '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":'
+          '{"date":"2026-09-26","type":"quality","minutes":null,"distance_m":6000,'
+          '"week":3,"weeks":4,"moved":false,"original_date":null,'
+          '"label":"Quality session, 6 km"},"coach_line":{"kind":"run",'
+          '"headline":"Easy run done right","body":"Your heart rate stayed low '
+          'the whole way. Keep it like this.","sent_at":"2026-09-24T05:46:00Z"}'
+          '${overlay ? ',"overlay":true' : ''}}';
 
 /// A fake companion server for the overlay routes, on top of the companion
 /// test fake. Keeps the habit rows it is sent.
@@ -134,10 +136,14 @@ class FakeOverlayServer {
   FakeOverlayServer({
     Map<String, Object?> Function()? reply,
     this.offered = true,
+    this.emptyNext = false,
   }) : _reply = reply ?? (() => overlayReply());
 
   final Map<String, Object?> Function() _reply;
   bool offered;
+
+  /// The coach has no session and no line today (the overlay is still offered).
+  bool emptyNext;
   bool overlayOn = false;
   int overlayStatus = 200;
   final Map<String, Map<String, Object?>> rows = {};
@@ -147,7 +153,10 @@ class FakeOverlayServer {
     seen.add(r);
     final p = r.uri.path;
     if (p == '/v1/me/next-session') {
-      return CompanionReply(200, nextSessionBody(overlay: offered));
+      return CompanionReply(
+        200,
+        nextSessionBody(overlay: offered, empty: emptyNext),
+      );
     }
     if (p.startsWith('/v1/overlay')) {
       if (overlayStatus != 200) return CompanionReply(overlayStatus);

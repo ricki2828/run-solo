@@ -349,7 +349,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               loadDismissed: LoadDismissal.dismissed(settings, _now),
             );
       }
+      // No data (or a failed read) with a plan on file is not "no plan":
+      // leave the server's week as it is.
+      final planKnown =
+          services.plans.plan == null || (data != null && !data.failed);
       await host.onHome(
+        planKnown: planKnown,
         plan: view,
         hero: services.live?.fitnessHero(),
         force: force,

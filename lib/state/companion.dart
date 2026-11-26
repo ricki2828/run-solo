@@ -68,14 +68,13 @@ const String kCompanionPrivacyUrl = 'https://runsupreme.taiaroa.xyz/privacy/';
 /// 2: check-ins (readiness and skip answers, kept 14 days).
 const int kCompanionBaseConsent = 2;
 
-/// 4: the coach (chat); copy now names Anthropic's Claude via the owner's
-/// subscription (was 3). What the server drops a runner to when memory is turned off.
-const int kCompanionCoachConsent = 4;
+/// 3: the coach (chat); what the server drops a runner to when memory is turned off.
+const int kCompanionCoachConsent = 3;
 
-/// 5: coach memory (the memory sheet: notes, training numbers, optional
+/// 4: coach memory (the memory sheet: notes, training numbers, optional
 /// health notes). Asked as its own step on top of version 2, never silently:
 /// a runner who says "Not now" keeps everything they had, minus memory.
-const int kCompanionConsentVersion = 5;
+const int kCompanionConsentVersion = 4;
 
 // ---------------------------------------------------------------- HTTP seam
 
@@ -1511,6 +1510,11 @@ class CompanionController extends ChangeNotifier {
       companionLog('consent sync failed (${e.runtimeType})', secrets: [t]);
     }
   }
+
+  /// The server offers the fitness overlay to this runner. Not tied to
+  /// [coachNext], which is null on a day with no session and no coach line.
+  bool get overlayOffered =>
+      enrolled && consentCurrent && (_coachNext?.overlayAvailable ?? false);
 
   /// What Home shows from the coach; null when there is nothing to show
   /// (companion off, not linked, not agreed, offline with no cache, error).

@@ -22,8 +22,10 @@ const String kOverlayOffBody =
     'deleted for good. Your runs are not touched.';
 
 const String kOverlayAgeSexBlurb =
-    'Sends your birth year and sex to your server so Health Age can show '
-    'an age, not only years against it. Off: only the offset is shown.';
+    'Sends your birth year and sex to your server so Health Age can work '
+    'out a number. Off: they are deleted from your server and Health Age '
+    'shows nothing until you turn this on again. Set them under Settings, '
+    'Daily check-in.';
 
 /// What the consent screen says, in one place so the screen, the privacy page
 /// and the store copy can be checked against it. Plain words, no em dashes.
@@ -906,8 +908,8 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
                     on: host.on,
                     onChanged: _busy || host.busy ? null : _setOverlay,
                   ),
-                  // Hidden until Ricki decides (B2): while the flag is false
-                  // nothing about age or sex is sent.
+                  // B2 (yes): birth year and sex go to the runner's own server
+                  // only while this switch is on; off sends nulls (deleted).
                   if (kOverlaySendsAgeSex && host.on)
                     _SwitchRow(
                       title: 'Health Age uses my birth year and sex',
