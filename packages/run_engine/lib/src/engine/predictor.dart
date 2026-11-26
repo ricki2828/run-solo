@@ -103,6 +103,17 @@ class PredictionInput {
           gradeFactor: gradeFactor,
         );
 
+  /// The run time HR coverage is measured against: the whole run less a
+  /// last part-km, which the per-km HR never covers (a 3.9 km run would top
+  /// out at 77%).
+  static int _hrRunMs(List<int> splits, int wholeMs) {
+    if (splits.isEmpty) return wholeMs;
+    final rest = wholeMs - splits.last;
+    return rest > 0 && rest <= splits.last / splits.length
+        ? wholeMs - rest
+        : wholeMs;
+  }
+
   /// The same inputs from what the index keeps per run (PD2: the Home card
   /// never decodes a run file). Indoor and noisy runs have no efforts and
   /// no whole run in the index, so they offer nothing here either.
@@ -214,7 +225,7 @@ class PredictionInput {
           null,
           VoEffortGate.covering(
             HrSpan.of(kmHr, efforts.fromStartSplitsMs),
-            wholeMs,
+            _hrRunMs(efforts.fromStartSplitsMs, wholeMs),
           ),
         ),
     ];

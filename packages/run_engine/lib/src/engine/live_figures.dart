@@ -93,14 +93,17 @@ class LiveFigures {
             ]
           : const [],
       wholeHr: a.mode == RunMode.trail && run.hasHr
-          ? wholeHrOf(run.samples)
+          ? wholeHrOf(run.samples, pauses: run.pauses)
           : const [],
     );
   }
 
   /// HR over each whole km of distance from the first sample, then the
   /// remainder; a km with HR on under half its samples is left out.
-  static List<HrSpan> wholeHrOf(List<Sample> s) {
+  static List<HrSpan> wholeHrOf(
+    List<Sample> s, {
+    List<Span> pauses = const [],
+  }) {
     final trace = Trace(s);
     if (s.length < 2) return const [];
     final out = <HrSpan>[];
@@ -109,7 +112,16 @@ class LiveFigures {
     void close(int to) {
       if (to <= from) return;
       final hr = _kmHr(trace, from, to);
-      if (hr != null) out.add(HrSpan(hr, to - from));
+      // On moving time: a long stop cannot inflate the coverage.
+      var paused = 0;
+      for (final p in pauses) {
+        final lo = p.t0Ms > from ? p.t0Ms : from;
+        final hi = p.t1Ms < to ? p.t1Ms : to;
+        if (hi > lo) paused += hi - lo;
+      }
+      if (hr != null && to - from - paused > 0) {
+        out.add(HrSpan(hr, to - from - paused));
+      }
       from = to;
     }
 
@@ -188,7 +200,7 @@ class LiveFigures {
     ],
     wholeHr: [
       for (final h in (j['whole_hr'] as List? ?? const []))
-        HrSpan((h as List)[0] as double, h[1] as int),
+        HrSpan(((h as List)[0] as num).toDouble(), (h[1] as num).toInt()),
     ],
   );
 }

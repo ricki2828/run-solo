@@ -515,5 +515,29 @@ void main() {
       );
       expect(h.message, HomeEstimates.easyStaleLine(7));
     });
+
+    test('a hard 3.9 km run with HR is judged on its HR', () {
+      // 3 whole km of HR; the 0.9 km remainder has none to measure.
+      final run39 = run(
+        'k',
+        date: daysAgo(3),
+        wholeM: 3900,
+        wholeMs: 1170000,
+        kmHr: [175, 175, 175],
+      );
+      expect(FitnessHero.of([run39], now: now, hr: hr), isNotNull);
+      // The same run at an easy HR is easy, not "no HR".
+      final easy39 = run(
+        'e',
+        date: daysAgo(3),
+        wholeM: 3900,
+        wholeMs: 1170000,
+        kmHr: [130, 130, 130],
+      );
+      expect(
+        FitnessHero.gateNotes([easy39], hr: hr)['e'],
+        FitnessHero.easyNote,
+      );
+    });
   });
 }
