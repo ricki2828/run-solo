@@ -18,6 +18,7 @@ from . import logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
+from .overlay import HabitsIn, OverlayOnIn, ProfileIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -72,6 +73,11 @@ class BodyLimit:
 
 class _TooLarge(Exception):
     pass
+
+
+class EnrolStartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    app: Literal["run", "gym"] = "run"   # B1: which app's token the confirm rotates
 
 
 class FeelIn(BaseModel):
@@ -200,10 +206,10 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     # --- enrolment (no token yet) ---
     @app.post("/v1/enrol/start")
-    def enrol_start(request: Request):
+    def enrol_start(request: Request, body: EnrolStartIn | None = None):
         if not limiter.allow(client_ip(request)):
             raise HTTPException(429, "slow down")
-        return svc.enrol_start()
+        return svc.enrol_start(app=body.app if body else "run")
 
     @app.post("/v1/enrol/status")
     def enrol_status(body: EnrolStatusIn, request: Request):
@@ -301,6 +307,68 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             return svc.set_timezone(uid, body.zone_id)
         except NotFound:
             raise HTTPException(404, "gone")
+
+    # --- fitness overlay (OVERLAY_API.md). Every gate miss is a 404, never 403 (B6: the app wipes its token on 401/403). ---
+    overlay_limiter = UserLimiter()
+    NO_STORE = {"Cache-Control": "no-store"}
+
+    def overlay_device(authorization: str | None = Header(default=None)) -> tuple[str, str]:
+        """(user id, app) for an overlay call: the app decides a habit row's source (run | gym)."""
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise HTTPException(401, "unauthorised")
+        found = svc.authenticate_device(authorization[7:].strip())
+        if not found:
+            raise HTTPException(401, "unauthorised")
+        if not overlay_limiter.allow(found[0]):
+            raise HTTPException(429, "slow down", headers=NO_STORE)
+        return found
+
+    def overlay_user(dev: tuple[str, str] = Depends(overlay_device)) -> str:
+        return dev[0]
+
+    def _404():
+        return HTTPException(404, "not found", headers=NO_STORE)
+
+    @app.put("/v1/overlay")
+    def overlay_on(body: OverlayOnIn | None = None, uid: str = Depends(overlay_user)):
+        if not svc.overlay.turn_on(uid):
+            raise _404()
+        out = svc.overlay.get(uid)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.delete("/v1/overlay")
+    def overlay_off(uid: str = Depends(current_user)):   # not rate limited: switching off must never be refused
+        svc.overlay.turn_off(uid)   # always works, even with the flag off: switching off must never fail
+        return JSONResponse({"status": "off"}, headers=NO_STORE)
+
+    @app.get("/v1/overlay")
+    def overlay_get(uid: str = Depends(overlay_user)):
+        out = svc.overlay.get(uid)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/habits")
+    def overlay_habits(body: HabitsIn, dev: tuple[str, str] = Depends(overlay_device)):
+        out = svc.overlay.apply_edits(dev[0], body.edits, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.put("/v1/overlay/week-plan")
+    def overlay_week_plan(body: WeekPlanIn, uid: str = Depends(overlay_user)):
+        n = svc.overlay.put_week_plan(uid, body)
+        if n is None:
+            raise _404()
+        return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
+
+    @app.put("/v1/overlay/profile")
+    def overlay_profile(body: ProfileIn, uid: str = Depends(overlay_user)):
+        if not svc.overlay.put_profile(uid, body):
+            raise _404()
+        return JSONResponse({"status": "ok"}, headers=NO_STORE)
 
     # --- webhooks ---
     @app.post("/hooks/telegram")

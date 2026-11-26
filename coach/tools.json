@@ -82,7 +82,7 @@
     },
     {
       "name": "get_checkins",
-      "description": "Recent check-in answers (readiness, sleep, sore/ill, skip reasons), last 14 days.",
+      "description": "Recent check-in answers (readiness, sleep, sore/ill, skip reasons), last 14 days. When the runner logs daily habits (fitness overlay), also a habits block: food, sleep and drinks per day for the last 28 days.",
       "input_schema": {
         "type": "object",
         "properties": {},

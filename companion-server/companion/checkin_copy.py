@@ -140,6 +140,36 @@ def shape(stage: str | None, c: Ctx) -> tuple[str, str, Keyboard]:
 RENDER = {"ready": ready, "today": today, "postrun": postrun, "shape": shape}
 
 
+# Fitness overlay habits (B4, B7): one message for day M-1, three rows, each saved on its own tap. "sleep" is the night after
+# the day. The card row in the database keeps only HABITS_STORED_*: the answers are never stored in a message's text.
+HABITS_STORED_HEAD = "Yesterday's habits"
+HABITS_STORED_BODY = "Food, sleep and drinks for one day."
+HABIT_ROWS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] = (
+    ("food", "Ate well", (("Yes", "yes", "h.fy"), ("No", "no", "h.fn"))),
+    ("sleep", "Slept well", (("Yes", "yes", "h.sy"), ("No", "no", "h.sn"))),
+    ("alcohol", "Drinks", (("None", "none", "h.a0"), ("1-2", "few", "h.a1"), ("3+", "lot", "h.a2"))),
+)
+
+
+def _day_word(d: date, today_: date) -> str:
+    return "Yesterday" if (today_ - d).days == 1 else day_label(d)
+
+
+def habits(day: date, today_: date, rows: dict[str, str], collapsed: bool, today_label: str | None) -> tuple[str, str, Keyboard]:
+    """`rows`: row -> value for the answered rows. Expanded: one keyboard row per habit, the chosen value ticked. Collapsed
+    (all three in and not being edited): "Yesterday logged." and what today holds, with an Edit button."""
+    if collapsed:
+        return (f"{_day_word(day, today_)} logged.", f"Today: {today_label or 'rest'}.", _kb([("Edit", "h.ed")]))
+    lines, kb = [], []
+    for row, word, opts in HABIT_ROWS:
+        got = rows.get(row)
+        shown = next((label for label, v, _c in opts if v == got), "?")
+        lines.append(f"{word}: {shown}")
+        kb.append([(("✓ " if v == got else "") + label, code) for label, v, code in opts])
+    head = f"{_day_word(day, today_)}, {day_label(day)}" if (today_ - day).days == 1 else day_label(day)
+    return (head, "\n".join(lines) + "\nSleep means the night after. Tap one in each row.", kb)
+
+
 # --------------------------------------------------------------- the line a run card may carry afterwards
 FATIGUE_PHRASE = {("why", "tired"): "you were tired", ("ready", "flat"): "your legs were flat",
                   ("postrun", "sleep"): "you slept badly", ("postrun", "stress"): "things were stressful"}
