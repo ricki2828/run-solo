@@ -45,6 +45,7 @@ class LiveContextSource {
     this.names = kEventNames,
     DateTime Function()? now,
     this.trailGhosts,
+    this.maxHr,
   }) : now = now ?? DateTime.now;
 
   /// The known trails handed to the recorder for a Free or Trail run (the
@@ -58,7 +59,9 @@ class LiveContextSource {
     this.names = kEventNames,
     DateTime Function()? now,
     this.trailGhosts,
+    double Function()? maxHr,
   }) : indexFile = File('/nonexistent/index.json'),
+       maxHr = maxHr ?? _testMaxHr,
        budget = const Duration(milliseconds: 150),
        now = now ?? DateTime.now {
     _cached = candidates;
@@ -66,11 +69,17 @@ class LiveContextSource {
   }
 
   static const String _preparedForTest = 'prepared';
+  static double _testMaxHr() => 190;
 
   final File indexFile;
   final Duration budget;
   final engine.EventNames names;
   final DateTime Function() now;
+
+  /// The runner's resolved max HR (read live, so a settings change applies
+  /// at once); the VO2 effort gate needs it. Null = no HR judgement.
+  double Function()? maxHr;
+  double? get _maxHr => maxHr?.call();
 
   String? _cachedVersion;
 
@@ -294,13 +303,18 @@ class LiveContextSource {
   /// or null when never prepared. Cheap (no I/O): call [prepare] first.
   engine.FitnessHero? fitnessHero() => _cachedVersion == null
       ? null
-      : engine.FitnessHero.of(_cached, now: now(), names: names);
+      : engine.FitnessHero.of(_cached, now: now(), names: names, maxHr: _maxHr);
 
   /// Four identity lanes from the same prepared index as the VO2 hero.
   Map<engine.IdentityLane, engine.IdentityScore> identityScores() =>
       _cachedVersion == null
       ? const {}
-      : engine.IdentityScores.of(_cached, now: now(), hero: fitnessHero());
+      : engine.IdentityScores.of(
+          _cached,
+          now: now(),
+          hero: fitnessHero(),
+          maxHr: _maxHr,
+        );
 
   /// Why the latest 5 km+ run did not count for MID ("Your 5K on 20 Oct
   /// didn't count: paused at 3.2 km"), from the last prepare; null when it
@@ -327,7 +341,12 @@ class LiveContextSource {
   /// prepare; null when never prepared.
   engine.RaceEstimates? raceEstimates() => _cachedVersion == null
       ? null
-      : engine.RaceEstimates.of(_cached, now: now(), names: names);
+      : engine.RaceEstimates.of(
+          _cached,
+          now: now(),
+          names: names,
+          maxHr: _maxHr,
+        );
 
   /// Session target paces from the last prepare (with the runner's accepted
   /// [adopted] paces); null when never prepared or with no fitness figure.
@@ -342,7 +361,14 @@ class LiveContextSource {
           names: names,
           adopted: adopted,
           adoptedFrom: adoptedFrom,
+          maxHr: _maxHr,
         );
+
+  /// Runs whose VO2 readings all failed the effort gate ("Easy effort: not
+  /// used for VO2" on the run detail), from the last prepare.
+  Set<String> easyRunIds() => _cachedVersion == null
+      ? const {}
+      : engine.FitnessHero.easyRunIds(_cached, maxHr: _maxHr);
 
   /// The Start card's target for [spec] (the event or a goal), from the
   /// last prepare; null for other sessions or with nothing to go on.

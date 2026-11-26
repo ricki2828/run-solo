@@ -178,6 +178,17 @@ class RunDetailBody extends StatelessWidget {
           WeatherChip(view: weather),
           const SizedBox(height: Space.x16),
         ],
+        // Effort gate: an easy run does not set VO2.
+        if (services.live?.easyRunIds().contains(d.run.id) ?? false) ...[
+          Text(
+            'Easy effort: not used for VO2',
+            key: const ValueKey('easy-effort-vo2'),
+            style: RunSoloType.label13.copyWith(
+              color: Theme.of(context).extension<RunSoloTokens>()!.inkSecondary,
+            ),
+          ),
+          const SizedBox(height: Space.x16),
+        ],
         if (breakdown != null) ...[
           SectionCard(child: TruePaceBreakdown(line: breakdown)),
           const SizedBox(height: Space.x16),

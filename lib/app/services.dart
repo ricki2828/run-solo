@@ -710,6 +710,8 @@ class AppServices {
       zoneMemento: FileZoneMementoStore(Directory('${support.path}/state')),
       live: LiveContextSource(
         indexFile: history.indexFile,
+        maxHr: () =>
+            MaxHr.resolve(settings.settings, DateTime.now()).maxHr.toDouble(),
         trailGhosts: TrailGhostSource(
           indexFile: history.indexFile,
           runDirs: [history.runsDir, history.archiveDir],

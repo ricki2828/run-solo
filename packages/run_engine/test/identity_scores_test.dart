@@ -9,6 +9,7 @@ void main() {
     startMs: 0,
     startOffsetM: 0,
     splitsMs: const [],
+    avgHr: 170,
   );
   LiveCandidate run(
     String id, {
@@ -50,12 +51,17 @@ void main() {
         trailMovingMs: trailMs,
         gradeFactor: grade,
       ),
-      RunDerived(bestEfforts: efforts),
+      RunDerived(
+        bestEfforts: efforts,
+        live: trailM == null
+            ? LiveFigures.none
+            : const LiveFigures(kmHr: [172, 172, 172]),
+      ),
     );
   }
 
   test('all lanes locked with no run evidence', () {
-    expect(IdentityScores.of([], now: now), isEmpty);
+    expect(IdentityScores.of([], now: now, maxHr: 190), isEmpty);
     expect(IdentityScores.displayScore(-100), 0);
     expect(IdentityScores.displayScore(500), 99);
   });
@@ -67,8 +73,8 @@ void main() {
       key: ComparisonKey.cooper,
       vo2: 51.5,
     );
-    final hero = FitnessHero.of([cooper], now: now)!;
-    final score = IdentityScores.of([cooper], now: now, hero: hero);
+    final hero = FitnessHero.of([cooper], now: now, maxHr: 190)!;
+    final score = IdentityScores.of([cooper], now: now, hero: hero, maxHr: 190);
     expect(score[IdentityLane.aerobic]!.runId, hero.runId);
     expect(
       score[IdentityLane.aerobic]!.score,
@@ -93,7 +99,7 @@ void main() {
       pace: 280,
       bests: {BestEffortDistance.km1: best(BestEffortDistance.km1, 275)},
     );
-    final scores = IdentityScores.of([noisy, clean], now: now);
+    final scores = IdentityScores.of([noisy, clean], now: now, maxHr: 190);
     expect(scores[IdentityLane.speed]!.runId, 'clean');
     expect(scores[IdentityLane.speed]!.score, inInclusiveRange(0, 99));
   });
@@ -103,7 +109,10 @@ void main() {
       'short',
       bests: {BestEffortDistance.km1: best(BestEffortDistance.km1, 240)},
     );
-    expect(IdentityScores.of([short], now: now)[IdentityLane.mid], isNull);
+    expect(
+      IdentityScores.of([short], now: now, maxHr: 190)[IdentityLane.mid],
+      isNull,
+    );
     final five = run(
       'five',
       heat: 0.04,
@@ -113,7 +122,11 @@ void main() {
       'cool',
       bests: {BestEffortDistance.k5: best(BestEffortDistance.k5, 1500)},
     );
-    final score = IdentityScores.of([five, cool], now: now)[IdentityLane.mid]!;
+    final score = IdentityScores.of(
+      [five, cool],
+      now: now,
+      maxHr: 190,
+    )[IdentityLane.mid]!;
     expect(score.runId, 'five');
     expect(score.boardKey, BestEffortDistance.k5.key);
   });
@@ -124,16 +137,23 @@ void main() {
       mode: RunMode.intervals,
       bests: {BestEffortDistance.k5: best(BestEffortDistance.k5, 1720)},
     );
-    final score = IdentityScores.of([candidate], now: now);
+    final score = IdentityScores.of([candidate], now: now, maxHr: 190);
     expect(score[IdentityLane.mid]?.runId, 'int-8k');
     expect(score[IdentityLane.speed], isNull);
   });
 
   test('long stays locked until a continuous 15K+ free run', () {
     final short = run('short', wholeM: 14999, wholeMs: 70 * 60000);
-    expect(IdentityScores.of([short], now: now)[IdentityLane.long], isNull);
+    expect(
+      IdentityScores.of([short], now: now, maxHr: 190)[IdentityLane.long],
+      isNull,
+    );
     final long = run('long', wholeM: 16000, wholeMs: 80 * 60000);
-    final score = IdentityScores.of([long], now: now)[IdentityLane.long]!;
+    final score = IdentityScores.of(
+      [long],
+      now: now,
+      maxHr: 190,
+    )[IdentityLane.long]!;
     expect(score.runId, 'long');
     expect(score.source, '15K+ run');
   });
@@ -149,12 +169,16 @@ void main() {
       daysAgo: 2,
       bests: {BestEffortDistance.k5: best(BestEffortDistance.k5, 1500)},
     );
-    final score = IdentityScores.of([
-      prior,
-      current,
-    ], now: now)[IdentityLane.mid]!;
+    final score = IdentityScores.of(
+      [prior, current],
+      now: now,
+      maxHr: 190,
+    )[IdentityLane.mid]!;
     expect(score.changeVs6Weeks, greaterThan(0));
-    expect(IdentityScores.of([prior], now: now)[IdentityLane.mid], isNull);
+    expect(
+      IdentityScores.of([prior], now: now, maxHr: 190)[IdentityLane.mid],
+      isNull,
+    );
   });
 
   group('scores move with true pace, not with flat cool runs', () {
@@ -165,7 +189,7 @@ void main() {
       bests: {BestEffortDistance.k5: best(BestEffortDistance.k5, 1500)},
     );
     double mid(LiveCandidate c) =>
-        IdentityScores.of([c], now: now)[IdentityLane.mid]!.vdot;
+        IdentityScores.of([c], now: now, maxHr: 190)[IdentityLane.mid]!.vdot;
 
     test('a flat, cool 5K scores exactly its clock time', () {
       expect(mid(fiveK(heat: 0)), FitnessHero.vdot(5000, 1500000));
@@ -209,7 +233,11 @@ void main() {
         ),
         const RunDerived(bestEfforts: RunBestEfforts.none),
       );
-      final speed = IdentityScores.of([session], now: now)[IdentityLane.speed]!;
+      final speed = IdentityScores.of(
+        [session],
+        now: now,
+        maxHr: 190,
+      )[IdentityLane.speed]!;
       expect(
         speed.vdot,
         closeTo(FitnessHero.vdot(1000, (280000 * 0.96 * 0.9).round()), 1e-9),
@@ -237,8 +265,8 @@ void main() {
     );
 
     test('a slow hilly 15K lifts LONG fairly, at its true pace', () {
-      final withoutTrail = IdentityScores.of([road], now: now);
-      final withTrail = IdentityScores.of([road, hilly], now: now);
+      final withoutTrail = IdentityScores.of([road], now: now, maxHr: 190);
+      final withTrail = IdentityScores.of([road, hilly], now: now, maxHr: 190);
       expect(withoutTrail[IdentityLane.long]!.source, '15K+ run');
       expect(withTrail[IdentityLane.long]!.runId, 'hilly');
       expect(withTrail[IdentityLane.long]!.source, TrailScore.longSource);
@@ -260,8 +288,8 @@ void main() {
     test('a flat road run is unchanged by trail runs that do not count', () {
       // No scoring time: a trail run too short to count.
       final nothing = run('flat-trail', mode: RunMode.trail, daysAgo: 1);
-      final alone = IdentityScores.of([road], now: now);
-      final mixed = IdentityScores.of([road, nothing], now: now);
+      final alone = IdentityScores.of([road], now: now, maxHr: 190);
+      final mixed = IdentityScores.of([road, nothing], now: now, maxHr: 190);
       for (final lane in IdentityLane.values) {
         expect(mixed[lane]?.score, alone[lane]?.score, reason: '$lane');
         expect(mixed[lane]?.runId, alone[lane]?.runId, reason: '$lane');
@@ -272,7 +300,7 @@ void main() {
       'a trail run lifts AEROBIC only through the hero, never SPEED; with no '
       '5K window it sets no MID',
       () {
-        final scores = IdentityScores.of([hilly], now: now);
+        final scores = IdentityScores.of([hilly], now: now, maxHr: 190);
         expect(scores[IdentityLane.speed], isNull);
         expect(scores[IdentityLane.mid], isNull);
         expect(scores[IdentityLane.aerobic]!.source, 'trail run');
@@ -287,7 +315,7 @@ void main() {
         trailM: 9000,
         trailMs: 9 * 340 * 1000,
       );
-      final scores = IdentityScores.of([short], now: now);
+      final scores = IdentityScores.of([short], now: now, maxHr: 190);
       expect(scores[IdentityLane.aerobic], isNotNull);
       expect(scores[IdentityLane.long], isNull);
     });
@@ -308,7 +336,11 @@ void main() {
         trailM: 5200,
         trailMs: 2100 * 1000,
       );
-      final mid = IdentityScores.of([trail], now: now)[IdentityLane.mid]!;
+      final mid = IdentityScores.of(
+        [trail],
+        now: now,
+        maxHr: 190,
+      )[IdentityLane.mid]!;
       expect(mid.runId, 'trail5k');
       expect(mid.source, '5K');
       expect(
@@ -331,7 +363,11 @@ void main() {
       );
       // 2000 s x 0.8 = 1600 s: the trail run is the faster reading.
       expect(
-        IdentityScores.of([road, trail], now: now)[IdentityLane.mid]!.runId,
+        IdentityScores.of(
+          [road, trail],
+          now: now,
+          maxHr: 190,
+        )[IdentityLane.mid]!.runId,
         'trail5k',
       );
     });
@@ -343,7 +379,10 @@ void main() {
         bests: k5(1500),
         // trailMs null: TrailScore.movingMs found no barometer.
       );
-      expect(IdentityScores.of([noBaro], now: now)[IdentityLane.mid], isNull);
+      expect(
+        IdentityScores.of([noBaro], now: now, maxHr: 190)[IdentityLane.mid],
+        isNull,
+      );
     });
 
     test('Cooper stays excluded from MID', () {
@@ -354,7 +393,10 @@ void main() {
         vo2: 51.5,
         bests: k5(1400),
       );
-      expect(IdentityScores.of([cooper], now: now)[IdentityLane.mid], isNull);
+      expect(
+        IdentityScores.of([cooper], now: now, maxHr: 190)[IdentityLane.mid],
+        isNull,
+      );
     });
 
     test('a trail 5K feeds the 5K estimate at true pace, not LONG-only', () {

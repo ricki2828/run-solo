@@ -22,6 +22,7 @@ List<PredictionInput> predictionInputsOf(Iterable<LiveCandidate> runs) => [
       heatFraction: c.input.heatFraction,
       gradeFactor: c.input.gradeFactor,
       trailCounts: c.input.trailMovingMs != null,
+      kmHr: c.derived.live.kmHr,
     ),
 ];
 

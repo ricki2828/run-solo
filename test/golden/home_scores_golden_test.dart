@@ -84,6 +84,7 @@ void main() {
                       startMs: 0,
                       startOffsetM: 0,
                       splitsMs: const [],
+                      avgHr: 170,
                     ),
                   },
                   fromStartSplitsMs: const [],
@@ -202,6 +203,7 @@ void main() {
         startMs: 0,
         startOffsetM: 0,
         splitsMs: const [],
+        avgHr: 170,
       );
       final derived = engine.RunBestEfforts(
         efforts: {engine.BestEffortDistance.k5: effort},
@@ -219,7 +221,10 @@ void main() {
             comparisonKey: engine.ComparisonKey.norwegian4x4,
             headlineSecPerKm: 262,
           ),
-          engine.RunDerived(bestEfforts: derived),
+          engine.RunDerived(
+            bestEfforts: derived,
+            live: const engine.LiveFigures(kmHr: [172, 172, 172]),
+          ),
         ),
         engine.LiveCandidate(
           engine.BoardInput(
@@ -227,7 +232,10 @@ void main() {
             date: testNow.subtract(const Duration(days: 1)),
             mode: engine.RunMode.free,
           ),
-          engine.RunDerived(bestEfforts: derived),
+          engine.RunDerived(
+            bestEfforts: derived,
+            live: const engine.LiveFigures(kmHr: [172, 172, 172]),
+          ),
         ),
       ], now: now);
       expect(live.identityScores().length, 4);

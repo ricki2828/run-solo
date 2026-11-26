@@ -56,10 +56,11 @@ abstract final class IdentityScores {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     FitnessHero? hero,
+    double? maxHr,
   }) {
     final out = <IdentityLane, IdentityScore>{};
     final all = runs.toList();
-    final aerobic = hero ?? FitnessHero.of(all, now: now);
+    final aerobic = hero ?? FitnessHero.of(all, now: now, maxHr: maxHr);
     if (aerobic != null) {
       out[IdentityLane.aerobic] = IdentityScore(
         lane: IdentityLane.aerobic,

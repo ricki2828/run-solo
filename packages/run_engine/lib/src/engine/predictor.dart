@@ -49,9 +49,19 @@ class PredictionInput {
     required this.elapsedMs,
     required this.kind,
     this.adjElapsedMs,
+    this.avgHr,
+    this.kmHr = const [],
   });
 
   final String runId;
+
+  /// Mean HR over this best-effort window; null without HR (and for a
+  /// whole-run input, which carries [kmHr] instead).
+  final double? avgHr;
+
+  /// Per-km mean HR of the whole run (whole-run inputs only; empty
+  /// otherwise). The effort gate reads it when [avgHr] is null.
+  final List<double?> kmHr;
 
   /// The run's local start date (the caller's time zone).
   final DateTime date;
@@ -104,6 +114,7 @@ class PredictionInput {
     double? heatFraction,
     double gradeFactor = 1,
     bool trailCounts = false,
+    List<double?> kmHr = const [],
   }) {
     final parkrun =
         mode == RunMode.intervals &&
@@ -133,6 +144,8 @@ class PredictionInput {
       int ms,
       PredictionSourceKind kind, [
       double? grade,
+      double? avgHr,
+      List<double?> kmHr = const [],
     ]) => PredictionInput(
       runId: runId,
       date: localDate,
@@ -140,6 +153,8 @@ class PredictionInput {
       elapsedMs: ms,
       kind: kind,
       adjElapsedMs: adj(ms, grade ?? gradeFactor),
+      avgHr: avgHr,
+      kmHr: kmHr,
     );
     final k5 = efforts.efforts[BestEffortDistance.k5];
     final k10 = efforts.efforts[BestEffortDistance.k10];
@@ -154,6 +169,7 @@ class PredictionInput {
               ? PredictionSourceKind.parkrun
               : PredictionSourceKind.bestEffort5k,
           k5.gradeFactor,
+          k5.avgHr,
         ),
       if (k10 != null && (freeOrLaps || goal || trail))
         of(
@@ -161,6 +177,7 @@ class PredictionInput {
           k10.elapsedMs,
           PredictionSourceKind.bestEffort10k,
           k10.gradeFactor,
+          k10.avgHr,
         ),
       for (final (d, kind) in [
         (BestEffortDistance.half, PredictionSourceKind.bestEffortHalf),
@@ -168,12 +185,12 @@ class PredictionInput {
       ])
         if (efforts.efforts[d] case final e?)
           if (freeOrLaps || goal)
-            of(d.metres, e.elapsedMs, kind, e.gradeFactor),
+            of(d.metres, e.elapsedMs, kind, e.gradeFactor, e.avgHr),
       if (freeOrLaps &&
           wholeM != null &&
           wholeMs != null &&
           wholeM >= Predictor.minInputM)
-        of(wholeM, wholeMs, PredictionSourceKind.wholeRun),
+        of(wholeM, wholeMs, PredictionSourceKind.wholeRun, null, null, kmHr),
     ];
   }
 }

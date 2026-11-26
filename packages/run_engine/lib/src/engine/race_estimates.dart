@@ -74,8 +74,10 @@ class RaceEstimates {
         'marathon is the least reliable: most people fade more than the '
         'formula allows.',
     'VO2 max is an estimate from the same runs with the Daniels-Gilbert '
-        'formula, and a 12-minute test counts when it is your best. A lab or '
-        'a watch will give different numbers. Research-based, not a promise.',
+        'formula, and a 12-minute test counts when it is your best. Easy runs '
+        'do not count: a run needs a hard heart rate, or a pace close to a '
+        'recent hard one. A lab or a watch will give different numbers. '
+        'Research-based, not a promise.',
   ];
 
   static const double _halfM = 21097.5;
@@ -85,8 +87,10 @@ class RaceEstimates {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     EventNames names = EventNames.generic,
+    double? maxHr,
   }) {
-    final inputs = predictionInputsOf(runs);
+    // Only hard efforts predict race times (the VO2 effort gate).
+    final inputs = FitnessHero.qualifyingInputs(runs, maxHr: maxHr);
     final predictor = Predictor(names: names);
     final since = DateTime(now.year, now.month, now.day - Predictor.windowDays);
     final recent = [
@@ -174,7 +178,7 @@ class RaceEstimates {
         long('Half', _halfM),
         long('Marathon', _marathonM),
       ],
-      vo2: FitnessHero.of(runs, now: now, names: names),
+      vo2: FitnessHero.of(runs, now: now, names: names, maxHr: maxHr),
     );
   }
 

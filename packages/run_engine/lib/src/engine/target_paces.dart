@@ -150,8 +150,9 @@ class TargetPaces {
     EventNames names = EventNames.generic,
     Map<PaceIntensity, double> adopted = const {},
     Map<PaceIntensity, double> adoptedFrom = const {},
+    double? maxHr,
   }) {
-    final hero = FitnessHero.of(runs, now: now, names: names);
+    final hero = FitnessHero.of(runs, now: now, names: names, maxHr: maxHr);
     if (hero == null) return null;
     return fromVdot(
       hero.vo2,
