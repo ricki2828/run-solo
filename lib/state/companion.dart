@@ -68,13 +68,14 @@ const String kCompanionPrivacyUrl = 'https://runsupreme.taiaroa.xyz/privacy/';
 /// 2: check-ins (readiness and skip answers, kept 14 days).
 const int kCompanionBaseConsent = 2;
 
-/// 3: the coach (chat); what the server drops a runner to when memory is turned off.
-const int kCompanionCoachConsent = 3;
+/// 4: the coach (chat); copy now names Anthropic's Claude via the owner's
+/// subscription (was 3). What the server drops a runner to when memory is turned off.
+const int kCompanionCoachConsent = 4;
 
-/// 4: coach memory (the memory sheet: notes, training numbers, optional
+/// 5: coach memory (the memory sheet: notes, training numbers, optional
 /// health notes). Asked as its own step on top of version 2, never silently:
 /// a runner who says "Not now" keeps everything they had, minus memory.
-const int kCompanionConsentVersion = 4;
+const int kCompanionConsentVersion = 5;
 
 // ---------------------------------------------------------------- HTTP seam
 

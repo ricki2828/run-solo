@@ -203,7 +203,9 @@ class OverlayHost extends ChangeNotifier {
     if (!kOverlaySendsAgeSex || !on) return;
     _ageSex = value;
     await companion.store.write(ageSexName, value ? '1' : '0');
-    await companion.store.delete(profileSentName);
+    // On: forget what was sent so the first send always happens. Off: keep it,
+    // so the nulls differ from it and go out (the server then deletes both).
+    if (value) await companion.store.delete(profileSentName);
     notifyListeners();
     await syncProfile();
   }

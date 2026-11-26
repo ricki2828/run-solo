@@ -6,6 +6,7 @@ import 'package:run_solo/platform/transfer_gateway.dart';
 import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/intervals_icu.dart';
 import 'package:run_solo/state/overlay_host.dart';
+import 'package:run_solo/state/settings.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../helpers.dart';
@@ -225,6 +226,7 @@ Future<OverlayRig> overlayRig({
   bool switchedOn = false,
   bool fetch = true,
   bool memoryStore = false,
+  AppSettings Function()? settingsOf,
 }) async {
   final srv = server ?? FakeOverlayServer();
   final http = FakeCompanionHttp()..handler = srv.handle;
@@ -247,6 +249,7 @@ Future<OverlayRig> overlayRig({
     companion: ctl,
     dataDir: dir,
     now: now,
+    settingsOf: settingsOf,
     stateStore: memoryStore ? MemoryOverlayStateStore() : null,
   );
   await host.load();

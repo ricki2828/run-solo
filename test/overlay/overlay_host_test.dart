@@ -13,8 +13,8 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 import 'overlay_support.dart';
 
 void main() {
-  test('the age and sex flag ships off', () {
-    expect(kOverlaySendsAgeSex, isFalse);
+  test('the age and sex flag is on (B2 YES), the switch itself starts off', () {
+    expect(kOverlaySendsAgeSex, isTrue);
   });
 
   group('availability', () {
@@ -116,7 +116,7 @@ void main() {
         final srv = FakeOverlayServer();
         final store = MemorySecretStore()
           ..values[CompanionController.tokenName] = 'tok-123'
-          ..values[CompanionController.consentName] = '4'
+          ..values[CompanionController.consentName] = '5'
           ..values[OverlayHost.switchName] = '1';
         final ctl = CompanionController(
           store: store,
@@ -285,19 +285,36 @@ void main() {
       expect(rig.server.to('PUT', '/v1/overlay/profile'), isEmpty);
     });
 
-    test('birth year and sex are never sent while the flag is false', () async {
-      final rig = await overlayRig(switchedOn: true);
-      addTearDown(rig.dispose);
-      await rig.host.setAgeSex(true);
-      await rig.host.syncProfile();
-      await rig.host.onHome(force: true);
-      for (final r in rig.server.to('PUT', '/v1/overlay/profile')) {
-        final b = utf8.decode(r.body!);
-        expect(b, isNot(contains('birth_year')));
-        expect(b, isNot(contains('"sex"')));
-      }
-      expect(rig.host.ageSexOn, isFalse);
-    });
+    test(
+      'birth year and sex go only while their switch is on, nulls on off',
+      () async {
+        final rig = await overlayRig(
+          switchedOn: true,
+          settingsOf: () =>
+              const AppSettings(birthYear: 1982, profileSex: ProfileSex.male),
+        );
+        addTearDown(rig.dispose);
+        await rig.host.syncProfile();
+        expect(rig.server.to('PUT', '/v1/overlay/profile'), isEmpty);
+        await rig.host.setAgeSex(true);
+        final on = rig.server.to('PUT', '/v1/overlay/profile');
+        expect(on, hasLength(1));
+        expect(jsonDecode(utf8.decode(on.single.body!)), {
+          'birth_year': 1982,
+          'sex': 'm',
+        });
+        await rig.host.setAgeSex(false);
+        final all = rig.server.to('PUT', '/v1/overlay/profile');
+        expect(all, hasLength(2));
+        expect(jsonDecode(utf8.decode(all.last.body!)), {
+          'birth_year': null,
+          'sex': null,
+        });
+        expect(rig.host.ageSexOn, isFalse);
+        await rig.host.syncProfile();
+        expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(2));
+      },
+    );
   });
 
   group('transport adapter', () {

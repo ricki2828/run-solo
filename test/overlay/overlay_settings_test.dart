@@ -58,12 +58,11 @@ void main() {
       );
       expect(kOverlayBlurb, contains('Your coach (Claude) can see them'));
       expect(find.text(kOverlayBlurb), findsOneWidget);
-      // Not shown: the age and sex sub-switch while the flag is false.
+      // The age and sex sub-switch only shows once the overlay is on.
       expect(
         find.byKey(const ValueKey('companion-overlay-agesex-switch')),
         findsNothing,
       );
-      expect(find.textContaining('birth year and sex'), findsNothing);
     },
   );
 
