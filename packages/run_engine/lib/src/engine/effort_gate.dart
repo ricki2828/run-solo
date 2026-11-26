@@ -128,6 +128,20 @@ abstract final class VoEffortGate {
   /// qualifying reading in the reference window.
   static const double vdotSlack = 3.0;
 
+  /// A whole-run reading's HR spans must cover at least this share of the
+  /// run's time, or the run is judged as one without HR: the per-km HR is
+  /// cut at the first pause or gap, and a prefix would be the warm-up.
+  static const double minHrCoverage = 0.8;
+
+  /// [spans] when they cover [minHrCoverage] of [runMs], else none.
+  static List<HrSpan> covering(List<HrSpan> spans, int runMs) {
+    var ms = 0;
+    for (final s in spans) {
+      ms += s.ms;
+    }
+    return runMs > 0 && ms >= minHrCoverage * runMs ? spans : const [];
+  }
+
   /// Trailing days, ending at the run, searched for the best qualifying
   /// reading (the headline window).
   static const int referenceDays = 42;

@@ -219,7 +219,9 @@ void main() {
     expect(RunDerived.fromJson(v8).isCurrent, isFalse);
     final v9 = Map<String, Object?>.of(d.toJson())..['v'] = 9;
     expect(RunDerived.fromJson(v9).isCurrent, isFalse);
-    expect(RunDerived.currentVersion, 10);
+    final v10 = Map<String, Object?>.of(d.toJson())..['v'] = 10;
+    expect(RunDerived.fromJson(v10).isCurrent, isFalse);
+    expect(RunDerived.currentVersion, 11);
   });
 
   group('best efforts and boards', () {

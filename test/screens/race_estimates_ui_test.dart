@@ -17,7 +17,7 @@ void main() {
   }) {
     final e = engine.RunBestEfforts(
       efforts: efforts,
-      fromStartSplitsMs: const [],
+      fromStartSplitsMs: const [1200000, 2400000, 3600000],
       wholeRunM: wholeM,
       wholeRunMs: wholeMs,
     );

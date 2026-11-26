@@ -23,7 +23,7 @@ void main() {
   }) {
     final e = RunBestEfforts(
       efforts: efforts,
-      fromStartSplitsMs: const [300000, 600000, 900000],
+      fromStartSplitsMs: const [1200000, 2400000, 3600000],
       wholeRunM: wholeM,
       wholeRunMs: wholeMs,
     );

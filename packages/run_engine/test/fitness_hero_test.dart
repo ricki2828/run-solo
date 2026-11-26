@@ -434,5 +434,86 @@ void main() {
       expect(hero.spark, [40.0, closeTo(39.2, 0.3)]);
       expect(FitnessHero.of([easyHr], now: now, hr: EffortHr.none), isNull);
     });
+
+    LiveCandidate trailRun(List<HrSpan> spans, {int days = 3}) => LiveCandidate(
+      BoardInput(
+        runId: 'trail',
+        date: daysAgo(days).toUtc(),
+        mode: RunMode.trail,
+        trailDistanceM: 8000,
+        trailMovingMs: 52 * 60 * 1000,
+        gradeFactor: 0.88,
+      ),
+      RunDerived(
+        // As written in production: a Trail run has no from-start splits.
+        bestEfforts: const RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
+        live: LiveFigures(wholeHr: spans),
+      ),
+    );
+
+    test('a Trail run with hard strap HR counts with no reference', () {
+      final hero = FitnessHero.of(
+        [
+          trailRun([const HrSpan(172, 52 * 60 * 1000)]),
+        ],
+        now: now,
+        hr: hr,
+      );
+      expect(hero?.sourceLabel, 'trail run');
+      // Easy strap HR: out. No HR at all: no reference, out.
+      expect(
+        FitnessHero.of(
+          [
+            trailRun([const HrSpan(130, 52 * 60 * 1000)]),
+          ],
+          now: now,
+          hr: hr,
+        ),
+        isNull,
+      );
+      expect(FitnessHero.of([trailRun(const [])], now: now, hr: hr), isNull);
+    });
+
+    test('HR over under 80% of the run is judged as no HR', () {
+      // A hard first 20 minutes of a 52 minute run is the warm-up only.
+      expect(
+        FitnessHero.of(
+          [
+            trailRun([const HrSpan(172, 20 * 60 * 1000)]),
+          ],
+          now: now,
+          hr: hr,
+        ),
+        isNull,
+      );
+      final partial = run(
+        'p',
+        date: daysAgo(3),
+        wholeM: 6000,
+        wholeMs: 30 * 60 * 1000,
+        kmHr: [175, 175], // 2 of 6 km: 10 of 30 minutes
+      );
+      expect(FitnessHero.of([partial], now: now, hr: hr), isNull);
+    });
+
+    test('with no usable max HR a run with HR says what to add', () {
+      final withHr = fiveK('a', 3, 1470, hr: 175);
+      final noHr = fiveK('b', 4, 1470);
+      final notes = FitnessHero.gateNotes([withHr, noHr], hr: EffortHr.none);
+      expect(notes['a'], FitnessHero.needMaxHrNote);
+      expect(notes['b'], FitnessHero.noHrNote);
+    });
+
+    test('Home: recent easy runs after an older hard one say so', () {
+      final older = fiveK('old', 50, 24 * 60 + 30, hr: 172);
+      final easy = fiveK('easy', 3, 30 * 60, hr: 135);
+      final h = HomeEstimates.of(
+        [older, easy],
+        now: now,
+        names: EventNames.generic,
+        hr: hr,
+      );
+      expect(h.message, HomeEstimates.easyStaleLine(7));
+    });
   });
 }

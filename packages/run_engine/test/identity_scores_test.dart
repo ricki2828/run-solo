@@ -32,9 +32,7 @@ void main() {
       efforts: {
         for (final e in bests.entries) e.key: e.value.withGrade(effortGrade),
       },
-      fromStartSplitsMs: trailM == null
-          ? const []
-          : const [300000, 600000, 900000],
+      fromStartSplitsMs: const [],
       wholeRunM: wholeM,
       wholeRunMs: wholeMs,
     );
@@ -57,7 +55,7 @@ void main() {
         bestEfforts: efforts,
         live: trailM == null
             ? LiveFigures.none
-            : const LiveFigures(kmHr: [172, 172, 172]),
+            : LiveFigures(wholeHr: [HrSpan(172, trailMs ?? 0)]),
       ),
     );
   }

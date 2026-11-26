@@ -132,7 +132,9 @@ class FitnessHero {
     final r = _observations(runs, EventNames.generic, hr);
     return {
       for (final id in r.offered.difference(r.counted))
-        id: r.noReference.contains(id) && !r.easy.contains(id)
+        id: !hr.usable && r.withHr.contains(id)
+            ? needMaxHrNote
+            : r.noReference.contains(id) && !r.easy.contains(id)
             ? noHrNote
             : easyNote,
     };
@@ -140,6 +142,8 @@ class FitnessHero {
 
   static const String easyNote = 'Easy effort: not used for VO2';
   static const String noHrNote = 'No heart rate: not used for VO2 yet';
+  static const String needMaxHrNote =
+      'Add your age or max HR to use heart rate for VO2';
 
   static ({
     List<_Obs> obs,
@@ -147,6 +151,7 @@ class FitnessHero {
     Set<String> counted,
     Set<String> easy,
     Set<String> noReference,
+    Set<String> withHr,
   })
   _observations(Iterable<LiveCandidate> runs, EventNames names, EffortHr hr) {
     final out = <_Obs>[];
@@ -175,10 +180,7 @@ class FitnessHero {
             vdot(d, c.input.factorsFor().applyForScore(ms.toDouble()).round()),
             'trail run',
             c.input.runId,
-            hrSpans: HrSpan.of(
-              c.derived.live.kmHr,
-              c.derived.bestEfforts.fromStartSplitsMs,
-            ),
+            hrSpans: VoEffortGate.covering(c.derived.live.wholeHr, ms),
           ),
         );
       }
@@ -219,6 +221,10 @@ class FitnessHero {
       counted: {for (final o in kept) o.runId},
       easy: easy,
       noReference: noRef,
+      withHr: {
+        for (final o in out)
+          if (!o.cooper && (o.avgHr != null || o.hrSpans.isNotEmpty)) o.runId,
+      },
     );
   }
 

@@ -55,7 +55,10 @@ class ProgressRun {
       hardInterval = s.mode == RecordMode.intervals && s.eligibleAsPrior,
       workPaceSecPerKm = s.workPaceSecPerKm,
       parkrunLike = s.isParkrun,
-      avgHr = s.row?.avgHr;
+      // HR over under 80% of the run is the warm-up at best: no HR.
+      avgHr = (s.row?.hrCoverage ?? 0) >= engine.VoEffortGate.minHrCoverage
+          ? s.row?.avgHr
+          : null;
 
   final String id;
   final DateTime start;
@@ -101,8 +104,8 @@ class ProgressRun {
 /// [asOf]): best in the last 42 days, else the latest reading; null if none.
 ///
 /// With [hr] the reading is gated like the VO2 hero (`VoEffortGate`): a
-/// Cooper test, a verdict-grade interval session and a parkrun always count
-/// (hard by definition); any other run needs a hard average HR, or, without
+/// Cooper test and a verdict-grade interval session always count; any other
+/// run, parkruns included, needs a hard average HR, or, without
 /// HR, a VDOT near a qualifying reading. Whole-run average HR only: the
 /// index keeps no per-km HR here, so there is no zone-share test.
 double? fitnessAt(
@@ -700,8 +703,13 @@ class _Reading implements engine.EffortEvidence {
   final double vdotValue;
   @override
   DateTime get date => run.start;
+
+  /// Always counts: a Cooper test, and (an explicit exception, owner's
+  /// call) a verdict-grade hard interval session, whose pace is a work-rep
+  /// pace and carries no HR here. Parkruns go through the HR path like
+  /// any run.
   @override
-  bool get cooper => run.isHardEffort;
+  bool get cooper => run.isCooper || run.hardInterval;
   @override
   double? get avgHr => run.avgHr;
   @override

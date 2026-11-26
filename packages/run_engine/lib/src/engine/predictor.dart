@@ -212,7 +212,10 @@ class PredictionInput {
           PredictionSourceKind.wholeRun,
           null,
           null,
-          HrSpan.of(kmHr, efforts.fromStartSplitsMs),
+          VoEffortGate.covering(
+            HrSpan.of(kmHr, efforts.fromStartSplitsMs),
+            wholeMs,
+          ),
         ),
     ];
   }

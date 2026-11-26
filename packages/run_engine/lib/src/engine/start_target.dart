@@ -185,6 +185,11 @@ class HomeEstimates {
   static const String emptyLine =
       'Run 3 km or more to see your estimated times.';
 
+  /// A newer run was an easy effort (the VO2 effort gate).
+  static String easyStaleLine(int weeks) =>
+      'Easy runs do not count. Run 3 km or more at a hard effort to refresh '
+      'your estimated times. The last one was $weeks weeks ago.';
+
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =
       'Easy runs do not count. Run 3 km or more at a hard effort to see '
@@ -237,7 +242,12 @@ class HomeEstimates {
       final last = qualifying
           .map((i) => i.date)
           .reduce((a, b) => a.isAfter(b) ? a : b);
-      final stale = staleLine(now.difference(last).inDays ~/ 7);
+      // A newer run only the gate left out says so, not "run 3 km".
+      final easyAfter = predictionInputsOf(
+        runs,
+      ).any((i) => i.distanceM >= Predictor.minInputM && i.date.isAfter(last));
+      final weeks = now.difference(last).inDays ~/ 7;
+      final stale = easyAfter ? easyStaleLine(weeks) : staleLine(weeks);
       return HomeEstimates._(
         message: note == null ? stale : '${note.line}. $stale',
       );

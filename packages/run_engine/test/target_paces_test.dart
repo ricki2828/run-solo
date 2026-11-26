@@ -45,11 +45,8 @@ void main() {
       trailMovingMs: 52 * 60 * 1000,
     ),
     const RunDerived(
-      bestEfforts: RunBestEfforts(
-        efforts: {},
-        fromStartSplitsMs: [300000, 600000, 900000],
-      ),
-      live: LiveFigures(kmHr: [172, 172, 172]),
+      bestEfforts: RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
+      live: LiveFigures(wholeHr: [HrSpan(172, 52 * 60 * 1000)]),
     ),
   );
 
