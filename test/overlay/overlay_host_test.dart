@@ -8,6 +8,7 @@ import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/intervals_icu.dart';
 import 'package:run_solo/state/overlay_flags.dart';
 import 'package:run_solo/state/overlay_host.dart';
+import 'package:run_solo/state/settings.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import 'overlay_support.dart';

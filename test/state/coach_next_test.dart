@@ -43,6 +43,19 @@ void main() {
     expect(kCompanionBaseConsent, 2);
   });
 
+  test(
+    'coach and memory consent were bumped: old versions are asked again',
+    () async {
+      expect(kCompanionCoachConsent, 4);
+      expect(kCompanionConsentVersion, 5);
+      secrets.values[CompanionController.tokenName] = 'tok-old';
+      secrets.values[CompanionController.consentName] = '4'; // old memory
+      await ctl.load();
+      expect(ctl.enrolled, isTrue);
+      expect(ctl.memoryOn, isFalse);
+    },
+  );
+
   test('companion off or not linked: no request at all', () async {
     await ctl.load();
     await ctl.refreshNext();
