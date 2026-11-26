@@ -803,7 +803,7 @@ def test_the_nightly_backup_leaves_the_check_in_tables_out(env, tmp_path):
 def test_the_privacy_page_says_what_check_ins_keep_and_for_how_long():
     page = open(__file__.rsplit("/companion-server/", 1)[0] + "/docs/privacy/index.html").read()
     low = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page)).lower()
-    for needle in ("check-in", "14 days", "sore", "ill", "never sent to openrouter"):
+    for needle in ("check-in", "14 days", "sore", "ill", "never sent to the model provider (anthropic)"):
         assert needle in low, needle
     assert "at most one a week, and only inside a run note" not in low
     # the coach chat reads check-in answers and run notes (coach/tools.py get_checkins): the page must say they reach the model then
