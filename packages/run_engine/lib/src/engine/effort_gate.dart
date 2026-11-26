@@ -61,10 +61,7 @@ abstract final class VoEffortGate {
   /// HR; null with no HR.
   static double? avgHrOf(EffortEvidence e) {
     if (e.avgHr != null) return e.avgHr;
-    final km = [
-      for (final h in e.kmHr)
-        if (h != null) h,
-    ];
+    final km = [for (final h in e.kmHr) ?h];
     return km.isEmpty ? null : km.reduce((a, b) => a + b) / km.length;
   }
 
