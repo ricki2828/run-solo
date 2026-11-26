@@ -108,12 +108,15 @@ void main() {
             distanceM: 5000,
             laps: 0,
             // Z2 then Z3 then Z4: the week strip shows stacked zones.
+            // Z2 then Z3 then Z5, mostly hard: this is a race effort, so it
+            // counts for VO2 (the effort gate needs zones 4-5 or a high
+            // average).
             hrHist: HrHist(120, [
-              ...List.filled(1, 400),
+              ...List.filled(1, 250),
               ...List.filled(19, 0),
-              600,
+              250,
               ...List.filled(29, 0),
-              500,
+              1000,
             ]),
           ),
           RunSummary(
@@ -148,6 +151,8 @@ void main() {
               durationMs: thenMs,
               distanceM: 5000,
               laps: 0,
+              // A hard 5K: all of it at 172 bpm (zone 5 for this runner).
+              hrHist: HrHist(172, [thenMs ~/ 1000]),
             ),
         ];
         await pumpApp(

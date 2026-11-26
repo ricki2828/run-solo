@@ -55,10 +55,16 @@ class ProgressRun {
       hardInterval = s.mode == RecordMode.intervals && s.eligibleAsPrior,
       workPaceSecPerKm = s.workPaceSecPerKm,
       parkrunLike = s.isParkrun,
-      // HR over under 80% of the run is the warm-up at best: no HR.
-      avgHr = (s.row?.hrCoverage ?? 0) >= engine.VoEffortGate.minHrCoverage
-          ? s.row?.avgHr
-          : null;
+      // The run's HR histogram as one span per bpm: the gate gets the
+      // average and the time in zones 4-5. HR over under 80% of the run is
+      // the warm-up at best: no HR.
+      hrSpans = engine.VoEffortGate.covering([
+        for (final h in [s.hrHist])
+          if (h != null)
+            for (var i = 0; i < h.secs.length; i++)
+              if (h.secs[i] > 0)
+                engine.HrSpan((h.minBpm + i).toDouble(), h.secs[i] * 1000),
+      ], s.durationMs);
 
   final String id;
   final DateTime start;
@@ -74,8 +80,8 @@ class ProgressRun {
   final double? workPaceSecPerKm;
   final bool parkrunLike;
 
-  /// Whole-run mean HR from the index; null without HR.
-  final double? avgHr;
+  /// HR by bpm over the run (empty without HR).
+  final List<engine.HrSpan> hrSpans;
 
   bool get isIntervals => mode == RecordMode.intervals && !isGoal;
   bool get isCooper => mode == RecordMode.cooper || cooperVo2 != null;
@@ -106,8 +112,8 @@ class ProgressRun {
 /// With [hr] the reading is gated like the VO2 hero (`VoEffortGate`): a
 /// Cooper test and a verdict-grade interval session always count; any other
 /// run, parkruns included, needs a hard average HR, or, without
-/// HR, a VDOT near a qualifying reading. Whole-run average HR only: the
-/// index keeps no per-km HR here, so there is no zone-share test.
+/// HR, a VDOT near a qualifying reading. HR comes from the run's HR
+/// histogram (average and time in zones 4-5).
 double? fitnessAt(
   List<ProgressRun> runs,
   DateTime asOf, {
@@ -711,7 +717,7 @@ class _Reading implements engine.EffortEvidence {
   @override
   bool get cooper => run.isCooper || run.hardInterval;
   @override
-  double? get avgHr => run.avgHr;
+  double? get avgHr => null;
   @override
-  List<engine.HrSpan> get hrSpans => const [];
+  List<engine.HrSpan> get hrSpans => run.hrSpans;
 }

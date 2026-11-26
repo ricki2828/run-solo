@@ -5,6 +5,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
+import 'package:run_solo/state/zone_histogram.dart' show HrHist;
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/state/settings.dart';
 
@@ -65,6 +66,52 @@ void main() {
       final a = build(runs), b = build(runs);
       expect(a.level.level, b.level.level);
       expect(a.pending.map((m) => m.id), b.pending.map((m) => m.id));
+    });
+  });
+
+  group('VO2 effort gate on the level', () {
+    // A 5K in 30 minutes: an easy pace, no strap.
+    final easyNoHr = [run(DateTime(2026, 10, 8, 7))];
+    const hr = engine.EffortHr(190);
+
+    test('no HR and no anchor: the run does not set fitness (pinned)', () {
+      final s = buildProgressSnapshot(
+        easyNoHr,
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: hr,
+      );
+      expect(s.level.ageGradePct, isNull);
+      expect(s.pack, isNull);
+      // Ungated (the pure-test seam) it would count.
+      final open = buildProgressSnapshot(
+        easyNoHr,
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+      );
+      expect(open.level.ageGradePct, isNotNull);
+    });
+
+    test('a hard-HR run counts with no anchor', () {
+      final hard = RunSummary(
+        id: 'hard',
+        mode: RecordMode.free,
+        start: DateTime(2026, 10, 8, 7),
+        durationMs: 30 * 60000,
+        distanceM: 5000,
+        laps: 0,
+        hrHist: HrHist(172, [30 * 60]),
+      );
+      final s = buildProgressSnapshot(
+        [hard],
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: hr,
+      );
+      expect(s.level.ageGradePct, isNotNull);
     });
   });
 
