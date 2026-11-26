@@ -232,6 +232,11 @@ class Settings:
     coach_usd_per_mtok_out: float = 15.0
     coach_dir: str = field(default_factory=default_coach_dir)
 
+    # Fitness overlay (companion.overlay): COMPANION_OVERLAY=1 AND the runner on COMPANION_OVERLAY_ALLOWLIST (u_..., T<n> or
+    # telegram:<chat>, the coach allowlist's forms; the coach allowlist itself is NOT reused) AND the runner's overlay_optin.
+    overlay: bool = False
+    overlay_allowlist: frozenset[str] = frozenset()
+
     sends_paused: bool = False
     stale_card_hours: float = 6.0
     default_quiet: tuple[int, int] = (21 * 60 + 30, 7 * 60)  # minutes after local midnight
@@ -338,4 +343,6 @@ class Settings:
             coach_screen_model=(e.get("COMPANION_COACH_SCREEN_MODEL") or "anthropic/claude-haiku-5.5").strip(),
             coach_max_tool_turns=min(_posint(e.get("COMPANION_COACH_MAX_TOOL_TURNS"), 6), 6),
             coach_dir=os.path.expanduser(e.get("COMPANION_COACH_DIR") or default_coach_dir()),
+            overlay=_flag(e.get("COMPANION_OVERLAY")),
+            overlay_allowlist=_csv(e.get("COMPANION_OVERLAY_ALLOWLIST")),
         )

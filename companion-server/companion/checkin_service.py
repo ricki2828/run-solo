@@ -180,6 +180,8 @@ class CheckinMixin:
         return heat.extra_s_per_km(paces[len(paces) // 2], td[0], td[1])
 
     def _ci_text(self, c, user: dict, slot: str, for_date: date, now: datetime, heat_s_km: int | None = None):
+        if slot == "habits":
+            return self._habits_text(c, user, for_date, now)
         ans, *_ = self._ci_state(c, user, now)
         stage, why = self._ci_stage(slot, ans, for_date)
         ctx = dataclasses.replace(self._ci_ctx(c, user, slot, for_date, now), heat_s_km=heat_s_km)
@@ -372,6 +374,8 @@ class CheckinMixin:
 
     def _ci_process(self, user: dict, ref: str, now: datetime) -> tuple[str, datetime | None]:
         slot, d_s, exp_s = ref.split("|")
+        if slot == "habits":
+            return self._habits_process(user, ref, now)
         for_date = date.fromisoformat(d_s)
         ch = self.channels.get("telegram")
         if ch is None or user["channel"] != "telegram" or now >= parse_iso(exp_s) or not self.s.checkins_enabled:
@@ -430,6 +434,8 @@ class CheckinMixin:
         uid = user["id"]
         parsed = ci.CODES.get(inb.code or "")
         slot = ci.SLOT_OF_KIND.get(parsed[0]) if parsed else None
+        if slot == "habits":
+            return self._habits_tap(ch, inb, user, card, parsed, now)
         stale = parsed is None or card["kind"] != f"ci_{slot}"
         for_date: date | None = None
         srow: dict | None = None
@@ -506,7 +512,7 @@ class CheckinMixin:
         ch = self.channels.get("telegram")
         hot = self._ci_heat(user, slot, for_date, now)
         with db.ro(self.s.db_path) as c:
-            if not self._ci_consented(c, user["id"]):
+            if not (self.overlay.gate(c, user["id"]) is None if slot == "habits" else self._ci_consented(c, user["id"])):
                 return False
             r = c.execute("SELECT * FROM checkin_slots WHERE user_id=? AND slot=? AND local_date=?",
                           (user["id"], slot, for_date.isoformat())).fetchone()
@@ -881,13 +887,164 @@ class CheckinMixin:
             session["session_ref"], session["fingerprint"] = keys["session_ref"], keys["fingerprint"]
             if keys["reps"] is not None:
                 session["reps"] = keys["reps"]
-        return {"v": 1, "generated_at": iso(now), "next_session": session,
+        out = {"v": 1, "generated_at": iso(now), "next_session": session,
                 "coach_line": ({"kind": line["kind"], "headline": line["headline"], "body": line["body"],
                                 "sent_at": line["sent_at"]} if line else None),
                 "quest": quest, "care_weeks": [d.isoformat() for d in care_weeks],
                 # this server stores a run's `load` and `load_basis`, a goal run's `goal_target_s`, `goal_target_from` and `goal_eased`, and a pb effort's `pb_s`:
                 # the app sends them only when it sees these
                 "accepts_load": True, "accepts_goal_target": True, "accepts_goal_eased": True, "accepts_pb_time": True}
+        if self.overlay.available(user):   # fitness overlay discovery (OVERLAY_API.md): the app offers the switch only with this
+            out["overlay"] = True
+        return out
+
+    # ------------------------------------------------------------------ fitness overlay habits (B4)
+    def plan_habits(self, now: datetime | None = None, only_user: str | None = None) -> int:
+        """Queue the habits message for yesterday at max(07:30 local, quiet-hours end), for runners with the overlay on.
+        No last_run_utc, worth_asking, ill_covers or question-cap gate: only the overlay gate, and only while a row for that
+        day is still missing. At most once through the checkin_slots claim. Telegram only."""
+        from .service import replay_hold
+        now = now or now_utc()
+        if not (self.s.checkins_enabled and self.s.overlay):
+            return 0
+        n = 0
+        who, args = ((" AND id = ?", (only_user,)) if only_user else (f" AND id NOT IN {replay_hold(now)}", ()))
+        with db.tx(self.s.db_path) as c:
+            users = [dict(r) for r in c.execute(
+                "SELECT * FROM users WHERE channel='telegram' AND paused=0 AND ops_paused=0 AND overlay_optin=1" + who, args)]
+            for u in users:
+                try:
+                    if self.overlay.gate(c, u["id"]) is not None:
+                        continue
+                    loc = to_local(now, u["zone_id"])
+                    day = loc.date() - timedelta(days=1)
+                    qs, qe = self._quiet(u)
+                    due = ci.at_local(loc.date(), ci.HABITS_AT_MIN, u["zone_id"])
+                    if in_quiet(due, u["zone_id"], qs, qe):
+                        due = quiet_end_utc(due, u["zone_id"], qe)
+                    if now >= due and self._habits_wanted(c, u["id"], day):
+                        n += self._ci_enqueue(c, u, "habits", day, due, now)
+                except Exception as e:
+                    log.error("habits planning failed: %s", type(e).__name__)
+        return n
+
+    def _habits_wanted(self, c, uid: str, day: date) -> bool:
+        return self.overlay.gate(c, uid) is None and len(self.overlay.day_rows(c, uid, day)) < 3
+
+    def _habits_text(self, c, user: dict, for_date: date, now: datetime):
+        uid = user["id"]
+        rows = self.overlay.day_rows(c, uid, for_date)
+        today = to_local(now, user["zone_id"]).date()
+        card = c.execute("SELECT k.answered_at FROM checkin_slots s JOIN cards k ON k.card_id = s.card_id WHERE s.user_id=? "
+                         "AND s.slot='habits' AND s.local_date=?", (uid, for_date.isoformat())).fetchone()
+        collapsed = len(rows) == 3 and card is not None and card["answered_at"] is not None
+        label = None
+        if collapsed:
+            _a, planned, _u, _t, res = self._ci_state(c, user, now, answers=self._ci_consented(c, uid))
+            if res is not None and planned is not None and res.day == today:
+                label = cc.session_label(res.type, planned.minutes if not res.easier else None,
+                                         planned.distance_m if not res.easier else None, self._ci_session_name(planned, res.type))
+        return cc.habits(for_date, today, rows, collapsed, label)
+
+    def _habits_process(self, user: dict, ref: str, now: datetime) -> tuple[str, datetime | None]:
+        slot, d_s, exp_s = ref.split("|")
+        for_date = date.fromisoformat(d_s)
+        ch = self.channels.get("telegram")
+        if ch is None or user["channel"] != "telegram" or now >= parse_iso(exp_s) or not self.s.checkins_enabled:
+            SKIP_WHY.set("habits: check-ins off, not telegram, or past its deadline")
+            return "skipped", None
+        uid = user["id"]
+        with db.tx(self.s.db_path) as c:
+            if c.execute("SELECT 1 FROM checkin_slots WHERE user_id=? AND slot='habits' AND local_date=?", (uid, d_s)).fetchone():
+                return "skipped", None   # at most once
+            if not self._habits_wanted(c, uid, for_date):
+                SKIP_WHY.set("habits: overlay off or the day is already logged")
+                return "skipped", None
+            card_id = secrets.token_hex(16)
+            c.execute("INSERT INTO checkin_slots (user_id, slot, local_date, card_id, state, claimed_at) VALUES (?,?,?,?,?,?)",
+                      (uid, "habits", d_s, card_id, "claimed", iso(now)))
+            # the stored card text is neutral: the answers live only in daily_habits, never in a message row
+            c.execute("INSERT INTO cards (card_id, user_id, run_id, kind, headline, body, buttons_json, source, created_at) "
+                      "VALUES (?,?,?,?,?,?,?,?,?)", (card_id, uid, f"ci:habits:{d_s}", "ci_habits", cc.HABITS_STORED_HEAD,
+                                                     cc.HABITS_STORED_BODY, "[]", "template", iso(now)))
+            head, body, kb = self._habits_text(c, user, for_date, now)
+        try:
+            mid, is_photo = ch.send_checkin(user["chat_ref"], card_id, f"{head}\n{body}", kb, None)
+        except ChannelError as e:
+            if e.ambiguous:
+                log.warning("check-in habits: send outcome unknown, not retried")
+                return "skipped", None
+            with db.tx(self.s.db_path) as c:   # refused: release the claim so a retry may send
+                c.execute("DELETE FROM cards WHERE card_id=?", (card_id,))
+                c.execute("DELETE FROM checkin_slots WHERE card_id=?", (card_id,))
+            raise
+        with db.tx(self.s.db_path) as c:
+            c.execute("UPDATE checkin_slots SET message_id=?, is_photo=?, state='sent', sent_at=? WHERE card_id=?",
+                      (mid, int(is_photo), iso(now), card_id))
+            c.execute("UPDATE cards SET sent_at=? WHERE card_id=?", (iso(now), card_id))
+            c.execute("INSERT INTO msglog (user_id, ts, direction, kind) VALUES (?,?,?,?)", (uid, iso(now), "out", "ci_habits"))
+        return "done", None
+
+    def _habits_tap(self, ch: Any, inb: Any, user: dict, card: dict, parsed: tuple[str, str], now: datetime) -> None:
+        """A habits button: owner already checked (service._handle_button); the overlay gate and the slot are checked here,
+        in the same transaction as the write. Each tap upserts its row (server time, source telegram) and edits in place.
+        The third row collapses the card; then, if today's morning question is wanted and has no message yet, this message
+        becomes the today card (its slot, the question cap and a fresh card id, all in this transaction)."""
+        from .overlay import EDIT_BACK_DAYS
+        uid = user["id"]
+        kind, value = parsed
+        stale = card["kind"] != "ci_habits"
+        for_date: date | None = None
+        handoff_today: date | None = None
+        if not stale:
+            try:
+                for_date = date.fromisoformat(card["run_id"].split(":", 2)[2])
+            except (ValueError, IndexError):
+                stale = True
+        if not stale:
+            assert for_date is not None
+            with db.tx(self.s.db_path) as c:
+                r = c.execute("SELECT * FROM checkin_slots WHERE user_id=? AND slot='habits' AND local_date=?",
+                              (uid, for_date.isoformat())).fetchone()
+                today = to_local(now, user["zone_id"]).date()
+                if (self.overlay.gate(c, uid) is not None or r is None or r["card_id"] != card["card_id"] or r["state"] != "sent"
+                        or (r["message_id"] and inb.callback_message_id and r["message_id"] != inb.callback_message_id)
+                        or not ci.tap_open("habits", for_date, today) or for_date < today - timedelta(days=EDIT_BACK_DAYS)
+                        or for_date >= today):
+                    stale = True
+                elif kind == "h_edit":
+                    c.execute("UPDATE cards SET answered_at=NULL WHERE card_id=?", (card["card_id"],))
+                else:
+                    row = kind[2:]
+                    self.overlay.upsert_habit(c, uid, for_date, row, value, now, "telegram", None, now)
+                    if len(self.overlay.day_rows(c, uid, for_date)) == 3:
+                        c.execute("UPDATE cards SET answered_at=COALESCE(answered_at, ?) WHERE card_id=?", (iso(now), card["card_id"]))
+                        if (for_date == today - timedelta(days=1) and self._ci_wanted(c, user, "today", today, now)
+                                and not c.execute("SELECT 1 FROM checkin_slots WHERE user_id=? AND slot='today' AND local_date=?",
+                                                  (uid, today.isoformat())).fetchone()
+                                and self._ci_claim_question(c, uid, "today", now)):
+                            new_id = secrets.token_hex(16)
+                            c.execute("INSERT INTO cards (card_id, user_id, run_id, kind, headline, body, buttons_json, source, "
+                                      "created_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                      (new_id, uid, f"ci:today:{today.isoformat()}", "ci_today", "Today", "Morning check-in.",
+                                       "[]", "template", iso(now), iso(now)))
+                            c.execute("INSERT INTO checkin_slots (user_id, slot, local_date, card_id, message_id, is_photo, state, "
+                                      "claimed_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                                      (uid, "today", today.isoformat(), new_id, r["message_id"], r["is_photo"], "sent", iso(now), iso(now)))
+                            c.execute("UPDATE checkin_slots SET state='consumed' WHERE user_id=? AND slot='habits' AND local_date=?",
+                                      (uid, for_date.isoformat()))
+                            handoff_today = today
+        if stale:
+            ch.answer_callback(inb.callback_id, "That one has moved on.")
+            if inb.callback_message_id:
+                ch.clear_keyboard(inb.ref, inb.callback_message_id)
+            return
+        ch.answer_callback(inb.callback_id)
+        if handoff_today is not None:
+            log.info("habits handed off to the today card user=%s", uid)
+            self._ci_sync_or_queue(user, "today", handoff_today, now)
+        else:
+            self._ci_sync_or_queue(user, "habits", for_date, now)
 
     # ------------------------------------------------------------------ export and retention (P1)
     def _ci_export(self, c, uid: str, now: datetime) -> list[dict]:

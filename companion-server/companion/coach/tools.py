@@ -332,6 +332,36 @@ class ReadTools:
             answers.append({"kind": r["kind"], **day_of(d), "value": r["value"]})
         typed = [{"run_id": n["run_id"], **day_of(self._local_day(n["start_utc"], n["zone_id"] or u["zone_id"])),
                   "note": quoted(n["note"])} for n in notes]
-        return {"answers": answers, "run_notes": typed,
-                "kinds": {"ready": "evening before", "today": "morning of", "why": "why they skipped",
-                          "postrun": "what affected the run", "shape": "how the week felt"}}
+        out = {"answers": answers, "run_notes": typed,
+               "kinds": {"ready": "evening before", "today": "morning of", "why": "why they skipped",
+                         "postrun": "what affected the run", "shape": "how the week felt"}}
+        habits = self._habits_28d()
+        if habits is not None:   # only while the fitness overlay is on for this runner (decision A2: the coach sees them)
+            out["habits"] = habits
+        return out
+
+    def _habits_28d(self) -> dict | None:
+        """The fitness overlay's daily habits for the last 28 local days, one entry per day that has an answer, newest first.
+        None when the overlay is off. A cleared row is unknown and left out."""
+        from ..overlay import CLEARED, HABIT_DAYS
+        with db.ro(self.svc.s.db_path) as c:
+            # round 2: the overlay gate AND the coach gate (the coach reads habits only for a runner who has both)
+            if self.svc.overlay.gate(c, self.uid) is not None or self.svc.coach.gate(c, self.uid) is not None:
+                return None
+            u = self._user(c)
+            today = to_local(self.now, u["zone_id"]).date()
+            rows = c.execute("SELECT day, row, value FROM daily_habits WHERE user_id=? AND day>=? AND day<=? AND value<>? "
+                             "ORDER BY day DESC", (self.uid, (today - timedelta(days=HABIT_DAYS)).isoformat(),
+                                                   today.isoformat(), CLEARED)).fetchall()
+        days: dict[str, dict] = {}
+        for r in rows:
+            try:
+                d = date.fromisoformat(r["day"])
+            except ValueError:
+                continue
+            days.setdefault(r["day"], {**day_of(d)})[r["row"]] = r["value"]
+        return {"days": list(days.values()),
+                "meaning": {"day": "the day the food and drink belong to", "food": "ate healthily (yes/no)",
+                            "sleep": "slept well the night after that day (yes/no)",
+                            "alcohol": "drinks that day: none, few (about 1-2), lot (about 3+)",
+                            "missing": "a day or row not listed was not answered: treat it as unknown"}}

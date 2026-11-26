@@ -1,0 +1,182 @@
+{
+ "source": "FRIEND 2022 Table 3 (Kaminsky et al.). Generated from companion/friend_norms.py; the Dart FriendFitnessNorms.estimate must return the same.",
+ "p50": [
+  {
+   "age": 20,
+   "sex": "m",
+   "vo2": 46.5
+  },
+  {
+   "age": 25,
+   "sex": "m",
+   "vo2": 46.5
+  },
+  {
+   "age": 30,
+   "sex": "m",
+   "vo2": 43.1
+  },
+  {
+   "age": 44,
+   "sex": "f",
+   "vo2": 25.96
+  },
+  {
+   "age": 60,
+   "sex": "f",
+   "vo2": 21.25
+  },
+  {
+   "age": 85,
+   "sex": "m",
+   "vo2": 17.6
+  },
+  {
+   "age": 95,
+   "sex": "f",
+   "vo2": 15.4
+  }
+ ],
+ "cases": [
+  {
+   "vdot": 46.5,
+   "age": 25,
+   "sex": "m",
+   "percentile": 50,
+   "extrapolated": false
+  },
+  {
+   "vdot": 36.6,
+   "age": 29,
+   "sex": "f",
+   "percentile": 50,
+   "extrapolated": false
+  },
+  {
+   "vdot": 38.35,
+   "age": 35,
+   "sex": "m",
+   "percentile": 45,
+   "extrapolated": false
+  },
+  {
+   "vdot": 12.0,
+   "age": 85,
+   "sex": "m",
+   "percentile": 7,
+   "extrapolated": true
+  },
+  {
+   "vdot": 80.0,
+   "age": 85,
+   "sex": "f",
+   "percentile": 99,
+   "extrapolated": true
+  },
+  {
+   "vdot": 62.0,
+   "age": 25,
+   "sex": "m",
+   "percentile": 95,
+   "extrapolated": true
+  },
+  {
+   "vdot": 20.0,
+   "age": 25,
+   "sex": "m",
+   "percentile": 3,
+   "extrapolated": true
+  },
+  {
+   "vdot": 45.0,
+   "age": 19,
+   "sex": "f",
+   "percentile": null,
+   "extrapolated": null
+  },
+  {
+   "vdot": 45.0,
+   "age": 90,
+   "sex": "f",
+   "percentile": null,
+   "extrapolated": null
+  },
+  {
+   "vdot": 28.6,
+   "age": 20,
+   "sex": "m",
+   "percentile": 10,
+   "extrapolated": false
+  },
+  {
+   "vdot": 58.6,
+   "age": 29,
+   "sex": "m",
+   "percentile": 90,
+   "extrapolated": false
+  },
+  {
+   "vdot": 40.0,
+   "age": 44,
+   "sex": "m",
+   "percentile": 65,
+   "extrapolated": false
+  },
+  {
+   "vdot": 33.3,
+   "age": 44,
+   "sex": "f",
+   "percentile": 80,
+   "extrapolated": false
+  },
+  {
+   "vdot": 50.0,
+   "age": 52,
+   "sex": "m",
+   "percentile": 97,
+   "extrapolated": true
+  },
+  {
+   "vdot": 23.0,
+   "age": 58,
+   "sex": "f",
+   "percentile": 50,
+   "extrapolated": false
+  },
+  {
+   "vdot": 30.0,
+   "age": 63,
+   "sex": "m",
+   "percentile": 75,
+   "extrapolated": false
+  },
+  {
+   "vdot": 16.5,
+   "age": 67,
+   "sex": "f",
+   "percentile": 25,
+   "extrapolated": false
+  },
+  {
+   "vdot": 24.0,
+   "age": 71,
+   "sex": "m",
+   "percentile": 70,
+   "extrapolated": false
+  },
+  {
+   "vdot": 20.0,
+   "age": 89,
+   "sex": "f",
+   "percentile": 85,
+   "extrapolated": false
+  },
+  {
+   "vdot": 70.0,
+   "age": 40,
+   "sex": "m",
+   "percentile": 99,
+   "extrapolated": true
+  }
+ ]
+}
