@@ -179,9 +179,9 @@ class RunDetailBody extends StatelessWidget {
           const SizedBox(height: Space.x16),
         ],
         // Effort gate: an easy run does not set VO2.
-        if (services.live?.easyRunIds().contains(d.run.id) ?? false) ...[
+        if (services.live?.gateNoteFor(d.run.id) case final note?) ...[
           Text(
-            'Easy effort: not used for VO2',
+            note,
             key: const ValueKey('easy-effort-vo2'),
             style: RunSoloType.label13.copyWith(
               color: Theme.of(context).extension<RunSoloTokens>()!.inkSecondary,

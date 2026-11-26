@@ -248,7 +248,9 @@ class ProgressSnapshot {
 ///
 /// [pausedWeeks] are Monday-start week indices that neither count nor break
 /// the streak (the runner's own pauses plus the coach's care weeks).
-/// [questHistory] feeds the QUEST DONE moments.
+/// [questHistory] feeds the QUEST DONE moments. [hr] gates the fitness
+/// reading behind the level and the age percentile like the VO2 hero: easy
+/// runs do not set it (null = not gated, the pure-test seam).
 ProgressSnapshot buildProgressSnapshot(
   List<RunSummary> runs, {
   required DateTime now,
@@ -258,6 +260,7 @@ ProgressSnapshot buildProgressSnapshot(
   Map<String, engine.Leaderboard> leaderboards = const {},
   Set<int> pausedWeeks = const {},
   List<QuestHistoryEntry> questHistory = const [],
+  engine.EffortHr? hr,
 }) => buildSnapshot(
   runs,
   now: now,
@@ -267,6 +270,7 @@ ProgressSnapshot buildProgressSnapshot(
   leaderboards: leaderboards,
   pausedWeeks: pausedWeeks,
   questHistory: questHistory,
+  hr: hr,
 );
 
 List<double> get _histo => [

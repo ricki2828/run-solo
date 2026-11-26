@@ -7,6 +7,7 @@ import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
+import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/chrome.dart';
 import 'package:run_solo/widgets/hold_button.dart';
@@ -538,6 +539,63 @@ void main() {
       await openAllSplits(tester);
       await scrollTo(tester, find.text('CLIMB').last);
       expect(find.text('CLIMB'), findsWidgets); // the table column
+    });
+  });
+
+  // VO2 effort gate: the run says why it did not set VO2.
+  group('effort gate line', () {
+    engine.LiveCandidate candidate(String id, double? hr, {int days = 3}) {
+      final e = engine.RunBestEfforts(
+        efforts: {
+          engine.BestEffortDistance.k5: engine.BestEffort(
+            distance: engine.BestEffortDistance.k5,
+            elapsedMs: 1800 * 1000,
+            startMs: 0,
+            startOffsetM: 0,
+            splitsMs: const [],
+            avgHr: hr,
+          ),
+        },
+        fromStartSplitsMs: const [],
+      );
+      return engine.LiveCandidate(
+        engine.BoardInput(
+          runId: id,
+          date: d1.subtract(Duration(days: days)),
+          mode: engine.RunMode.free,
+          efforts: e.efforts,
+        ),
+        engine.RunDerived(bestEfforts: e),
+      );
+    }
+
+    Future<void> open(WidgetTester tester, double? hr) async {
+      final r = fourByFourFile(n: 1, start: d1);
+      await pumpApp(
+        tester,
+        fakeServices(
+          files: [r],
+          live: LiveContextSource.prepared([candidate(r.id, hr)]),
+        ),
+        home: RunDetailScreen(runId: r.id),
+      );
+      await pumpTimes(tester, 6);
+    }
+
+    testWidgets('an easy run says so', (tester) async {
+      await open(tester, 130);
+      expect(find.byKey(const ValueKey('easy-effort-vo2')), findsOneWidget);
+      expect(find.text('Easy effort: not used for VO2'), findsOneWidget);
+    });
+
+    testWidgets('no HR and nothing to compare with says so', (tester) async {
+      await open(tester, null);
+      expect(find.text('No heart rate: not used for VO2 yet'), findsOneWidget);
+    });
+
+    testWidgets('a hard run has no line', (tester) async {
+      await open(tester, 175);
+      expect(find.byKey(const ValueKey('easy-effort-vo2')), findsNothing);
     });
   });
 }

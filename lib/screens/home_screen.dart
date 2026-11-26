@@ -138,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       now: _now,
       sex: settings.profileSex,
       birthYear: settings.birthYear,
+      hr: services.effortHr,
       quests: runs.then((r) => syncQuests(services, r)),
     );
     services.permissions.status().then((p) {
@@ -164,6 +165,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required DateTime now,
     required ProfileSex sex,
     required int? birthYear,
+    required engine.EffortHr hr,
     required Future<QuestSync> quests,
   }) async {
     final r = await runs;
@@ -177,6 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       now: now,
       sex: sex,
       birthYear: birthYear,
+      hr: hr,
       pausedWeeks: q.pausedWeeks,
     );
     return sc == null

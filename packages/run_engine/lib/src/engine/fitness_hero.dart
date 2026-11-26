@@ -71,9 +71,9 @@ class FitnessHero {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     EventNames names = EventNames.generic,
-    double? maxHr,
+    required EffortHr hr,
   }) {
-    final obs = _observations(runs, names, maxHr).obs;
+    final obs = _observations(runs, names, hr).obs;
     if (obs.isEmpty) return null;
     final hero = _best(
       obs,
@@ -112,25 +112,43 @@ class FitnessHero {
   }
 
   /// The prediction inputs that pass the effort gate: what the race-time
-  /// estimates read, so an easy run never predicts slow race times.
+  /// estimates, the Home ESTIMATED TIMES and the Start targets read, so an
+  /// easy run never predicts slow race times.
   static List<PredictionInput> qualifyingInputs(
     Iterable<LiveCandidate> runs, {
-    double? maxHr,
+    required EffortHr hr,
   }) => [
-    for (final o in _observations(runs, EventNames.generic, maxHr).obs)
-      ?o.input,
+    for (final o in _observations(runs, EventNames.generic, hr).obs) ?o.input,
   ];
 
-  /// Runs that offered a VO2 reading but whose every reading failed the
-  /// effort gate ("Easy effort: not used for VO2"). Cooper tests are never
-  /// in it.
-  static Set<String> easyRunIds(Iterable<LiveCandidate> runs, {double? maxHr}) {
-    final r = _observations(runs, EventNames.generic, maxHr);
-    return r.offered.difference(r.counted);
+  /// The run-detail line for each run whose every VO2 reading failed the
+  /// effort gate: "Easy effort: not used for VO2", or "No heart rate: not
+  /// used for VO2 yet" when it had no HR and no hard reading to compare
+  /// with. Runs that counted, and Cooper tests, are absent.
+  static Map<String, String> gateNotes(
+    Iterable<LiveCandidate> runs, {
+    required EffortHr hr,
+  }) {
+    final r = _observations(runs, EventNames.generic, hr);
+    return {
+      for (final id in r.offered.difference(r.counted))
+        id: r.noReference.contains(id) && !r.easy.contains(id)
+            ? noHrNote
+            : easyNote,
+    };
   }
 
-  static ({List<_Obs> obs, Set<String> offered, Set<String> counted})
-  _observations(Iterable<LiveCandidate> runs, EventNames names, double? maxHr) {
+  static const String easyNote = 'Easy effort: not used for VO2';
+  static const String noHrNote = 'No heart rate: not used for VO2 yet';
+
+  static ({
+    List<_Obs> obs,
+    Set<String> offered,
+    Set<String> counted,
+    Set<String> easy,
+    Set<String> noReference,
+  })
+  _observations(Iterable<LiveCandidate> runs, EventNames names, EffortHr hr) {
     final out = <_Obs>[];
     final offered = <String>{};
     for (final c in runs) {
@@ -157,7 +175,10 @@ class FitnessHero {
             vdot(d, c.input.factorsFor().applyForScore(ms.toDouble()).round()),
             'trail run',
             c.input.runId,
-            kmHr: c.derived.live.kmHr,
+            hrSpans: HrSpan.of(
+              c.derived.live.kmHr,
+              c.derived.bestEfforts.fromStartSplitsMs,
+            ),
           ),
         );
       }
@@ -170,7 +191,7 @@ class FitnessHero {
           _label(i.kind, names),
           i.runId,
           avgHr: i.avgHr,
-          kmHr: i.kmHr,
+          hrSpans: i.hrSpans,
           input: i,
         ),
       );
@@ -179,11 +200,25 @@ class FitnessHero {
     for (final o in out) {
       if (!o.cooper) offered.add(o.runId);
     }
-    final kept = VoEffortGate.filter(out, maxHr);
+    final verdicts = VoEffortGate.judge(out, hr);
+    final kept = <_Obs>[];
+    final easy = <String>{}, noRef = <String>{};
+    for (var i = 0; i < out.length; i++) {
+      switch (verdicts[i]) {
+        case EffortVerdict.counts:
+          kept.add(out[i]);
+        case EffortVerdict.easy:
+          easy.add(out[i].runId);
+        case EffortVerdict.noReference:
+          noRef.add(out[i].runId);
+      }
+    }
     return (
       obs: kept,
       offered: offered,
       counted: {for (final o in kept) o.runId},
+      easy: easy,
+      noReference: noRef,
     );
   }
 
@@ -220,7 +255,7 @@ class _Obs implements EffortEvidence {
     this.runId, {
     this.cooper = false,
     this.avgHr,
-    this.kmHr = const [],
+    this.hrSpans = const [],
     this.input,
   });
   @override
@@ -233,7 +268,7 @@ class _Obs implements EffortEvidence {
   @override
   final double? avgHr;
   @override
-  final List<double?> kmHr;
+  final List<HrSpan> hrSpans;
   @override
   double get vdotValue => vo2;
 

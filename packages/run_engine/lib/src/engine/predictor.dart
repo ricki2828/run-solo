@@ -5,6 +5,7 @@ import '../model/session_spec.dart';
 import '../run_mode.dart';
 import 'analysis.dart';
 import 'best_efforts.dart';
+import 'effort_gate.dart';
 import 'event_names.dart';
 import 'goal.dart';
 import 'true_pace.dart';
@@ -50,18 +51,18 @@ class PredictionInput {
     required this.kind,
     this.adjElapsedMs,
     this.avgHr,
-    this.kmHr = const [],
+    this.hrSpans = const [],
   });
 
   final String runId;
 
   /// Mean HR over this best-effort window; null without HR (and for a
-  /// whole-run input, which carries [kmHr] instead).
+  /// whole-run input, which carries only [hrSpans]).
   final double? avgHr;
 
-  /// Per-km mean HR of the whole run (whole-run inputs only; empty
-  /// otherwise). The effort gate reads it when [avgHr] is null.
-  final List<double?> kmHr;
+  /// HR by km over the counted stretch (the window, or the whole run); empty
+  /// without HR. The effort gate reads it for time in zones 4-5.
+  final List<HrSpan> hrSpans;
 
   /// The run's local start date (the caller's time zone).
   final DateTime date;
@@ -145,7 +146,7 @@ class PredictionInput {
       PredictionSourceKind kind, [
       double? grade,
       double? avgHr,
-      List<double?> kmHr = const [],
+      List<HrSpan> hrSpans = const [],
     ]) => PredictionInput(
       runId: runId,
       date: localDate,
@@ -154,7 +155,13 @@ class PredictionInput {
       kind: kind,
       adjElapsedMs: adj(ms, grade ?? gradeFactor),
       avgHr: avgHr,
-      kmHr: kmHr,
+      hrSpans: hrSpans,
+    );
+    List<HrSpan> windowSpans(BestEffort e) => HrSpan.of(
+      kmHr,
+      efforts.fromStartSplitsMs,
+      fromMs: e.startMs,
+      toMs: e.endMs,
     );
     final k5 = efforts.efforts[BestEffortDistance.k5];
     final k10 = efforts.efforts[BestEffortDistance.k10];
@@ -170,6 +177,7 @@ class PredictionInput {
               : PredictionSourceKind.bestEffort5k,
           k5.gradeFactor,
           k5.avgHr,
+          windowSpans(k5),
         ),
       if (k10 != null && (freeOrLaps || goal || trail))
         of(
@@ -178,6 +186,7 @@ class PredictionInput {
           PredictionSourceKind.bestEffort10k,
           k10.gradeFactor,
           k10.avgHr,
+          windowSpans(k10),
         ),
       for (final (d, kind) in [
         (BestEffortDistance.half, PredictionSourceKind.bestEffortHalf),
@@ -185,12 +194,26 @@ class PredictionInput {
       ])
         if (efforts.efforts[d] case final e?)
           if (freeOrLaps || goal)
-            of(d.metres, e.elapsedMs, kind, e.gradeFactor, e.avgHr),
+            of(
+              d.metres,
+              e.elapsedMs,
+              kind,
+              e.gradeFactor,
+              e.avgHr,
+              windowSpans(e),
+            ),
       if (freeOrLaps &&
           wholeM != null &&
           wholeMs != null &&
           wholeM >= Predictor.minInputM)
-        of(wholeM, wholeMs, PredictionSourceKind.wholeRun, null, null, kmHr),
+        of(
+          wholeM,
+          wholeMs,
+          PredictionSourceKind.wholeRun,
+          null,
+          null,
+          HrSpan.of(kmHr, efforts.fromStartSplitsMs),
+        ),
     ];
   }
 }

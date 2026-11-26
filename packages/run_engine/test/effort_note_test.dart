@@ -10,6 +10,7 @@ void main() {
     startMs: 0,
     startOffsetM: 0,
     splitsMs: const [],
+    avgHr: 170,
   );
 
   LiveCandidate run(
@@ -186,6 +187,7 @@ void main() {
       [good, bad],
       now: now,
       names: const EventNames(parkrun: 'parkrun'),
+      hr: const EffortHr(190),
     );
     expect(h.rows, isNotEmpty);
     expect(
@@ -196,6 +198,7 @@ void main() {
       [run('old-ok', daysAgo: 60, counts: true), bad],
       now: now,
       names: const EventNames(parkrun: 'parkrun'),
+      hr: const EffortHr(190),
     );
     expect(stale.message, startsWith("Your 5K on 20 Oct didn't count: "));
   });

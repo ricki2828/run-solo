@@ -22,6 +22,7 @@ void main() {
           startMs: 0,
           startOffsetM: 0,
           splitsMs: const [],
+          avgHr: 170,
         ),
       },
       fromStartSplitsMs: const [],

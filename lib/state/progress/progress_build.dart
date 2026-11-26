@@ -54,7 +54,8 @@ class ProgressRun {
           : null,
       hardInterval = s.mode == RecordMode.intervals && s.eligibleAsPrior,
       workPaceSecPerKm = s.workPaceSecPerKm,
-      parkrunLike = s.isParkrun;
+      parkrunLike = s.isParkrun,
+      avgHr = s.row?.avgHr;
 
   final String id;
   final DateTime start;
@@ -69,6 +70,9 @@ class ProgressRun {
   final bool hardInterval;
   final double? workPaceSecPerKm;
   final bool parkrunLike;
+
+  /// Whole-run mean HR from the index; null without HR.
+  final double? avgHr;
 
   bool get isIntervals => mode == RecordMode.intervals && !isGoal;
   bool get isCooper => mode == RecordMode.cooper || cooperVo2 != null;
@@ -95,14 +99,29 @@ class ProgressRun {
 
 /// Fitness (VDOT) as of [asOf] from [runs] (oldest first, all at or before
 /// [asOf]): best in the last 42 days, else the latest reading; null if none.
-double? fitnessAt(List<ProgressRun> runs, DateTime asOf) {
+///
+/// With [hr] the reading is gated like the VO2 hero (`VoEffortGate`): a
+/// Cooper test, a verdict-grade interval session and a parkrun always count
+/// (hard by definition); any other run needs a hard average HR, or, without
+/// HR, a VDOT near a qualifying reading. Whole-run average HR only: the
+/// index keeps no per-km HR here, so there is no zone-share test.
+double? fitnessAt(
+  List<ProgressRun> runs,
+  DateTime asOf, {
+  engine.EffortHr? hr,
+}) {
   final from = asOf.subtract(
     const Duration(days: engine.FitnessHero.windowDays),
   );
+  var readings = [
+    for (final r in runs)
+      if (r.vdot != null) _Reading(r, r.vdot!),
+  ];
+  if (hr != null) readings = engine.VoEffortGate.filter(readings, hr);
   double? best, latest;
-  for (final r in runs) {
-    final v = r.vdot;
-    if (v == null) continue;
+  for (final x in readings) {
+    final r = x.run;
+    final v = x.vdotValue;
     latest = v;
     if (r.start.isAfter(from) && (best == null || v > best)) best = v;
   }
@@ -132,8 +151,9 @@ _Standing _standing(
   DateTime asOf, {
   required bool? female,
   required int? birthYear,
+  engine.EffortHr? hr,
 }) {
-  final v = fitnessAt(upTo, asOf);
+  final v = fitnessAt(upTo, asOf, hr: hr);
   final age = _ageOf(asOf, birthYear);
   final grade = v == null || female == null || age == null
       ? null
@@ -152,16 +172,23 @@ CalibratedLevel buildLevel(
   DateTime now, {
   required bool? female,
   required int? birthYear,
+  engine.EffortHr? hr,
 }) {
   final cut = now.subtract(_kMonth);
-  final nowS = _standing(runs, now, female: female, birthYear: birthYear);
+  final nowS = _standing(
+    runs,
+    now,
+    female: female,
+    birthYear: birthYear,
+    hr: hr,
+  );
   final past = [
     for (final r in runs)
       if (!r.start.isAfter(cut)) r,
   ];
   final pastS = past.isEmpty
       ? null
-      : _standing(past, cut, female: female, birthYear: birthYear);
+      : _standing(past, cut, female: female, birthYear: birthYear, hr: hr);
   final calibrating = !(nowS.hard || nowS.runs >= 5);
   return CalibratedLevel(
     level: engine.ProgressMath.smoothedLevel(nowS.rawLevel, pastS?.rawLevel),
@@ -178,10 +205,11 @@ PackStanding? buildPack(
   DateTime now, {
   required bool? female,
   required int? birthYear,
+  engine.EffortHr? hr,
 }) {
   if (runs.isEmpty || female == null) return null;
   final age = _ageOf(now, birthYear);
-  final v = fitnessAt(runs, now);
+  final v = fitnessAt(runs, now, hr: hr);
   if (age == null || v == null) return null;
   final band = engine.ProgressMath.band(age: age, female: female);
   final pct = engine.ProgressMath.percentile(vdot: v, age: age, female: female);
@@ -620,6 +648,7 @@ ProgressSnapshot buildSnapshot(
   required Map<String, engine.Leaderboard> leaderboards,
   Set<int> pausedWeeks = const {},
   List<QuestHistoryEntry> questHistory = const [],
+  engine.EffortHr? hr,
 }) {
   final clock = now.isUtc ? now.toLocal() : now;
   final runs = [
@@ -633,13 +662,19 @@ ProgressSnapshot buildSnapshot(
     ProfileSex.female => true,
     _ => null,
   };
-  final level = buildLevel(runs, now, female: female, birthYear: birthYear);
+  final level = buildLevel(
+    runs,
+    now,
+    female: female,
+    birthYear: birthYear,
+    hr: hr,
+  );
   final firsts = buildFirsts(runs, clock);
   final story = buildStory(runs, clock);
   return ProgressSnapshot(
     runCount: runs.length,
     level: level,
-    pack: buildPack(runs, clock, female: female, birthYear: birthYear),
+    pack: buildPack(runs, clock, female: female, birthYear: birthYear, hr: hr),
     streak: buildStreak(runs, clock, paused: pausedWeeks),
     firsts: firsts,
     ghost: buildGhost(runs, now),
@@ -655,4 +690,20 @@ ProgressSnapshot buildSnapshot(
       quests: questHistory,
     ),
   );
+}
+
+/// One run's fitness reading as the effort gate sees it.
+class _Reading implements engine.EffortEvidence {
+  _Reading(this.run, this.vdotValue);
+  final ProgressRun run;
+  @override
+  final double vdotValue;
+  @override
+  DateTime get date => run.start;
+  @override
+  bool get cooper => run.isHardEffort;
+  @override
+  double? get avgHr => run.avgHr;
+  @override
+  List<engine.HrSpan> get hrSpans => const [];
 }
