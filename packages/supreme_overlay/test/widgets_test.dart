@@ -340,6 +340,14 @@ void main() {
       expect(find.textContaining('need_'), findsNothing);
     });
 
+    testWidgets('need_profile says where birth year and sex come from', (
+      t,
+    ) async {
+      await pumpOverlay(t, reply: overlayJson(why: const ['need_profile']));
+      expect(find.textContaining('Your birth year and sex'), findsOneWidget);
+      expect(find.textContaining('need_'), findsNothing);
+    });
+
     testWidgets('"Why this number" lists each factor with years and a tag', (
       t,
     ) async {

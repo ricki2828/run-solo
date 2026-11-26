@@ -24,8 +24,8 @@ const String kOverlayOffBody =
 const String kOverlayAgeSexBlurb =
     'Sends your birth year and sex to your server so Health Age can work '
     'out a number. Off: they are deleted from your server and Health Age '
-    'shows nothing until you turn this on again. Set them under Settings, '
-    'Daily check-in.';
+    'shows nothing until you turn this on again. Birth year is under '
+    'Settings, Heart rate; sex is under Settings, Profile.';
 
 /// What the consent screen says, in one place so the screen, the privacy page
 /// and the store copy can be checked against it. Plain words, no em dashes.

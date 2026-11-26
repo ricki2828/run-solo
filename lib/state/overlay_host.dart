@@ -376,7 +376,18 @@ class OverlayHost extends ChangeNotifier {
   /// switch. Switch off, or a birth year or sex that went missing, sends
   /// nulls (the server then deletes both and every Health Age snapshot) and
   /// keeps trying until the server says ok.
-  Future<void> syncProfile() async {
+  Future<void> syncProfile() {
+    // One at a time: Home and the sub-switch must not race on the sent key.
+    final run = (_profileTail ?? Future<void>.value()).then(
+      (_) => _syncProfileNow(),
+    );
+    _profileTail = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void>? _profileTail;
+
+  Future<void> _syncProfileNow() async {
     if (!on || !kOverlaySendsAgeSex) return;
     final s = _settings?.call();
     String? sent;

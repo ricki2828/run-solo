@@ -25,6 +25,7 @@ class HealthAgeTile extends StatelessWidget {
   static String needText(String code) => switch (code) {
     'need_vo2' => 'A recent fitness (VO2) estimate from a run or a Cooper test',
     'need_answers' => 'Check-in answers on 4 of the last 7 days',
+    'need_profile' => 'Your birth year and sex, with "Health Age uses my birth year and sex" on',
     'need_run' => 'A run in the last 28 days',
     _ => 'A little more data',
   };
