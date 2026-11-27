@@ -92,6 +92,15 @@ class MainActivity : FlutterActivity() {
         handleDebugIntent(intent)
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // A recreated activity must not strand an open Health Connect request.
+        healthCallback?.let { cb ->
+            healthCallback = null
+            cb(emptySet())
+        }
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -324,7 +333,11 @@ class MainActivity : FlutterActivity() {
 
     /** Health Connect's own permission screen; answers the permissions granted afterwards. */
     private fun requestHealth(permissions: Set<String>, callback: (Set<String>) -> Unit) {
-        healthCallback?.invoke(emptySet())
+        if (healthCallback != null) {
+            // A screen is already open: answer this caller, keep the first callback for the real result.
+            callback(emptySet())
+            return
+        }
         healthCallback = callback
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -348,7 +361,7 @@ class MainActivity : FlutterActivity() {
         if (requestCode == REQ_HEALTH) {
             val cb = healthCallback ?: return
             healthCallback = null
-            cb(healthContract.parseResult(resultCode, data))
+            cb(try { healthContract.parseResult(resultCode, data) } catch (_: Exception) { emptySet() })
             return
         }
         if (requestCode == REQ_LOCATION_SETTINGS) {
