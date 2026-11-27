@@ -108,6 +108,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
       all,
       now: now,
       sex: p.profileSex,
+      hr: services.effortHr,
       birthYear: p.birthYear,
       seenMoments: await seen.load(),
       pausedWeeks: q.pausedWeeks,

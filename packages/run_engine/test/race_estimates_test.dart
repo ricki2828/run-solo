@@ -11,6 +11,7 @@ void main() {
     startMs: 0,
     startOffsetM: 0,
     splitsMs: const [],
+    avgHr: 170,
   );
 
   LiveCandidate run(
@@ -22,7 +23,7 @@ void main() {
   }) {
     final e = RunBestEfforts(
       efforts: efforts,
-      fromStartSplitsMs: const [],
+      fromStartSplitsMs: const [1200000, 2400000, 3600000],
       wholeRunM: wholeM,
       wholeRunMs: wholeMs,
     );
@@ -33,7 +34,10 @@ void main() {
         mode: RunMode.free,
         efforts: e.efforts,
       ),
-      RunDerived(bestEfforts: e),
+      RunDerived(
+        bestEfforts: e,
+        live: const LiveFigures(kmHr: [172, 172, 172]),
+      ),
     );
   }
 
@@ -43,7 +47,7 @@ void main() {
   );
 
   test('no runs: no times, a reason on every row, no VO2, nothing to show', () {
-    final r = RaceEstimates.of(const [], now: now);
+    final r = RaceEstimates.of(const [], now: now, hr: const EffortHr(190));
     expect(r.isEmpty, isTrue);
     expect(r.rows.map((x) => x.label), ['5K', '10K', 'Half', 'Marathon']);
     expect(r.rows.every((x) => x.whyNot == RaceEstimates.shortWhyNot), isTrue);
@@ -51,7 +55,7 @@ void main() {
   });
 
   test('a 5K gives 5K and 10K, says why there is no half or marathon', () {
-    final r = RaceEstimates.of([fiveK], now: now);
+    final r = RaceEstimates.of([fiveK], now: now, hr: const EffortHr(190));
     expect(r.row('5K').time, '24:30');
     expect(r.row('10K').hasTime, isTrue);
     expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
@@ -63,7 +67,7 @@ void main() {
 
   test('a 12 km run unlocks half and marathon, on the goal exponents', () {
     final long = run('l', wholeM: 12000, wholeMs: 3600 * 1000);
-    final r = RaceEstimates.of([long], now: now);
+    final r = RaceEstimates.of([long], now: now, hr: const EffortHr(190));
     final half = r.row('Half'), full = r.row('Marathon');
     expect(half.hasTime && full.hasTime, isTrue);
     final (e, _, _) = GoalTarget.exponentsFor(21097.5);
@@ -79,7 +83,7 @@ void main() {
 
   test('a stale long run does not count', () {
     final old = run('o', days: 60, wholeM: 15000, wholeMs: 4500 * 1000);
-    final r = RaceEstimates.of([fiveK, old], now: now);
+    final r = RaceEstimates.of([fiveK, old], now: now, hr: const EffortHr(190));
     expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
   });
 

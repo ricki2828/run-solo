@@ -17,7 +17,7 @@ void main() {
   }) {
     final e = engine.RunBestEfforts(
       efforts: efforts,
-      fromStartSplitsMs: const [],
+      fromStartSplitsMs: const [1200000, 2400000, 3600000],
       wholeRunM: wholeM,
       wholeRunMs: wholeMs,
     );
@@ -28,7 +28,10 @@ void main() {
         mode: engine.RunMode.free,
         efforts: e.efforts,
       ),
-      engine.RunDerived(bestEfforts: e),
+      engine.RunDerived(
+        bestEfforts: e,
+        live: const engine.LiveFigures(kmHr: [172, 172, 172]),
+      ),
     );
   }
 
@@ -41,6 +44,7 @@ void main() {
         startMs: 0,
         startOffsetM: 0,
         splitsMs: const [],
+        avgHr: 170,
       ),
     },
   );

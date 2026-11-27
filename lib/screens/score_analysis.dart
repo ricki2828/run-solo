@@ -87,6 +87,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
       runs,
       now: services.now(),
       sex: s.profileSex,
+      hr: services.effortHr,
       birthYear: s.birthYear,
       pausedWeeks: q.pausedWeeks,
     );

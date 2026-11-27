@@ -13,6 +13,7 @@ void main() {
     startMs: 0,
     startOffsetM: 0,
     splitsMs: const [],
+    avgHr: 170,
   );
 
   LiveCandidate road(String id, int daysBack, int fiveKSeconds) {
@@ -45,12 +46,17 @@ void main() {
     ),
     const RunDerived(
       bestEfforts: RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
+      live: LiveFigures(wholeHr: [HrSpan(172, 52 * 60 * 1000)]),
     ),
   );
 
   group('targets from runs', () {
     test('a 24:30 5K gives ordered paces, labelled with their method', () {
-      final t = TargetPaces.of([road('a', 4, 24 * 60 + 30)], now: now)!;
+      final t = TargetPaces.of(
+        [road('a', 4, 24 * 60 + 30)],
+        now: now,
+        hr: const EffortHr(190),
+      )!;
       expect(t.vdot, closeTo(39.2, 0.3));
       final easy = t[PaceIntensity.easy]!.trueSecPerKm;
       final tempo = t[PaceIntensity.tempo]!.trueSecPerKm;
@@ -72,32 +78,48 @@ void main() {
     });
 
     test('no runs in 6 weeks, no targets', () {
-      expect(TargetPaces.of([road('a', 60, 1500)], now: now), isNull);
-      expect(TargetPaces.of(const [], now: now), isNull);
+      expect(
+        TargetPaces.of(
+          [road('a', 60, 1500)],
+          now: now,
+          hr: const EffortHr(190),
+        ),
+        isNull,
+      );
+      expect(
+        TargetPaces.of(const [], now: now, hr: const EffortHr(190)),
+        isNull,
+      );
     });
 
     test('Ricki-like fixture: a road 5K and two hilly trail runs', () {
       final runs = [road('r1', 20, 25 * 60), trail('t1', 5), trail('t2', 12)];
-      final t = TargetPaces.of(runs, now: now)!;
+      final t = TargetPaces.of(runs, now: now, hr: const EffortHr(190))!;
       // The trail run counts at true pace (52:00 x 0.88 over 8 km = 5:43/km)
       // so the trail run, not the slower road 5K, sets the figure only when
       // it is faster; here it is not, so the source stays the 5K.
       expect(t.sourceLine, startsWith('From your 5K'));
-      final withBetterTrail = TargetPaces.of([
-        road('r1', 20, 30 * 60),
-        trail('t1', 5),
-      ], now: now)!;
+      final withBetterTrail = TargetPaces.of(
+        [road('r1', 20, 30 * 60), trail('t1', 5)],
+        now: now,
+        hr: const EffortHr(190),
+      )!;
       expect(withBetterTrail.sourceLine, startsWith('From your trail run'));
       expect(withBetterTrail.vdot, greaterThan(33));
     });
 
     test('an accepted pace replaces the model and says so', () {
-      final base = TargetPaces.of([road('a', 4, 1470)], now: now)!;
+      final base = TargetPaces.of(
+        [road('a', 4, 1470)],
+        now: now,
+        hr: const EffortHr(190),
+      )!;
       final modelEasy = base[PaceIntensity.easy]!.trueSecPerKm;
       final t = TargetPaces.of(
         [road('a', 4, 1470)],
         now: now,
         adopted: {PaceIntensity.easy: modelEasy - 10},
+        hr: const EffortHr(190),
       )!;
       final easy = t[PaceIntensity.easy]!;
       expect(easy.trueSecPerKm, modelEasy - 10);
@@ -108,7 +130,11 @@ void main() {
     });
 
     test('an accepted pace lapses once the tables catch up with it', () {
-      final base = TargetPaces.of([road('a', 4, 1470)], now: now)!;
+      final base = TargetPaces.of(
+        [road('a', 4, 1470)],
+        now: now,
+        hr: const EffortHr(190),
+      )!;
       final modelEasy = base[PaceIntensity.easy]!.trueSecPerKm;
       // Accepted 10 s quicker than a model that was 15 s slower than today's.
       TargetPaces at(double from) => TargetPaces.of(
@@ -116,6 +142,7 @@ void main() {
         now: now,
         adopted: {PaceIntensity.easy: modelEasy - 10},
         adoptedFrom: {PaceIntensity.easy: from},
+        hr: const EffortHr(190),
       )!;
       expect(at(modelEasy + 5)[PaceIntensity.easy]!.adopted, isTrue);
       expect(
@@ -346,7 +373,7 @@ void main() {
 
     test('a nudge never moves the targets by itself', () {
       final runs = [road('a', 4, 24 * 60 + 30)];
-      final before = TargetPaces.of(runs, now: now)!;
+      final before = TargetPaces.of(runs, now: now, hr: const EffortHr(190))!;
       final th = before[PaceIntensity.threshold]!.trueSecPerKm;
       final n = nudge(
         [
@@ -356,7 +383,7 @@ void main() {
         cur: th,
       );
       expect(n, isNotNull);
-      final after = TargetPaces.of(runs, now: now)!;
+      final after = TargetPaces.of(runs, now: now, hr: const EffortHr(190))!;
       expect(after[PaceIntensity.threshold]!.trueSecPerKm, th);
       expect(after[PaceIntensity.threshold]!.adopted, isFalse);
     });

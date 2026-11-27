@@ -4,6 +4,7 @@ import 'analysis.dart';
 import 'best_efforts.dart';
 import 'elevation.dart';
 import 'cooper_projection.dart';
+import 'effort_gate.dart';
 import 'trace.dart';
 
 /// A nudge the recorder spoke, from the journal's `cue_fired` lines (plan
@@ -33,6 +34,7 @@ class LiveFigures {
     this.repPacesSecPerKm = const [],
     this.cooperMinuteM = const [],
     this.kmHr = const [],
+    this.wholeHr = const [],
   });
 
   static const LiveFigures none = LiveFigures();
@@ -55,6 +57,13 @@ class LiveFigures {
   /// [RunBestEfforts.fromStartSplitsMs] (same length; null for a km with no
   /// HR). Empty without from-start splits. For the HR-drift nudge (CR1).
   final List<double?> kmHr;
+
+  /// Trail runs only: HR by km over the whole run, on whole km of distance
+  /// (the remainder as a last span), each with its length on the run clock.
+  /// A Trail run races no distance board, so it has no [kmHr] (that needs
+  /// from-Start splits); the VO2 effort gate reads this instead. Empty
+  /// without HR or for any other mode.
+  final List<HrSpan> wholeHr;
 
   static LiveFigures of(
     RunFile run,
@@ -83,7 +92,48 @@ class LiveFigures {
                 ),
             ]
           : const [],
+      wholeHr: a.mode == RunMode.trail && run.hasHr
+          ? wholeHrOf(run.samples, pauses: run.pauses)
+          : const [],
     );
+  }
+
+  /// HR over each whole km of distance from the first sample, then the
+  /// remainder; a km with HR on under half its samples is left out.
+  static List<HrSpan> wholeHrOf(
+    List<Sample> s, {
+    List<Span> pauses = const [],
+  }) {
+    final trace = Trace(s);
+    if (s.length < 2) return const [];
+    final out = <HrSpan>[];
+    var from = s.first.tMs;
+    var k = 1;
+    void close(int to) {
+      if (to <= from) return;
+      final hr = _kmHr(trace, from, to);
+      // On moving time: a long stop cannot inflate the coverage.
+      var paused = 0;
+      for (final p in pauses) {
+        final lo = p.t0Ms > from ? p.t0Ms : from;
+        final hi = p.t1Ms < to ? p.t1Ms : to;
+        if (hi > lo) paused += hi - lo;
+      }
+      if (hr != null && to - from - paused > 0) {
+        out.add(HrSpan(hr, to - from - paused));
+      }
+      from = to;
+    }
+
+    for (var i = 1; i < s.length; i++) {
+      if (s[i].distM < s.first.distM + k * 1000.0) continue;
+      close(s[i].tMs);
+      while (s[i].distM >= s.first.distM + k * 1000.0) {
+        k++;
+      }
+    }
+    close(s.last.tMs);
+    return out;
   }
 
   /// Mean HR over one km, the rule native mirrors live (CR1, shared with
@@ -129,6 +179,10 @@ class LiveFigures {
       for (final h in kmHr)
         h == null ? null : double.parse(h.toStringAsFixed(1)),
     ],
+    if (wholeHr.isNotEmpty)
+      'whole_hr': [
+        for (final h in wholeHr) [double.parse(h.hr.toStringAsFixed(1)), h.ms],
+      ],
   };
 
   factory LiveFigures.fromJson(Map<String, Object?> j) => LiveFigures(
@@ -143,6 +197,10 @@ class LiveFigures {
     kmHr: [
       for (final h in (j['km_hr'] as List? ?? const []))
         (h as num?)?.toDouble(),
+    ],
+    wholeHr: [
+      for (final h in (j['whole_hr'] as List? ?? const []))
+        HrSpan(((h as List)[0] as num).toDouble(), (h[1] as num).toInt()),
     ],
   );
 }
@@ -184,7 +242,9 @@ class RunDerived {
   /// - 10: the from-start splits the live compare races bridge a short GPS
   ///   dropout like the 5K/10K windows do, so a best run that held one is a
   ///   usable base; rebuild old runs.
-  static const int currentVersion = 10;
+  /// - 11: a Trail run keeps its HR by km (`LiveFigures.wholeHr`) for the
+  ///   VO2 effort gate; rebuild old runs.
+  static const int currentVersion = 11;
 
   /// The version this data was built at; JSON without one is 1.
   final int version;

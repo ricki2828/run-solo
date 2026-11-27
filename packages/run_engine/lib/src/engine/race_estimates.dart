@@ -1,4 +1,5 @@
 import '../model/run_file.dart';
+import 'effort_gate.dart';
 import 'event_names.dart';
 import 'fitness_hero.dart';
 import 'predictor.dart';
@@ -64,6 +65,14 @@ class RaceEstimates {
   static const String longWhyNot =
       'Needs a run of 10 km or more in the last 6 weeks.';
 
+  /// The effort gate left out every run that would have given a time.
+  static const String easyShortWhyNot =
+      'Easy runs do not count. Needs a hard effort of 3 km or more in the '
+      'last 6 weeks.';
+  static const String easyLongWhyNot =
+      'Easy runs do not count. Needs a hard effort of 10 km or more in the '
+      'last 6 weeks.';
+
   /// The method, shown in the detail view only (research-based wording).
   static const List<String> method = [
     'Times come from your best run in the last 6 weeks (3 km or more), '
@@ -74,8 +83,10 @@ class RaceEstimates {
         'marathon is the least reliable: most people fade more than the '
         'formula allows.',
     'VO2 max is an estimate from the same runs with the Daniels-Gilbert '
-        'formula, and a 12-minute test counts when it is your best. A lab or '
-        'a watch will give different numbers. Research-based, not a promise.',
+        'formula, and a 12-minute test counts when it is your best. Easy runs '
+        'do not count: a run needs a hard heart rate, or a pace close to a '
+        'recent hard one. A lab or a watch will give different numbers. '
+        'Research-based, not a promise.',
   ];
 
   static const double _halfM = 21097.5;
@@ -85,8 +96,11 @@ class RaceEstimates {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     EventNames names = EventNames.generic,
+    required EffortHr hr,
   }) {
-    final inputs = predictionInputsOf(runs);
+    // Only hard efforts predict race times (the VO2 effort gate).
+    final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
+    final all = predictionInputsOf(runs);
     final predictor = Predictor(names: names);
     final since = DateTime(now.year, now.month, now.day - Predictor.windowDays);
     final recent = [
@@ -96,13 +110,27 @@ class RaceEstimates {
             !i.date.isAfter(now))
           i,
     ];
+    // Runs in the window that only the gate left out.
+    bool gated(bool Function(PredictionInput) test) =>
+        all.any(
+          (i) =>
+              test(i) &&
+              i.distanceM >= Predictor.minInputM &&
+              !DateTime(
+                i.date.year,
+                i.date.month,
+                i.date.day,
+              ).isBefore(since) &&
+              !i.date.isAfter(now),
+        ) &&
+        !recent.any(test);
     RaceEstimateRow short(PredictionTarget t, String label) {
       final p = predictor.predict(t, inputs, now: now);
       if (p == null) {
         return RaceEstimateRow._(
           label: label,
           metres: t.metres,
-          whyNot: shortWhyNot,
+          whyNot: gated((_) => true) ? easyShortWhyNot : shortWhyNot,
         );
       }
       final one =
@@ -123,10 +151,13 @@ class RaceEstimates {
           if (i.distanceM >= longInputM) i,
       ];
       if (pool.isEmpty) {
+        final easy = gated((i) => i.distanceM >= longInputM);
         return RaceEstimateRow._(
           label: label,
           metres: metres,
-          whyNot: recent.isEmpty ? shortWhyNot : longWhyNot,
+          whyNot: recent.isEmpty
+              ? (gated((_) => true) ? easyShortWhyNot : shortWhyNot)
+              : (easy ? easyLongWhyNot : longWhyNot),
         );
       }
       final (e, lo, hi) = GoalTarget.exponentsFor(metres);
@@ -174,7 +205,7 @@ class RaceEstimates {
         long('Half', _halfM),
         long('Marathon', _marathonM),
       ],
-      vo2: FitnessHero.of(runs, now: now, names: names),
+      vo2: FitnessHero.of(runs, now: now, names: names, hr: hr),
     );
   }
 

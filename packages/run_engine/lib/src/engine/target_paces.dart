@@ -2,6 +2,7 @@ import '../model/run_file.dart' show Units;
 import '../weather/heat_model.dart';
 import 'block_plan.dart';
 import 'elevation.dart';
+import 'effort_gate.dart';
 import 'event_names.dart';
 import 'fitness_hero.dart';
 import 'format.dart';
@@ -150,8 +151,9 @@ class TargetPaces {
     EventNames names = EventNames.generic,
     Map<PaceIntensity, double> adopted = const {},
     Map<PaceIntensity, double> adoptedFrom = const {},
+    required EffortHr hr,
   }) {
-    final hero = FitnessHero.of(runs, now: now, names: names);
+    final hero = FitnessHero.of(runs, now: now, names: names, hr: hr);
     if (hero == null) return null;
     return fromVdot(
       hero.vo2,

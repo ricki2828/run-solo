@@ -26,6 +26,7 @@ export 'src/engine/plans.dart';
 export 'src/engine/run_identity.dart';
 export 'src/engine/run_zone.dart';
 export 'src/engine/run_times.dart';
+export 'src/engine/effort_gate.dart';
 export 'src/engine/fitness_hero.dart';
 export 'src/engine/fix_laps.dart';
 export 'src/engine/format.dart';

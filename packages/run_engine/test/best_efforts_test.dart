@@ -994,9 +994,11 @@ void main() {
         ),
         RunDerived(bestEfforts: efforts),
       );
-      final mid = IdentityScores.of([
-        candidate,
-      ], now: DateTime(2026, 9, 26, 9))[IdentityLane.mid];
+      final mid = IdentityScores.of(
+        [candidate],
+        now: DateTime(2026, 9, 26, 9),
+        hr: const EffortHr(190),
+      )[IdentityLane.mid];
       expect(mid, isNotNull);
     });
   });

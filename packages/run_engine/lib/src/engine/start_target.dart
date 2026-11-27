@@ -1,7 +1,9 @@
 import '../model/run_file.dart' show Units;
 import '../model/session_spec.dart';
 import 'run_identity.dart';
+import 'effort_gate.dart';
 import 'event_names.dart';
+import 'fitness_hero.dart';
 import 'goal.dart';
 import 'leaderboards.dart';
 import 'live_plan.dart';
@@ -22,6 +24,7 @@ List<PredictionInput> predictionInputsOf(Iterable<LiveCandidate> runs) => [
       heatFraction: c.input.heatFraction,
       gradeFactor: c.input.gradeFactor,
       trailCounts: c.input.trailMovingMs != null,
+      kmHr: c.derived.live.kmHr,
     ),
 ];
 
@@ -67,10 +70,12 @@ class StartTarget {
     required Iterable<LiveCandidate> runs,
     required DateTime now,
     required EventNames names,
+    required EffortHr hr,
     String? courseKey,
   }) {
     if (spec == null) return null;
-    final inputs = predictionInputsOf(runs);
+    // Only hard efforts predict (the VO2 effort gate).
+    final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
     final predictor = Predictor(names: names);
     if (spec.templateId == SessionSpec.parkrunId) {
       final prediction = predictor.predict(
@@ -152,6 +157,7 @@ StartTarget? goalTargetAtStart(
   required DateTime start,
   required DateTime startLocal,
   required EventNames names,
+  required EffortHr hr,
 }) {
   if (spec == null || !spec.isGoal) return null;
   return StartTarget.forSession(
@@ -162,6 +168,7 @@ StartTarget? goalTargetAtStart(
     ],
     now: startLocal,
     names: names,
+    hr: hr,
   );
 }
 
@@ -177,6 +184,16 @@ class HomeEstimates {
   static const String title = 'ESTIMATED TIMES';
   static const String emptyLine =
       'Run 3 km or more to see your estimated times.';
+
+  /// A newer run was an easy effort (the VO2 effort gate).
+  static String easyStaleLine(int weeks) =>
+      'Easy runs do not count. Run 3 km or more at a hard effort to refresh '
+      'your estimated times. The last one was $weeks weeks ago.';
+
+  /// Every run so far was an easy effort (the VO2 effort gate).
+  static const String easyEmptyLine =
+      'Easy runs do not count. Run 3 km or more at a hard effort to see '
+      'your estimated times.';
 
   /// "Run 3 km or more to refresh your estimated times. The last one was 8
   /// weeks ago." No stale number is shown.
@@ -197,11 +214,12 @@ class HomeEstimates {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     required EventNames names,
+    required EffortHr hr,
     bool includeEvent = false,
     Units units = Units.km,
   }) {
     final note = EffortNote.latest(runs, now: now, units: units);
-    final inputs = predictionInputsOf(runs);
+    final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
     final predictor = Predictor(names: names);
     final all = predictor.predictAll(
       inputs,
@@ -213,14 +231,23 @@ class HomeEstimates {
         (i) => i.distanceM >= Predictor.minInputM,
       );
       if (qualifying.isEmpty) {
+        // Runs that only the effort gate left out say so, not "run 3 km".
+        final easy = predictionInputsOf(runs)
+            .any((i) => i.distanceM >= Predictor.minInputM);
+        final empty = easy ? easyEmptyLine : emptyLine;
         return HomeEstimates._(
-          message: note == null ? emptyLine : '${note.line}. $emptyLine',
+          message: note == null ? empty : '${note.line}. $empty',
         );
       }
       final last = qualifying
           .map((i) => i.date)
           .reduce((a, b) => a.isAfter(b) ? a : b);
-      final stale = staleLine(now.difference(last).inDays ~/ 7);
+      // A newer run only the gate left out says so, not "run 3 km".
+      final easyAfter = predictionInputsOf(
+        runs,
+      ).any((i) => i.distanceM >= Predictor.minInputM && i.date.isAfter(last));
+      final weeks = now.difference(last).inDays ~/ 7;
+      final stale = easyAfter ? easyStaleLine(weeks) : staleLine(weeks);
       return HomeEstimates._(
         message: note == null ? stale : '${note.line}. $stale',
       );

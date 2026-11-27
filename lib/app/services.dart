@@ -172,6 +172,7 @@ class AppServices {
         start: d.run.start,
         startLocal: PlanInputs.wallClock(d.summary),
         names: kEventNames,
+        hr: effortHr,
       ),
     );
   }
@@ -535,6 +536,9 @@ class AppServices {
 
   MaxHrResolution get maxHr => MaxHr.resolve(settings.settings, now());
 
+  /// The runner's HR yardsticks for the VO2 effort gate.
+  engine.EffortHr get effortHr => effortHrOf(settings.settings, now());
+
   /// Everything in-process; used by tests and the fake APK.
   factory AppServices.fake({
     FakeRecorderGateway? recorder,
@@ -710,6 +714,7 @@ class AppServices {
       zoneMemento: FileZoneMementoStore(Directory('${support.path}/state')),
       live: LiveContextSource(
         indexFile: history.indexFile,
+        effortHr: () => effortHrOf(settings.settings, DateTime.now()),
         trailGhosts: TrailGhostSource(
           indexFile: history.indexFile,
           runDirs: [history.runsDir, history.archiveDir],
@@ -755,4 +760,16 @@ class AppServicesScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppServicesScope old) => old.services != services;
+}
+
+/// The effort gate's HR yardsticks: the resolved max HR and the runner's own
+/// zone 4 floor. A max HR that is only the app default (no typed max, no age,
+/// nothing observed) is not the runner's: no HR judgement then.
+engine.EffortHr effortHrOf(AppSettings s, DateTime now) {
+  final m = MaxHr.resolve(s, now);
+  if (m.source == MaxHrSource.fallback) return engine.EffortHr.none;
+  return engine.EffortHr(
+    m.maxHr.toDouble(),
+    zone4Bpm: HrZoneChoice.resolve(s, now).lowerBound(4),
+  );
 }

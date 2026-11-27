@@ -84,6 +84,7 @@ void main() {
                       startMs: 0,
                       startOffsetM: 0,
                       splitsMs: const [],
+                      avgHr: 170,
                     ),
                   },
                   fromStartSplitsMs: const [],
@@ -106,13 +107,15 @@ void main() {
             durationMs: nowMs,
             distanceM: 5000,
             laps: 0,
-            // Z2 then Z3 then Z4: the week strip shows stacked zones.
+            // Z2 then Z3 then Z5, mostly hard: this is a race effort, so it
+            // counts for VO2 (the effort gate needs zones 4-5 or a high
+            // average).
             hrHist: HrHist(120, [
-              ...List.filled(1, 400),
+              ...List.filled(1, 250),
               ...List.filled(19, 0),
-              600,
+              250,
               ...List.filled(29, 0),
-              500,
+              1000,
             ]),
           ),
           RunSummary(
@@ -147,6 +150,8 @@ void main() {
               durationMs: thenMs,
               distanceM: 5000,
               laps: 0,
+              // A hard 5K: all of it at 172 bpm (zone 5 for this runner).
+              hrHist: HrHist(172, [thenMs ~/ 1000]),
             ),
         ];
         await pumpApp(
@@ -202,6 +207,7 @@ void main() {
         startMs: 0,
         startOffsetM: 0,
         splitsMs: const [],
+        avgHr: 170,
       );
       final derived = engine.RunBestEfforts(
         efforts: {engine.BestEffortDistance.k5: effort},
@@ -219,7 +225,10 @@ void main() {
             comparisonKey: engine.ComparisonKey.norwegian4x4,
             headlineSecPerKm: 262,
           ),
-          engine.RunDerived(bestEfforts: derived),
+          engine.RunDerived(
+            bestEfforts: derived,
+            live: const engine.LiveFigures(kmHr: [172, 172, 172]),
+          ),
         ),
         engine.LiveCandidate(
           engine.BoardInput(
@@ -227,7 +236,10 @@ void main() {
             date: testNow.subtract(const Duration(days: 1)),
             mode: engine.RunMode.free,
           ),
-          engine.RunDerived(bestEfforts: derived),
+          engine.RunDerived(
+            bestEfforts: derived,
+            live: const engine.LiveFigures(kmHr: [172, 172, 172]),
+          ),
         ),
       ], now: now);
       expect(live.identityScores().length, 4);

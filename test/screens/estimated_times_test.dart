@@ -34,6 +34,7 @@ class _SwapSource extends LiveContextSource {
     candidates,
     now: now(),
     names: kEventNames,
+    hr: const engine.EffortHr(190),
     includeEvent: includeEvent,
     units: units,
   );
@@ -49,6 +50,7 @@ void main() {
           startMs: 0,
           startOffsetM: 0,
           splitsMs: const [],
+          avgHr: 170,
         ),
       },
       fromStartSplitsMs: const [],

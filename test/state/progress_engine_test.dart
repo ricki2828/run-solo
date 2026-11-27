@@ -5,6 +5,8 @@ import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
+import 'package:run_solo/state/run_index.dart' show IndexRow;
+import 'package:run_solo/state/zone_histogram.dart' show HrHist;
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/state/settings.dart';
 
@@ -65,6 +67,109 @@ void main() {
       final a = build(runs), b = build(runs);
       expect(a.level.level, b.level.level);
       expect(a.pending.map((m) => m.id), b.pending.map((m) => m.id));
+    });
+  });
+
+  group('VO2 effort gate on the level', () {
+    // A 5K in 30 minutes: an easy pace, no strap.
+    final easyNoHr = [run(DateTime(2026, 10, 8, 7))];
+    const hr = engine.EffortHr(190);
+
+    test('no HR and no anchor: the run does not set fitness (pinned)', () {
+      final s = buildProgressSnapshot(
+        easyNoHr,
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: hr,
+      );
+      expect(s.level.ageGradePct, isNull);
+      expect(s.pack, isNull);
+      // Ungated (the pure-test seam) it would count.
+      final open = buildProgressSnapshot(
+        easyNoHr,
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+      );
+      expect(open.level.ageGradePct, isNotNull);
+    });
+
+    test('a hard-HR run with 30% paused time still counts', () {
+      // 30 minutes elapsed, 21 moving; HR for the 21 moving minutes only.
+      final hard = RunSummary(
+        id: 'rests',
+        mode: RecordMode.free,
+        start: DateTime(2026, 10, 8, 7),
+        durationMs: 30 * 60000,
+        distanceM: 5000,
+        laps: 0,
+        hrHist: HrHist(172, [21 * 60]),
+        row: IndexRow(lapCount: 0, movingMs: 21 * 60000),
+      );
+      final s = buildProgressSnapshot(
+        [hard],
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: hr,
+      );
+      expect(s.level.ageGradePct, isNotNull);
+    });
+
+    RunSummary steady(int bpm) => RunSummary(
+      id: 'steady$bpm',
+      mode: RecordMode.free,
+      start: DateTime(2026, 10, 8, 7),
+      durationMs: 90 * 60000,
+      distanceM: 14000,
+      laps: 0,
+      hrHist: HrHist(bpm, [90 * 60]),
+    );
+
+    test('a high average alone counts, with under half in zone 4+', () {
+      // 165 bpm all the way is 87% of 190, but this runner's zone 4 starts
+      // at 170: no time in zones 4-5, so only the average can carry it.
+      final s = buildProgressSnapshot(
+        [steady(165)],
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: const engine.EffortHr(190, zone4Bpm: 170),
+      );
+      expect(s.level.ageGradePct, isNotNull);
+    });
+
+    test('an easy-HR run with no anchor is excluded', () {
+      final s = buildProgressSnapshot(
+        [steady(125)],
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: hr,
+      );
+      expect(s.level.ageGradePct, isNull);
+      expect(s.pack, isNull);
+    });
+
+    test('a hard-HR run counts with no anchor', () {
+      final hard = RunSummary(
+        id: 'hard',
+        mode: RecordMode.free,
+        start: DateTime(2026, 10, 8, 7),
+        durationMs: 30 * 60000,
+        distanceM: 5000,
+        laps: 0,
+        hrHist: HrHist(172, [30 * 60]),
+      );
+      final s = buildProgressSnapshot(
+        [hard],
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        hr: hr,
+      );
+      expect(s.level.ageGradePct, isNotNull);
     });
   });
 

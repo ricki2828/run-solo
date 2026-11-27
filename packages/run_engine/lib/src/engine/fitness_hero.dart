@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../model/session_spec.dart';
 import 'run_identity.dart';
+import 'effort_gate.dart';
 import 'event_names.dart';
 import 'live_plan.dart';
 import 'predictor.dart';
@@ -17,6 +18,12 @@ import 'start_target.dart';
 /// - every prediction input a run offers (5K / 10K / parkrun best efforts,
 ///   whole Free or Laps runs of 3 km or more, heat-adjusted time when
 ///   available), converted with the Daniels-Gilbert VDOT formula.
+///
+/// Only hard efforts count (26-Nov: "if I'm just doing a pretty cruisey run,
+/// don't count that as my new VO2 max"): see [VoEffortGate]. Cooper tests
+/// always count; any other observation needs a hard heart rate or, without
+/// HR, a VDOT close to a qualifying one. A run that fails the gate is out
+/// of the headline, the sparkline, the delta and the race estimates.
 ///
 /// The headline is the best observation in the trailing [windowDays]: a
 /// Cooper test sets it when the test is the best evidence, a strong run
@@ -64,8 +71,9 @@ class FitnessHero {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     EventNames names = EventNames.generic,
+    required EffortHr hr,
   }) {
-    final obs = _observations(runs, names);
+    final obs = _observations(runs, names, hr).obs;
     if (obs.isEmpty) return null;
     final hero = _best(
       obs,
@@ -103,11 +111,51 @@ class FitnessHero {
     return best;
   }
 
-  static List<_Obs> _observations(
-    Iterable<LiveCandidate> runs,
-    EventNames names,
-  ) {
+  /// The prediction inputs that pass the effort gate: what the race-time
+  /// estimates, the Home ESTIMATED TIMES and the Start targets read, so an
+  /// easy run never predicts slow race times.
+  static List<PredictionInput> qualifyingInputs(
+    Iterable<LiveCandidate> runs, {
+    required EffortHr hr,
+  }) => [
+    for (final o in _observations(runs, EventNames.generic, hr).obs) ?o.input,
+  ];
+
+  /// The run-detail line for each run whose every VO2 reading failed the
+  /// effort gate: "Easy effort: not used for VO2", or "No heart rate: not
+  /// used for VO2 yet" when it had no HR and no hard reading to compare
+  /// with. Runs that counted, and Cooper tests, are absent.
+  static Map<String, String> gateNotes(
+    Iterable<LiveCandidate> runs, {
+    required EffortHr hr,
+  }) {
+    final r = _observations(runs, EventNames.generic, hr);
+    return {
+      for (final id in r.offered.difference(r.counted))
+        id: !hr.usable && r.withHr.contains(id)
+            ? needMaxHrNote
+            : r.noReference.contains(id) && !r.easy.contains(id)
+            ? noHrNote
+            : easyNote,
+    };
+  }
+
+  static const String easyNote = 'Easy effort: not used for VO2';
+  static const String noHrNote = 'No heart rate: not used for VO2 yet';
+  static const String needMaxHrNote =
+      'Add your age or max HR to use heart rate for VO2';
+
+  static ({
+    List<_Obs> obs,
+    Set<String> offered,
+    Set<String> counted,
+    Set<String> easy,
+    Set<String> noReference,
+    Set<String> withHr,
+  })
+  _observations(Iterable<LiveCandidate> runs, EventNames names, EffortHr hr) {
     final out = <_Obs>[];
+    final offered = <String>{};
     for (final c in runs) {
       final raw = c.input.cooperVo2;
       if (c.input.comparisonKey == ComparisonKey.cooper && raw != null) {
@@ -117,6 +165,7 @@ class FitnessHero {
             c.input.cooperVo2Adj ?? raw,
             'Cooper test',
             c.input.runId,
+            cooper: true,
           ),
         );
       }
@@ -131,6 +180,7 @@ class FitnessHero {
             vdot(d, c.input.factorsFor().applyForScore(ms.toDouble()).round()),
             'trail run',
             c.input.runId,
+            hrSpans: VoEffortGate.covering(c.derived.live.wholeHr, ms),
           ),
         );
       }
@@ -142,11 +192,40 @@ class FitnessHero {
           vdot(i.distanceM, i.effectiveMs),
           _label(i.kind, names),
           i.runId,
+          avgHr: i.avgHr,
+          hrSpans: i.hrSpans,
+          input: i,
         ),
       );
     }
     out.sort((a, b) => a.date.compareTo(b.date));
-    return out;
+    for (final o in out) {
+      if (!o.cooper) offered.add(o.runId);
+    }
+    final verdicts = VoEffortGate.judge(out, hr);
+    final kept = <_Obs>[];
+    final easy = <String>{}, noRef = <String>{};
+    for (var i = 0; i < out.length; i++) {
+      switch (verdicts[i]) {
+        case EffortVerdict.counts:
+          kept.add(out[i]);
+        case EffortVerdict.easy:
+          easy.add(out[i].runId);
+        case EffortVerdict.noReference:
+          noRef.add(out[i].runId);
+      }
+    }
+    return (
+      obs: kept,
+      offered: offered,
+      counted: {for (final o in kept) o.runId},
+      easy: easy,
+      noReference: noRef,
+      withHr: {
+        for (final o in out)
+          if (!o.cooper && (o.avgHr != null || o.hrSpans.isNotEmpty)) o.runId,
+      },
+    );
   }
 
   static String _label(PredictionSourceKind kind, EventNames names) =>
@@ -174,10 +253,31 @@ class FitnessHero {
   }
 }
 
-class _Obs {
-  const _Obs(this.date, this.vo2, this.label, this.runId);
+class _Obs implements EffortEvidence {
+  const _Obs(
+    this.date,
+    this.vo2,
+    this.label,
+    this.runId, {
+    this.cooper = false,
+    this.avgHr,
+    this.hrSpans = const [],
+    this.input,
+  });
+  @override
   final DateTime date;
   final double vo2;
   final String label;
   final String runId;
+  @override
+  final bool cooper;
+  @override
+  final double? avgHr;
+  @override
+  final List<HrSpan> hrSpans;
+  @override
+  double get vdotValue => vo2;
+
+  /// The prediction input behind this reading (null for Cooper and Trail).
+  final PredictionInput? input;
 }

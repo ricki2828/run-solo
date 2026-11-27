@@ -16,6 +16,7 @@ void main() {
     startMs: 0,
     startOffsetM: 0,
     splitsMs: const [],
+    avgHr: 170,
   );
 
   LiveCandidate run(
@@ -31,7 +32,7 @@ void main() {
   }) {
     final e = RunBestEfforts(
       efforts: efforts,
-      fromStartSplitsMs: const [],
+      fromStartSplitsMs: const [400000, 800000, 1200000],
       wholeRunM: wholeM,
       wholeRunMs: wholeMs,
     );
@@ -45,13 +46,21 @@ void main() {
         heatFraction: heat,
         officialTimeMs: officialMs,
       ),
-      RunDerived(bestEfforts: e),
+      RunDerived(
+        bestEfforts: e,
+        live: const LiveFigures(kmHr: [172, 172, 172]),
+      ),
     );
   }
 
   group('Home ESTIMATED TIMES', () {
     test('nothing yet: the empty line', () {
-      final h = HomeEstimates.of(const [], now: now, names: names);
+      final h = HomeEstimates.of(
+        const [],
+        now: now,
+        names: names,
+        hr: const EffortHr(190),
+      );
       expect(h.rows, isEmpty);
       expect(h.message, 'Run 3 km or more to see your estimated times.');
     });
@@ -67,6 +76,7 @@ void main() {
         ],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       );
       expect(h.rows, isEmpty);
       expect(
@@ -87,6 +97,7 @@ void main() {
         ],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       );
       expect(h.message, isNull);
       expect(h.rows.map((r) => r.label), ['5K', '10K']);
@@ -117,6 +128,7 @@ void main() {
           ],
           now: now,
           names: names,
+          hr: const EffortHr(190),
         );
         // Quicker than the clock 24:30: hills and heat are taken out.
         expect(h.rows.first.time, isNot('24:30'));
@@ -131,6 +143,7 @@ void main() {
           [run('w', wholeM: 4000, wholeMs: 1200000)],
           now: now,
           names: names,
+          hr: const EffortHr(190),
         );
         expect(h.rows, hasLength(2));
         expect(h.sourceLines.single, 'From your 4.0 km run on Sat 12 Sep');
@@ -150,6 +163,7 @@ void main() {
         now: now,
         names: const EventNames(parkrun: '5K time trial'),
         includeEvent: true,
+        hr: const EffortHr(190),
       );
       expect(h.rows.last.label, 'Your 5K time trial');
     });
@@ -175,6 +189,7 @@ void main() {
         now: now,
         names: names,
         courseKey: 'parkrun:albert',
+        hr: const EffortHr(190),
       )!;
       expect(t.line, 'Target 24:12 (your PB)');
       expect(t.predicted, isFalse);
@@ -195,6 +210,7 @@ void main() {
         ],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       )!;
       expect(t.line, 'Target 24:30 (predicted)');
       expect(t.alternativeLine, isNull);
@@ -214,6 +230,7 @@ void main() {
         runs: [hot],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       )!;
       expect(t.line, 'Target 24:30 (predicted)');
       expect(t.liveTargetMs, 1470000);
@@ -223,6 +240,7 @@ void main() {
           now: now,
           names: names,
           includeEvent: true,
+          hr: const EffortHr(190),
         ).rows.last.time,
         '22:47',
       );
@@ -239,6 +257,7 @@ void main() {
         ],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       )!;
       expect(
         t.line,
@@ -261,7 +280,13 @@ void main() {
         SessionSpec.goalTime(3600, '1 hour'),
       ]) {
         expect(
-          StartTarget.forSession(spec, runs: fiveK, now: now, names: names),
+          StartTarget.forSession(
+            spec,
+            runs: fiveK,
+            now: now,
+            names: names,
+            hr: const EffortHr(190),
+          ),
           isNull,
         );
       }
@@ -279,13 +304,19 @@ void main() {
         heat: 0.07,
       );
       final spec = SessionSpec.goalDistance(8000, '8 km');
-      final home = HomeEstimates.of([hot], now: now, names: names);
+      final home = HomeEstimates.of(
+        [hot],
+        now: now,
+        names: names,
+        hr: const EffortHr(190),
+      );
       expect(home.rows.first.time, '22:31'); // the cool-day estimate stays
       final t = StartTarget.forSession(
         spec,
         runs: [hot],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       )!;
       expect(t.line, 'Target 40:03 (predicted), from your 5K on 12 Sep');
       expect(t.liveTargetMs! / 1000, closeTo(2403, 1));
@@ -323,6 +354,7 @@ void main() {
           start: DateTime(2026, 9, 26, 6).toUtc(),
           startLocal: DateTime(2026, 9, 26, 6),
           names: names,
+          hr: const EffortHr(190),
         )!;
         expect(t.liveTargetMs! / 1000, closeTo(1500 * 1.6533, 2));
         expect(t.sourceText, '5K on 12 Sep');
@@ -334,6 +366,7 @@ void main() {
             start: DateTime(2026, 9, 26).toUtc(),
             startLocal: DateTime(2026, 9, 26),
             names: names,
+            hr: const EffortHr(190),
           ),
           isNull,
         );
@@ -351,6 +384,7 @@ void main() {
         ],
         now: now,
         names: names,
+        hr: const EffortHr(190),
       )!;
       expect(t.line, 'Target 5.93 km (predicted), from your 5K on 12 Sep');
       expect(t.liveDistanceM, isNull);
@@ -364,11 +398,18 @@ void main() {
           runs: const [],
           now: now,
           names: names,
+          hr: const EffortHr(190),
         ),
         isNull,
       );
       expect(
-        StartTarget.forSession(event, runs: const [], now: now, names: names),
+        StartTarget.forSession(
+          event,
+          runs: const [],
+          now: now,
+          names: names,
+          hr: const EffortHr(190),
+        ),
         isNull,
       );
     });

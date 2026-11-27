@@ -45,6 +45,7 @@ class LiveContextSource {
     this.names = kEventNames,
     DateTime Function()? now,
     this.trailGhosts,
+    this.effortHr,
   }) : now = now ?? DateTime.now;
 
   /// The known trails handed to the recorder for a Free or Trail run (the
@@ -58,7 +59,9 @@ class LiveContextSource {
     this.names = kEventNames,
     DateTime Function()? now,
     this.trailGhosts,
+    engine.EffortHr Function()? effortHr,
   }) : indexFile = File('/nonexistent/index.json'),
+       effortHr = effortHr ?? _testEffortHr,
        budget = const Duration(milliseconds: 150),
        now = now ?? DateTime.now {
     _cached = candidates;
@@ -66,11 +69,18 @@ class LiveContextSource {
   }
 
   static const String _preparedForTest = 'prepared';
+  static engine.EffortHr _testEffortHr() => const engine.EffortHr(190);
 
   final File indexFile;
   final Duration budget;
   final engine.EventNames names;
   final DateTime Function() now;
+
+  /// The runner's HR yardsticks for the VO2 effort gate (read live, so a
+  /// settings change applies at once). Null, or a default max HR the runner
+  /// never set, means no HR judgement: every run is judged as one without HR.
+  final engine.EffortHr Function()? effortHr;
+  engine.EffortHr get _hr => effortHr?.call() ?? engine.EffortHr.none;
 
   String? _cachedVersion;
 
@@ -267,6 +277,7 @@ class LiveContextSource {
       runs: _cached,
       now: now(),
       names: names,
+      hr: _hr,
       courseKey: courseKey,
     );
     final target = preferAlternative ? shown?.alternative ?? shown : shown;
@@ -294,13 +305,18 @@ class LiveContextSource {
   /// or null when never prepared. Cheap (no I/O): call [prepare] first.
   engine.FitnessHero? fitnessHero() => _cachedVersion == null
       ? null
-      : engine.FitnessHero.of(_cached, now: now(), names: names);
+      : engine.FitnessHero.of(_cached, now: now(), names: names, hr: _hr);
 
   /// Four identity lanes from the same prepared index as the VO2 hero.
   Map<engine.IdentityLane, engine.IdentityScore> identityScores() =>
       _cachedVersion == null
       ? const {}
-      : engine.IdentityScores.of(_cached, now: now(), hero: fitnessHero());
+      : engine.IdentityScores.of(
+          _cached,
+          now: now(),
+          hero: fitnessHero(),
+          hr: _hr,
+        );
 
   /// Why the latest 5 km+ run did not count for MID ("Your 5K on 20 Oct
   /// didn't count: paused at 3.2 km"), from the last prepare; null when it
@@ -319,6 +335,7 @@ class LiveContextSource {
           _cached,
           now: now(),
           names: names,
+          hr: _hr,
           includeEvent: includeEvent,
           units: units,
         );
@@ -327,7 +344,7 @@ class LiveContextSource {
   /// prepare; null when never prepared.
   engine.RaceEstimates? raceEstimates() => _cachedVersion == null
       ? null
-      : engine.RaceEstimates.of(_cached, now: now(), names: names);
+      : engine.RaceEstimates.of(_cached, now: now(), names: names, hr: _hr);
 
   /// Session target paces from the last prepare (with the runner's accepted
   /// [adopted] paces); null when never prepared or with no fitness figure.
@@ -342,7 +359,31 @@ class LiveContextSource {
           names: names,
           adopted: adopted,
           adoptedFrom: adoptedFrom,
+          hr: _hr,
         );
+
+  /// The run-detail line for a run whose VO2 readings all failed the
+  /// effort gate (null when it counted, or never prepared). Cached per
+  /// prepare and per HR yardsticks: run detail asks on every build.
+  String? gateNoteFor(String runId) {
+    if (_cachedVersion == null) return null;
+    final hr = _hr;
+    if (_gateNotes == null ||
+        _gateNotesVersion != _cachedVersion ||
+        _gateNotesHr != hr ||
+        !identical(_gateNotesFor, _cached)) {
+      _gateNotes = engine.FitnessHero.gateNotes(_cached, hr: hr);
+      _gateNotesVersion = _cachedVersion;
+      _gateNotesHr = hr;
+      _gateNotesFor = _cached;
+    }
+    return _gateNotes![runId];
+  }
+
+  Map<String, String>? _gateNotes;
+  String? _gateNotesVersion;
+  engine.EffortHr? _gateNotesHr;
+  List<engine.LiveCandidate>? _gateNotesFor;
 
   /// The Start card's target for [spec] (the event or a goal), from the
   /// last prepare; null for other sessions or with nothing to go on.
@@ -354,6 +395,7 @@ class LiveContextSource {
           runs: _cached,
           now: now(),
           names: names,
+          hr: _hr,
           courseKey: courseKey,
         );
 

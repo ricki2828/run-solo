@@ -2,6 +2,7 @@ import '../model/session_spec.dart';
 import 'run_identity.dart';
 import '../run_mode.dart';
 import 'best_efforts.dart';
+import 'effort_gate.dart';
 import 'fitness_hero.dart';
 import 'live_plan.dart';
 import 'trail_verdict.dart';
@@ -56,10 +57,11 @@ abstract final class IdentityScores {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     FitnessHero? hero,
+    required EffortHr hr,
   }) {
     final out = <IdentityLane, IdentityScore>{};
     final all = runs.toList();
-    final aerobic = hero ?? FitnessHero.of(all, now: now);
+    final aerobic = hero ?? FitnessHero.of(all, now: now, hr: hr);
     if (aerobic != null) {
       out[IdentityLane.aerobic] = IdentityScore(
         lane: IdentityLane.aerobic,
