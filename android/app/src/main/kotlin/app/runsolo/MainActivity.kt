@@ -92,6 +92,15 @@ class MainActivity : FlutterActivity() {
         handleDebugIntent(intent)
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // A recreated activity must not strand an open Health Connect request.
+        healthCallback?.let { cb ->
+            healthCallback = null
+            cb(emptySet())
+        }
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -274,6 +283,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_HEALTH) {
+            val cb = healthCallback ?: return
+            healthCallback = null
+            cb(permissions.filterIndexed { i, _ -> grantResults.getOrNull(i) == PackageManager.PERMISSION_GRANTED }.toSet())
+            return
+        }
         val cb = permissionCallbacks.remove(requestCode) ?: return
         val fineIndex = permissions.indexOf(Manifest.permission.ACCESS_FINE_LOCATION)
         val ok = if (requestCode == REQ_LOCATION && fineIndex >= 0) {
@@ -318,11 +333,23 @@ class MainActivity : FlutterActivity() {
 
     /** Health Connect's own permission screen; answers the permissions granted afterwards. */
     private fun requestHealth(permissions: Set<String>, callback: (Set<String>) -> Unit) {
-        healthCallback?.invoke(emptySet())
+        if (healthCallback != null) {
+            // A screen is already open: answer this caller, keep the first callback for the real result.
+            callback(emptySet())
+            return
+        }
         healthCallback = callback
         try {
-            startActivityForResult(healthContract.createIntent(this, permissions), REQ_HEALTH)
-        } catch (_: Exception) {
+            if (Build.VERSION.SDK_INT >= 34) {
+                // Android 14+: Health Connect permissions are runtime permissions. The client's contract
+                // builds an androidx REQUEST_PERMISSIONS intent there, which only a ComponentActivity's
+                // result registry can launch; this is a plain FlutterActivity, so ask the platform.
+                requestPermissions(permissions.toTypedArray(), REQ_HEALTH)
+            } else {
+                startActivityForResult(healthContract.createIntent(this, permissions), REQ_HEALTH)
+            }
+        } catch (e: Exception) {
+            Log.w("RunSolo/health", "permission request failed: ${e.javaClass.simpleName}")
             healthCallback = null
             callback(emptySet())
         }
@@ -334,7 +361,7 @@ class MainActivity : FlutterActivity() {
         if (requestCode == REQ_HEALTH) {
             val cb = healthCallback ?: return
             healthCallback = null
-            cb(healthContract.parseResult(resultCode, data))
+            cb(try { healthContract.parseResult(resultCode, data) } catch (_: Exception) { emptySet() })
             return
         }
         if (requestCode == REQ_LOCATION_SETTINGS) {
