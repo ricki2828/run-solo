@@ -107,7 +107,6 @@ void main() {
             durationMs: nowMs,
             distanceM: 5000,
             laps: 0,
-            // Z2 then Z3 then Z4: the week strip shows stacked zones.
             // Z2 then Z3 then Z5, mostly hard: this is a race effort, so it
             // counts for VO2 (the effort gate needs zones 4-5 or a high
             // average).

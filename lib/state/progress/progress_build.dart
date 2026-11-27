@@ -57,14 +57,18 @@ class ProgressRun {
       parkrunLike = s.isParkrun,
       // The run's HR histogram as one span per bpm: the gate gets the
       // average and the time in zones 4-5. HR over under 80% of the run is
-      // the warm-up at best: no HR.
-      hrSpans = engine.VoEffortGate.covering([
-        for (final h in [s.hrHist])
-          if (h != null)
-            for (var i = 0; i < h.secs.length; i++)
-              if (h.secs[i] > 0)
-                engine.HrSpan((h.minBpm + i).toDouble(), h.secs[i] * 1000),
-      ], s.durationMs);
+      // the warm-up at best: no HR. Measured against moving time (the
+      // histogram skips pauses), so standing rests do not cost coverage.
+      hrSpans = s.hrHist == null
+          ? const []
+          : engine.VoEffortGate.covering([
+              for (var i = 0; i < s.hrHist!.secs.length; i++)
+                if (s.hrHist!.secs[i] > 0)
+                  engine.HrSpan(
+                    (s.hrHist!.minBpm + i).toDouble(),
+                    s.hrHist!.secs[i] * 1000,
+                  ),
+            ], s.row?.movingMs ?? s.durationMs);
 
   final String id;
   final DateTime start;
