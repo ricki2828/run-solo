@@ -162,10 +162,7 @@ void goalTests() {
 
     test('miles', () {
       expect(
-        SpokenVerdict.ofGoal(
-          goal(reached: false, stopped: 7107),
-          miles: true,
-        ),
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7107), miles: true),
         '0.6 miles short of your goal.',
       );
     });
