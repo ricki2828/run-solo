@@ -458,6 +458,29 @@ class ChaseCoachTest {
         assertTrue(coach.chaseAtCue(CueKind.projection, 4, 930_000)!!.text.contains(" up on your "))
     }
 
+    @Test
+    fun `a 10 k goal - the 75 percent line does not silence the chase at km 8 and 9`() {
+        val spec = SessionSpec.goalDistance(10_000, "10K")
+        val board = LiveBoard(
+            key = "be:10000", label = "10K", kind = LiveBoardKind.distance, targetM = 10_000.0,
+            entries = listOf(LiveEntry("best", 0, fromStartSplitsMs = List(10) { (it + 1) * 300_000L }, finalMetric = 3_000_000.0)),
+            pbSplitsMs = List(10) { (it + 1) * 300_000L },
+        )
+        val coach = LiveCoach(ctx("chase", board), RunMode.intervals, spec)
+        // 10 s a km up on the best through km 7, each line said (so the gap lines are spaced as on a run).
+        for (km in 1..7) coach.chaseAtCue(CueKind.projection, km, km * 290_000L)?.let { coach.chaseSaid(it) }
+        // The 75% line at 7.5 km is not a km: no chase line, and the jump guard does not move.
+        assertNull(coach.chaseAtCue(CueKind.projection, app.runsolo.core.record.CueScheduler.QUARTER_INDEX, 2_175_000))
+        // Nor a goal-km compare (LiveCoach ignores the index too, not just the session).
+        assertNull(coach.atCue(CueKind.projection, app.runsolo.core.record.CueScheduler.QUARTER_INDEX, 7_500.0, Phase.work, 0, 2_175_000, null))
+        val km8 = assertNotNull(coach.chaseAtCue(CueKind.projection, 8, 2_320_000))
+        assertTrue(km8.text.startsWith("2 k to go, ") && km8.text.contains(" up on your "), km8.text)
+        coach.chaseSaid(km8)
+        // Km 9 is slow: behind now, a flip, and it is still trusted.
+        val km9 = assertNotNull(coach.chaseAtCue(CueKind.projection, 9, 2_720_000))
+        assertTrue(km9.text.startsWith("Slipping, ") && km9.text.contains(" off your "), km9.text)
+    }
+
     // ---- a custom goal races the nearest standard PB pro-rata ----
 
     @Test

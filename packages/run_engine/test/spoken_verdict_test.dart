@@ -167,6 +167,17 @@ void goalTests() {
       );
     });
 
+    test('miles: under a tenth of a mile is feet, not metres', () {
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7960), miles: true),
+        '130 feet short of your goal.',
+      );
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7999), miles: true),
+        '10 feet short of your goal.',
+      );
+    });
+
     test('reached, time goal and no goal say nothing', () {
       expect(SpokenVerdict.ofGoal(goal(reached: true, stopped: 8100)), isNull);
       expect(

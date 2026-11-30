@@ -177,4 +177,210 @@ class SpeechQueueTest {
         q.utteranceStarted(99)
         assertTrue(q.drainLog().isEmpty())
     }
+
+    /** The player's count: +1 per line handed to [SpeechQueue.submit], -1 per Finish or Tone (focus is abandoned at 0). */
+    private class Player(val q: SpeechQueue) {
+        var inFlight = 0
+        val spoken = ArrayList<SpeechQueue.Item>()
+        var recreates = 0
+
+        fun run(actions: List<Action>) {
+            for (a in actions) {
+                when (a) {
+                    is Action.Speak -> spoken.add(a.item)
+                    is Action.Tone, is Action.Finish -> inFlight--
+                    Action.Recreate -> recreates++
+                }
+            }
+        }
+
+        fun submit(text: String, tag: String, now: Long): SpeechQueue.Item? {
+            inFlight++
+            val before = spoken.size
+            run(q.submit(text, tag, now))
+            return spoken.getOrNull(before)
+        }
+    }
+
+    @Test
+    fun `a long first line does not make the line queued behind it look stuck`() {
+        val q = SpeechQueue(startTimeoutMs = 6_000)
+        q.engineStarting(0)
+        q.submit("Free run. Goal: 8 kilometres. Chasing your best 8K.", "summary", 100)
+        q.submit("8 K. Go", "start", 200)
+        // A slow init: both lines are handed over at once, the briefing takes 10 s to say.
+        val (first, second) = q.engineInit(true, 5_000).map { (it as Action.Speak).item }
+        q.utteranceStarted(first.id)
+        assertTrue(q.watchdog(11_100).isEmpty())
+        assertTrue(q.watchdog(13_000).isEmpty())
+        assertTrue(q.utteranceDone(first.id, 15_000).single() is Action.Finish)
+        assertTrue(q.watchdog(17_000).isEmpty())
+        q.utteranceStarted(second.id)
+        assertTrue(q.watchdog(22_000).isEmpty())
+        assertEquals(0, q.recreateCount)
+        assertTrue(outcomes(q).none { it.startsWith("no_start") })
+    }
+
+    @Test
+    fun `the queued line is still caught when it never starts after the one before it is done`() {
+        val q = SpeechQueue(startTimeoutMs = 6_000)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val a = (q.submit("ten second line", "summary", 1_000).single() as Action.Speak).item
+        val b = (q.submit("8 K. Go", "start", 1_100).single() as Action.Speak).item
+        q.utteranceStarted(a.id)
+        q.utteranceDone(a.id, 11_000)
+        assertTrue(q.watchdog(16_900).isEmpty())
+        assertEquals(listOf(Action.Recreate), q.watchdog(17_000))
+        assertTrue(outcomes(q).contains("no_start|start"))
+        assertEquals(listOf(b.text), speaks(q.engineInit(true, 17_500)))
+    }
+
+    @Test
+    fun `a re-create finishes the line being said and re-queues the rest in order so focus is released`() {
+        val q = SpeechQueue(startTimeoutMs = 6_000)
+        val p = Player(q)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val a = p.submit("one", "a", 100)!!
+        val b = p.submit("two", "b", 200)!!
+        val c = p.submit("three", "c", 300)!!
+        q.utteranceStarted(a.id)
+        // The engine errors on the second line before it starts: re-created while the first is still being said.
+        p.run(q.utteranceError(b.id, 1_000))
+        assertEquals(1, p.recreates)
+        assertEquals(0, q.inFlightCount)
+        assertEquals(2, q.heldCount)
+        // The old engine's callbacks are ignored from now on: nothing else would end the first line.
+        assertEquals(2, p.inFlight)
+        val before = p.spoken.size
+        p.run(q.engineInit(true, 1_500))
+        assertEquals(listOf("two", "three"), p.spoken.drop(before).map { it.text })
+        p.spoken.drop(before).forEach { q.utteranceStarted(it.id); p.run(q.utteranceDone(it.id, 2_000)) }
+        assertEquals(0, p.inFlight)
+        assertEquals(c.id, p.spoken.last().id)
+    }
+
+    @Test
+    fun `no leftover from the old engine trips the watchdog on the new one`() {
+        val q = SpeechQueue(startTimeoutMs = 6_000, recreateGapMs = 0)
+        val p = Player(q)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        p.submit("one", "a", 100)
+        p.submit("two", "b", 200)
+        p.run(q.watchdog(6_200))
+        assertEquals(1, p.recreates)
+        assertEquals(0, q.inFlightCount)
+        p.run(q.engineInit(true, 7_000))
+        // The new engine says both; nothing is left behind from the old one to look stuck 6 s later.
+        val now = p.spoken.takeLast(2)
+        q.utteranceStarted(now[0].id)
+        assertTrue(q.watchdog(13_100).isEmpty())
+        p.run(q.utteranceDone(now[0].id, 13_200))
+        q.utteranceStarted(now[1].id)
+        p.run(q.utteranceDone(now[1].id, 14_000))
+        assertTrue(q.watchdog(30_000).isEmpty())
+        assertEquals(1, p.recreates)
+        assertEquals(0, p.inFlight)
+    }
+
+    @Test
+    fun `the re-create budget is per failure streak not per run`() {
+        val q = SpeechQueue(maxRecreates = 2, recreateGapMs = 0)
+        q.engineStarting(0)
+        var now = 0L
+        repeat(5) {
+            assertEquals(listOf(Action.Recreate), q.engineInit(false, ++now))
+            assertEquals(1, q.recreateCount)
+            q.engineInit(true, ++now)
+            assertEquals(0, q.recreateCount)
+            val speak = q.submit("x", "km", ++now).single() as Action.Speak
+            assertEquals(listOf(Action.Recreate), q.speakResult(speak.item, false, ++now).filter { it == Action.Recreate })
+            q.engineInit(true, ++now).forEach { if (it is Action.Speak) { q.utteranceStarted(it.item.id); q.utteranceDone(it.item.id, now) } }
+            q.engineStarting(++now)
+        }
+    }
+
+    @Test
+    fun `a line the old engine says after the watchdog re-queued it is not said twice`() {
+        // The re-create waits out its gap, so the old engine is still alive when the line goes back in the queue.
+        val q = SpeechQueue(startTimeoutMs = 6_000, recreateGapMs = 60_000)
+        q.engineStarting(0)
+        q.engineInit(false, 0) // the first re-create happens here, the next one is gapped
+        q.engineInit(true, 1)
+        val speak = q.submit("5 k done", "km:5", 100).single() as Action.Speak
+        val attempt = speak.item.attempts
+        q.watchdog(6_200)
+        assertEquals(1, q.heldCount)
+        // Late: the old engine starts and finishes it after all.
+        q.utteranceStarted(speak.item.id, attempt)
+        assertEquals(0, q.heldCount)
+        assertTrue(q.utteranceDone(speak.item.id, 8_000, attempt).single() is Action.Finish)
+        // A second done (an onStop after onDone) is ignored, and nothing is left to speak on the next engine.
+        assertTrue(q.utteranceDone(speak.item.id, 8_100, attempt).isEmpty())
+        assertTrue(speaks(q.engineInit(true, 70_000)).isEmpty())
+    }
+
+    @Test
+    fun `a callback for an earlier attempt does not end the retry`() {
+        val q = SpeechQueue(recreateGapMs = 0)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val first = q.submit("6 k done", "km:6", 100).single() as Action.Speak
+        q.speakResult(first.item, false, 101)
+        val retry = q.engineInit(true, 500).single() as Action.Speak
+        assertEquals(first.item.id, retry.item.id)
+        assertTrue(first.utteranceId != retry.utteranceId)
+        val old = SpeechQueue.parseUtteranceId(first.utteranceId)!!
+        assertTrue(q.utteranceDone(old.first, 600, old.second).isEmpty())
+        assertEquals(1, q.inFlightCount)
+        val cur = SpeechQueue.parseUtteranceId(retry.utteranceId)!!
+        assertTrue(q.utteranceDone(cur.first, 700, cur.second).single() is Action.Finish)
+    }
+
+    @Test
+    fun `utterance ids parse and quiet beats are not queue lines`() {
+        assertEquals(12L to 2, SpeechQueue.parseUtteranceId(SpeechQueue.utteranceId(12, 2)))
+        assertEquals(7L to SpeechQueue.ANY, SpeechQueue.parseUtteranceId("cue-7"))
+        assertEquals(null, SpeechQueue.parseUtteranceId("q-123456"))
+        assertEquals(null, SpeechQueue.parseUtteranceId(null))
+    }
+
+    @Test
+    fun `a flush ends what was in flight and logs the unsaid lines as dropped`() {
+        val q = SpeechQueue()
+        val p = Player(q)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val a = p.submit("briefing", "summary", 10)!!
+        p.submit("km line", "km:1", 20)
+        q.utteranceStarted(a.id)
+        p.run(q.flushed("briefing_cut", dropHeld = true))
+        assertEquals(0, p.inFlight)
+        assertEquals(0, q.inFlightCount)
+        assertTrue(outcomes(q).contains("dropped:briefing_cut|km:1"))
+        // The engine's late onStop for each finds nothing.
+        assertTrue(q.utteranceDone(a.id, 30).isEmpty())
+    }
+
+    @Test
+    fun `a flush drops held lines only when asked`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.submit("held", "summary", 10)
+        assertTrue(q.flushed("quiet_flush", dropHeld = false).isEmpty())
+        assertEquals(1, q.heldCount)
+        assertTrue(q.flushed("briefing_cut", dropHeld = true).single() is Action.Finish)
+        assertEquals(0, q.heldCount)
+    }
+
+    @Test
+    fun `a step start keeps its accent through to the tone fallback`() {
+        val q = SpeechQueue(maxRecreates = 0)
+        q.engineStarting(0)
+        q.engineInit(false, 1)
+        val tone = q.submit("8 K. Go", "start", 10, accent = true).single() as Action.Tone
+        assertTrue(tone.item.accent)
+    }
 }

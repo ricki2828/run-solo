@@ -42,7 +42,7 @@ import app.runsolo.core.live.PromptChoice
 import app.runsolo.core.live.PromptEffect
 import app.runsolo.core.live.PromptKind
 import app.runsolo.core.live.PromptSource
-import app.runsolo.core.live.CueComposer
+import app.runsolo.core.live.ChaseFit
 import app.runsolo.core.live.CheckInSnapshot
 import app.runsolo.core.live.CheckInTracker
 import app.runsolo.core.live.CooperCurve
@@ -1091,8 +1091,11 @@ class RecordingSession(
         goal.atCue(o.kind, core.phase, core.finalStepEnd)?.let { publishGoal(it) }
         val st = core.status(o.t)
         val next = if (st.stepRemainingM != null) null else st.phaseRemainingMs
-        val fire = coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next)
-        val chase = coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs)
+        // A goal's 75% line ([CueScheduler.QUARTER_INDEX]) is not a km: no compare, and the chase's jump guard must not
+        // read it as one (it would distrust the next km and silence the chase there).
+        val km = o.index?.let { it >= 1 } ?: true
+        val fire = if (km) coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next) else null
+        val chase = if (km) coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs) else null
         val prompted = promptDecide(o.t)
         speakFire(o.kind, cueText(o), fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
         RecorderEventBus.emit(CueEvent(kind = o.kind.toPigeon(), value = o.value))
@@ -1115,12 +1118,13 @@ class RecordingSession(
         chase: ChaseCue? = null,
     ) {
         // A spoken goal-km compare replaces "On pace for …" with "3 k." (§G); muted, the cue stays.
-        val base = fire?.takeIf { it.speak }?.base ?: cueBase
-        // A chase line (the runner's Start choice) rides the cue in place of the compare, which is silent then.
-        // The last-2-km line falls back to the bare "2 k to go." when the gap would not fit the 16-word cue.
-        val chaseText = chase?.let { c ->
-            if (c.shortText != null && CueComposer.words(base) + CueComposer.words(c.text) > CueComposer.MAX_WORDS) c.shortText else c.text
-        }
+        val fullBase = fire?.takeIf { it.speak }?.base ?: cueBase
+        // A chase line (the runner's Start choice) rides the cue in place of the compare, which is silent then. To fit
+        // the 16-word cue a goal's progress line gives way first ([ChaseFit]); only then does the last-2-km line fall
+        // back to the bare "2 k to go.".
+        val fitted = chase?.let { ChaseFit.fit(fullBase, it) }
+        val base = fitted?.base ?: fullBase
+        val chaseText = fitted?.chase
         // The goal progress line ("6 k done, 2 k to go, ...") already says what the bare "2 k to go." says: not twice.
         val chaseCovered = chase != null && chase.kind == ChaseKind.last2k && chaseText != null && base?.contains(" to go, ") == true &&
             (!chase.withGap || chaseText == chase.shortText)

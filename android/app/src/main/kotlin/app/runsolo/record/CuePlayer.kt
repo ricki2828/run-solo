@@ -80,6 +80,9 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
 
     /** Utterances/tones in flight; focus is abandoned when it returns to zero. */
     private var inFlight = 0
+
+    /** The quiet countdown beats among [inFlight] (not in the queue): a re-created engine never reports them done. */
+    private var quietInFlight = 0
     var enabled: Boolean = true
 
     private var releaseWhenIdle = false
@@ -148,7 +151,11 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
 
     private fun listenerFor(gen: Int) = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) {
-            main.post { synchronized(this@CuePlayer) { if (gen == engineGen) idOf(utteranceId)?.let { queue.utteranceStarted(it) } } }
+            main.post {
+                synchronized(this@CuePlayer) {
+                    if (gen == engineGen) SpeechQueue.parseUtteranceId(utteranceId)?.let { (id, attempt) -> queue.utteranceStarted(id, attempt) }
+                }
+            }
         }
 
         override fun onDone(utteranceId: String?) = finished(utteranceId, error = false)
@@ -165,20 +172,21 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
             main.post {
                 synchronized(this@CuePlayer) {
                     if (gen != engineGen) return@synchronized
-                    val id = idOf(utteranceId)
-                    if (id == null) {
+                    val parsed = SpeechQueue.parseUtteranceId(utteranceId)
+                    if (parsed == null) {
                         // A quiet countdown beat ("q-..."): it only counts in flight.
-                        done()
+                        if (quietInFlight > 0) {
+                            quietInFlight--
+                            done()
+                        }
                     } else {
-                        run(if (error) queue.utteranceError(id, mono()) else queue.utteranceDone(id))
+                        val (id, attempt) = parsed
+                        run(if (error) queue.utteranceError(id, mono(), attempt) else queue.utteranceDone(id, mono(), attempt))
                     }
                 }
             }
         }
     }
-
-    /** The queue's id of an utterance id, or null for a quiet line (not in the queue). */
-    private fun idOf(utteranceId: String?): Long? = utteranceId?.takeIf { it.startsWith("cue-") }?.substring(4)?.toLongOrNull()
 
     private fun mono(): Long = SystemClock.elapsedRealtime()
 
@@ -198,11 +206,16 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     work.addAll(queue.speakResult(a.item, ok, mono()))
                 }
                 is SpeechQueue.Action.Tone -> {
-                    tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 250)
+                    // A step start keeps its own higher double beep, as before the queue.
+                    tone?.startTone(if (a.item.accent) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, 250)
                     main.postDelayed({ done() }, 300)
                 }
                 SpeechQueue.Action.Recreate -> {
+                    // The queue has already finished or re-queued its own lines (engineReplaced); the old engine's quiet
+                    // beats will never call back either, so they stop counting in flight here.
                     Log.w(TAG, "re-creating the TTS engine (#${queue.recreateCount})")
+                    repeat(quietInFlight) { done() }
+                    quietInFlight = 0
                     createEngine()
                 }
                 is SpeechQueue.Action.Finish -> done()
@@ -246,6 +259,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         tone?.release()
         tone = null
         inFlight = 0
+        quietInFlight = 0
         abandonFocus()
     }
 
@@ -458,18 +472,38 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         if (enabled && !ttsReady && engine != null) {
             // TTS is still starting: keep the line for up to 300 ms, then it is stale.
             pendingQuiet = text
-            main.postDelayed({ synchronized(this) { if (pendingQuiet == text) pendingQuiet = null } }, QUIET_WAIT_MS)
+            main.postDelayed({
+                synchronized(this) {
+                    if (pendingQuiet == text) {
+                        pendingQuiet = null
+                        queue.note("quiet", "dropped:stale")
+                    }
+                }
+            }, QUIET_WAIT_MS)
             return false
         }
-        if (!enabled || !ttsReady || engine == null) return false
+        if (!enabled) return false
+        if (!ttsReady || engine == null) {
+            queue.note("quiet", "dropped:no_engine")
+            return false
+        }
         requestFocus()
         inFlight++
+        quietInFlight++
+        // QUEUE_FLUSH cuts any cue line the engine holds: each is ended (and logged as dropped) here, not left in flight.
+        run(queue.flushed("quiet_flush", dropHeld = false))
         val spoke = try {
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "q-${System.nanoTime()}") == TextToSpeech.SUCCESS
         } catch (_: Exception) {
             false
         }
-        if (!spoke) done()
+        if (!spoke) {
+            quietInFlight--
+            queue.note("quiet", "dropped:speak_refused")
+            done()
+        } else {
+            queue.note("quiet", "spoken")
+        }
         return spoke
     }
 
@@ -479,6 +513,8 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
             tts?.stop()
         } catch (_: Exception) {
         }
+        // What the engine was saying or held is gone: ended (and logged as dropped) now, so the late onStop finds nothing.
+        run(queue.flushed("briefing_cut", dropHeld = true))
         speech.interrupt(t)
     }
 
@@ -499,14 +535,15 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         scheduleWatchdog()
         // The Ready countdown's "Go" is still being said by its own engine: wait it out.
         val wait = holdSpeechUntil - SystemClock.elapsedRealtime()
-        if (wait > 0) main.postDelayed({ sayNow(text, tag) }, wait) else sayNow(text, tag)
+        val accent = kind == CueKind.start
+        if (wait > 0) main.postDelayed({ sayNow(text, tag, accent) }, wait) else sayNow(text, tag, accent)
     }
 
     @Synchronized
-    private fun sayNow(text: String, tag: String) {
+    private fun sayNow(text: String, tag: String, accent: Boolean) {
         // Released while it waited out the countdown's "Go": nothing left to say it with.
         if (released) return done()
-        run(queue.submit(text, tag, mono()))
+        run(queue.submit(text, tag, mono(), accent = accent))
     }
 
     @Synchronized

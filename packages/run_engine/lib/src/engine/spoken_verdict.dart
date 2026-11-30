@@ -59,7 +59,8 @@ abstract final class SpokenVerdict {
 
   /// A distance goal that was not reached says how far short it fell:
   /// "0.9 k short of your 8 k goal." (under 100 m: "40 metres short of your
-  /// 8 k goal."). Null for a reached goal (the in-run line already said it), a
+  /// 8 k goal."; with miles, under 0.1 mile: "130 feet short of your
+  /// goal."). Null for a reached goal (the in-run line already said it), a
   /// time goal (its result line is the distance it covered) or no goal.
   static String? ofGoal(GoalResult? g, {bool miles = false}) {
     if (g == null || g.reached || g.kind != GoalKind.distance) return null;
@@ -73,9 +74,17 @@ abstract final class SpokenVerdict {
       return '$n ${tenths == 10 ? 'mile' : 'miles'}';
     }
 
-    final gap = shortM < 100
-        ? '${((shortM / 10).round() * 10).clamp(10, 90)} metres'
-        : dist(shortM);
+    // Under a tenth of the unit it is metres, or with miles feet rounded to
+    // 10 (as Kotlin `SummaryWords.distance` says it).
+    final String gap;
+    if (!miles && shortM < 100) {
+      gap = '${((shortM / 10).round() * 10).clamp(10, 90)} metres';
+    } else if (miles && shortM < per / 10) {
+      final ft = ((shortM * 3.28084 / 10).round() * 10).clamp(10, 530);
+      gap = '$ft feet';
+    } else {
+      gap = dist(shortM);
+    }
     final goal = miles ? 'goal' : '${dist(g.target.toDouble())} goal';
     return '$gap short of your $goal.';
   }

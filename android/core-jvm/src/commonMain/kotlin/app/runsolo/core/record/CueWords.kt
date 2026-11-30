@@ -106,6 +106,10 @@ object CueWords {
      * A distance goal's progress line, with or without a target time: "3 k done, 5 k to go, finishing around 43:50".
      * The 75% mark ([CueScheduler.QUARTER_INDEX], or the km that sits within 250 m of it) says "three quarters". Null when
      * this is not a distance goal (the plain "On pace for ..." stays) or the index is not a km.
+     *
+     * Km-only by design, for miles users too: the in-run cues fire per km ([CueScheduler]) and every in-run km line
+     * ("On pace for", the chase's "2 k to go", the goal compare) says km, so this line matches the cue it replaces.
+     * The after-run lines ([SummaryWords], Dart `SpokenVerdict.ofGoal`) use the runner's unit.
      */
     fun goalProgress(spec: SessionSpec?, step: Step?, index: Int?, projectedMs: Double): String? {
         if (spec?.isGoal != true || step == null || step.target != TargetKind.distance || index == null) return null
