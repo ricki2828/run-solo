@@ -67,6 +67,8 @@ Gate: on. Reply 200:
     "slots": [ {"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min",
                 "state": "planned", "source": "app_plan"} ]
   },
+  "next_week": {"monday": "2026-11-30", "source": "none", "slots": []},
+  "caps": {"plan_ownership": true},
   "health_age": null,
   "why": ["need_vo2"],
   "formula_v": 1
@@ -75,6 +77,11 @@ Gate: on. Reply 200:
 - `habits`: every stored row with `day` in `[M-27, M]`, oldest first (28 days). Cleared rows included with `value: null`.
 - `week.source`: `app_plan` when the app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
   not stored; `slots` may be `[]`). `slot.kind`: `run | gym | race_sim | fixed | rest`. `slot.state`: `planned | done | moved | skipped`.
+- **Own rows by default (S5).** `week` and `next_week` carry the calling app's rows only, with the prefix stripped (Run sees the ids it
+  sent), plus any owner-less rows. `?with=others` (the only accepted value) adds the other apps' rows with their stored
+  `<app>:<id>` ids, and every row then carries `owner_app`. A client never PUTs a foreign row.
+- `slot.effort` is present only when set. `next_week` = `{monday, source: app_plan | none, slots}` for the following Monday (no default plan is computed for it).
+- `caps.plan_ownership: true` (S5): this server scopes week-plan PUTs per app. A client must make a week-plan PUT only after a GET that showed it (a missing or false flag = an older server that would replace every app's rows).
 - `health_age` (null until the first number is allowed):
   ```json
   {"value": 41.2, "chrono_age": 44, "offset_y": -2.8, "band_y": 3, "change_28d": -0.6, "trend": false,
@@ -107,15 +114,27 @@ Gate: on. Body:
   ```
   `rejected` results also carry `"reason": "day" | "value"`.
 
-### `PUT /v1/overlay/week-plan` (B3)
-Gate: on. Body: this week's and next week's planned sessions; the latest call replaces every stored `app_plan` slot.
+### `PUT /v1/overlay/week-plan` (B3, S5)
+Gate: on. Body: this week's and next week's planned sessions; the latest call replaces **the calling app's** stored `app_plan` slots.
 ```json
 {"monday": "2026-11-23",
- "slots": [{"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min", "state": "planned"}]}
+ "slots": [{"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min", "state": "planned", "effort": "easy"}]}
 ```
 - `monday` must be a Monday. Each `date` must fall in `[monday, monday+13]`. At most 28 slots. `slot_id` `^[a-z0-9_]{1,16}$`,
-  unique in the call. `title` 1..60 chars, `size` 0..24 chars (printable, no control characters, links, bidi controls, invisible spaces or line separators; emoji with a zero-width joiner are fine; 422 otherwise). `slots: []` clears the plan.
+  unique in the call. `title` 1..60 chars, `size` 0..24 chars (printable, no control characters, links, bidi controls, invisible spaces or line separators; emoji with a zero-width joiner are fine; 422 otherwise). `slots: []` clears the calling app's plan.
+- `effort` (optional, S5): `easy | long | hard`. Run sends it so Gym's run guard can read it; omitted = unknown.
+- **Ownership (S5).** The owner is the **token's app** (`devices.app`), never a request field (an `owner_app` key is a 422, `extra=forbid`
+  stays). A PUT deletes and replaces only `app_plan` rows owned by that app: a Gym PUT never touches Run's rows and vice versa.
+  The server stores `slot_id` as `<app>:<id>` (the client's ids have no colon, so the prefix is unambiguous) with `owner_app` and
+  `filled_by` = the token's app. The same client id from both apps is two rows. Rows with no owner (`coach` / `manual`, none today) are never deleted by a PUT.
 - Reply 200 `{"status": "ok", "slots": N}`.
+
+### `DELETE /v1/overlay/app` (S5)
+Any valid device token; not gated, never rate limited (switching off must always work). Deletes only the calling token's app's
+overlay rows: its `week_slots` (`owner_app` = token app) and, for the Gym token, that user's `workout_summaries` rows (when that
+table exists). Never the other app's slots, habits, the profile, Health Age or the opt-in. Gym's switch-off calls this, not
+`DELETE /v1/overlay` (which stays per user and wipes every app's rows). Reply 200
+`{"status": "ok", "app": "gym", "slots": 2, "workout_summaries": 5}`.
 
 ### `PUT /v1/overlay/profile` (B2)
 Gate: on. Every key optional; an omitted key leaves the stored value; `null` deletes it.
@@ -150,5 +169,5 @@ nightly encrypted backup (14-day retention; B5c, Ricki 24-Nov), so a deleted row
 
 ## Retention
 
-Overlay rows are kept while the overlay is on (no 14-day purge, B5a). `DELETE /v1/overlay` and `DELETE /v1/me` remove them.
+Overlay rows are kept while the overlay is on (no 14-day purge, B5a). `DELETE /v1/overlay` and `DELETE /v1/me` remove them for every app; `DELETE /v1/overlay/app` removes one app's rows. `week_slots` in the export carries `owner_app`, `effort` and `filled_by`, with the stored (prefixed) `slot_id`.
 The idle purge (183 days) counts overlay use as activity (B5b, `users.last_overlay_at`).

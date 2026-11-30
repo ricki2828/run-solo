@@ -330,10 +330,11 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         return HTTPException(404, "not found", headers=NO_STORE)
 
     @app.put("/v1/overlay")
-    def overlay_on(body: OverlayOnIn | None = None, uid: str = Depends(overlay_user)):
+    def overlay_on(body: OverlayOnIn | None = None, dev: tuple[str, str] = Depends(overlay_device)):
+        uid = dev[0]
         if not svc.overlay.turn_on(uid):
             raise _404()
-        out = svc.overlay.get(uid)
+        out = svc.overlay.get(uid, app=dev[1])
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
@@ -343,9 +344,20 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         svc.overlay.turn_off(uid)   # always works, even with the flag off: switching off must never fail
         return JSONResponse({"status": "off"}, headers=NO_STORE)
 
+    @app.delete("/v1/overlay/app")
+    def overlay_app_off(authorization: str | None = Header(default=None)):
+        """S5: delete only the calling token's app's overlay rows (never rate limited, like DELETE /v1/overlay)."""
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise HTTPException(401, "unauthorised")
+        found = svc.authenticate_device(authorization[7:].strip())
+        if not found:
+            raise HTTPException(401, "unauthorised")
+        return JSONResponse(svc.overlay.delete_app_rows(found[0], found[1]), headers=NO_STORE)
+
     @app.get("/v1/overlay")
-    def overlay_get(uid: str = Depends(overlay_user)):
-        out = svc.overlay.get(uid)
+    def overlay_get(with_: Literal["others"] | None = Query(default=None, alias="with"),
+                    dev: tuple[str, str] = Depends(overlay_device)):
+        out = svc.overlay.get(dev[0], app=dev[1], others=with_ == "others")
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
@@ -358,8 +370,8 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         return JSONResponse(out, headers=NO_STORE)
 
     @app.put("/v1/overlay/week-plan")
-    def overlay_week_plan(body: WeekPlanIn, uid: str = Depends(overlay_user)):
-        n = svc.overlay.put_week_plan(uid, body)
+    def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_device)):
+        n = svc.overlay.put_week_plan(dev[0], body, dev[1])   # the owner is the token's app, never a request field
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)

@@ -476,6 +476,8 @@ CREATE TABLE IF NOT EXISTS week_slots (
   source TEXT NOT NULL CHECK (source IN ('app_plan','default','coach','manual')),
   filled_by TEXT,
   updated_at TEXT NOT NULL,
+  owner_app TEXT CHECK (owner_app IN ('run','gym')),   -- S5: which app's PUT owns an app_plan row (slot_id is stored '<app>:<id>'); NULL = coach/manual
+  effort TEXT CHECK (effort IN ('easy','long','hard')),
   PRIMARY KEY (user_id, slot_id)
 );
 CREATE INDEX IF NOT EXISTS week_slots_week ON week_slots (user_id, week_monday);
@@ -537,6 +539,30 @@ def connect(path: str) -> sqlite3.Connection:
     c.execute("PRAGMA foreign_keys=ON")
     c.execute("PRAGMA busy_timeout=15000")
     return c
+
+
+def migrate_week_slots_ownership(c: sqlite3.Connection) -> None:
+    """S5: per-app ownership of week-plan slots. One transaction, idempotent: add owner_app / effort (duplicate-column safe), then
+    give every legacy app_plan row (all Run's before Gym existed) owner_app='run' and the 'run:' slot_id prefix. A row that
+    already has a colon is never prefixed again, so running this twice changes nothing."""
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        have = {r["name"] for r in c.execute("PRAGMA table_info(week_slots)")}
+        for col, typ in (("owner_app", "TEXT CHECK (owner_app IN ('run','gym'))"),
+                         ("effort", "TEXT CHECK (effort IN ('easy','long','hard'))")):
+            if col not in have:
+                try:
+                    c.execute(f"ALTER TABLE week_slots ADD COLUMN {col} {typ}")
+                except sqlite3.OperationalError as e:
+                    if "duplicate column" not in str(e):
+                        raise
+        c.execute("UPDATE week_slots SET owner_app='run', slot_id='run:'||slot_id "
+                  "WHERE source='app_plan' AND slot_id NOT LIKE '%:%'")
+        c.execute("UPDATE week_slots SET owner_app='run' WHERE source='app_plan' AND owner_app IS NULL AND slot_id LIKE 'run:%'")
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
 
 
 def init(path: str) -> None:
@@ -604,6 +630,7 @@ def init(path: str) -> None:
                         raise
         c.execute("CREATE INDEX IF NOT EXISTS llm_calls_user ON llm_calls (user_id, ts)")
         c.commit()
+        migrate_week_slots_ownership(c)
         number_testers(c)
         if "triage" not in {r["name"] for r in c.execute("PRAGMA table_info(coach_jobs)")}:  # coach PR3
             try:

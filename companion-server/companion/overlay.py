@@ -91,6 +91,7 @@ class WeekSlotIn(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     size: str | None = Field(default=None, max_length=24)
     state: Literal["planned", "done", "moved", "skipped"] = "planned"
+    effort: Literal["easy", "long", "hard"] | None = None   # S5: Run's hint for Gym's run guard
 
     _t = field_validator("title", "size")(_clean_text)
 
@@ -301,30 +302,63 @@ class Overlay:
             "SELECT row, value FROM daily_habits WHERE user_id=? AND day=? AND value<>?", (uid, day.isoformat(), CLEARED))}
 
     # ---- week
-    def put_week_plan(self, uid: str, body: WeekPlanIn, now: datetime | None = None) -> int | None:
+    def put_week_plan(self, uid: str, body: WeekPlanIn, app: str = "run", now: datetime | None = None) -> int | None:
+        """PUT /v1/overlay/week-plan. `app` is the token's app (never a request field): the call replaces only that app's
+        app_plan rows, stores ids as '<app>:<id>' and stamps filled_by with the app (S5, B4)."""
         now = now or now_utc()
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
                 return None
-            c.execute("DELETE FROM week_slots WHERE user_id=? AND source='app_plan'", (uid,))
+            c.execute("DELETE FROM week_slots WHERE user_id=? AND source='app_plan' AND owner_app=?", (uid, app))
             for s in body.slots:
                 c.execute("INSERT INTO week_slots (user_id, slot_id, week_monday, date, kind, title, size, state, source, filled_by, "
-                          "updated_at) VALUES (?,?,?,?,?,?,?,?,'app_plan','run',?) ON CONFLICT(user_id, slot_id) DO UPDATE SET "
+                          "updated_at, owner_app, effort) VALUES (?,?,?,?,?,?,?,?,'app_plan',?,?,?,?) "
+                          "ON CONFLICT(user_id, slot_id) DO UPDATE SET "
                           "week_monday=excluded.week_monday, date=excluded.date, kind=excluded.kind, title=excluded.title, "
                           "size=excluded.size, state=excluded.state, source=excluded.source, filled_by=excluded.filled_by, "
-                          "updated_at=excluded.updated_at",
-                          (uid, s.slot_id, monday_of(s.date).isoformat(), s.date.isoformat(), s.kind, s.title, s.size, s.state,
-                           iso(now)))
+                          "updated_at=excluded.updated_at, owner_app=excluded.owner_app, effort=excluded.effort",
+                          (uid, f"{app}:{s.slot_id}", monday_of(s.date).isoformat(), s.date.isoformat(), s.kind, s.title, s.size,
+                           s.state, app, iso(now), app, s.effort))
             c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
-        log.info("overlay week plan user=%s slots=%s", uid, len(body.slots))
+        log.info("overlay week plan user=%s app=%s slots=%s", uid, app, len(body.slots))
         return len(body.slots)
 
-    def _week(self, c, uid: str, zone_id: str, today: date, now: datetime) -> dict:
+    def delete_app_rows(self, uid: str, app: str) -> dict:
+        """DELETE /v1/overlay/app: only this app's overlay-owned rows (its week slots and, for Gym, its workout summaries).
+        Never the other app's slots, habits, the profile or the opt-in. Works with the flag off (switching off must never fail)."""
+        with db.tx(self.s.db_path) as c:
+            n = c.execute("DELETE FROM week_slots WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
+            w = 0
+            if app == "gym" and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workout_summaries'").fetchone():
+                w = c.execute("DELETE FROM workout_summaries WHERE user_id=?", (uid,)).rowcount
+        log.info("overlay app delete user=%s app=%s slots=%s summaries=%s", uid, app, n, w)
+        return {"status": "ok", "app": app, "slots": n, "workout_summaries": w}
+
+    @staticmethod
+    def _slots(c, uid: str, monday: date, app: str, others: bool) -> list[dict]:
+        """The week's stored slots. Default: this app's rows (own prefix stripped) plus owner-less rows. `others`: every app's
+        rows, foreign ones with their stored '<app>:' id, and an owner_app on each."""
+        out = []
+        for r in c.execute("SELECT slot_id, date, kind, title, size, state, source, owner_app, effort FROM week_slots "
+                           "WHERE user_id=? AND week_monday=? ORDER BY date, slot_id", (uid, monday.isoformat())):
+            own = r["owner_app"] == app
+            if not own and r["owner_app"] is not None and not others:
+                continue
+            d = {"slot_id": r["slot_id"][len(app) + 1:] if own and r["slot_id"].startswith(app + ":") else r["slot_id"],
+                 "date": r["date"], "kind": r["kind"], "title": r["title"], "size": r["size"], "state": r["state"],
+                 "source": r["source"]}
+            if r["effort"] is not None:
+                d["effort"] = r["effort"]
+            if others:
+                d["owner_app"] = r["owner_app"]
+            out.append(d)
+        return out
+
+    def _week(self, c, uid: str, zone_id: str, today: date, now: datetime, app: str = "run", others: bool = False) -> dict:
         monday = monday_of(today)
-        rows = c.execute("SELECT slot_id, date, kind, title, size, state, source FROM week_slots WHERE user_id=? AND week_monday=? "
-                         "ORDER BY date, slot_id", (uid, monday.isoformat())).fetchall()
+        rows = self._slots(c, uid, monday, app, others)
         if rows:
-            return {"monday": monday.isoformat(), "source": "app_plan", "slots": [dict(r) for r in rows]}
+            return {"monday": monday.isoformat(), "source": "app_plan", "slots": rows}
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         slots = []
@@ -335,6 +369,11 @@ class Overlay:
                           "title": x.name or cc.WORD.get(x.type, "Run"), "size": f"{dw._km(x.distance_m)} km",
                           "state": "planned", "source": "default"})
         return {"monday": monday.isoformat(), "source": "default", "slots": slots}
+
+    def _next_week(self, c, uid: str, today: date, app: str, others: bool) -> dict:
+        monday = monday_of(today) + timedelta(days=7)
+        rows = self._slots(c, uid, monday, app, others)
+        return {"monday": monday.isoformat(), "source": "app_plan" if rows else "none", "slots": rows}
 
     # ---- profile
     def put_profile(self, uid: str, body: ProfileIn, now: datetime | None = None) -> bool:
@@ -362,7 +401,7 @@ class Overlay:
         return True
 
     # ---- read
-    def get(self, uid: str, now: datetime | None = None) -> dict | None:
+    def get(self, uid: str, now: datetime | None = None, app: str = "run", others: bool = False) -> dict | None:
         """GET /v1/overlay. None = gate miss (404). Computes today's Health Age first if it is not stored yet."""
         from . import health_age as ha
         now = now or now_utc()
@@ -378,7 +417,8 @@ class Overlay:
             tile, why = ha.tile(c, uid, today)
             return {"v": 1, "generated_at": iso(now), "today": today.isoformat(),
                     "editable_days": [d.isoformat() for d in editable_days(today)],
-                    "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now),
+                    "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now, app, others),
+                    "next_week": self._next_week(c, uid, today, app, others), "caps": {"plan_ownership": True},
                     "health_age": tile, "why": why, "formula_v": FORMULA_V}
 
     # ---- export (GET /v1/me)
@@ -387,7 +427,7 @@ class Overlay:
         return {
             "habits": [dict(r) for r in c.execute("SELECT day, row, value, edited_at, source FROM daily_habits WHERE user_id=? "
                                                   "ORDER BY day, row", (uid,))],
-            "week_slots": [dict(r) for r in c.execute("SELECT slot_id, week_monday, date, kind, title, size, state, source, updated_at "
+            "week_slots": [dict(r) for r in c.execute("SELECT slot_id, week_monday, date, kind, title, size, state, source, owner_app, effort, filled_by, updated_at "
                                                       "FROM week_slots WHERE user_id=? ORDER BY date, slot_id", (uid,))],
             "overlay_profile": next((dict(r) for r in c.execute(
                 "SELECT birth_year, sex, vo2, vo2_method, vo2_as_of, updated_at FROM overlay_profile WHERE user_id=?", (uid,))), None),
