@@ -153,7 +153,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         override fun onStart(utteranceId: String?) {
             main.post {
                 synchronized(this@CuePlayer) {
-                    if (gen == engineGen) SpeechQueue.parseUtteranceId(utteranceId)?.let { (id, attempt) -> queue.utteranceStarted(id, attempt) }
+                    if (gen == engineGen) SpeechQueue.parseUtteranceId(utteranceId)?.let { (id, attempt) -> queue.utteranceStarted(id, attempt, mono()) }
                 }
             }
         }
@@ -216,7 +216,9 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     Log.w(TAG, "re-creating the TTS engine (#${queue.recreateCount})")
                     repeat(quietInFlight) { done() }
                     quietInFlight = 0
-                    createEngine()
+                    // Those done() calls (or a Finish just before) can end the last line with releaseWhenIdle set: the
+                    // player is released then, and a new engine would leak its TTS binding.
+                    if (!released) createEngine()
                 }
                 is SpeechQueue.Action.Finish -> done()
             }

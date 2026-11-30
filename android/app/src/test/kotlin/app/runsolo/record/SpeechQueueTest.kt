@@ -237,6 +237,49 @@ class SpeechQueueTest {
     }
 
     @Test
+    fun `a started line whose onDone never comes is stuck after the cap and the cues after it are spoken`() {
+        val q = SpeechQueue(startTimeoutMs = 6_000)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val a = (q.submit("3 k. On pace for 25 minutes.", "km", 1_000).single() as Action.Speak).item
+        val b = (q.submit("4 k.", "km", 2_000).single() as Action.Speak).item
+        q.utteranceStarted(a.id, now = 1_100)
+        // The TTS service dies mid-line: no onDone. Below the 30 s floor nothing happens.
+        assertTrue(q.watchdog(31_000).isEmpty())
+        val out = q.watchdog(31_100)
+        assertEquals(listOf<Action>(Action.Finish(a), Action.Recreate), out)
+        assertTrue(outcomes(q).contains("no_done|km"))
+        assertEquals(listOf(b.text), speaks(q.engineInit(true, 32_000)))
+        assertEquals(1, q.inFlightCount)
+    }
+
+    @Test
+    fun `a long started line gets twice its spoken length before it counts as stuck`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val text = List(60) { "word" }.joinToString(" ")
+        val a = (q.submit(text, "summary", 0).single() as Action.Speak).item
+        q.utteranceStarted(a.id, now = 0)
+        // 60 words at 400 ms, doubled: 48 s.
+        assertTrue(q.watchdog(47_900).isEmpty())
+        assertTrue(q.watchdog(48_000).contains(Action.Recreate))
+    }
+
+    @Test
+    fun `onDone without onStart still frees the engine for the next line's start timer`() {
+        val q = SpeechQueue(startTimeoutMs = 6_000)
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        val a = (q.submit("short", "km", 1_000).single() as Action.Speak).item
+        q.submit("next", "km", 1_100)
+        // onStart for the first line never arrives, but it is done at 10 s: the next line is timed from then.
+        assertTrue(q.utteranceDone(a.id, 10_000).single() is Action.Finish)
+        assertTrue(q.watchdog(15_900).isEmpty())
+        assertEquals(listOf(Action.Recreate), q.watchdog(16_000))
+    }
+
+    @Test
     fun `a re-create finishes the line being said and re-queues the rest in order so focus is released`() {
         val q = SpeechQueue(startTimeoutMs = 6_000)
         val p = Player(q)

@@ -22,6 +22,7 @@ class SpeechQueue(
     private val maxRecreates: Int = 6,
     private val recreateGapMs: Long = 3_000L,
     private val maxAttempts: Int = 3,
+    private val minDoneCapMs: Long = 30_000L,
 ) {
     enum class Engine { starting, ready, failed }
 
@@ -30,6 +31,9 @@ class SpeechQueue(
         var attempts = 0
         var speakAt = 0L
         var started = false
+
+        /** When the engine started saying it (monotonic ms), for [watchdog]'s stuck-line cap. */
+        var startedAt = 0L
     }
 
     sealed class Action {
@@ -129,12 +133,13 @@ class SpeechQueue(
     }
 
     /** The engine started saying a line. [attempt] = the attempt in its utterance id ([ANY] = the current one). */
-    fun utteranceStarted(id: Long, attempt: Int = ANY) {
+    fun utteranceStarted(id: Long, attempt: Int = ANY, now: Long = 0L) {
         val item = flight[id]
         if (item != null) {
             if (!matches(item, attempt)) return
             if (!item.started) {
                 item.started = true
+                item.startedAt = now
                 note(item.tag, "spoken")
             }
             return
@@ -144,6 +149,7 @@ class SpeechQueue(
         val late = held.firstOrNull { it.id == id && matches(it, attempt) } ?: return
         held.remove(late)
         late.started = true
+        late.startedAt = now
         flight[late.id] = late
         note(late.tag, "spoken")
     }
@@ -153,7 +159,8 @@ class SpeechQueue(
         if (item != null) {
             if (!matches(item, attempt)) return emptyList()
             flight.remove(id)
-            if (item.started) lastDoneAt = now
+            // Done means the engine is free for the next line, whether or not its onStart arrived.
+            lastDoneAt = now
             return listOf(Action.Finish(item))
         }
         // Done on the old engine while it waited, re-queued, for a new one: said (it was not marked started), finished once.
@@ -185,10 +192,20 @@ class SpeechQueue(
      * Called every few seconds while anything is in flight or held. Lines are queued with `QUEUE_ADD`, so a line waits
      * behind the one being said: only the OLDEST unstarted line is timed, and only when nothing is being said, from when
      * it could first have started (handed over, or the line before it done). Not started [startTimeoutMs] after that,
-     * or an init that never called back, means a frozen engine: re-create it.
+     * or an init that never called back, means a frozen engine: re-create it. A started line whose onDone never comes
+     * (the TTS service died mid-line) is stuck after [doneCapMs]: it is finished here and the engine re-created.
      */
     fun watchdog(now: Long): List<Action> {
         val out = ArrayList<Action>()
+        val stuck = flight.values.firstOrNull { it.started && now - it.startedAt >= doneCapMs(it) }
+        if (stuck != null) {
+            flight.remove(stuck.id)
+            lastDoneAt = now
+            note(stuck.tag, "no_done")
+            out.add(Action.Finish(stuck))
+            fail(now, out, "no_done")
+            return out
+        }
         val speaking = flight.values.any { it.started }
         val oldest = if (speaking) null else flight.values.firstOrNull { !it.started }
         if (oldest != null && now - maxOf(oldest.speakAt, lastDoneAt) >= startTimeoutMs) {
@@ -239,6 +256,12 @@ class SpeechQueue(
     fun clear() {
         held.clear()
         flight.clear()
+    }
+
+    /** How long a started line may take before it counts as stuck: twice its spoken length, at least [minDoneCapMs]. */
+    private fun doneCapMs(item: Item): Long {
+        val words = item.text.split(' ').count { it.isNotBlank() }
+        return maxOf(minDoneCapMs, words * MS_PER_WORD * 2)
     }
 
     private fun matches(item: Item, attempt: Int) = attempt == ANY || item.attempts == attempt
@@ -344,6 +367,9 @@ class SpeechQueue(
         const val ANY = -1
 
         private const val MAX_LOG = 256
+
+        /** A generous spoken pace (150 words a minute) for the stuck-line cap. */
+        private const val MS_PER_WORD = 400L
 
         fun utteranceId(id: Long, attempt: Int): String = "cue-$id.$attempt"
 
