@@ -557,7 +557,8 @@ def migrate_week_slots_ownership(c: sqlite3.Connection) -> None:
                     if "duplicate column" not in str(e):
                         raise
         c.execute("UPDATE week_slots SET owner_app='run', slot_id='run:'||slot_id "
-                  "WHERE source='app_plan' AND slot_id NOT LIKE '%:%'")
+                  "WHERE source='app_plan' AND slot_id NOT LIKE '%:%' "
+                  "AND NOT EXISTS (SELECT 1 FROM week_slots w2 WHERE w2.user_id=week_slots.user_id AND w2.slot_id='run:'||week_slots.slot_id)")
         c.execute("UPDATE week_slots SET owner_app='run' WHERE source='app_plan' AND owner_app IS NULL AND slot_id LIKE 'run:%'")
         c.commit()
     except BaseException:

@@ -371,7 +371,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     @app.put("/v1/overlay/week-plan")
     def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_device)):
-        n = svc.overlay.put_week_plan(dev[0], body, dev[1])   # the owner is the token's app, never a request field
+        n = svc.overlay.put_week_plan(dev[0], body, app=dev[1])   # the owner is the token's app, never a request field
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)

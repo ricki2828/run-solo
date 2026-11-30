@@ -171,3 +171,9 @@ nightly encrypted backup (14-day retention; B5c, Ricki 24-Nov), so a deleted row
 
 Overlay rows are kept while the overlay is on (no 14-day purge, B5a). `DELETE /v1/overlay` and `DELETE /v1/me` remove them for every app; `DELETE /v1/overlay/app` removes one app's rows. `week_slots` in the export carries `owner_app`, `effort` and `filled_by`, with the stored (prefixed) `slot_id`.
 The idle purge (183 days) counts overlay use as activity (B5b, `users.last_overlay_at`).
+
+## Ops notes (S5)
+- Rollback to the pre-S5 build serves `run:`-prefixed ids to the Run app until its next PUT, and that old PUT deletes every `app_plan` row, Gym's included.
+- `DELETE /v1/overlay/app` takes a write lock per call (valid token required, no extra limit).
+- `workout_summaries` (S2) must be added to `OVERLAY_TABLES` and `EXPORTED_TABLES` when the table lands, so `DELETE /v1/overlay` and `/v1/me` cover it.
+- `?with=others` on a week where the caller has no rows of its own returns the other apps' rows only (no default plan).

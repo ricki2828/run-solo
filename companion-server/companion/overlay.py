@@ -302,7 +302,7 @@ class Overlay:
             "SELECT row, value FROM daily_habits WHERE user_id=? AND day=? AND value<>?", (uid, day.isoformat(), CLEARED))}
 
     # ---- week
-    def put_week_plan(self, uid: str, body: WeekPlanIn, app: str = "run", now: datetime | None = None) -> int | None:
+    def put_week_plan(self, uid: str, body: WeekPlanIn, *, app: str, now: datetime | None = None) -> int | None:
         """PUT /v1/overlay/week-plan. `app` is the token's app (never a request field): the call replaces only that app's
         app_plan rows, stores ids as '<app>:<id>' and stamps filled_by with the app (S5, B4)."""
         now = now or now_utc()
@@ -401,7 +401,7 @@ class Overlay:
         return True
 
     # ---- read
-    def get(self, uid: str, now: datetime | None = None, app: str = "run", others: bool = False) -> dict | None:
+    def get(self, uid: str, now: datetime | None = None, *, app: str, others: bool = False) -> dict | None:
         """GET /v1/overlay. None = gate miss (404). Computes today's Health Age first if it is not stored yet."""
         from . import health_age as ha
         now = now or now_utc()
