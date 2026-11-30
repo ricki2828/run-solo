@@ -6,6 +6,7 @@ import app.runsolo.core.model.CueProfile
 import app.runsolo.core.model.Phase
 import app.runsolo.core.model.RecoveryStyle
 import app.runsolo.core.model.SessionSpec
+import app.runsolo.core.model.Step
 import app.runsolo.core.model.StepKind
 import app.runsolo.core.model.TargetKind
 import kotlin.math.abs
@@ -97,8 +98,30 @@ object CueWords {
             CueKind.countdown -> null // three tones, no words
             // Cooper: "5 minutes. Heading for about 2.74km. VO2 about 50." (index = the minute); the
             // rank against past tests is LiveCoach's, at 3, 6 and 9 minutes.
-            CueKind.projection -> value?.let { v -> if (cooper && index != null) CooperProjection.cue(index, v) else if (cooper) null else if (easeProjection) "On track for ${aboutMinutes(v)}" else "On pace for ${clock(v)}" }
+            CueKind.projection -> value?.let { v -> if (cooper && index != null) CooperProjection.cue(index, v) else if (cooper) null else if (easeProjection) "On track for ${aboutMinutes(v)}" else goalProgress(spec, step, index, v) ?: "On pace for ${clock(v)}" }
         }
+    }
+
+    /**
+     * A distance goal's progress line, with or without a target time: "3 k done, 5 k to go, finishing around 43:50".
+     * The 75% mark ([CueScheduler.QUARTER_INDEX], or the km that sits within 250 m of it) says "three quarters". Null when
+     * this is not a distance goal (the plain "On pace for ..." stays) or the index is not a km.
+     */
+    fun goalProgress(spec: SessionSpec?, step: Step?, index: Int?, projectedMs: Double): String? {
+        if (spec?.isGoal != true || step == null || step.target != TargetKind.distance || index == null) return null
+        val goalM = step.value.toLong()
+        val quarter = index == CueScheduler.QUARTER_INDEX
+        val doneM = if (quarter) CueScheduler.quarterAt(goalM) else index * 1_000L
+        if (doneM <= 0 || doneM >= goalM) return null
+        val atQuarter = quarter || kotlin.math.abs(doneM - CueScheduler.quarterAt(goalM)) <= CueScheduler.GOAL_FINAL_KM_M
+        val done = if (quarter) "Three quarters done" else "${km(doneM)} done" + if (atQuarter) ", three quarters" else ""
+        return "$done, ${km(goalM - doneM)} to go, finishing around ${clock(projectedMs)}"
+    }
+
+    /** "6 k", "4.5 k": a distance in km as the goal lines say it (one decimal, none when whole). */
+    private fun km(m: Long): String {
+        val tenths = (m / 100.0).roundToInt()
+        return if (tenths % 10 == 0) "${tenths / 10} k" else "${tenths / 10}.${tenths % 10} k"
     }
 
     /**

@@ -1,4 +1,5 @@
 import '../model/verdict.dart';
+import 'goal.dart';
 import 'trail_verdict.dart';
 
 /// The verdict as the voice says it at the end of a run: the result screen's
@@ -54,6 +55,29 @@ abstract final class SpokenVerdict {
       }
     }
     return _sentence(r.headline);
+  }
+
+  /// A distance goal that was not reached says how far short it fell:
+  /// "0.9 k short of your 8 k goal." (under 100 m: "40 metres short of your
+  /// 8 k goal."). Null for a reached goal (the in-run line already said it), a
+  /// time goal (its result line is the distance it covered) or no goal.
+  static String? ofGoal(GoalResult? g, {bool miles = false}) {
+    if (g == null || g.reached || g.kind != GoalKind.distance) return null;
+    final shortM = g.target - g.stoppedAtM;
+    if (shortM <= 0) return null;
+    final per = miles ? 1609.344 : 1000.0;
+    String dist(double m) {
+      final tenths = (m / per * 10).round();
+      final n = '${tenths ~/ 10}${tenths % 10 == 0 ? '' : '.${tenths % 10}'}';
+      if (!miles) return '$n k';
+      return '$n ${tenths == 10 ? 'mile' : 'miles'}';
+    }
+
+    final gap = shortM < 100
+        ? '${((shortM / 10).round() * 10).clamp(10, 90)} metres'
+        : dist(shortM);
+    final goal = miles ? 'goal' : '${dist(g.target.toDouble())} goal';
+    return '$gap short of your $goal.';
   }
 
   /// Whole seconds as the voice says a gap: "17 seconds", "2 minutes 17",

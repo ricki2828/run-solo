@@ -13,9 +13,13 @@ import 'settings.dart';
 import 'trails.dart';
 
 /// The words after the stats: a 4x4's headline, a Trail run's result. Null
-/// when the run has no verdict (a Free or Laps run, a goal, a Cooper test) or
+/// when the run has no verdict (a Free or Laps run, a goal reached, a Cooper test) or
 /// it is not computed yet; the stats are then said alone.
-String? spokenVerdictOf(RunDetail d, List<RunSummary> all) {
+String? spokenVerdictOf(
+  RunDetail d,
+  List<RunSummary> all, {
+  bool miles = false,
+}) {
   final s = d.summary;
   switch (s.mode) {
     case RecordMode.trail:
@@ -23,7 +27,10 @@ String? spokenVerdictOf(RunDetail d, List<RunSummary> all) {
         engine.TrailVerdict.of(trailFactsOfDetail(d), trailFactsOfAll(all)),
       );
     case RecordMode.intervals:
-      if (s.spec?.isGoal == true) return null;
+      // A goal says nothing here when reached (the in-run line did); stopped short, how far short.
+      if (s.spec?.isGoal == true) {
+        return engine.SpokenVerdict.ofGoal(s.goalResult, miles: miles);
+      }
       return engine.SpokenVerdict.ofSession(
         s.verdict,
         sessionName: s.spec?.templateId == engine.SessionSpec.norwegian4x4Id
@@ -66,7 +73,11 @@ Future<void> speakRunSummary(
       // The time the result screen leads with: moving time, every mode.
       timeMs: d.summary.row?.movingMs ?? engine.RunTimes.movingMs(d.run),
       climbM: climb,
-      verdict: spokenVerdictOf(d, all),
+      verdict: spokenVerdictOf(
+        d,
+        all,
+        miles: settings.units == Units.mi,
+      ),
       units: settings.units,
       includePace: spokenPaceOf(d.summary),
     );

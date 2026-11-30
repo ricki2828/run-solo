@@ -14,6 +14,28 @@ object CueScheduler {
 
     data class CuePoint(val kind: CueKind, val at: Long)
 
+    /**
+     * [RecorderCore.Output.Cue.index] of a goal's 75% progress line (scheduled as a second `halfway` point) when it falls between two km (a km line is said at
+     * a whole km; the 75% mark of a 10 km goal is 7.5 km). Not a km: [CueWords] says "three quarters" for it.
+     */
+    const val QUARTER_INDEX = -75
+
+    /** The point a goal's three-quarter mark falls on, in metres. */
+    fun quarterAt(targetM: Long): Long = targetM * 3 / 4
+
+    /** True when [at] is the goal's standalone 75% point of [targetM] (not on, or near, a km line). */
+    fun isStandaloneQuarter(targetM: Long, at: Long): Boolean =
+        targetM >= 3_000 && at == quarterAt(targetM) && !nearKm(at, targetM)
+
+    private fun nearKm(at: Long, targetM: Long): Boolean {
+        var km = 1_000L
+        while (km < targetM) {
+            if (kotlin.math.abs(km - at) <= GOAL_FINAL_KM_M) return true
+            km += 1_000
+        }
+        return false
+    }
+
     /** Minutes of a 12-minute Cooper test that speak the projected score instead of the minute (Phase 4 §3.3: every minute 2–11). */
     val COOPER_PROJECTION_MINUTES = (2..11).toList()
 
@@ -81,6 +103,9 @@ object CueScheduler {
                 km += 1_000
             }
         }
+        // A goal also says where it stands at 75% (the km line carries it when a km is within 250 m of that mark). It rides a second `halfway`
+        // point, which the recorder turns into the progress line (a `projection` point would read as a km).
+        if (goal && targetM >= 3_000 && !nearKm(quarterAt(targetM), targetM)) points.add(CuePoint(CueKind.halfway, quarterAt(targetM)))
         if (targetM >= 300) points.add(CuePoint(CueKind.distanceToGo, targetM - 100))
         points.add(CuePoint(CueKind.phaseEnd, targetM))
         return points.sortedBy { it.at }
