@@ -30,6 +30,7 @@ EDIT_FUTURE_CLAMP = timedelta(minutes=2)
 MAX_EDITS = 20
 MAX_SLOTS = 28
 CALLS_PER_HOUR = 120
+BACKFILL_DAYS = 35        # measured nights accepted: [M-35, M] (B3)
 
 ROW_VALUES: dict[str, frozenset[str]] = {
     "food": frozenset({"yes", "no"}),
@@ -38,7 +39,8 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 }
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
-OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily")
+OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured")
+MEASURED_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "steps", "coverage_pct")
 OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
 _SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
@@ -141,6 +143,27 @@ class ProfileIn(BaseModel):
     def _not_future(cls, v):
         if v is not None and v.as_of > (now_utc() + timedelta(days=1)).date():
             raise ValueError("vo2.as_of is in the future")
+        return v
+
+
+class MeasuredIn(BaseModel):
+    """One day's measured values from one source. Every value is nullable (B3)."""
+    model_config = ConfigDict(extra="forbid")
+    day: date
+    source: Literal["strap", "health_connect"]
+    computed_at: datetime
+    rhr: StrictInt | None = Field(default=None, ge=30, le=120)
+    hrv_ms: StrictFloat | StrictInt | None = Field(default=None, ge=5, le=250)
+    sleep_min: StrictInt | None = Field(default=None, ge=0, le=960)
+    sleep_mid_min: StrictInt | None = Field(default=None, ge=0, le=1439)
+    steps: StrictInt | None = Field(default=None, ge=0, le=150000)
+    coverage_pct: StrictFloat | StrictInt | None = Field(default=None, ge=0, le=100)
+
+    @field_validator("computed_at")
+    @classmethod
+    def _aware(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("computed_at needs a timezone")
         return v
 
 
@@ -400,6 +423,34 @@ class Overlay:
         log.info("overlay profile user=%s keys=%s", uid, len(sent))
         return True
 
+    # ---- measured (B3)
+    def put_measured(self, uid: str, body: MeasuredIn, now: datetime | None = None) -> dict | None:
+        """POST /v1/overlay/measured. Upsert on (day, source), last write wins on the device's computed_at. None = gate miss.
+        Never touches last_overlay_at (an automatic upload must not stop the idle purge, B7) and never logs a value."""
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            today = local_today(zone_id, now)
+            if not today - timedelta(days=BACKFILL_DAYS) <= body.day <= today:
+                return {"status": "rejected", "reason": "day"}
+            at = iso(min(body.computed_at.astimezone(now.tzinfo), now + EDIT_FUTURE_CLAMP))
+            cur = c.execute("SELECT computed_at FROM overlay_measured WHERE user_id=? AND day=? AND source=?",
+                            (uid, body.day.isoformat(), body.source)).fetchone()
+            if cur is not None and cur["computed_at"] > at:
+                status = "stale"
+            else:
+                cols = ", ".join(MEASURED_FIELDS)
+                marks = ",".join("?" * (len(MEASURED_FIELDS) + 4))
+                sets = ", ".join(f"{k}=excluded.{k}" for k in (*MEASURED_FIELDS, "computed_at"))
+                c.execute(f"INSERT INTO overlay_measured (user_id, day, source, computed_at, {cols}) VALUES ({marks}) "
+                          f"ON CONFLICT(user_id, day, source) DO UPDATE SET {sets}",
+                          (uid, body.day.isoformat(), body.source, at, *(getattr(body, k) for k in MEASURED_FIELDS)))
+                status = "applied"
+        log.info("overlay measured user=%s status=%s", uid, status)
+        return {"status": status}
+
     # ---- read
     def get(self, uid: str, now: datetime | None = None, app: str = "run", others: bool = False) -> dict | None:
         """GET /v1/overlay. None = gate miss (404). Computes today's Health Age first if it is not stored yet."""
@@ -434,5 +485,8 @@ class Overlay:
             "health_age": [dict(r) for r in c.execute(
                 "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at FROM health_age_daily "
                 "WHERE user_id=? ORDER BY local_date, formula_v", (uid,))],
+            "measured": [dict(r) for r in c.execute(
+                f"SELECT day, source, computed_at, {', '.join(MEASURED_FIELDS)} FROM overlay_measured WHERE user_id=? "
+                "ORDER BY day, source", (uid,))],
         }
 

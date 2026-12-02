@@ -18,7 +18,7 @@ from . import logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import HabitsIn, OverlayOnIn, ProfileIn, UserLimiter, WeekPlanIn
+from .overlay import HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -77,7 +77,7 @@ class _TooLarge(Exception):
 
 class EnrolStartIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    app: Literal["run", "gym"] = "run"   # B1: which app's token the confirm rotates
+    app: Literal["run", "gym", "health"] = "run"   # B1: which app's token the confirm rotates
 
 
 class FeelIn(BaseModel):
@@ -371,10 +371,19 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     @app.put("/v1/overlay/week-plan")
     def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_device)):
+        if dev[1] == "health":   # the hub has no plan of its own, and this PUT replaces the app plan: it must not wipe Run's
+            raise HTTPException(422, "no week plan for this app", headers=NO_STORE)
         n = svc.overlay.put_week_plan(dev[0], body, dev[1])   # the owner is the token's app, never a request field
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
+
+    @app.post("/v1/overlay/measured")
+    def overlay_measured(body: MeasuredIn, uid: str = Depends(overlay_user)):
+        out = svc.overlay.put_measured(uid, body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
 
     @app.put("/v1/overlay/profile")
     def overlay_profile(body: ProfileIn, uid: str = Depends(overlay_user)):
