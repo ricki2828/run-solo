@@ -117,7 +117,8 @@ def test_weeks_cover_whole_weeks_and_sessions_only_the_range(hub):
     out = read(hub, "2026-11-24", "2026-11-24")
     assert [s["day"] for s in out["sessions"]] == ["2026-11-24"] and out["weeks"][0]["strain"] == 11.0
     assert read(hub, token=hub.token)["weeks"][0]["strain"] == 11.0    # Run may read it too
-    for bad in ("from=2026-11-29&to=2026-11-23", "from=2026-01-01&to=2026-11-23", "from=2026-11-23"):
+    for bad in ("from=2026-11-29&to=2026-11-23", "from=2026-01-01&to=2026-11-23", "from=2026-11-23",
+                "from=0001-01-01&to=0001-01-02"):
         assert hub.get(f"/v1/overlay/activities?{bad}", headers=auth(hub.hub)).status_code == 422
 
 

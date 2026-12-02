@@ -404,7 +404,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     @app.get("/v1/overlay/activities")
     def overlay_activities(first: date = Query(alias="from"), last: date = Query(alias="to"),
                            uid: str = Depends(overlay_user)):
-        if not timedelta(0) <= last - first <= timedelta(days=62):
+        if not (2000 <= first.year <= 2100 and timedelta(0) <= last - first <= timedelta(days=62)):
             raise HTTPException(422, "from..to must be 0 to 62 days", headers=NO_STORE)
         out = svc.overlay.activities(uid, first, last)
         if out is None:
