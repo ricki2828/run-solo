@@ -79,7 +79,7 @@ def test_every_gate_miss_is_404_and_the_switch_turns_it_on(oc):
         r = getattr(oc, m)(p, headers=h, **({"json": body} if body is not None else {}))
         assert r.status_code == 404, (p, r.status_code)   # opted out: 404
     body = on(oc)
-    assert body["v"] == 1 and body["formula_v"] == 1 and body["health_age"] is None
+    assert body["v"] == 1 and body["formula_v"] == 2 and body["health_age"] is None
     assert oc.get("/v1/overlay", headers=h).status_code == 200
     assert oc.get("/v1/overlay", headers=h).headers["cache-control"] == "no-store"
     assert oc.get("/v1/overlay", headers=auth("nope-nope-nope")).status_code == 401

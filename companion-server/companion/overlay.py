@@ -18,11 +18,11 @@ from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field
 from . import db
 from . import checkin_copy as cc
 from . import default_week as dw
+from .health_age import FORMULA_V
 from .timeutil import iso, now_utc, to_local
 
 log = logging.getLogger("companion")
 
-FORMULA_V = 1
 HABIT_DAYS = 28           # habits returned / read: [M-27, M]
 EDIT_BACK_DAYS = 3        # editable: M-3 .. M-1 (B7)
 EDIT_PAST_CLAMP = timedelta(days=4)

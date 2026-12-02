@@ -1,9 +1,27 @@
-"""Health Age v1 (formula_v=1), eng-review fitness-overlay-p1 "Health Age v1".
+"""Health Age v2 (formula_v=2). v1 is eng-review fitness-overlay-p1 "Health Age v1"; v2 is health-supreme-build S1, B1 and B2.
 
-A lifestyle score against a population-median referent, NOT a clinical age. Years = 10*ln(HR); the hazard ratios come from
-abstracts only (Kodama, Arem, Wood). Each factor maps an input to years and is clamped; a factor without input is MISSING,
-never zero. The fitness block (VO2 + zone minutes) is capped at |8| and multiplied by the 0.75 overlap factor; habits are
-added without it; the total is clamped to +-10.
+A lifestyle score against a population-median referent, NOT a clinical age. Each factor maps an input to years and is
+clamped; a factor without input is MISSING, never zero. The fitness block is capped at |8| and multiplied by the 0.75 overlap
+factor; habits are added without it; the total is clamped to +-10.
+
+Factor table (B2). "7 nights" ends with the night that ended this morning; "7 days" (steps) ends yesterday.
+
+  key        block    clamp (y)   minimum data
+  vo2        fitness  -6 .. +6    VO2 at most 90 days old, plus age and sex
+  z13        fitness  -4 .. +4    a run in 28 d with zones, or an easy / long run
+  z45        fitness  -2 .. +2    as z13
+  rhr        fitness  -2 .. +2    4 of 7 nights, each with coverage >= 60%
+  steps      fitness  -1 .. +1    4 of 7 days
+  strength   fitness  -2.5 .. 2.5 MISSING until Gym sessions reach the server (G4), never zero
+  alcohol    habit     0 .. +3    one answer in 28 d
+  sleep      habit     0 .. +0.6  one answer in 28 d; dropped when sleep_dur counts
+  food       habit    -0.5 .. 0.5 one answer in 28 d
+  hrv        habit    -1 .. +1    as rhr, plus 14 qualifying nights in the 28 before them (own baseline)
+  sleep_dur  habit    -1.5 .. 1.5 4 of 7 nights
+  sleep_reg  habit    -3 .. +3    14 of 28 nights
+
+The v1 factors use years = 10*ln(HR); the v2 measured ones use years = ln(HR)/0.085 (body-age-research.md).
+The six measured keys appear in a reply only for a runner who has measured rows: without the hub, v2 gives v1's numbers.
 
 Computed once per local day and stored in health_age_daily. A new FORMULA_V starts a new series and nothing is recomputed
 backwards. Age and sex (B2, pending Ricki) are used ONLY through `chrono_age_and_referent`: if it returns None the result is
@@ -15,6 +33,7 @@ import json
 import logging
 import math
 from datetime import date, datetime, timedelta
+from statistics import median
 from typing import Any, Mapping, Sequence
 
 from . import db, friend_norms
@@ -22,7 +41,7 @@ from .timeutil import iso, parse_iso, to_local
 
 log = logging.getLogger("companion")
 
-FORMULA_V = 1
+FORMULA_V = 2
 LABEL = "lifestyle score, population-median referent"
 BAND_Y = 3
 WINDOW_DAYS = 28
@@ -43,10 +62,43 @@ ALCOHOL_G = {"none": 0.0, "few": 20.0, "lot": 60.0}
 Z13_KNOTS = ((0.0, 3.7), (75.0, 1.5), (150.0, 0.0), (450.0, -1.2))        # Arem; min/wk
 Z45_KNOTS = ((0.0, 1.0), (10.0, 0.0), (30.0, -0.5), (75.0, -1.0))         # min/wk
 ALC_KNOTS = ((0.0, 0.0), (100.0, 0.0), (200.0, 0.75), (350.0, 2.0), (450.0, 3.0))   # Wood; g/wk
-CLAMP = {"vo2": (-6.0, 6.0), "z13": (-4.0, 4.0), "z45": (-2.0, 2.0), "alcohol": (0.0, 3.0), "sleep": (0.0, 0.6),
-         "food": (-0.5, 0.5)}
-FITNESS_KEYS = ("vo2", "z13", "z45")
-HABIT_KEYS = ("alcohol", "sleep", "food")
+# THE factor list: key -> (block, lowest years, highest years). Block membership and clamps are defined only here.
+FACTORS = {
+    "vo2": ("fitness", -6.0, 6.0), "z13": ("fitness", -4.0, 4.0), "z45": ("fitness", -2.0, 2.0),
+    "rhr": ("fitness", -2.0, 2.0), "steps": ("fitness", -1.0, 1.0), "strength": ("fitness", -2.5, 2.5),
+    "alcohol": ("habit", 0.0, 3.0), "sleep": ("habit", 0.0, 0.6), "food": ("habit", -0.5, 0.5),
+    "hrv": ("habit", -1.0, 1.0), "sleep_dur": ("habit", -1.5, 1.5), "sleep_reg": ("habit", -3.0, 3.0),
+}
+CLAMP = {k: (lo, hi) for k, (_, lo, hi) in FACTORS.items()}
+FITNESS_KEYS = tuple(k for k, f in FACTORS.items() if f[0] == "fitness")
+HABIT_KEYS = tuple(k for k, f in FACTORS.items() if f[0] == "habit")
+
+
+def _years(hr: float) -> float:
+    """The v2 conversion: ln(HR) / 0.085 (Gompertz slope)."""
+    return math.log(hr) / 0.085
+
+
+# PROVISIONAL: for review. (input, years) knots for the v2 measured factors. Sources are body-age-research.md (abstract-level
+# only, nothing checked against full papers). Where it gives no number the knots just span the clamp.
+PROVISIONAL_KNOTS = {
+    # bpm, 7-night mean. Zhang CMAJ 2016: HR 1.09 per +10 bpm; 60 bpm neutral (WHOOP, men).
+    "rhr": ((40.0, -2 * _years(1.09)), (60.0, 0.0), (80.0, 2 * _years(1.09))),
+    # 7-night mean / own median before it. NO SOURCE: no wearable rMSSD norms exist ("use as trend only").
+    "hrv": ((0.8, 1.0), (1.0, 0.0), (1.2, -1.0)),
+    # minutes, 7-night mean. Cappuccio 2010: short sleep HR 1.12; neutral from 7 h; long sleep ignored.
+    "sleep_dur": ((360.0, _years(1.12)), (420.0, 0.0)),
+    # SD of the sleep midpoint in minutes. NO SOURCE: Windred 2024 is per SD of SRI, which midpoints cannot give.
+    "sleep_reg": ((0.0, -3.0), (60.0, 0.0), (120.0, 3.0)),
+    # steps a day. Neutral 8,000 (WHOOP, younger adults). NO SOURCE for the slope.
+    "steps": ((4000.0, 1.0), (8000.0, 0.0), (12000.0, -1.0)),
+    # sessions a week. Momma BJSM 2022: HR 0.83-0.90, about -1.2 to -2.2 y; no extra credit above the neutral.
+    "strength": ((0.0, 1.7), (2.0, 0.0)),
+}
+MEASURED_KEYS = ("rhr", "hrv", "sleep_dur", "sleep_reg", "steps", "strength")
+MIN_COVERAGE = 60.0
+HRV_BASELINE_MIN = 14
+SOURCE_ORDER = ("health_connect", "strap")   # later wins, field by field: strap > Health Connect (B3)
 
 
 def years_from_hr(hr: float) -> float:
@@ -128,6 +180,73 @@ def habit_factors(rows: Sequence[Mapping[str, Any]]) -> tuple[dict, dict, dict]:
     return a, s, f
 
 
+def merge_nights(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict]:
+    """overlay_measured rows -> day -> {field: value}. rhr_cov / hrv_cov are the coverage of the row that supplied them."""
+    out: dict[str, dict] = {}
+    for r in sorted(rows, key=lambda r: SOURCE_ORDER.index(r["source"])):
+        d = out.setdefault(r["day"], {})
+        for k in ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "steps"):
+            if r[k] is not None:
+                d[k] = r[k]
+                if k in ("rhr", "hrv_ms"):
+                    d[f"{k}_cov"] = r["coverage_pct"]
+    return out
+
+
+def _circular_sd_min(mins: Sequence[float]) -> float:
+    """SD of clock times in minutes, so 23:50 and 00:10 are 20 minutes apart."""
+    ang = [m / 1440 * 2 * math.pi for m in mins]
+    mean = math.atan2(sum(map(math.sin, ang)), sum(map(math.cos, ang)))
+    dev = [math.atan2(math.sin(a - mean), math.cos(a - mean)) for a in ang]
+    return math.sqrt(sum(d * d for d in dev) / len(dev)) * 1440 / (2 * math.pi)
+
+
+def _measured(key: str, x: float | None) -> dict:
+    if x is None:
+        return {"key": key, "years": None, "status": "missing"}
+    return {"key": key, "years": _clamp(key, _interp(PROVISIONAL_KNOTS[key], x)), "status": "ok"}
+
+
+def measured_factors(rows: Sequence[Mapping[str, Any]], today: date, strength_per_week: float | None = None) -> list[dict]:
+    """The six v2 factors. strength_per_week stays None until Gym sessions reach the server (G4)."""
+    days = merge_nights(rows)
+
+    def window(field: str, first: int, last: int, covered: bool = False) -> list[float]:
+        out = []
+        for k in range(first, last + 1):   # k = days before today
+            d = days.get((today - timedelta(days=k)).isoformat(), {})
+            if field in d and (not covered or (d.get(f"{field}_cov") or 0) >= MIN_COVERAGE):
+                out.append(d[field])
+        return out
+
+    def mean(v: list[float], need: int = 4) -> float | None:
+        return sum(v) / len(v) if len(v) >= need else None
+
+    hrv = mean(window("hrv_ms", 0, 6, covered=True))
+    base = window("hrv_ms", 7, 34, covered=True)
+    ratio = hrv / median(base) if hrv is not None and len(base) >= HRV_BASELINE_MIN else None
+    mids = window("sleep_mid_min", 0, 27)
+    return [_measured("rhr", mean(window("rhr", 0, 6, covered=True))),
+            _measured("hrv", ratio),
+            _measured("sleep_dur", mean(window("sleep_min", 0, 6))),
+            _measured("sleep_reg", _circular_sd_min(mids) if len(mids) >= 14 else None),
+            _measured("steps", mean(window("steps", 1, 7))),
+            _measured("strength", strength_per_week)]
+
+
+def with_source(f: Mapping[str, Any]) -> dict:
+    """B1: status stays ok | estimated | missing; where the value came from is the additive `source`."""
+    if f["years"] is None:
+        return dict(f)
+    if f["key"] in HABIT_KEYS and f["key"] not in MEASURED_KEYS:
+        src = "self"
+    elif f["key"] == "vo2" or f["status"] == "estimated":
+        src = "estimate"
+    else:
+        src = "measured"
+    return {**f, "source": src}
+
+
 def combine(factors: Sequence[Mapping[str, Any]]) -> float:
     fit = sum(f["years"] for f in factors if f["key"] in FITNESS_KEYS and f["years"] is not None)
     fit = min(max(fit, -FITNESS_CAP), FITNESS_CAP) * OVERLAP
@@ -155,18 +274,25 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
 
 
 def compute(profile: Mapping[str, Any] | None, habit_rows: Sequence[Mapping[str, Any]], runs: Sequence[Mapping[str, Any]],
-            today: date) -> dict:
-    """Pure: everything one day's snapshot needs. habit_rows: the 28 days [today-28, today-1], cleared dropped."""
+            today: date, measured: Sequence[Mapping[str, Any]] = ()) -> dict:
+    """Pure: everything one day's snapshot needs. habit_rows: the 28 days [today-28, today-1], cleared dropped. measured:
+    overlay_measured rows [today-34, today]."""
     ref = chrono_age_and_referent(profile, today)
     chrono, referent = (ref if ref is not None else (None, None))
     z13, z45 = zone_factors(runs)
     factors = [vo2_factor(profile, referent, today), z13, z45, *habit_factors(habit_rows)]
+    if measured:
+        extra = measured_factors(measured, today)
+        if any(f["key"] == "sleep_dur" and f["years"] is not None for f in extra):
+            factors = [f for f in factors if f["key"] != "sleep"]   # a measured night replaces the self-report
+        factors += extra
     offset = combine(factors)
     last7 = {(today - timedelta(days=k)).isoformat() for k in range(1, 8)}
     why = gates(profile, [r for r in habit_rows if r["day"] in last7], runs, today)
     return {"chrono_age": chrono, "offset_y": round(offset, 2),
             "health_age": round(chrono + offset, 1) if chrono is not None else None,
-            "factors": [{**f, "years": None if f["years"] is None else round(f["years"], 2)} for f in factors], "why": why}
+            "factors": [with_source({**f, "years": None if f["years"] is None else round(f["years"], 2)}) for f in factors],
+            "why": why}
 
 
 # ------------------------------------------------------------------------------------------------- storage
@@ -182,6 +308,12 @@ def _inputs(c, uid: str, today: date, zone_id: str, now: datetime):
     return (dict(prof) if prof else None), rows, runs
 
 
+def _nights(c, uid: str, today: date) -> list[dict]:
+    return [dict(r) for r in c.execute(
+        "SELECT day, source, rhr, hrv_ms, sleep_min, sleep_mid_min, steps, coverage_pct FROM overlay_measured "
+        "WHERE user_id=? AND day>=? AND day<=?", (uid, (today - timedelta(days=34)).isoformat(), today.isoformat()))]
+
+
 def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
     """Compute and store today's snapshot once, if the first-number gates pass. Returns the computed result (stored or not)."""
     with db.tx(db_path) as c:
@@ -194,10 +326,18 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
                      (uid, today.isoformat(), FORMULA_V)).fetchone():
             return None
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
-        yday = (today - timedelta(days=1)).isoformat()
-        if loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN and len({r["row"] for r in rows if r["day"] == yday}) < 3:
-            return None   # yesterday is not complete yet: wait (the tile keeps showing the newest stored snapshot)
-        res = compute(prof, rows, runs, today)
+        nights = _nights(c, uid, today)
+        if loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN:
+            if c.execute("SELECT 1 FROM devices WHERE user_id=? AND app='health'", (uid,)).fetchone():
+                # a hub runner waits for last night's upload (B2); the habit rows alone must not freeze the day
+                ready = any(n["day"] == today.isoformat() and any(n[k] is not None for k in ("rhr", "hrv_ms", "sleep_min"))
+                            for n in nights)
+            else:
+                yday = (today - timedelta(days=1)).isoformat()
+                ready = len({r["row"] for r in rows if r["day"] == yday}) >= 3
+            if not ready:
+                return None   # wait (the tile keeps showing the newest stored snapshot)
+        res = compute(prof, rows, runs, today, nights)
         if not res["why"]:
             c.execute("INSERT OR IGNORE INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, "
                       "factors_json, computed_at) VALUES (?,?,?,?,?,?,?,?)",
