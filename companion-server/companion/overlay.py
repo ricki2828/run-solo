@@ -13,8 +13,9 @@ from collections import defaultdict, deque
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator, model_validator
 
+from . import activities as act
 from . import db
 from . import checkin_copy as cc
 from . import default_week as dw
@@ -39,7 +40,8 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 }
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
-OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured")
+OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
+                  "overlay_activities", "overlay_fixed_slots")
 MEASURED_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "steps", "coverage_pct")
 OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
@@ -165,6 +167,51 @@ class MeasuredIn(BaseModel):
         if v.tzinfo is None:
             raise ValueError("computed_at needs a timezone")
         return v
+
+
+class ActivityIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$")
+    start: datetime
+    end: datetime
+    kind: Literal["hockey", "walk", "cycle", "padel", "other"]
+    source: Literal["strap_auto", "manual", "slot_confirm"]
+    avg_hr: StrictInt | None = Field(default=None, ge=30, le=240)
+    strain: StrictFloat | StrictInt | None = Field(default=None, ge=0, le=21)
+    estimated: StrictBool
+    slot_id: str | None = Field(default=None, pattern=r"^fx-[a-z0-9]{1,12}-[0-9]{8}$")
+
+    @model_validator(mode="after")
+    def _span(self):
+        if self.start.tzinfo is None or self.end.tzinfo is None:
+            raise ValueError("start and end need a timezone")
+        if not timedelta(0) < self.end - self.start <= timedelta(hours=24):
+            raise ValueError("end must be after start, within 24 h")
+        if (self.slot_id is None) == (self.source == "slot_confirm"):
+            raise ValueError("slot_id goes with source slot_confirm, and only with it")
+        return self
+
+
+class FixedSlotIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    slot_id: str = Field(pattern=r"^[a-z0-9]{1,12}$")
+    weekday: StrictInt = Field(ge=0, le=6)          # 0 = Monday
+    time: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    title: str = Field(min_length=1, max_length=60)
+    match: StrictBool = False                       # only picks the default strain
+
+    _t = field_validator("title")(_clean_text)
+
+
+class FixedSlotsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    slots: list[FixedSlotIn] = Field(max_length=7)
+
+    @model_validator(mode="after")
+    def _unique(self):
+        if len({s.slot_id for s in self.slots}) != len(self.slots):
+            raise ValueError("duplicate slot_id")
+        return self
 
 
 # ------------------------------------------------------------------------------------------------- pure helpers
@@ -380,8 +427,10 @@ class Overlay:
     def _week(self, c, uid: str, zone_id: str, today: date, now: datetime, app: str = "run", others: bool = False) -> dict:
         monday = monday_of(today)
         rows = self._slots(c, uid, monday, app, others)
+        fixed = act.fixed_week(c, uid, monday)   # merged at read time; they never change `source` (B4)
         if rows:
-            return {"monday": monday.isoformat(), "source": "app_plan", "slots": rows}
+            return {"monday": monday.isoformat(), "source": "app_plan",
+                    "slots": sorted([*rows, *fixed], key=lambda s: s["date"])}
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         slots = []
@@ -391,12 +440,14 @@ class Overlay:
             slots.append({"slot_id": f"d{x.day:%Y%m%d}", "date": x.day.isoformat(), "kind": "run",
                           "title": x.name or cc.WORD.get(x.type, "Run"), "size": f"{dw._km(x.distance_m)} km",
                           "state": "planned", "source": "default"})
-        return {"monday": monday.isoformat(), "source": "default", "slots": slots}
+        return {"monday": monday.isoformat(), "source": "default",
+                "slots": sorted([*slots, *fixed], key=lambda s: s["date"])}
 
     def _next_week(self, c, uid: str, today: date, app: str, others: bool) -> dict:
         monday = monday_of(today) + timedelta(days=7)
         rows = self._slots(c, uid, monday, app, others)
-        return {"monday": monday.isoformat(), "source": "app_plan" if rows else "none", "slots": rows}
+        return {"monday": monday.isoformat(), "source": "app_plan" if rows else "none",
+                "slots": sorted([*rows, *act.fixed_week(c, uid, monday)], key=lambda s: s["date"])}
 
     # ---- profile
     def put_profile(self, uid: str, body: ProfileIn, now: datetime | None = None) -> bool:
@@ -451,6 +502,74 @@ class Overlay:
         log.info("overlay measured user=%s status=%s", uid, status)
         return {"status": status}
 
+    # ---- activities and fixed slots (B4, B5, B6). None = gate miss (404). Like measured values, none of these touch
+    # last_overlay_at or log a value.
+    def put_activity(self, uid: str, body: ActivityIn, now: datetime | None = None) -> dict | None:
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            known = c.execute("SELECT deleted_at FROM overlay_activities WHERE user_id=? AND op_id=?", (uid, body.op_id)).fetchone()
+            if known is not None:
+                return {"status": "deleted" if known["deleted_at"] else "applied"}
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            oldest = local_today(zone_id, now) - timedelta(days=BACKFILL_DAYS)
+            if body.end > now + EDIT_FUTURE_CLAMP or local_today(zone_id, body.start) < oldest:
+                return {"status": "rejected", "reason": "time"}
+            rate = body.kind
+            if body.slot_id is not None:
+                _, sid, day = body.slot_id.split("-")
+                slot = c.execute("SELECT weekday, is_match FROM overlay_fixed_slots WHERE user_id=? AND slot_id=?",
+                                 (uid, f"fx-{sid}")).fetchone()
+                try:
+                    on_day = slot is not None and datetime.strptime(day, "%Y%m%d").weekday() == slot["weekday"]
+                except ValueError:
+                    on_day = False
+                if not on_day:
+                    return {"status": "rejected", "reason": "slot"}
+                if slot["is_match"] and body.kind == "hockey":
+                    rate = "hockey_match"
+            strain = (float(body.strain) if body.strain is not None
+                      else act.estimate_strain(rate, (body.end - body.start).total_seconds()))
+            c.execute("INSERT INTO overlay_activities (user_id, op_id, start_utc, end_utc, kind, source, avg_hr, strain, "
+                      "estimated, slot_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                      (uid, body.op_id, iso(body.start), iso(body.end), body.kind, body.source, body.avg_hr, strain,
+                       int(body.estimated or body.strain is None), body.slot_id, iso(now)))
+        log.info("overlay activity user=%s stored", uid)
+        return {"status": "applied"}
+
+    def delete_activity(self, uid: str, op_id: str, now: datetime | None = None) -> dict | None:
+        """A tombstone, also for an op_id not seen yet (its POST may still be queued)."""
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            c.execute("INSERT INTO overlay_activities (user_id, op_id, deleted_at, created_at) VALUES (?,?,?,?) "
+                      "ON CONFLICT(user_id, op_id) DO UPDATE SET start_utc=NULL, end_utc=NULL, kind=NULL, source=NULL, "
+                      "avg_hr=NULL, strain=NULL, estimated=NULL, slot_id=NULL, "
+                      "deleted_at=COALESCE(deleted_at, excluded.deleted_at)", (uid, op_id, iso(now), iso(now)))
+        log.info("overlay activity user=%s deleted", uid)
+        return {"status": "deleted"}
+
+    def activities(self, uid: str, first: date, last: date, now: datetime | None = None) -> dict | None:
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            return {"v": 1, "from": first.isoformat(), "to": last.isoformat(), **act.timeline(c, uid, zone_id, first, last)}
+
+    def put_fixed_slots(self, uid: str, body: FixedSlotsIn, now: datetime | None = None) -> int | None:
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            c.execute("DELETE FROM overlay_fixed_slots WHERE user_id=?", (uid,))
+            for s in body.slots:
+                c.execute("INSERT INTO overlay_fixed_slots (user_id, slot_id, weekday, time, title, is_match, updated_at) "
+                          "VALUES (?,?,?,?,?,?,?)", (uid, f"fx-{s.slot_id}", s.weekday, s.time, s.title, int(s.match), iso(now)))
+        log.info("overlay fixed slots user=%s slots=%s", uid, len(body.slots))
+        return len(body.slots)
+
     # ---- read
     def get(self, uid: str, now: datetime | None = None, app: str = "run", others: bool = False) -> dict | None:
         """GET /v1/overlay. None = gate miss (404). Computes today's Health Age first if it is not stored yet."""
@@ -488,5 +607,11 @@ class Overlay:
             "measured": [dict(r) for r in c.execute(
                 f"SELECT day, source, computed_at, {', '.join(MEASURED_FIELDS)} FROM overlay_measured WHERE user_id=? "
                 "ORDER BY day, source", (uid,))],
+            "activities": [dict(r) for r in c.execute(
+                "SELECT op_id, start_utc, end_utc, kind, source, avg_hr, strain, estimated, slot_id, deleted_at, created_at "
+                "FROM overlay_activities WHERE user_id=? ORDER BY created_at, op_id", (uid,))],
+            "fixed_slots": [dict(r) for r in c.execute(
+                "SELECT slot_id, weekday, time, title, is_match, updated_at FROM overlay_fixed_slots WHERE user_id=? "
+                "ORDER BY weekday, time", (uid,))],
         }
 

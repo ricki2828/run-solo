@@ -520,6 +520,34 @@ CREATE TABLE IF NOT EXISTS overlay_measured (
   computed_at TEXT NOT NULL,
   PRIMARY KEY (user_id, day, source)
 );
+-- The hub's activities (S3, B5). A deleted one stays as a tombstone (values wiped) so a queued retry cannot bring it back.
+CREATE TABLE IF NOT EXISTS overlay_activities (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  op_id TEXT NOT NULL,
+  start_utc TEXT, end_utc TEXT,
+  kind TEXT CHECK (kind IN ('hockey','walk','cycle','padel','other')),
+  source TEXT CHECK (source IN ('strap_auto','manual','slot_confirm')),
+  avg_hr INTEGER,
+  strain REAL,
+  estimated INTEGER,
+  slot_id TEXT,
+  deleted_at TEXT,
+  created_at TEXT NOT NULL,
+  CHECK (deleted_at IS NOT NULL OR (start_utc IS NOT NULL AND end_utc IS NOT NULL AND kind IS NOT NULL
+         AND source IS NOT NULL AND strain IS NOT NULL AND estimated IS NOT NULL)),
+  PRIMARY KEY (user_id, op_id)
+);
+-- Fixed weekly slots (B4): their own table and 'fx-' ids, so no week-plan PUT can touch them. weekday 0 = Monday.
+CREATE TABLE IF NOT EXISTS overlay_fixed_slots (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slot_id TEXT NOT NULL,
+  weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  time TEXT NOT NULL,
+  title TEXT NOT NULL,
+  is_match INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, slot_id)
+);
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
 -- lose them. A week and a number only, never an id. stop_counts counts STOP messages that paused a runner.
