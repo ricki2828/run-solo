@@ -52,7 +52,16 @@ String howHardLine(engine.HowHard h) {
 }
 
 /// Where the resting HR behind the figures came from, in one line.
-String restingSourceLine({StoreRestingHr? store, int? typed}) {
+String restingSourceLine({
+  StoreRestingHr? store,
+  int? typed,
+  bool storeEmpty = false,
+}) {
+  if (storeEmpty) {
+    return 'Health Connect: no resting HR in the '
+        '${StoreRestingHr.windowDays} days. '
+        '${restingSourceLine(typed: typed)}';
+  }
   if (store != null && !store.enough) {
     return 'Health Connect: only ${store.days} '
         '${store.days == 1 ? 'day' : 'days'} of resting HR. '
@@ -87,8 +96,12 @@ class HowHardCard extends StatefulWidget {
 class _HowHardCardState extends State<HowHardCard> {
   StoreRestingHr? _store;
 
-  /// The store is there and the read has not been allowed yet.
+  /// The store is there and the runner has not opted in, or the read is not
+  /// allowed.
   bool _offer = false;
+
+  /// Read, and nothing plausible in the window.
+  bool _empty = false;
   bool _asked = false;
 
   @override
@@ -102,10 +115,17 @@ class _HowHardCardState extends State<HowHardCard> {
   }
 
   Future<void> _read() async {
-    final health = AppServices.of(context).health;
+    final services = AppServices.of(context);
+    final health = services.health;
     final end = widget.detail.run.end;
     final status = await health.status();
-    if (status.availability != HealthAvailability.available) return;
+    if (status.availability != HealthAvailability.available || !mounted) return;
+    // Only after the in-app tap: a permission granted in the store's own
+    // settings is not enough.
+    if (!services.settings.settings.restingFromStore) {
+      setState(() => _offer = true);
+      return;
+    }
     final read = await health.readRestingHr(
       end.subtract(const Duration(days: StoreRestingHr.windowDays)),
       end,
@@ -114,14 +134,15 @@ class _HowHardCardState extends State<HowHardCard> {
     setState(() {
       _offer = !read.granted;
       _store = read.granted ? StoreRestingHr.of(read.samples, end) : null;
+      _empty = read.granted && _store == null;
     });
   }
 
   Future<void> _allow() async {
-    if (await AppServices.of(context).health.requestRestingAccess() &&
-        mounted) {
-      await _read();
-    }
+    final services = AppServices.of(context);
+    if (!await services.health.requestRestingAccess()) return;
+    await services.settings.update((s) => s.copyWith(restingFromStore: true));
+    if (mounted) await _read();
   }
 
   @override
@@ -160,7 +181,7 @@ class _HowHardCardState extends State<HowHardCard> {
                 fallback
                     ? 'Max HR ${max.maxHr} is a default. Set yours'
                     : 'From this run\'s heart rate, max ${max.maxHr}. '
-                          '${restingSourceLine(store: usable, typed: services.settings.settings.restingHr)}'
+                          '${restingSourceLine(store: usable, typed: services.settings.settings.restingHr, storeEmpty: _empty)}'
                           // The share is capped at 100: a max set too low.
                           '${h.percent >= 100 ? ' Your max HR may be set too low.' : ''}',
                 style: small,

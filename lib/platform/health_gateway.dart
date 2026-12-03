@@ -130,19 +130,22 @@ class FakeHealthGateway implements HealthGateway {
   bool restingGranted = false;
   bool grantRestingOnRequest = true;
   List<HealthRestingSample> resting = [];
+  int restingReads = 0;
 
   @override
-  Future<HealthRestingRead> readRestingHr(DateTime from, DateTime to) async =>
-      HealthRestingRead(
-        granted: restingGranted,
-        samples: [
-          for (final s in resting)
-            if (restingGranted &&
-                s.epochMs >= from.millisecondsSinceEpoch &&
-                s.epochMs <= to.millisecondsSinceEpoch)
-              s,
-        ],
-      );
+  Future<HealthRestingRead> readRestingHr(DateTime from, DateTime to) async {
+    restingReads++;
+    return HealthRestingRead(
+      granted: restingGranted,
+      samples: [
+        for (final s in resting)
+          if (restingGranted &&
+              s.epochMs >= from.millisecondsSinceEpoch &&
+              s.epochMs <= to.millisecondsSinceEpoch)
+            s,
+      ],
+    );
+  }
 
   @override
   Future<bool> requestRestingAccess() async {

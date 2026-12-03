@@ -5380,7 +5380,8 @@ class RecorderEventsStreamHandler: PigeonEventChannelWrapper<RecorderEvent> {
 }
       
 /// The workout write. Android: Health Connect (`androidx.health.connect`).
-/// iOS: HealthKit, a later PR. The app only ever writes; it reads nothing.
+/// iOS: HealthKit, a later PR. The app writes finished runs; the only thing it
+/// reads back is resting heart rate, after the runner taps to allow it.
 ///
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol HealthApi {

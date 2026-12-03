@@ -55,6 +55,7 @@ void main() {
             onboardingDone: true,
             typedMaxHr: 188,
             restingHr: rest,
+            restingFromStore: health != null,
           ),
         ),
         home: RunDetailScreen(runId: run.id),

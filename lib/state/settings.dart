@@ -114,6 +114,7 @@ class AppSettings {
     this.profileSex = ProfileSex.notSet,
     this.tryNextDismissed,
     this.cooperAnswered = const {},
+    this.restingFromStore = false,
     this.loadDismissedWeek,
     this.cues = true,
     this.kmSplits = true,
@@ -186,6 +187,10 @@ class AppSettings {
 
   /// Runs the runner has answered "was this a 12-minute test?" for.
   final Set<String> cooperAnswered;
+
+  /// The runner tapped "Use resting HR from Health Connect". Without this
+  /// the store is never read, even if the permission was granted elsewhere.
+  final bool restingFromStore;
 
   /// The week (its Monday, `2026-10-12`) whose "don't overdo it" warning
   /// the runner dismissed; a new week shows it again.
@@ -486,6 +491,7 @@ class AppSettings {
     ProfileSex? profileSex,
     String? tryNextDismissed,
     Set<String>? cooperAnswered,
+    bool? restingFromStore,
     String? loadDismissedWeek,
     bool? cues,
     bool? kmSplits,
@@ -544,6 +550,7 @@ class AppSettings {
     profileSex: profileSex ?? this.profileSex,
     tryNextDismissed: tryNextDismissed ?? this.tryNextDismissed,
     cooperAnswered: cooperAnswered ?? this.cooperAnswered,
+    restingFromStore: restingFromStore ?? this.restingFromStore,
     loadDismissedWeek: loadDismissedWeek ?? this.loadDismissedWeek,
     cues: cues ?? this.cues,
     kmSplits: kmSplits ?? this.kmSplits,
@@ -652,6 +659,7 @@ class AppSettings {
     'liveMapTypes': liveMapTypes.toList()..sort(),
     if (cooperAnswered.isNotEmpty)
       'cooperAnswered': cooperAnswered.toList()..sort(),
+    if (restingFromStore) 'restingFromStore': true,
     'topoMap': topoMap,
     'liveTopoMap': liveTopoMap,
   };
@@ -768,6 +776,7 @@ class AppSettings {
           for (final id in l)
             if (id is String) id,
       },
+      restingFromStore: j['restingFromStore'] == true,
       observedMaxHr: optInt('observedMaxHr'),
       observedMaxHrAt: observedAtRaw is String
           ? DateTime.tryParse(observedAtRaw)

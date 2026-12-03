@@ -5636,7 +5636,8 @@ Stream<RecorderEvent> recorderEvents( {String instanceName = ''}) {
     
 
 /// The workout write. Android: Health Connect (`androidx.health.connect`).
-/// iOS: HealthKit, a later PR. The app only ever writes; it reads nothing.
+/// iOS: HealthKit, a later PR. The app writes finished runs; the only thing it
+/// reads back is resting heart rate, after the runner taps to allow it.
 class HealthApi {
   /// Constructor for [HealthApi].  The [binaryMessenger] named argument is
   /// available for dependency injection.  If it is left null, the default
