@@ -114,10 +114,18 @@ void main() {
     expect(r.homeLine, contains('Marathon '));
   });
 
-  test('a stale long run does not count', () {
+  // Replaced on purpose (3-Dec): an old long run used to leave half and
+  // marathon blank. Once earned they now come from the latest reading.
+  test('a stale long run still unlocks half and marathon', () {
     final old = run('o', days: 60, wholeM: 15000, wholeMs: 4500 * 1000);
-    final r = RaceEstimates.of([fiveK, old], now: now, hr: const EffortHr(190));
-    expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
+    const hr = EffortHr(190);
+    final withRecent = RaceEstimates.of([fiveK, old], now: now, hr: hr);
+    expect(withRecent.row('Half').hasTime, isTrue);
+    expect(withRecent.row('Marathon').hasTime, isTrue);
+    expect(withRecent.row('Half').source, startsWith('From your 5K on '));
+    final alone = RaceEstimates.of([old], now: now, hr: hr);
+    expect(alone.row('Half').hasTime, isTrue);
+    expect(alone.row('Half').source, endsWith(', 8 weeks ago'));
   });
 
   test('the method is in the detail view and says it is an estimate', () {
