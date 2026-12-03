@@ -92,19 +92,15 @@ void main() {
     });
 
     test('Ricki-like fixture: a road 5K and two hilly trail runs', () {
-      final runs = [road('r1', 20, 25 * 60), trail('t1', 5), trail('t2', 12)];
-      final t = TargetPaces.of(runs, now: now, hr: const EffortHr(190))!;
-      // The trail run counts at true pace (52:00 x 0.88 over 8 km = 5:43/km)
-      // so the trail run, not the slower road 5K, sets the figure only when
-      // it is faster; here it is not, so the source stays the 5K.
-      expect(t.sourceLine, startsWith('From your 5K'));
-      final withBetterTrail = TargetPaces.of(
-        [road('r1', 20, 30 * 60), trail('t1', 5)],
-        now: now,
-        hr: const EffortHr(190),
-      )!;
-      expect(withBetterTrail.sourceLine, startsWith('From your trail run'));
-      expect(withBetterTrail.vdot, greaterThan(33));
+      // Trail runs never set VO2, however fast at true pace.
+      for (final road5k in [25 * 60, 30 * 60]) {
+        final t = TargetPaces.of(
+          [road('r1', 20, road5k), trail('t1', 5), trail('t2', 12)],
+          now: now,
+          hr: const EffortHr(190),
+        )!;
+        expect(t.sourceLine, startsWith('From your 5K'));
+      }
     });
 
     test('an accepted pace replaces the model and says so', () {

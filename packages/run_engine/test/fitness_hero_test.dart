@@ -436,57 +436,98 @@ void main() {
       expect(FitnessHero.of([easyHr], now: now, hr: EffortHr.none), isNull);
     });
 
-    LiveCandidate trailRun(List<HrSpan> spans, {int days = 3}) => LiveCandidate(
-      BoardInput(
-        runId: 'trail',
-        date: daysAgo(days).toUtc(),
-        mode: RunMode.trail,
-        trailDistanceM: 8000,
-        trailMovingMs: 52 * 60 * 1000,
-        gradeFactor: 0.88,
-      ),
-      RunDerived(
-        // As written in production: a Trail run has no from-start splits.
-        bestEfforts: const RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
-        live: LiveFigures(wholeHr: spans),
-      ),
-    );
+    LiveCandidate trailRun(List<HrSpan> spans, {int days = 3, double km = 8}) =>
+        LiveCandidate(
+          BoardInput(
+            runId: 'trail',
+            runDistanceM: km * 1000,
+            date: daysAgo(days).toUtc(),
+            mode: RunMode.trail,
+            trailDistanceM: 8000,
+            trailMovingMs: 52 * 60 * 1000,
+            gradeFactor: 0.88,
+          ),
+          RunDerived(
+            // As written in production: a Trail run has no from-start splits.
+            bestEfforts: const RunBestEfforts(
+              efforts: {},
+              fromStartSplitsMs: [],
+            ),
+            live: LiveFigures(wholeHr: spans),
+          ),
+        );
 
-    test('a Trail run with hard strap HR counts with no reference', () {
-      final hero = FitnessHero.of(
-        [
-          trailRun([const HrSpan(172, 52 * 60 * 1000)]),
-        ],
-        now: now,
-        hr: hr,
+    test('a newer hard trail run never sets VO2: the road reading stays', () {
+      // The shape of a real barometer trail run: one lap, hard strap HR.
+      final road = fiveK('road', 20, 1500, hr: 175);
+      final trail = trailRun([const HrSpan(172, 52 * 60 * 1000)]);
+      final hero = FitnessHero.of([road, trail], now: now, hr: hr)!;
+      expect(hero.sourceLabel, '5K');
+      expect(hero.asOf.day, road.input.date.day);
+      expect(FitnessHero.of([trail], now: now, hr: hr), isNull);
+    });
+
+    test('with both, an old road reading is kept over a recent trail run', () {
+      final road = fiveK('road', 100, 1500, hr: 175);
+      final trail = trailRun([const HrSpan(172, 52 * 60 * 1000)]);
+      final hero = FitnessHero.latest([road, trail], now: now, hr: hr)!;
+      expect(hero.sourceLabel, '5K');
+      expect(hero.asOf.day, road.input.date.day);
+    });
+
+    test('a treadmill run never sets VO2, even with 5K figures', () {
+      final belt = run(
+        'belt',
+        date: daysAgo(3),
+        mode: RunMode.treadmill,
+        efforts: {
+          BestEffortDistance.k5: be(BestEffortDistance.k5, 1300, hr: 175),
+        },
       );
-      expect(hero?.sourceLabel, 'trail run');
-      // Easy strap HR: out. No HR at all: no reference, out.
-      expect(
-        FitnessHero.of(
-          [
-            trailRun([const HrSpan(130, 52 * 60 * 1000)]),
-          ],
-          now: now,
-          hr: hr,
-        ),
-        isNull,
-      );
-      expect(FitnessHero.of([trailRun(const [])], now: now, hr: hr), isNull);
+      expect(FitnessHero.of([belt], now: now, hr: hr), isNull);
+    });
+
+    LiveCandidate belt(String id, RunMode mode, {double metres = 5000}) =>
+        LiveCandidate(
+          BoardInput(
+            runId: id,
+            date: daysAgo(3).toUtc(),
+            mode: mode,
+            runDistanceM: metres,
+            onBelt: true,
+          ),
+          RunDerived(
+            bestEfforts: RunBestEfforts(
+              efforts: {
+                BestEffortDistance.k5: be(BestEffortDistance.k5, 1300, hr: 175),
+              },
+              fromStartSplitsMs: const [],
+            ),
+          ),
+        );
+
+    test('a goal or interval session on the belt gives no VO2 input', () {
+      final runs = [
+        belt('goal', RunMode.intervals),
+        belt('reps', RunMode.intervals),
+      ];
+      expect(FitnessHero.qualifyingInputs(runs, hr: hr), isEmpty);
+      expect(FitnessHero.of(runs, now: now, hr: hr), isNull);
+    });
+
+    test('a trail or treadmill run of 3 km or more says why VO2 stayed', () {
+      final notes = FitnessHero.gateNotes([
+        trailRun([const HrSpan(172, 52 * 60 * 1000)], km: 8),
+        belt('belt', RunMode.treadmill),
+        belt('short', RunMode.treadmill, metres: 2000),
+      ], hr: hr);
+      expect(notes, {
+        'trail': 'Trail run: not used for VO2',
+        'belt': 'Treadmill: not used for VO2',
+      });
     });
 
     test('HR over under 80% of the run is judged as no HR', () {
-      // A hard first 20 minutes of a 52 minute run is the warm-up only.
-      expect(
-        FitnessHero.of(
-          [
-            trailRun([const HrSpan(172, 20 * 60 * 1000)]),
-          ],
-          now: now,
-          hr: hr,
-        ),
-        isNull,
-      );
       final partial = run(
         'p',
         date: daysAgo(3),
@@ -543,8 +584,8 @@ void main() {
     test('the easy line never says 0 weeks or 1 weeks', () {
       String line(int days) =>
           HomeEstimates.easyStaleLine(now.subtract(Duration(days: days)), now);
-      expect(line(0), endsWith('The last one was this week.'));
-      expect(line(6), endsWith('The last one was this week.'));
+      expect(line(0), endsWith('The last one was in the last week.'));
+      expect(line(6), endsWith('The last one was in the last week.'));
       expect(line(7), endsWith('The last one was 1 week ago.'));
       expect(line(13), endsWith('The last one was 1 week ago.'));
       expect(line(14), endsWith('The last one was 2 weeks ago.'));

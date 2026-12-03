@@ -55,6 +55,8 @@ class EffortNote {
     for (final c in runs) {
       final i = c.input;
       if (i.date.isAfter(now) || i.runDistanceM < minRunM) continue;
+      // Trail and treadmill runs never set VO2: nothing to explain there.
+      if (i.mode == RunMode.trail || i.mode == RunMode.treadmill) continue;
       // A non-goal interval session is judged by its reps, not as a 5K.
       if (i.mode == RunMode.intervals &&
           !ComparisonKey.isGoal(i.comparisonKey ?? '')) {

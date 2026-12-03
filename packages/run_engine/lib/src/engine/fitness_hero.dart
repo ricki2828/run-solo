@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../model/session_spec.dart';
+import '../run_mode.dart';
 import 'block_plan.dart';
 import 'run_identity.dart';
 import 'effort_gate.dart';
@@ -172,6 +173,14 @@ class FitnessHero {
     return best;
   }
 
+  /// Only road runs and tests may set VO2 (3-Dec): a trail or treadmill run
+  /// never does, and is no pace reference for the gate either. A session on
+  /// the belt is a treadmill run too ([BoardInput.onBelt]).
+  static bool setsVo2(LiveCandidate c) =>
+      c.input.mode != RunMode.trail &&
+      c.input.mode != RunMode.treadmill &&
+      !c.input.onBelt;
+
   /// The prediction inputs that pass the effort gate: what the race-time
   /// estimates, the Home ESTIMATED TIMES and the Start targets read, so an
   /// easy run never predicts slow race times.
@@ -193,6 +202,12 @@ class FitnessHero {
   }) {
     final r = _observations(runs, EventNames.generic, hr);
     return {
+      // Trail and treadmill runs long enough to have counted say why not.
+      for (final c in runs)
+        if (!setsVo2(c) && c.input.runDistanceM >= Predictor.minInputM)
+          c.input.runId: c.input.mode == RunMode.trail
+              ? trailNote
+              : treadmillNote,
       for (final id in r.offered.difference(r.counted))
         id: !hr.usable && r.withHr.contains(id)
             ? needMaxHrNote
@@ -220,6 +235,8 @@ class FitnessHero {
     };
   }
 
+  static const String trailNote = 'Trail run: not used for VO2';
+  static const String treadmillNote = 'Treadmill: not used for VO2';
   static const String easyNote = 'Easy effort: not used for VO2';
   static const String slowerNote =
       'Slower than a recent hard run: not used for VO2';
@@ -252,22 +269,7 @@ class FitnessHero {
         );
       }
     }
-    for (final c in runs) {
-      // A qualifying Trail run counts at its true pace (see TrailScore).
-      final d = c.input.trailDistanceM, ms = c.input.trailMovingMs;
-      if (d != null && ms != null) {
-        out.add(
-          _Obs(
-            RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
-            vdot(d, c.input.factorsFor().applyForScore(ms.toDouble()).round()),
-            'trail run',
-            c.input.runId,
-            hrSpans: VoEffortGate.covering(c.derived.live.wholeHr, ms),
-          ),
-        );
-      }
-    }
-    for (final i in predictionInputsOf(runs)) {
+    for (final i in predictionInputsOf(runs.where(setsVo2))) {
       out.add(
         _Obs(
           i.date,
