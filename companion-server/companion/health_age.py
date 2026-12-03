@@ -138,7 +138,7 @@ def vo2_factor(profile: Mapping[str, Any] | None, referent: float | None, today:
         return {"key": "vo2", "years": None, "status": "missing"}
     mets = (float(vo2) - referent) / MET
     status = "ok" if (today - date.fromisoformat(as_of)).days <= VO2_FRESH_DAYS else "estimated"
-    return {"key": "vo2", "years": _clamp("vo2", VO2_Y_PER_MET * mets), "status": status}
+    return {"key": "vo2", "years": _clamp("vo2", VO2_Y_PER_MET * mets), "status": status, "vo2_as_of": as_of}
 
 
 def zone_factors(runs: Sequence[Mapping[str, Any]]) -> tuple[dict, dict]:

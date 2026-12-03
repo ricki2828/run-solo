@@ -95,7 +95,8 @@ Gate: on. Reply 200:
   has NO VO2 term (the VO2 referent is the FRIEND median for age and sex), so an app adding age locally must add VO2 too. `change_28d` is null
   until a snapshot 28 days back exists; `trend` is true after 14 snapshots. Factor keys: `vo2 z13 z45 alcohol sleep food`;
   status `ok | estimated | missing`. The last VO2 sent always counts: past 90 days it is `estimated`, never dropped, and does not
-  raise `need_vo2`.
+  raise `need_vo2`. The `vo2` factor may carry `vo2_as_of` (the date of the figure used when the number was computed); it is
+  absent on older snapshots and on a `missing` factor.
 - Today's snapshot is stored once yesterday's three rows are in, or from 12:00 local, whichever is first; until then the
   newest stored snapshot is shown.
 - `why`: what still blocks the first number, any of `need_profile` (no birth year or sex on the server; added in round 4,
@@ -151,7 +152,8 @@ A revoked token (either route) leaves a marker row that no token can match. It s
 places, ops, the scorecard and replay: the account and chat remain. Intended.
 
 ### `PUT /v1/overlay/profile` (B2)
-Gate: on. Every key optional; an omitted key leaves the stored value; `null` deletes it.
+Gate: on. Every key optional; an omitted key leaves the stored value; `null` deletes it. A `vo2` whose `as_of` is older than the
+stored one is ignored (the reply is still `ok` and the other keys apply); the same date replaces it; `"vo2": null` always deletes.
 ```json
 {"birth_year": 1982, "sex": "m", "vo2": {"value": 48.5, "method": "vdot", "as_of": "2026-11-20"}}
 ```

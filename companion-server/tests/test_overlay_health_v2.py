@@ -206,7 +206,10 @@ def test_an_old_vo2_still_gives_the_card_a_number(oc, age_days, status):
     res = ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 8))
     assert res["why"] == []
     [row] = stored(oc)
-    assert by_key(json.loads(row["factors_json"]))["vo2"]["status"] == status
+    vo2 = by_key(json.loads(row["factors_json"]))["vo2"]
+    assert vo2["status"] == status and vo2["vo2_as_of"] == (today_of(oc) - timedelta(days=age_days)).isoformat()
+    served = by_key(oc.get("/v1/overlay", headers=auth(oc.token)).json()["health_age"]["factors"])["vo2"]
+    assert served["vo2_as_of"] == vo2["vo2_as_of"]
 
 
 @pytest.mark.parametrize("call", [("delete", "/v1/overlay/app"), ("post", "/v1/devices/self/revoke")])

@@ -482,8 +482,11 @@ class Overlay:
                 c.execute("UPDATE overlay_profile SET sex=? WHERE user_id=?", (body.sex, uid))
             if "vo2" in sent:
                 v = body.vo2
-                c.execute("UPDATE overlay_profile SET vo2=?, vo2_method=?, vo2_as_of=? WHERE user_id=?",
-                          (float(v.value) if v else None, v.method if v else None, v.as_of.isoformat() if v else None, uid))
+                as_of = v.as_of.isoformat() if v else None
+                # Last write wins by as_of: an older figure never replaces a newer one. null still deletes.
+                c.execute("UPDATE overlay_profile SET vo2=?, vo2_method=?, vo2_as_of=? WHERE user_id=? "
+                          "AND (? IS NULL OR vo2_as_of IS NULL OR vo2_as_of <= ?)",
+                          (float(v.value) if v else None, v.method if v else None, as_of, uid, as_of, as_of))
             c.execute("UPDATE overlay_profile SET updated_at=? WHERE user_id=?", (iso(now), uid))
             c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
             p = c.execute("SELECT birth_year, sex FROM overlay_profile WHERE user_id=?", (uid,)).fetchone()

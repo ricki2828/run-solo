@@ -15,6 +15,9 @@ void main() {
     expect(s.healthAge!.value, isNotNull);
     final factors = {for (final f in s.healthAge!.factors) f.key: f};
     expect(factors['rhr']!.status, FactorStatus.ok);
+    // An additive key this package does not know (vo2_as_of) must not break it.
+    expect(file.readAsStringSync(), contains('"vo2_as_of"'));
+    expect(factors['vo2']!.status, FactorStatus.ok);
     expect(factors['strength']!.status, FactorStatus.missing);
     expect(factors.containsKey('sleep'), isFalse);
     final fixed = s.week!.slots.where((x) => x.kind == SlotKind.fixed);
