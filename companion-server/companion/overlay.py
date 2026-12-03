@@ -530,12 +530,12 @@ class Overlay:
                 _, sid, day = body.slot_id.split("-")
                 slot = c.execute("SELECT weekday, is_match FROM overlay_fixed_slots WHERE user_id=? AND slot_id=?",
                                  (uid, f"fx-{sid}")).fetchone()
-                try:
-                    on_day = slot is not None and datetime.strptime(day, "%Y%m%d").weekday() == slot["weekday"]
-                except ValueError:
-                    on_day = False
-                if not on_day:
+                started = local_today(zone_id, body.start)   # the local day the activity began
+                if slot is None or f"{started:%Y%m%d}" != day or started.weekday() != slot["weekday"]:
                     return {"status": "rejected", "reason": "slot"}
+                if c.execute("SELECT 1 FROM overlay_activities WHERE user_id=? AND slot_id=? AND deleted_at IS NULL",
+                             (uid, body.slot_id)).fetchone():
+                    return {"status": "rejected", "reason": "slot"}   # one live confirm per slot; delete it to confirm again
                 if slot["is_match"] and body.kind == "hockey":
                     rate = "hockey_match"
             strain = (float(body.strain) if body.strain is not None

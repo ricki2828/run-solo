@@ -1,5 +1,5 @@
 """Health Supreme S4 / B1: a real contract-v1 reply with the v2 content, pinned as a fixture. The same file is parsed by
-packages/supreme_overlay/test/server_v2_fixture_test.dart (the package shipped in Run APK 4b78c35).
+test/overlay_server_v2_fixture_test.dart (the package shipped in Run APK 4b78c35).
 
 Regenerate after a deliberate contract change: UPDATE_FIXTURE=1 pytest tests/test_overlay_contract_v2.py"""
 import json

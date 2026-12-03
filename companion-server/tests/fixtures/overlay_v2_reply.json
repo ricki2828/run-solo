@@ -119,6 +119,35 @@
    }
   ]
  },
+ "next_week": {
+  "monday": "2026-11-30",
+  "source": "none",
+  "slots": [
+   {
+    "slot_id": "fx-prac-20261201",
+    "date": "2026-12-01",
+    "kind": "fixed",
+    "title": "Hockey practice",
+    "size": null,
+    "state": "planned",
+    "source": "manual",
+    "time": "07:00"
+   },
+   {
+    "slot_id": "fx-match-20261206",
+    "date": "2026-12-06",
+    "kind": "fixed",
+    "title": "Hockey match",
+    "size": null,
+    "state": "planned",
+    "source": "manual",
+    "time": "11:00"
+   }
+  ]
+ },
+ "caps": {
+  "plan_ownership": true
+ },
  "health_age": {
   "value": 43.5,
   "chrono_age": 44.0,

@@ -112,7 +112,7 @@ def test_delete_gives_the_slot_back_and_the_total_follows(hub):
 
 def test_no_strain_is_estimated_from_duration_and_kind(hub):
     add(hub, entry("op-walk-01", 3, minutes=90))
-    add(hub, entry("op-prac-01", 27, minutes=90, kind="hockey", source="slot_confirm", slot_id="fx-prac-20261117"))
+    add(hub, entry("op-prac-01", 24 * 7 + 3, minutes=90, kind="hockey", source="slot_confirm", slot_id="fx-prac-20261117"))
     add(hub, entry("op-mtch-01", 50, minutes=90, kind="hockey", source="slot_confirm", slot_id="fx-match-20261122"))
     got = {r["op_id"]: (r["strain"], r["estimated"]) for r in q(hub, "SELECT op_id, strain, estimated FROM overlay_activities")}
     assert got == {"op-walk-01": (4.5, 1), "op-prac-01": (12.0, 1), "op-mtch-01": (16.0, 1)}
@@ -146,6 +146,19 @@ def test_rejected_times_and_slots(hub):
     assert q(hub, "SELECT COUNT(*) n FROM overlay_activities")[0]["n"] == 0
 
 
+def test_a_confirm_must_start_on_the_slots_day_and_only_one_lives(hub):
+    def confirm(op, hours_ago, sid=TUE_SLOT):
+        return add(hub, entry(op, hours_ago, source="slot_confirm", kind="hockey", slot_id=sid)).json()
+    refused = {"status": "rejected", "reason": "slot"}
+    assert confirm("op-wrongday1", 27) == refused                        # Monday's activity, Tuesday's slot
+    assert confirm("op-wrongwk01", 3, "fx-prac-20261117") == refused     # today's activity, last week's slot
+    assert confirm("op-first-001", 3) == {"status": "applied"}
+    assert confirm("op-first-001", 3) == {"status": "applied"}           # a retry is not a second confirm
+    assert confirm("op-second-01", 1) == refused
+    hub.delete("/v1/overlay/activities/op-first-001", headers=auth(hub.hub))
+    assert confirm("op-second-01", 1) == {"status": "applied"}
+
+
 def test_one_confirm_marks_the_slot_done_and_runs_week_plan_cannot_remove_it(hub):
     wk = week_slots(hub, hub.token)
     assert wk["source"] == "default"
@@ -161,6 +174,9 @@ def test_one_confirm_marks_the_slot_done_and_runs_week_plan_cannot_remove_it(hub
         assert fixed[TUE_SLOT]["state"] == "done" and fixed[TUE_SLOT]["time"] == "07:00" and len(fixed) == 2
         assert wk["source"] == ("app_plan" if slots else "default")
         assert [s["date"] for s in wk["slots"]] == sorted(s["date"] for s in wk["slots"])
+        body = hub.get("/v1/overlay", headers=auth(hub.token)).json()
+        assert [s["slot_id"] for s in body["next_week"]["slots"]] == ["fx-prac-20261201", "fx-match-20261206"]
+        assert body["next_week"]["source"] == "none"
 
 
 def test_only_the_hub_writes_fixed_slots(hub):

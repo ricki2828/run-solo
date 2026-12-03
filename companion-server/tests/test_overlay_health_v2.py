@@ -74,6 +74,27 @@ def test_strength_is_missing_never_zero():
     assert f["strength"] == {"key": "strength", "years": None, "status": "missing"}
 
 
+@pytest.mark.parametrize("coverage", [59, None])
+def test_thin_sleep_nights_do_not_count(coverage):
+    f = by_key(ha.measured_factors(nights(range(0, 14), sleep_min=400, sleep_mid_min=200, coverage_pct=coverage), TODAY))
+    assert f["sleep_dur"]["status"] == f["sleep_reg"]["status"] == "missing"
+
+
+def test_a_zero_minute_night_is_no_night():
+    rows = nights(range(0, 14), sleep_min=0, sleep_mid_min=200)
+    f = by_key(ha.measured_factors(rows, TODAY))
+    assert f["sleep_dur"]["status"] == f["sleep_reg"]["status"] == "missing"
+    merged = ha.merge_nights(rows + nights((0,), source="health_connect", sleep_min=420))
+    assert merged[TODAY.isoformat()]["sleep_min"] == 420
+
+
+def test_a_thin_strap_night_gives_way_to_health_connect_field_by_field():
+    hc = nights((0,), source="health_connect", rhr=80, sleep_min=400, steps=1000)
+    merged = ha.merge_nights(nights((0,), rhr=50, hrv_ms=40, steps=3000, coverage_pct=30) + hc)[TODAY.isoformat()]
+    assert (merged["rhr"], merged["rhr_cov"], merged["sleep_min"]) == (80, 90, 400)
+    assert merged["hrv_ms"] == 40 and merged["steps"] == 3000          # HC has no hrv; steps have no coverage
+
+
 def test_strap_beats_health_connect_field_by_field():
     rows = nights(range(0, 4), source="health_connect", rhr=80, steps=1000) + nights(range(0, 4), rhr=50)
     merged = ha.merge_nights(rows)[TODAY.isoformat()]
@@ -190,3 +211,13 @@ def test_v1_rows_are_left_alone_and_not_shown(oc):
     body = oc.get("/v1/overlay", headers=auth(oc.token)).json()
     assert body["health_age"] is None and body["formula_v"] == 2
     assert [r["formula_v"] for r in stored(oc)] == [1]
+
+
+def test_the_noon_fallback_is_720_local_minutes(oc):
+    assert ha.COMPUTE_AFTER_MIN == 12 * 60 == 720
+    ready_runner(oc)
+    enrol_app(oc, "health")
+    ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 11).replace(minute=59))
+    assert stored(oc) == []
+    ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 12))
+    assert len(stored(oc)) == 1

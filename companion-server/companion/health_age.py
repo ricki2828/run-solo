@@ -17,8 +17,8 @@ Factor table (B2). "7 nights" ends with the night that ended this morning; "7 da
   sleep      habit     0 .. +0.6  one answer in 28 d; dropped when sleep_dur counts
   food       habit    -0.5 .. 0.5 one answer in 28 d
   hrv        habit    -1 .. +1    as rhr, plus 14 qualifying nights in the 28 before them (own baseline)
-  sleep_dur  habit    -1.5 .. 1.5 4 of 7 nights
-  sleep_reg  habit    -3 .. +3    14 of 28 nights
+  sleep_dur  habit    -1.5 .. 1.5 4 of 7 nights, each with coverage >= 60%; sleep_min 0 = no night
+  sleep_reg  habit    -3 .. +3    14 of 28 nights, each with coverage >= 60%
 
 The v1 factors use years = 10*ln(HR); the v2 measured ones use years = ln(HR)/0.085 (body-age-research.md).
 The six measured keys appear in a reply only for a runner who has measured rows: without the hub, v2 gives v1's numbers.
@@ -88,7 +88,9 @@ PROVISIONAL_KNOTS = {
     "hrv": ((0.8, 1.0), (1.0, 0.0), (1.2, -1.0)),
     # minutes, 7-night mean. Cappuccio 2010: short sleep HR 1.12; neutral from 7 h; long sleep ignored.
     "sleep_dur": ((360.0, _years(1.12)), (420.0, 0.0)),
-    # SD of the sleep midpoint in minutes. NO SOURCE: Windred 2024 is per SD of SRI, which midpoints cannot give.
+    # SD of the sleep midpoint in minutes. Clamp +-3: Windred, Sleep 2024 (UK Biobank, n=61k), all-cause HR 0.52-0.80 for the
+    # four more regular quintiles against the least regular. The KNOTS have no source: it measures SRI, which midpoints
+    # cannot give.
     "sleep_reg": ((0.0, -3.0), (60.0, 0.0), (120.0, 3.0)),
     # steps a day. Neutral 8,000 (WHOOP, younger adults). NO SOURCE for the slope.
     "steps": ((4000.0, 1.0), (8000.0, 0.0), (12000.0, -1.0)),
@@ -98,7 +100,6 @@ PROVISIONAL_KNOTS = {
 MEASURED_KEYS = ("rhr", "hrv", "sleep_dur", "sleep_reg", "steps", "strength")
 MIN_COVERAGE = 60.0
 HRV_BASELINE_MIN = 14
-SOURCE_ORDER = ("health_connect", "strap")   # later wins, field by field: strap > Health Connect (B3)
 
 
 def years_from_hr(hr: float) -> float:
@@ -181,15 +182,24 @@ def habit_factors(rows: Sequence[Mapping[str, Any]]) -> tuple[dict, dict, dict]:
 
 
 def merge_nights(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict]:
-    """overlay_measured rows -> day -> {field: value}. rhr_cov / hrv_cov are the coverage of the row that supplied them."""
+    """overlay_measured rows -> day -> {field: value}, plus <field>_cov for the night values (the coverage of the row that
+    supplied it). Field by field: a strap night value with coverage >= 60% beats Health Connect, a thinner one gives way to
+    it (B3). Steps have no coverage, so the strap's always win. sleep_min 0 means no night: its sleep values are null."""
+    def rank(r, night: bool) -> int:
+        if r["source"] != "strap":
+            return 1
+        return 2 if not night or (r["coverage_pct"] or 0) >= MIN_COVERAGE else 0
+
     out: dict[str, dict] = {}
-    for r in sorted(rows, key=lambda r: SOURCE_ORDER.index(r["source"])):
-        d = out.setdefault(r["day"], {})
-        for k in ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "steps"):
-            if r[k] is not None:
-                d[k] = r[k]
-                if k in ("rhr", "hrv_ms"):
-                    d[f"{k}_cov"] = r["coverage_pct"]
+    for k in ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "steps"):
+        night = k != "steps"
+        for r in sorted(rows, key=lambda r: rank(r, night)):   # the best comes last and wins
+            if r[k] is None or (k in ("sleep_min", "sleep_mid_min") and r["sleep_min"] == 0):
+                continue
+            d = out.setdefault(r["day"], {})
+            d[k] = r[k]
+            if night:
+                d[f"{k}_cov"] = r["coverage_pct"]
     return out
 
 
@@ -225,10 +235,10 @@ def measured_factors(rows: Sequence[Mapping[str, Any]], today: date, strength_pe
     hrv = mean(window("hrv_ms", 0, 6, covered=True))
     base = window("hrv_ms", 7, 34, covered=True)
     ratio = hrv / median(base) if hrv is not None and len(base) >= HRV_BASELINE_MIN else None
-    mids = window("sleep_mid_min", 0, 27)
+    mids = window("sleep_mid_min", 0, 27, covered=True)
     return [_measured("rhr", mean(window("rhr", 0, 6, covered=True))),
             _measured("hrv", ratio),
-            _measured("sleep_dur", mean(window("sleep_min", 0, 6))),
+            _measured("sleep_dur", mean(window("sleep_min", 0, 6, covered=True))),
             _measured("sleep_reg", _circular_sd_min(mids) if len(mids) >= 14 else None),
             _measured("steps", mean(window("steps", 1, 7))),
             _measured("strength", strength_per_week)]
