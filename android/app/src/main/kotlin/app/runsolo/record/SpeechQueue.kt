@@ -48,6 +48,9 @@ class SpeechQueue(
 
         /** When the engine started saying it (monotonic ms), for [watchdog]'s stuck-line cap. */
         var startedAt = 0L
+
+        /** Its outcome was already logged at run stop, while it was still being said. */
+        var closed = false
     }
 
     sealed class Action {
@@ -320,7 +323,7 @@ class SpeechQueue(
     /** Held lines and anything in flight are forgotten (the player was released). */
     fun clear() {
         for (item in held) note(item.tag, "dropped:released")
-        for (item in flight.values) note(item.tag, if (item.started) "cut:released" else "dropped:released")
+        for (item in flight.values) if (!item.closed) note(item.tag, if (item.started) "cut:released" else "dropped:released")
         held.clear()
         flight.clear()
     }
@@ -336,7 +339,10 @@ class SpeechQueue(
     /** The run is closing: lines still waiting, or handed to the engine with no call back yet, are logged as such. */
     fun noteUnfinished() {
         for (item in held) note(item.tag, "unconfirmed:held")
-        for (item in flight.values) note(item.tag, if (item.started) "spoken" else "unconfirmed:sent")
+        for (item in flight.values) {
+            note(item.tag, if (item.started) "unconfirmed:speaking" else "unconfirmed:sent")
+            if (item.started) item.closed = true
+        }
     }
 
     private fun stale(item: Item, now: Long) = now - item.queuedAt > if (item.boundary) boundaryMaxAgeMs else maxAgeMs
