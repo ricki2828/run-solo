@@ -666,4 +666,17 @@ class SpeechQueueTest {
         q.utteranceError(b.id, 200)
         assertTrue(outcomes(q).contains("cut:engine_replaced|km"))
     }
+
+    @Test
+    fun `a line still speaking when the run stops is unconfirmed, once`() {
+        val q = ready()
+        val a = q.say("stop", 100)
+        q.utteranceStarted(a.id, now = 100)
+        q.drainLog()
+        q.noteUnfinished()
+        assertEquals(listOf("unconfirmed:speaking|stop"), outcomes(q))
+        q.clear()
+        assertTrue(outcomes(q).isEmpty())
+    }
 }
+
