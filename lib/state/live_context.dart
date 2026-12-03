@@ -321,6 +321,7 @@ class LiveContextSource {
     final hr = _hr, at = now();
     final key = (_cachedVersion, hr, DateTime(at.year, at.month, at.day));
     if (_trendKey != key || !identical(_trendFor, _cached)) {
+      trendComputes++;
       _trend = engine.Vo2Trend.line(
         engine.Vo2Trend.latest(_cached, now: at, hr: hr),
       );
@@ -328,6 +329,17 @@ class LiveContextSource {
       _trendFor = _cached;
     }
     return _trend;
+  }
+
+  /// How many times the trend was worked out (cache test).
+  @visibleForTesting
+  int trendComputes = 0;
+
+  /// Test seam: what [prepare] does on a new index version.
+  @visibleForTesting
+  void debugNewIndex(List<engine.LiveCandidate> candidates, String version) {
+    _cached = candidates;
+    _cachedVersion = version;
   }
 
   String? _trend;

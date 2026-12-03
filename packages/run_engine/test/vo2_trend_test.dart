@@ -275,6 +275,33 @@ void main() {
       );
     });
 
+    test('a run with no usable GPS keeps no km', () {
+      final fine = road('a', now, mps: 3, hr: 145);
+      // The same run with no fixes: indoor.
+      final blind = RunFile(
+        id: 'b',
+        device: 'test',
+        app: 'test',
+        start: fine.start,
+        end: fine.end,
+        tz: 'UTC',
+        mode: RunMode.free,
+        units: Units.km,
+        laps: const [],
+        pauses: const [],
+        samples: [
+          for (final s in fine.samples)
+            Sample(tMs: s.tMs, distM: s.distM, hr: s.hr),
+        ],
+      );
+      List<TrendSplit> kept(RunFile run) => RunDerived.of(
+        run,
+        const RunEngine().analyze(run, now: run.end),
+      ).live.trendSplits;
+      expect(kept(fine), isNotEmpty);
+      expect(kept(blind), isEmpty);
+    });
+
     test('belt runs are not read', () {
       expect(
         Vo2Trend.runOf(candidate(3, mps: 3, hr: 145, onBelt: true), maxHr: 190),

@@ -379,4 +379,26 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
+
+  test('the trend line is worked out once per index, max HR and day', () {
+    var at = DateTime(2026, 10, 12, 9);
+    var max = 190.0;
+    final live = LiveContextSource.prepared(
+      const [],
+      now: () => at,
+      effortHr: () => engine.EffortHr(max),
+    );
+    live.vo2TrendLine();
+    at = at.add(const Duration(hours: 3));
+    live.vo2TrendLine();
+    expect(live.trendComputes, 1);
+    live.debugNewIndex([], 'v2');
+    live.vo2TrendLine();
+    expect(live.trendComputes, 2);
+    max = 185;
+    live.vo2TrendLine();
+    at = at.add(const Duration(days: 1));
+    live.vo2TrendLine();
+    expect(live.trendComputes, 4);
+  });
 }
