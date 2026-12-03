@@ -230,7 +230,7 @@ class _CooperHomeLineState extends State<CooperHomeLine> {
     for (final r in possible) {
       try {
         final d = await history.load(r.id);
-        if (cooperCandidate(d, const {}) != null) return r;
+        if (d != null && cooperCandidate(d, const {}) != null) return r;
       } catch (e) {
         debugPrint('test check skipped ${r.id} ($e)');
       }

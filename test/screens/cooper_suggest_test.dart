@@ -68,12 +68,12 @@ void main() {
     await pumpTimes(tester, 8);
     await tester.tap(find.byKey(const ValueKey('cooper-yes')));
     await pumpTimes(tester, 8);
-    var detail = await services.history.load(short.id);
+    var detail = (await services.history.load(short.id))!;
     expect(detail.sidecar.runTypeOverride, engine.RunMode.cooper);
     await tester.ensureVisible(find.byKey(const ValueKey('cooper-undo')));
     await tester.tap(find.byKey(const ValueKey('cooper-undo')));
     await pumpTimes(tester, 8);
-    detail = await services.history.load(short.id);
+    detail = (await services.history.load(short.id))!;
     expect(detail.sidecar.runTypeOverride, isNull);
     expect(find.byKey(const ValueKey('cooper-suggest')), findsNothing);
   });
