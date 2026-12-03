@@ -159,6 +159,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     limiter = IpLimiter(ENROLS_PER_HOUR, 3600)
     status_limiter = IpLimiter(STATUS_PER_MIN, 60)
     confirm_limiter = IpLimiter(CONFIRMS_PER_HOUR, 3600)
+    revoke_limiter = IpLimiter(STATUS_PER_MIN, 60)
     stop = threading.Event()
 
     def loop() -> None:
@@ -360,8 +361,10 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         return JSONResponse({"status": "ok", "app": app_off, "slots": 0, "workout_summaries": 0}, headers=NO_STORE)
 
     @app.post("/v1/devices/self/revoke")
-    def revoke_self(authorization: str | None = Header(default=None)):
-        """Unlink: the calling token stops working; no data is touched. Never rate limited or gated."""
+    def revoke_self(request: Request, authorization: str | None = Header(default=None)):
+        """Unlink: the calling token stops working; no data is touched. Not gated; limited per IP."""
+        if not revoke_limiter.allow(client_ip(request)):
+            raise HTTPException(429, "slow down")
         if not authorization or not authorization.lower().startswith("bearer "):
             raise HTTPException(401, "unauthorised")
         found = svc.revoke_device(authorization[7:].strip())

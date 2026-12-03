@@ -1,6 +1,8 @@
 """Device token revocation: the hub's switch-off and unlink. Synthetic values only."""
 from datetime import timedelta
 
+from companion import db
+from companion.app import STATUS_PER_MIN
 from companion.timeutil import parse_iso
 from conftest import auth
 from test_overlay import enrol_app, frozen_clock, oc, on, q, today_of  # noqa: F401  (fixtures)
@@ -56,3 +58,16 @@ def test_enrolling_again_clears_the_old_marker(hub):
     assert hub.get("/v1/overlay", headers=auth(fresh)).status_code == 200
     assert [r["app"] for r in q(hub, "SELECT app FROM devices WHERE app='health'")] == ["health"]
     assert hub.delete("/v1/overlay/app", headers=auth(hub.hub)).status_code == 401
+
+
+def test_an_unknown_token_opens_no_write_transaction(hub, monkeypatch):
+    def no_write(*_a, **_k):
+        raise AssertionError("write transaction")
+
+    monkeypatch.setattr(db, "tx", no_write)
+    assert hub.svc.revoke_device("nope-nope-nope") is None
+
+
+def test_self_revoke_is_limited_per_ip(hub):
+    codes = [hub.post("/v1/devices/self/revoke", headers=auth("nope")).status_code for _ in range(STATUS_PER_MIN + 1)]
+    assert codes[:-1] == [401] * STATUS_PER_MIN and codes[-1] == 429

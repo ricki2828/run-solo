@@ -143,8 +143,11 @@ A `health` token is revoked by this call (the hub unlinks on `ok`). Repeating it
 and without the hub's extra keys, so a lost reply is safe to retry. Run and Gym tokens keep working.
 
 ### `POST /v1/devices/self/revoke`
-Any device token; no body; not gated or rate limited. The token stops working; no data is touched. Reply 200
+Any device token; no body; not gated; limited per IP (429, try again). The token stops working; no data is touched. Reply 200
 `{"status": "ok", "app": "health"}`, also when repeated; 401 for an unknown token (including one replaced by a later enrol).
+
+A revoked token (either route) leaves a marker row that no token can match. It still counts the runner as present for the open
+places, ops, the scorecard and replay: the account and chat remain. Intended.
 
 ### `PUT /v1/overlay/profile` (B2)
 Gate: on. Every key optional; an omitted key leaves the stored value; `null` deletes it.
