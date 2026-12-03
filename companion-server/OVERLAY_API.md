@@ -77,7 +77,7 @@ Gate: on. Reply 200:
 }
 ```
 - `habits`: every stored row with `day` in `[M-27, M]`, oldest first (28 days). Cleared rows included with `value: null`.
-- `week.source`: `app_plan` when the app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
+- `week.source`: `app_plan` when the **calling** app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
   not stored; `slots` may be `[]`). `slot.kind`: `run | gym | race_sim | fixed | rest`. `slot.state`: `planned | done | moved | skipped`.
 - **Own rows by default (S5).** `week` and `next_week` carry the calling app's rows only, with the prefix stripped (Run sees the ids it
   sent), plus any owner-less rows. `?with=others` (the only accepted value) adds the other apps' rows with their stored
@@ -248,6 +248,9 @@ Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default s
 purge, are in the nightly backup, and are exported as `measured`, `activities`, `fixed_slots`. Measured and activity writes do
 **not** count as overlay use for the idle purge. A client that gets the gate's 404 drops its queue and does not backfill by
 itself when the overlay is switched on again. These values are never logged or put in a model prompt.
+
+`DELETE /v1/overlay/app` with the hub's token removes all three (reply adds `measured`, `activities`, `fixed_slots` counts) and
+nothing else. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 
 ## Changelog
 

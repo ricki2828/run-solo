@@ -45,6 +45,8 @@ OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", 
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
+# written by the hub only: what its DELETE /v1/overlay/app removes (reply key, table)
+HUB_TABLES = (("measured", "overlay_measured"), ("activities", "overlay_activities"), ("fixed_slots", "overlay_fixed_slots"))
 OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
 _SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
@@ -396,15 +398,20 @@ class Overlay:
         return len(body.slots)
 
     def delete_app_rows(self, uid: str, app: str) -> dict:
-        """DELETE /v1/overlay/app: only this app's overlay-owned rows (its week slots and, for Gym, its workout summaries).
+        """DELETE /v1/overlay/app: only this app's overlay-owned rows (its week slots; for Gym its workout summaries; for the
+        hub its measured values, activities and fixed slots, with `measured`, `activities`, `fixed_slots` counts in the reply).
         Never the other app's slots, habits, the profile or the opt-in. Works with the flag off (switching off must never fail)."""
         with db.tx(self.s.db_path) as c:
             n = c.execute("DELETE FROM week_slots WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
             w = 0
             if app == "gym" and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workout_summaries'").fetchone():
                 w = c.execute("DELETE FROM workout_summaries WHERE user_id=?", (uid,)).rowcount
+            hub = {}
+            if app == "health":
+                hub = {key: c.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,)).rowcount for key, table in HUB_TABLES}
+        db.checkpoint_truncate(self.s.db_path)   # health values must not linger in the WAL
         log.info("overlay app delete user=%s app=%s slots=%s summaries=%s", uid, app, n, w)
-        return {"status": "ok", "app": app, "slots": n, "workout_summaries": w}
+        return {"status": "ok", "app": app, "slots": n, "workout_summaries": w, **hub}
 
     @staticmethod
     def _slots(c, uid: str, monday: date, app: str, others: bool) -> list[dict]:
@@ -426,12 +433,18 @@ class Overlay:
             out.append(d)
         return out
 
+    @staticmethod
+    def _has_own(c, uid: str, monday: date, app: str) -> bool:
+        """`source` is app_plan only for a week the CALLING app planned: another app's rows never decide it."""
+        return c.execute("SELECT 1 FROM week_slots WHERE user_id=? AND week_monday=? AND owner_app=?",
+                         (uid, monday.isoformat(), app)).fetchone() is not None
+
     def _week(self, c, uid: str, zone_id: str, today: date, now: datetime, app: str = "run", others: bool = False) -> dict:
         monday = monday_of(today)
         rows = self._slots(c, uid, monday, app, others)
         fixed = act.fixed_week(c, uid, monday)   # merged at read time; they never change `source` (B4)
         if rows:
-            return {"monday": monday.isoformat(), "source": "app_plan",
+            return {"monday": monday.isoformat(), "source": "app_plan" if self._has_own(c, uid, monday, app) else "default",
                     "slots": sorted([*rows, *fixed], key=lambda s: s["date"])}
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
@@ -448,7 +461,7 @@ class Overlay:
     def _next_week(self, c, uid: str, today: date, app: str, others: bool) -> dict:
         monday = monday_of(today) + timedelta(days=7)
         rows = self._slots(c, uid, monday, app, others)
-        return {"monday": monday.isoformat(), "source": "app_plan" if rows else "none",
+        return {"monday": monday.isoformat(), "source": "app_plan" if self._has_own(c, uid, monday, app) else "none",
                 "slots": sorted([*rows, *act.fixed_week(c, uid, monday)], key=lambda s: s["date"])}
 
     # ---- profile

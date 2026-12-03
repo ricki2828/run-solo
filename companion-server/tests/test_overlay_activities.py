@@ -199,6 +199,28 @@ def test_export(hub):
     assert me["activities"][0]["op_id"] == "op-exp-0001" and len(me["fixed_slots"]) == 2
 
 
+def test_the_hubs_app_delete_purges_its_rows_only(hub):
+    fill_every_overlay_table(hub)
+    r = hub.delete("/v1/overlay/app", headers=auth(hub.token))          # Run's switch-off leaves the hub's rows
+    assert "measured" not in r.json()
+    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots")).values())
+    r = hub.delete("/v1/overlay/app", headers=auth(hub.hub))
+    assert r.json() == {"status": "ok", "app": "health", "slots": 0, "workout_summaries": 0, "measured": 1, "activities": 1,
+                        "fixed_slots": 2}
+    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots")).values())
+    assert all(counts(hub, ("daily_habits", "overlay_profile", "health_age_daily")).values())
+
+
+def test_another_apps_plan_does_not_decide_week_source(hub):
+    mon = "2026-11-23"
+    hub.put("/v1/overlay/week-plan", json={"monday": mon, "slots": [
+        {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}]}, headers=auth(hub.token))
+    seen = hub.get("/v1/overlay?with=others", headers=auth(hub.hub)).json()
+    assert seen["week"]["source"] == "default" and seen["next_week"]["source"] == "none"
+    assert "run:w1s1" in [s["slot_id"] for s in seen["week"]["slots"]]
+    assert week_slots(hub, hub.token)["source"] == "app_plan"
+
+
 # ------------------------------------------------------------------------------------------------- B7: every user table
 def fill_every_overlay_table(c):
     y = today_of(c) - timedelta(days=1)
