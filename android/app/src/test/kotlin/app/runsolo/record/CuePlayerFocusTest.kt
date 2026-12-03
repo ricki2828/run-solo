@@ -42,11 +42,11 @@ class CuePlayerFocusTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun wait(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    private fun advance(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
 
     private fun spoken() = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).spokenTextList
 
-    private fun gain() = audio.lastAudioFocusRequest.durationHint
+    private fun gain() = audio.lastAudioFocusRequest.audioFocusRequest.focusGain
 
     private fun assertGivenBack() = assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
 
@@ -84,7 +84,7 @@ class CuePlayerFocusTest {
     fun `countdown tones only duck and give the focus back`() {
         cues.play(CueKind.countdown, null)
         assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, gain())
-        wait(4)
+        advance(4)
         assertGivenBack()
     }
 
@@ -93,7 +93,7 @@ class CuePlayerFocusTest {
         cues.play(CueKind.countdown, null)
         cues.announce("Go now")
         assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, gain())
-        wait(4)
+        advance(4)
         assertGivenBack()
     }
 
