@@ -65,18 +65,14 @@ class RaceEstimates {
 
   static const String shortWhyNot =
       'Needs a run of 3 km or more in the last 6 weeks.';
-  static const String longWhyNot =
-      'Needs a run of 10 km or more in the last 6 weeks.';
-
-  static const String neverLongWhyNot = 'Needs a run of 10 km or more.';
+  static const String longWhyNot = 'Needs a run of 10 km or more.';
 
   /// The effort gate left out every run that would have given a time.
   static const String easyShortWhyNot =
       'Easy runs do not count. Needs a hard effort of 3 km or more in the '
       'last 6 weeks.';
   static const String easyLongWhyNot =
-      'Easy runs do not count. Needs a hard effort of 10 km or more in the '
-      'last 6 weeks.';
+      'Easy runs do not count. Needs a hard effort of 10 km or more.';
 
   /// The method, shown in the detail view only (research-based wording).
   static const List<String> method = [
@@ -84,9 +80,10 @@ class RaceEstimates {
         'taken to true pace: hills and heat out, so they are for a flat, cool '
         'day. The Riegel formula stretches that run to each distance, and the '
         'range covers how differently runners fade.',
-    'Half and marathon need a run of 10 km or more in that window. The '
-        'marathon is the least reliable: most people fade more than the '
-        'formula allows.',
+    'Half and marathon need a run of 10 km or more, at any age. With '
+        'nothing recent, times come from your latest qualifying run and say '
+        'how old it is. The marathon is the least reliable: most people fade '
+        'more than the formula allows.',
     'VO2 max is an estimate from the same runs with the Daniels-Gilbert '
         'formula, and a 12-minute test counts when it is your best. Easy runs '
         'do not count: a run needs a hard heart rate, or a pace close to a '
@@ -211,15 +208,13 @@ class RaceEstimates {
       if (row.hasTime || reading == null) return row;
       if (row.metres > PredictionTarget.k10.metres &&
           !inputs.any((i) => i.distanceM >= longInputM)) {
-        // Short distances carry an old reading, so "3 km in 6 weeks" would
-        // be wrong here: what is missing is a long run, ever.
-        return row.whyNot != shortWhyNot
-            ? row
-            : RaceEstimateRow._(
-                label: row.label,
-                metres: row.metres,
-                whyNot: neverLongWhyNot,
-              );
+        // A long run unlocks these at any age, so "in the last 6 weeks"
+        // would be wrong: what is missing is a long run, ever.
+        return RaceEstimateRow._(
+          label: row.label,
+          metres: row.metres,
+          whyNot: row.whyNot == easyLongWhyNot ? easyLongWhyNot : longWhyNot,
+        );
       }
       final seconds = reading.raceSeconds(row.metres);
       if (seconds == null) return row;
