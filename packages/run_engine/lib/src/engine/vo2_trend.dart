@@ -56,6 +56,7 @@ class TrendResult {
     this.high,
     this.reason,
     this.slowerWithHr = false,
+    this.hrOverlap,
   });
 
   final int baseRuns;
@@ -75,6 +76,10 @@ class TrendResult {
   /// The fit found pace getting slower as heart rate rose (drift, heat): the
   /// reading deserves less trust.
   final bool slowerWithHr;
+
+  /// How many beats the two periods' heart rate ranges share; null without a
+  /// reading. Under [Vo2Trend.thinOverlapBpm] the fit leans on its slope.
+  final double? hrOverlap;
 }
 
 /// The comparison itself. Thresholds are judgement calls, untested on real
@@ -86,6 +91,7 @@ abstract final class Vo2Trend {
 
   /// A change smaller than this is noise, whatever its range says.
   static const double minChange = 1.5;
+  static const double thinOverlapBpm = 10;
   static const int resamples = 2000;
 
   /// Eligible km sit in this band of max HR.
@@ -94,8 +100,8 @@ abstract final class Vo2Trend {
   static const int minRunMs = 20 * 60 * 1000;
 
   /// [vo2] is the last measured figure. Fits speed against heart rate with
-  /// one shared slope and one level per period; the gap between the levels at
-  /// the mean heart rate is the change. The range resamples whole runs (km of
+  /// one shared slope and one level per period; the change is the difference
+  /// in running cost between the levels at the mean heart rate. The range resamples whole runs (km of
   /// one run share a day's heat, sleep and strap). [seed] keeps it the same
   /// on every call.
   static TrendResult compare(
@@ -127,7 +133,9 @@ abstract final class Vo2Trend {
     final r = [for (final run in recent) ...run.kms];
     double lowest(List<TrendKm> k) => k.map((e) => e.hr).reduce(math.min);
     double highest(List<TrendKm> k) => k.map((e) => e.hr).reduce(math.max);
-    if (math.max(lowest(b), lowest(r)) > math.min(highest(b), highest(r))) {
+    final overlap =
+        math.min(highest(b), highest(r)) - math.max(lowest(b), lowest(r));
+    if (overlap < 0) {
       return none('the two periods share no heart rate range');
     }
     var sum = 0.0;
@@ -161,6 +169,7 @@ abstract final class Vo2Trend {
       low: low,
       high: high,
       slowerWithHr: fit.$2 < 0,
+      hrOverlap: overlap,
       verdict: low > 0 && change >= minChange
           ? TrendVerdict.up
           : high < 0 && change <= -minChange
@@ -169,7 +178,13 @@ abstract final class Vo2Trend {
     );
   }
 
-  /// (fractional change in speed at [atHr], shared slope), or null.
+  /// The oxygen cost of running at [mps] (Daniels-Gilbert, ml/kg/min).
+  static double cost(double mps) {
+    final v = 60 * mps;
+    return -4.60 + 0.182258 * v + 0.000104 * v * v;
+  }
+
+  /// (fractional change in running cost at [atHr], shared slope), or null.
   static (double, double)? _fit(
     List<TrendKm> base,
     List<TrendKm> recent,
@@ -197,7 +212,8 @@ abstract final class Vo2Trend {
     final slope = sxy / sxx;
     final was = bv + slope * (atHr - bh);
     final now = rv + slope * (atHr - rh);
-    return was <= 0 ? null : (now / was - 1, slope);
+    if (was <= 0 || cost(was) <= 0) return null;
+    return (cost(now) / cost(was) - 1, slope);
   }
 
   /// The run's eligible km: from km 2 (warm-up off), mean heart rate
@@ -363,7 +379,7 @@ class Vo2Backtest {
           run,
           maxHr: maxHr.toDouble(),
           slowdown: a.weather?.heat?.fraction,
-          goal: _isGoal(a) ? a.session!.workSteps.single : null,
+          goal: _goalStep(run),
         );
         if (kms.isEmpty) {
           skip('no km at 65-85% of max HR after the first');
@@ -400,6 +416,16 @@ class Vo2Backtest {
       a.session?.isGoal == true &&
       a.session!.workSteps.length == 1;
 
+  /// The recorded goal's one step. Read from the file, so a goal run later
+  /// re-tagged as Free still stops counting at its goal. (A file cannot hold
+  /// a session on a run recorded as Free.)
+  static SessionStep? _goalStep(RunFile run) {
+    final s = run.session;
+    return s != null && s.isGoal && s.workSteps.length == 1
+        ? s.workSteps.single
+        : null;
+  }
+
   static TrendWeek _week(
     DateTime date,
     List<LiveCandidate> candidates,
@@ -425,12 +451,13 @@ class Vo2Backtest {
         if (!r.date.isBefore(from) && r.date.isBefore(to)) r,
     ];
     final mid = date.subtract(period);
+    // Both modes count a run up to and including [date].
+    final end = date.add(const Duration(seconds: 1));
     return TrendWeek(
       date: date,
       rolling: Vo2Trend.compare(
         between(mid.subtract(period), mid),
-        // Up to and including [date].
-        between(mid, date.add(const Duration(seconds: 1))),
+        between(mid, end),
         vo2: hero.vo2,
       ),
       vo2: hero.vo2,
@@ -441,7 +468,7 @@ class Vo2Backtest {
       result: recentFrom.isBefore(date)
           ? Vo2Trend.compare(
               between(baseFrom, baseTo),
-              between(recentFrom, date),
+              between(recentFrom, end),
               vo2: hero.vo2,
             )
           : null,
@@ -578,6 +605,13 @@ class Vo2Backtest {
       if (whyA != null) out.writeln('  A: $whyA.');
       if (b.reason != null) out.writeln('  B: ${b.reason}.');
       for (final (name, r) in [('A', a), ('B', b)]) {
+        final overlap = r?.hrOverlap;
+        if (overlap != null && overlap < Vo2Trend.thinOverlapBpm) {
+          out.writeln(
+            '  $name caution: the periods share only ${overlap.round()} bpm '
+            'of heart rate range.',
+          );
+        }
         if (r != null && r.slowerWithHr) {
           out.writeln(
             '  $name caution: pace got slower as heart rate rose in these km.',

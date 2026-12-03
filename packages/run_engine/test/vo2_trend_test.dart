@@ -20,10 +20,12 @@ void main() {
 
   group('compare', () {
     test('faster at the same heart rate is up, by about the cost change', () {
-      // +0.15 m/s on about 2.8 m/s is 5%, about 2.4 points of VO2 45.
+      // +0.15 m/s on about 2.8 m/s is about 6.4% more running cost, about
+      // 2.9 points of VO2 45.
       final r = Vo2Trend.compare(period(0), period(0.15), vo2: 45);
       expect(r.verdict, TrendVerdict.up);
-      expect(r.change, closeTo(2.4, 0.3));
+      expect(r.change, closeTo(2.9, 0.3));
+      expect(r.hrOverlap, greaterThan(Vo2Trend.thinOverlapBpm));
       expect(r.low, greaterThan(0));
       expect(r.high, greaterThanOrEqualTo(r.change! - 0.01));
       expect((r.baseRuns, r.baseKm, r.recentRuns, r.recentKm), (4, 20, 4, 20));
@@ -71,6 +73,7 @@ void main() {
     int seconds = 30 * 60,
     RunMode mode = RunMode.free,
     List<Span> pauses = const [],
+    SessionSpec? session,
   }) => RunFile(
     id: id,
     device: 'test',
@@ -79,6 +82,7 @@ void main() {
     end: start.add(Duration(seconds: seconds)),
     tz: 'UTC',
     mode: mode,
+    session: session,
     units: Units.km,
     laps: const [],
     pauses: pauses,
@@ -143,6 +147,52 @@ void main() {
       );
       expect(kms.first.speedMps, closeTo(3 / 0.95, 0.01));
     });
+  });
+
+  test('a recorded goal run counts up to its goal, re-tagged or not', () {
+    final now = DateTime.utc(2026, 9, 20, 6);
+    const id = '00000000-0000-4000-8000-0000000000aa';
+    final hard = RunBundle(
+      run: road(
+        '00000000-0000-4000-8000-0000000000bb',
+        now.subtract(const Duration(days: 30)),
+        mps: 3.6,
+        hr: 172,
+      ),
+    );
+    final goal = road(
+      id,
+      now.subtract(const Duration(days: 2)),
+      mps: 3,
+      hr: 145,
+      mode: RunMode.intervals,
+      session: SessionSpec.goalDistance(3000, '3K'),
+    );
+    for (final sidecar in [
+      null,
+      RunSidecar(runId: id, runTypeOverride: RunMode.free),
+    ]) {
+      final back = Vo2Backtest.of(
+        [hard, RunBundle(run: goal, sidecar: sidecar)],
+        maxHr: 190,
+        now: now,
+      );
+      // 5.4 km recorded, 3 km goal: km 2 and 3 only.
+      expect(back.used, 1);
+      expect(back.weeks.last.rolling!.recentKm, 2);
+    }
+  });
+
+  test('thin heart rate overlap is noted', () {
+    List<TrendRun> at(double hr) => [
+      for (var i = 0; i < 4; i++)
+        TrendRun(DateTime(2026, 9, 1 + i), [
+          for (var k = 0; k < 5; k++) TrendKm(hr + k * 3, 2.8 + k * 0.06),
+        ]),
+    ];
+    // 140-152 against 148-160: 4 bpm shared.
+    final r = Vo2Trend.compare(at(140), at(148), vo2: 45);
+    expect(r.hrOverlap, 4);
   });
 
   group('weekly backtest', () {
