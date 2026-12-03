@@ -30,6 +30,7 @@ class BoardInput {
     this.trailDistanceM,
     this.trailMovingMs,
     this.runDistanceM = 0,
+    this.onBelt = false,
   });
 
   final String runId;
@@ -90,6 +91,9 @@ class BoardInput {
   /// The run's recorded distance, for telling the runner why a long run did
   /// not count ([EffortNote]); 0 when unknown.
   final double runDistanceM;
+
+  /// Run on a treadmill: a free treadmill run, or a session on the belt.
+  final bool onBelt;
 
   /// True Pace factors for a stretch of this run with its own hills factor.
   TruePaceFactors factorsFor([double? grade]) => TruePace.factors(

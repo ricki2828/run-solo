@@ -436,21 +436,26 @@ void main() {
       expect(FitnessHero.of([easyHr], now: now, hr: EffortHr.none), isNull);
     });
 
-    LiveCandidate trailRun(List<HrSpan> spans, {int days = 3}) => LiveCandidate(
-      BoardInput(
-        runId: 'trail',
-        date: daysAgo(days).toUtc(),
-        mode: RunMode.trail,
-        trailDistanceM: 8000,
-        trailMovingMs: 52 * 60 * 1000,
-        gradeFactor: 0.88,
-      ),
-      RunDerived(
-        // As written in production: a Trail run has no from-start splits.
-        bestEfforts: const RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
-        live: LiveFigures(wholeHr: spans),
-      ),
-    );
+    LiveCandidate trailRun(List<HrSpan> spans, {int days = 3, double km = 8}) =>
+        LiveCandidate(
+          BoardInput(
+            runId: 'trail',
+            runDistanceM: km * 1000,
+            date: daysAgo(days).toUtc(),
+            mode: RunMode.trail,
+            trailDistanceM: 8000,
+            trailMovingMs: 52 * 60 * 1000,
+            gradeFactor: 0.88,
+          ),
+          RunDerived(
+            // As written in production: a Trail run has no from-start splits.
+            bestEfforts: const RunBestEfforts(
+              efforts: {},
+              fromStartSplitsMs: [],
+            ),
+            live: LiveFigures(wholeHr: spans),
+          ),
+        );
 
     test('a newer hard trail run never sets VO2: the road reading stays', () {
       // The shape of a real barometer trail run: one lap, hard strap HR.
@@ -480,6 +485,46 @@ void main() {
         },
       );
       expect(FitnessHero.of([belt], now: now, hr: hr), isNull);
+    });
+
+    LiveCandidate belt(String id, RunMode mode, {double metres = 5000}) =>
+        LiveCandidate(
+          BoardInput(
+            runId: id,
+            date: daysAgo(3).toUtc(),
+            mode: mode,
+            runDistanceM: metres,
+            onBelt: true,
+          ),
+          RunDerived(
+            bestEfforts: RunBestEfforts(
+              efforts: {
+                BestEffortDistance.k5: be(BestEffortDistance.k5, 1300, hr: 175),
+              },
+              fromStartSplitsMs: const [],
+            ),
+          ),
+        );
+
+    test('a goal or interval session on the belt gives no VO2 input', () {
+      final runs = [
+        belt('goal', RunMode.intervals),
+        belt('reps', RunMode.intervals),
+      ];
+      expect(FitnessHero.qualifyingInputs(runs, hr: hr), isEmpty);
+      expect(FitnessHero.of(runs, now: now, hr: hr), isNull);
+    });
+
+    test('a trail or treadmill run of 3 km or more says why VO2 stayed', () {
+      final notes = FitnessHero.gateNotes([
+        trailRun([const HrSpan(172, 52 * 60 * 1000)], km: 8),
+        belt('belt', RunMode.treadmill),
+        belt('short', RunMode.treadmill, metres: 2000),
+      ], hr: hr);
+      expect(notes, {
+        'trail': 'Trail run: not used for VO2',
+        'belt': 'Treadmill: not used for VO2',
+      });
     });
 
     test('HR over under 80% of the run is judged as no HR', () {
