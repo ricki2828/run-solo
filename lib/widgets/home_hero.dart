@@ -36,7 +36,15 @@ String heroCase(String s) => s
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
 
 class HomeHero extends StatefulWidget {
-  const HomeHero({super.key, required this.pages, required this.footer});
+  const HomeHero({
+    super.key,
+    required this.pages,
+    required this.footer,
+    this.active = true,
+  });
+
+  /// False while Home is not the tab showing.
+  final bool active;
 
   /// Only pages with something real to show; never empty.
   final List<HeroPage> pages;
@@ -48,7 +56,12 @@ class HomeHero extends StatefulWidget {
   State<HomeHero> createState() => _HomeHeroState();
 }
 
-class _HomeHeroState extends State<HomeHero> {
+class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
+  /// Nothing turns while nobody can see it: another tab, a screen on top,
+  /// or the app in the background.
+  bool _covered = false;
+  bool _background = false;
+
   /// The page showing, by id: pages arrive as their data loads, and the one
   /// being read must not change under the runner.
   String? _id;
@@ -60,13 +73,32 @@ class _HomeHeroState extends State<HomeHero> {
     return i < 0 ? 0 : i;
   }
 
-  bool get _rotates => !_still && widget.pages.length > 1;
+  bool get _rotates =>
+      !_still &&
+      widget.active &&
+      !_covered &&
+      !_background &&
+      widget.pages.length > 1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _background = state != AppLifecycleState.resumed;
+    // Back again: a full wait before the first turn.
+    _arm();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The in-app "Reduced motion" setting arrives here too (main.dart).
     _still = MediaQuery.disableAnimationsOf(context);
+    _covered = !(ModalRoute.of(context)?.isCurrent ?? true);
     _arm();
   }
 
@@ -84,6 +116,7 @@ class _HomeHeroState extends State<HomeHero> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }

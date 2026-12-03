@@ -49,7 +49,11 @@ class HomeScreen extends StatefulWidget {
     this.onShowProgress,
     this.snapshot,
     this.onOpenStory,
+    this.active = true,
   });
+
+  /// False while the shell shows another tab: the hero stops turning.
+  final bool active;
 
   /// Injected for tests and goldens; defaults to [buildProgressSnapshot] over
   /// the runs Home loaded.
@@ -382,12 +386,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  static String _laneName(engine.IdentityLane l) => switch (l) {
-    engine.IdentityLane.aerobic => 'Aerobic',
-    engine.IdentityLane.speed => 'Speed',
-    engine.IdentityLane.mid => 'Mid',
-    engine.IdentityLane.long => 'Long',
-  };
+  /// As the lane blocks below spell it.
+  static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
 
   /// The hero's pages, each only when it has something real: the next
   /// session (always), the last run, a summary of the lanes, the race
@@ -634,6 +634,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           FutureBuilder<engine.HomeEstimates?>(
                             future: _estimates,
                             builder: (context, estimates) => HomeHero(
+                              active: widget.active,
                               pages: _heroPages(
                                 nextTitle: hardPick
                                     ? 'Easy run'

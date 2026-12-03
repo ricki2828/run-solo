@@ -56,4 +56,11 @@ void main() {
     await swipeHero(tester);
     await golden(tester, 'home_hero_lanes_text13');
   });
+
+  testWidgets('home hero: a lane still to unlock', (tester) async {
+    await pumpHome(tester, heroServices(reducedMotion: true, lockedLane: true));
+    await swipeHero(tester);
+    await swipeHero(tester);
+    await golden(tester, 'home_hero_lanes_locked');
+  });
 }

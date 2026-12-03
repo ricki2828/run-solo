@@ -89,6 +89,7 @@ class _ShellScreenState extends State<ShellScreen> {
           children: [
             HomeScreen(
               now: widget.now,
+              active: _tab == AppTab.home,
               onShowHistory: () => setState(() => _tab = AppTab.history),
               onShowProgress: () => setState(() => _tab = AppTab.trend),
             ),

@@ -54,6 +54,64 @@ void main() {
     expect(find.text('YOUR STRONGEST LANE'), findsOneWidget);
   });
 
+  testWidgets('no rotation while another tab is showing', (tester) async {
+    await pumpHome(tester, heroServices());
+    await tester.tap(find.text('SETTINGS'));
+    await pumpTimes(tester, 4);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.tap(find.text('HOME'));
+    await pumpTimes(tester, 4);
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+    // And it resumes.
+    await tester.pump(const Duration(milliseconds: 3100));
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+  });
+
+  testWidgets('no rotation under a screen on top', (tester) async {
+    await pumpHome(tester, heroServices());
+    await tester.tap(find.text('Change'));
+    await pumpTimes(tester, 4);
+    await settleAnimations(tester);
+    await tester.pump(const Duration(seconds: 10));
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await pumpTimes(tester, 4);
+    await settleAnimations(tester);
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 3100));
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+  });
+
+  testWidgets('no rotation while the app is in the background', (tester) async {
+    await pumpHome(tester, heroServices());
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(seconds: 10));
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await pumpTimes(tester, 4);
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 3100));
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+  });
+
+  testWidgets('the lanes page says what unlocks next', (tester) async {
+    await pumpHome(tester, heroServices(reducedMotion: true, lockedLane: true));
+    await swipeHero(tester);
+    await swipeHero(tester);
+    expect(find.text('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(find.textContaining('Unlock LONG: 15K+'), findsOneWidget);
+  });
+
   testWidgets('reduced motion: no rotation, swiping still works', (
     tester,
   ) async {

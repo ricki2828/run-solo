@@ -11,8 +11,11 @@ import 'package:run_solo/state/settings.dart';
 import '../helpers.dart';
 
 /// A runner with something for every hero page: a last run, scored lanes and
-/// race estimates.
-AppServices heroServices({bool reducedMotion = false}) {
+/// race estimates. [lockedLane]: no long run, so a lane is still to unlock.
+AppServices heroServices({
+  bool reducedMotion = false,
+  bool lockedLane = false,
+}) {
   final derived = engine.RunBestEfforts(
     efforts: {
       engine.BestEffortDistance.k5: engine.BestEffort(
@@ -25,8 +28,8 @@ AppServices heroServices({bool reducedMotion = false}) {
       ),
     },
     fromStartSplitsMs: const [],
-    wholeRunM: 16000,
-    wholeRunMs: 4800000,
+    wholeRunM: lockedLane ? 5000 : 16000,
+    wholeRunMs: lockedLane ? 1500000 : 4800000,
   );
   engine.LiveCandidate candidate(String id, engine.RunMode mode) =>
       engine.LiveCandidate(
@@ -63,7 +66,7 @@ AppServices heroServices({bool reducedMotion = false}) {
     ],
     live: LiveContextSource.prepared([
       candidate('interval', engine.RunMode.intervals),
-      candidate('long', engine.RunMode.free),
+      if (!lockedLane) candidate('long', engine.RunMode.free),
     ], now: now),
     settings: AppSettings(
       onboardingDone: true,
