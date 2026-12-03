@@ -4,6 +4,7 @@ import '../model/session_spec.dart';
 import 'block_plan.dart';
 import 'run_identity.dart';
 import 'effort_gate.dart';
+import 'effort_note.dart';
 import 'event_names.dart';
 import 'live_plan.dart';
 import 'predictor.dart';
@@ -182,9 +183,10 @@ class FitnessHero {
   ];
 
   /// The run-detail line for each run whose every VO2 reading failed the
-  /// effort gate: "Easy effort: not used for VO2", or "No heart rate: not
-  /// used for VO2 yet" when it had no HR and no hard reading to compare
-  /// with. Runs that counted, and Cooper tests, are absent.
+  /// effort gate: "Easy effort: not used for VO2" only when its heart rate
+  /// says so. Without that it is "slower than a recent hard run", or "No
+  /// heart rate: not used for VO2 yet" with no hard reading to compare with.
+  /// Runs that counted, and Cooper tests, are absent.
   static Map<String, String> gateNotes(
     Iterable<LiveCandidate> runs, {
     required EffortHr hr,
@@ -194,13 +196,33 @@ class FitnessHero {
       for (final id in r.offered.difference(r.counted))
         id: !hr.usable && r.withHr.contains(id)
             ? needMaxHrNote
-            : r.noReference.contains(id) && !r.easy.contains(id)
-            ? noHrNote
-            : easyNote,
+            : r.easy.contains(id)
+            ? easyNote
+            : r.slower.contains(id)
+            ? slowerNote
+            : noHrNote,
+    };
+  }
+
+  /// The runs the lines may call "easy": left out by the gate on their own
+  /// heart rate (never a run without HR), and not the run whose [EffortNote]
+  /// already says why it did not count (paused, GPS dropped).
+  static Set<String> easyRunIds(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    required EffortHr hr,
+  }) {
+    final r = _observations(runs, EventNames.generic, hr);
+    final noted = EffortNote.latest(runs, now: now)?.runId;
+    return {
+      for (final id in r.easy.difference(r.counted))
+        if (id != noted) id,
     };
   }
 
   static const String easyNote = 'Easy effort: not used for VO2';
+  static const String slowerNote =
+      'Slower than a recent hard run: not used for VO2';
   static const String noHrNote = 'No heart rate: not used for VO2 yet';
   static const String needMaxHrNote =
       'Add your age or max HR to use heart rate for VO2';
@@ -210,7 +232,7 @@ class FitnessHero {
     Set<String> offered,
     Set<String> counted,
     Set<String> easy,
-    Set<String> noReference,
+    Set<String> slower,
     Set<String> withHr,
   })
   _observations(Iterable<LiveCandidate> runs, EventNames names, EffortHr hr) {
@@ -264,15 +286,17 @@ class FitnessHero {
     }
     final verdicts = VoEffortGate.judge(out, hr);
     final kept = <_Obs>[];
-    final easy = <String>{}, noRef = <String>{};
+    // Left out as easy by HR, or (no HR) as slower than a recent hard one.
+    final easy = <String>{}, slower = <String>{};
     for (var i = 0; i < out.length; i++) {
       switch (verdicts[i]) {
         case EffortVerdict.counts:
           kept.add(out[i]);
         case EffortVerdict.easy:
-          easy.add(out[i].runId);
+          final byHr = VoEffortGate.hardByHr(out[i], hr) != null;
+          (byHr ? easy : slower).add(out[i].runId);
         case EffortVerdict.noReference:
-          noRef.add(out[i].runId);
+          break;
       }
     }
     return (
@@ -280,7 +304,7 @@ class FitnessHero {
       offered: offered,
       counted: {for (final o in kept) o.runId},
       easy: easy,
-      noReference: noRef,
+      slower: slower,
       withHr: {
         for (final o in out)
           if (!o.cooper && (o.avgHr != null || o.hrSpans.isNotEmpty)) o.runId,

@@ -246,10 +246,23 @@ class HomeEstimates {
   static const String emptyLine =
       'Run 3 km or more to see your estimated times.';
 
-  /// Newer runs were easy efforts, so they did not move the times.
-  static String easyStaleLine(int weeks) =>
-      'Easy runs do not count. Run 3 km or more at a hard effort to refresh '
-      'your estimated times. The last one was $weeks weeks ago.';
+  /// Newer runs were easy efforts, so they did not move the times. [asOf] is
+  /// the run the times come from.
+  static String easyStaleLine(DateTime asOf, DateTime now) {
+    final days = now.difference(asOf).inDays;
+    final age = days < 7
+        ? 'this week'
+        : days < 14
+        ? '1 week ago'
+        : FitnessHero.ageText(asOf, now);
+    return 'Easy runs do not count. Run 3 km or more at a hard effort to '
+        'refresh your estimated times. The last one was $age.';
+  }
+
+  /// Nothing counted, and no run can fairly be called easy (no HR, or a
+  /// pause or gap the note explains).
+  static const String hardEmptyLine =
+      'Run 3 km or more at a hard effort to see your estimated times.';
 
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =
@@ -308,25 +321,34 @@ class HomeEstimates {
         if (rows.isNotEmpty) {
           // The latest reading is the newest that counted, so anything run
           // after it was left out by the effort gate.
+          final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);
           final easyAfter = predictionInputsOf(runs).any(
             (i) =>
-                i.distanceM >= Predictor.minInputM && i.date.isAfter(hero.asOf),
+                easyIds.contains(i.runId) &&
+                i.distanceM >= Predictor.minInputM &&
+                i.date.isAfter(hero.asOf),
           );
-          final weeks = now.difference(hero.asOf).inDays ~/ 7;
           return HomeEstimates._(
             rows: rows,
             sourceLines: [
               'From your ${hero.carriedFrom(now)}',
-              if (easyAfter) easyStaleLine(weeks),
+              if (easyAfter) easyStaleLine(hero.asOf, now),
               if (note != null && note.date.isAfter(hero.asOf)) '${note.line}.',
             ],
           );
         }
       }
       // Runs that only the effort gate left out say so, not "run 3 km".
-      final easy = predictionInputsOf(runs)
-          .any((i) => i.distanceM >= Predictor.minInputM);
-      final empty = easy ? easyEmptyLine : emptyLine;
+      final long = [
+        for (final i in predictionInputsOf(runs))
+          if (i.distanceM >= Predictor.minInputM) i.runId,
+      ];
+      final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);
+      final empty = long.isEmpty
+          ? emptyLine
+          : long.any(easyIds.contains)
+          ? easyEmptyLine
+          : hardEmptyLine;
       return HomeEstimates._(
         message: note == null ? empty : '${note.line}. $empty',
       );
