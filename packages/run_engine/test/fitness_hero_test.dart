@@ -462,6 +462,14 @@ void main() {
       expect(FitnessHero.of([trail], now: now, hr: hr), isNull);
     });
 
+    test('with both, an old road reading is kept over a recent trail run', () {
+      final road = fiveK('road', 100, 1500, hr: 175);
+      final trail = trailRun([const HrSpan(172, 52 * 60 * 1000)]);
+      final hero = FitnessHero.latest([road, trail], now: now, hr: hr)!;
+      expect(hero.sourceLabel, '5K');
+      expect(hero.asOf.day, road.input.date.day);
+    });
+
     test('a treadmill run never sets VO2, even with 5K figures', () {
       final belt = run(
         'belt',
