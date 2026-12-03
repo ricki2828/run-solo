@@ -338,6 +338,22 @@ void main() {
       expect(r.reason, 'LONG needs a 15K+ run to count.');
     });
 
+    test('with an earlier 4x4, AEROBIC missing never says first 4x4', () {
+      final s = {...all()}..remove(engine.IdentityLane.aerobic);
+      final r = rec(s, [
+        run('old', 47, template: engine.SessionSpec.norwegian4x4Id),
+      ]);
+      expect(r.lane, engine.IdentityLane.aerobic);
+      expect(r.reason, isNot(contains('first')));
+      expect(r.reason, 'A 12-minute test or a hard 5K sets AEROBIC.');
+    });
+
+    test('with no 4x4 ever, AEROBIC still says first Norwegian 4x4', () {
+      final s = {...all()}..remove(engine.IdentityLane.aerobic);
+      final r = rec(s, [run('free', 47)]);
+      expect(r.reason, 'Your first Norwegian 4x4 sets AEROBIC.');
+    });
+
     test('a missing MID says why the latest run did not count', () {
       final s = {...all()}..remove(engine.IdentityLane.mid);
       const why = "Your 5K on 20 Oct didn't count: paused at 3.2 km";
