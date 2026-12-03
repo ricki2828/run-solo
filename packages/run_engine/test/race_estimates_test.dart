@@ -87,6 +87,41 @@ void main() {
     expect(paces.sourceLine, endsWith('8 weeks ago'));
   });
 
+  test('AEROBIC and the VO2 card: same when old, a line when they differ', () {
+    LiveCandidate cooper(String id, int days, double vo2) => LiveCandidate(
+      BoardInput(
+        runId: id,
+        date: daysAgo(days).toUtc(),
+        mode: RunMode.cooper,
+        comparisonKey: ComparisonKey.cooper,
+        cooperVo2: vo2,
+      ),
+      const RunDerived(
+        bestEfforts: RunBestEfforts(
+          efforts: {},
+          fromStartSplitsMs: [],
+          wholeRunM: 2800,
+          wholeRunMs: 720000,
+        ),
+        live: LiveFigures(kmHr: []),
+      ),
+    );
+    const hr = EffortHr(190);
+    final old = [cooper('best', 65, 50), cooper('last', 60, 45)];
+    final stale = IdentityScores.of(old, now: now, hr: hr);
+    final card = RaceEstimates.of(old, now: now, hr: hr);
+    expect(stale[IdentityLane.aerobic]!.vdot, 45);
+    expect(card.vo2!.vo2, 45);
+    expect(card.aerobicNote, isNull);
+
+    final recent = [cooper('best', 10, 50), cooper('last', 5, 45)];
+    final fresh = IdentityScores.of(recent, now: now, hr: hr);
+    final both = RaceEstimates.of(recent, now: now, hr: hr);
+    expect(fresh[IdentityLane.aerobic]!.vdot, 50);
+    expect(both.vo2!.vo2, 45);
+    expect(both.aerobicNote, RaceEstimates.aerobicBestLine);
+  });
+
   test('a 5K gives 5K and 10K, says why there is no half or marathon', () {
     final r = RaceEstimates.of([fiveK], now: now, hr: const EffortHr(190));
     expect(r.row('5K').time, '24:30');

@@ -42,7 +42,7 @@ class FitnessHero {
     this.stale = false,
   });
 
-  /// From [lastKnown]: older than the window.
+  /// From [latest]: older than the window.
   final bool stale;
 
   /// The headline estimate, ml/kg/min, one decimal when shown.
@@ -107,36 +107,6 @@ class FitnessHero {
     );
   }
 
-  /// For when [of] has nothing in its window: the best qualifying reading of
-  /// the last window that had one, so old evidence is kept, not thrown away.
-  /// Null only when no reading has ever qualified. No delta or sparkline.
-  /// Targets and race estimates do not read this.
-  static FitnessHero? lastKnown(
-    Iterable<LiveCandidate> runs, {
-    required DateTime now,
-    EventNames names = EventNames.generic,
-    required EffortHr hr,
-  }) {
-    final obs = [
-      for (final o in _observations(runs, names, hr).obs)
-        if (o.date.isBefore(now)) o,
-    ];
-    if (obs.isEmpty) return null;
-    final last = obs.last.date;
-    final hero = _best(
-      obs,
-      last.subtract(const Duration(days: windowDays)),
-      now,
-    )!;
-    return FitnessHero._(
-      vo2: hero.vo2,
-      asOf: hero.date,
-      sourceLabel: hero.label,
-      runId: hero.runId,
-      stale: true,
-    );
-  }
-
   /// The VO2 figure to carry (the race times card, the Home line, the
   /// server): the most recent qualifying observation, a Cooper test or a hard
   /// effort, however old; one run's best when it offers several. Not the best
@@ -162,7 +132,10 @@ class FitnessHero {
       asOf: hero.date,
       sourceLabel: hero.label,
       runId: hero.runId,
-      stale: now.difference(hero.date).inDays > windowDays,
+      // The same edge [of] uses: stale means [of] would not see it.
+      stale: hero.date.isBefore(
+        now.subtract(const Duration(days: windowDays)),
+      ),
     );
   }
 

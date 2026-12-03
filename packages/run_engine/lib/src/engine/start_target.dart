@@ -246,6 +246,11 @@ class HomeEstimates {
   static const String emptyLine =
       'Run 3 km or more to see your estimated times.';
 
+  /// Newer runs were easy efforts, so they did not move the times.
+  static String easyStaleLine(int weeks) =>
+      'Easy runs do not count. Run 3 km or more at a hard effort to refresh '
+      'your estimated times. The last one was $weeks weeks ago.';
+
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =
       'Easy runs do not count. Run 3 km or more at a hard effort to see '
@@ -301,10 +306,18 @@ class HomeEstimates {
           );
         }
         if (rows.isNotEmpty) {
+          // The latest reading is the newest that counted, so anything run
+          // after it was left out by the effort gate.
+          final easyAfter = predictionInputsOf(runs).any(
+            (i) =>
+                i.distanceM >= Predictor.minInputM && i.date.isAfter(hero.asOf),
+          );
+          final weeks = now.difference(hero.asOf).inDays ~/ 7;
           return HomeEstimates._(
             rows: rows,
             sourceLines: [
               'From your ${hero.carriedFrom(now)}',
+              if (easyAfter) easyStaleLine(weeks),
               if (note != null && note.date.isAfter(hero.asOf)) '${note.line}.',
             ],
           );

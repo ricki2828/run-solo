@@ -83,7 +83,7 @@ abstract final class IdentityScores {
     final out = <IdentityLane, IdentityScore>{};
     final all = runs.toList();
     final fresh = hero ?? FitnessHero.of(all, now: now, hr: hr);
-    final aerobic = fresh ?? FitnessHero.lastKnown(all, now: now, hr: hr);
+    final aerobic = fresh ?? FitnessHero.latest(all, now: now, hr: hr);
     if (aerobic != null) {
       out[IdentityLane.aerobic] = IdentityScore(
         lane: IdentityLane.aerobic,

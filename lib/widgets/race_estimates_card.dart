@@ -82,6 +82,11 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
               '${e.vo2Age == null ? '' : ' · ${e.vo2Age}'}',
               style: RunSoloType.label13.copyWith(color: t.inkSecondary),
             ),
+            if (e.aerobicNote case final note?)
+              Text(
+                note,
+                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+              ),
           ],
           const SizedBox(height: Space.x8),
           InkWell(

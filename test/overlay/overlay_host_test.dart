@@ -295,7 +295,14 @@ void main() {
       // Nothing recent, and history not read yet, both arrive as null.
       await rig.host.syncVo2(null);
       await rig.host.syncVo2(null);
-      expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(2));
+      final bodies = [
+        for (final p in rig.server.to('PUT', '/v1/overlay/profile'))
+          jsonDecode(utf8.decode(p.body!)) as Map,
+      ];
+      final value = bodies.indexWhere((b) => b['vo2'] != null);
+      expect(value, isNonNegative);
+      // Nothing after the value: in particular no clear.
+      expect(bodies.sublist(value + 1), isEmpty);
     });
 
     test('a 60-day-old last effort is sent with its own date', () async {

@@ -52,7 +52,19 @@ class RaceEstimateRow {
 /// exponents the Goal target uses beyond 10 km ([GoalTarget.exponentsFor]),
 /// so the three screens never disagree. VO2 is the fitness hero's.
 class RaceEstimates {
-  const RaceEstimates._({required this.rows, this.vo2, this.vo2Age});
+  const RaceEstimates._({
+    required this.rows,
+    this.vo2,
+    this.vo2Age,
+    this.aerobicNote,
+  });
+
+  /// Set when [vo2] is not the figure the AEROBIC score is built on (the
+  /// best of the window against the latest reading).
+  final String? aerobicNote;
+
+  static const String aerobicBestLine =
+      'Aerobic uses your best run in the last 6 weeks.';
 
   /// The age of a [vo2] older than the window ("10 weeks ago"), else null.
   final String? vo2Age;
@@ -227,8 +239,15 @@ class RaceEstimates {
       );
     }
 
+    final best = FitnessHero.of(runs, now: now, names: names, hr: hr);
     return RaceEstimates._(
       vo2: reading,
+      aerobicNote:
+          best == null ||
+              reading == null ||
+              (best.vo2 - reading.vo2).abs() < 0.05
+          ? null
+          : aerobicBestLine,
       vo2Age: reading == null || !reading.stale
           ? null
           : FitnessHero.ageText(reading.asOf, now),
