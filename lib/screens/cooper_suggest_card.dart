@@ -31,7 +31,7 @@ String cooperEffectLine({
     return 'Your VO2 max would go from ${hero.vo2.round()} to $vo2.';
   }
   return 'It would count as VO2 max $vo2 '
-      '($distance, ${Fmt.dayDate(localStart)}).';
+      '($distance, ${Fmt.dayMonth(localStart)}).';
 }
 
 Future<void> _remember(BuildContext context, String runId) =>
@@ -77,10 +77,16 @@ class _CooperSuggestCardState extends State<CooperSuggestCard> {
       _busy = true;
       _failed = false;
     });
+    final id = widget.detail.run.id;
+    Future<void> remember() => services.settings.update(
+      (s) => s.copyWith(cooperAnswered: {...s.cooperAnswered, id}),
+    );
     try {
-      // Remembered first: "Not a test" afterwards must not ask again.
-      await _remember(context, widget.detail.run.id);
-      await services.history.setOverride(widget.detail.run.id, mode);
+      // "Not a test" is remembered first, so the question never flashes back.
+      // A Yes only once it is saved: a failed one must be asked again.
+      if (mode == null) await remember();
+      await services.history.setOverride(id, mode);
+      if (mode != null) await remember();
     } catch (e) {
       debugPrint('test re-tag failed ($e)');
       if (mounted) {
@@ -271,7 +277,7 @@ class _CooperHomeLineState extends State<CooperHomeLine> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '${Fmt.dayDate(run.localStart)} looks like a 12-minute test. '
+                '${Fmt.dayMonth(run.localStart)} looks like a 12-minute test. '
                 'Check it ›',
                 style: RunSoloType.body15.copyWith(color: t.inkPrimary),
               ),

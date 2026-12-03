@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/app/routes.dart';
+import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/cooper_suggest_card.dart';
+import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/settings.dart';
 
 import '../helpers.dart';
@@ -69,11 +71,38 @@ void main() {
     expect(find.byKey(const ValueKey('cooper-suggest')), findsNothing);
   });
 
+  testWidgets('a Yes that fails says so and is asked again', (tester) async {
+    final services = fakeServices(
+      history: _FailingStore(files: [short]),
+      settings: const AppSettings(onboardingDone: true),
+    );
+    await pumpApp(
+      tester,
+      services,
+      pushRoute: Routes.runDetail,
+      pushArguments: short.id,
+    );
+    await pumpTimes(tester, 8);
+    await tester.tap(find.byKey(const ValueKey('cooper-yes')));
+    await pumpTimes(tester, 8);
+    expect(find.text('Could not save that. Try again.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cooper-suggest')), findsOneWidget);
+    expect(services.settings.settings.cooperAnswered, isEmpty);
+  });
+
   test('the answer survives the settings round trip', () {
     final s = const AppSettings().copyWith(cooperAnswered: {'a', 'b'});
     expect(AppSettings.fromJson(s.toJson()).cooperAnswered, {'a', 'b'});
     expect(AppSettings.fromJson(const {}).cooperAnswered, isEmpty);
   });
+}
+
+class _FailingStore extends MemoryRunStore {
+  _FailingStore({super.files});
+
+  @override
+  Future<RunDetail> setOverride(String id, RecordMode? mode) =>
+      Future.error(StateError('disk full'));
 }
 
 engine.CooperResult? candidateOf(engine.RunFile run) =>
