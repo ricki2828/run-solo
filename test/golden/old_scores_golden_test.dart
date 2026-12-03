@@ -54,11 +54,7 @@ void main() {
     testWidgets('old scores: Home $age', (tester) async {
       await pumpApp(
         tester,
-        fakeServices(
-          runs: [run(days)],
-          live: cooper(days),
-          settings: settings,
-        ),
+        fakeServices(runs: [run(days)], live: cooper(days), settings: settings),
         home: HomeScreen(now: now),
       );
       tester.view.physicalSize = const Size(1080, 800 * 3);
@@ -83,6 +79,9 @@ void main() {
       tester.view.physicalSize = const Size(1080, 800 * 3);
       await pumpTimes(tester, 8);
       final card = find.byKey(const ValueKey('race-estimates'));
+      // Far down a lazy list: scroll until it is built.
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(card, 300, scrollable: list);
       await tester.ensureVisible(card);
       await pumpTimes(tester, 4);
       expect(tester.takeException(), isNull);
@@ -90,9 +89,11 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/old_scores_vo2_$age.png'),
       );
-      await tester.ensureVisible(find.text('HOW YOU COMPARE'));
+      final compare = find.text('HOW YOU COMPARE');
+      await tester.scrollUntilVisible(compare, 300, scrollable: list);
+      await tester.ensureVisible(compare);
       await pumpTimes(tester, 4);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.drag(list, const Offset(0, -400));
       await pumpTimes(tester, 4);
       await expectLater(
         find.byType(MaterialApp),
