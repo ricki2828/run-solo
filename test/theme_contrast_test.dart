@@ -19,7 +19,7 @@ double _ratio(Color a, Color b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/// The everyday light theme (brand build, 7-Oct-2026): body text 4.5:1,
+/// The light theme, now only the share card (brand build, 7-Oct-2026): body text 4.5:1,
 /// large text and run-type names 3:1, on the ground and the raised surface.
 void main() {
   const t = RunSoloTokens.light;
@@ -125,7 +125,7 @@ void main() {
   });
 
   test('primary button: white on ink is >= 4.5:1', () {
-    final scheme = runSoloTheme().colorScheme;
+    final scheme = runSoloTheme(brightness: Brightness.light).colorScheme;
     expect(scheme.primary, t.inkPrimary);
     expect(_ratio(scheme.onPrimary, scheme.primary), greaterThanOrEqualTo(4.5));
   });
@@ -152,9 +152,27 @@ void main() {
     }
   });
 
-  test('the recording theme stays dark', () {
-    final dark = runSoloTheme(brightness: Brightness.dark);
-    expect(dark.scaffoldBackgroundColor, RunSoloTokens.dark.bgBase);
-    expect(runSoloTheme().scaffoldBackgroundColor, t.bgBase);
+  test('dark quiet ink is real text: >= 4.5:1 on every dark surface', () {
+    const d = RunSoloTokens.dark;
+    for (final bg in [d.bgBase, d.bgRaised, d.bgSunken]) {
+      expect(_ratio(d.inkMuted, bg), greaterThanOrEqualTo(4.5), reason: '$bg');
+    }
+  });
+
+  test('disabled controls look off, and are not the quiet text ink', () {
+    const d = RunSoloTokens.dark;
+    expect(d.inkDisabled, isNot(d.inkMuted));
+    expect(
+      _ratio(d.inkDisabled, d.bgBase),
+      lessThan(_ratio(d.inkMuted, d.bgBase)),
+    );
+  });
+
+  test('the app theme is dark by default', () {
+    expect(runSoloTheme().scaffoldBackgroundColor, RunSoloTokens.dark.bgBase);
+    expect(
+      runSoloTheme(brightness: Brightness.light).scaffoldBackgroundColor,
+      t.bgBase,
+    );
   });
 }

@@ -10,8 +10,8 @@ import '../helpers.dart';
 import '../run_fixtures.dart';
 
 /// "Time in zone, in colour": on the real run detail screen (`detail`, the
-/// app's light theme) and the bare widget on the light theme. The detail
-/// goldens were named "dark" from when the app was dark only. PNGs come from
+/// app theme) and the bare widget. The detail
+/// goldens are named "dark", which the app is again. PNGs come from
 /// the CI goldens artifact like the others (see screens_golden_test.dart).
 Future<void> golden(WidgetTester tester, String name) async {
   final file = File('test/golden/goldens/$name.png');
@@ -88,7 +88,7 @@ void main() {
       await golden(tester, 'time_in_zone_no_hr_360x$h');
     });
 
-    testWidgets('time in zone, light, 360 x $h', (tester) async {
+    testWidgets('time in zone, bare, 360 x $h', (tester) async {
       await loadRunSoloFonts();
       tester.view.physicalSize = Size(360 * 3, h * 3.0);
       tester.view.devicePixelRatio = 3;
@@ -97,7 +97,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: runSoloTheme(brightness: Brightness.light),
+          theme: runSoloTheme(),
           home: const Scaffold(
             body: SafeArea(
               child: Padding(
@@ -112,7 +112,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await golden(tester, 'time_in_zone_light_360x$h');
+      await golden(tester, 'time_in_zone_bare_360x$h');
     });
   }
 }

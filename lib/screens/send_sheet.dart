@@ -292,7 +292,7 @@ class _Block extends StatelessWidget {
           Text(
             label,
             style: RunSoloType.body17.copyWith(
-              color: muted ? t.inkMuted : t.inkPrimary,
+              color: muted ? t.inkDisabled : t.inkPrimary,
             ),
           ),
           const SizedBox(height: Space.x4),

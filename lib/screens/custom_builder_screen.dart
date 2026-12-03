@@ -385,7 +385,7 @@ class _Segmented<T> extends StatelessWidget {
                             color: v == value
                                 ? t.bgBase
                                 : disabled.contains(v)
-                                ? t.inkMuted
+                                ? t.inkDisabled
                                 : t.inkPrimary,
                           ),
                         ),

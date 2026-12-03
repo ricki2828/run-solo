@@ -316,7 +316,7 @@ void main() {
         .toList();
     expect(shapes, hasLength(2));
     for (var i = 0; i < 2; i++) {
-      expect(shapes[i].color, runTypeColor(runs[i], RunSoloTokens.light));
+      expect(shapes[i].color, runTypeColor(runs[i], RunSoloTokens.dark));
     }
     expect(shapes[0].color, isNot(shapes[1].color));
   });
@@ -341,9 +341,9 @@ void main() {
     );
     await pumpApp(tester, services, home: HomeScreen(now: now));
     final expected = {
-      'Norwegian 4x4': RunSoloTokens.light.typeIntervals,
-      'Free run': RunSoloTokens.light.typeFree,
-      'Laps run': RunSoloTokens.light.typeLaps,
+      'Norwegian 4x4': RunSoloTokens.dark.typeIntervals,
+      'Free run': RunSoloTokens.dark.typeFree,
+      'Laps run': RunSoloTokens.dark.typeLaps,
     };
     for (final entry in expected.entries) {
       final rich = tester.widget<RichText>(cardTitle(entry.key));
@@ -356,7 +356,7 @@ void main() {
       });
       // The colour is on the session name only, never the time-of-day word.
       // (darkened to 4.5:1 for 19 sp text, same hue).
-      expect(colours[entry.key], RunSoloTokens.light.textOn(entry.value));
+      expect(colours[entry.key], RunSoloTokens.dark.textOn(entry.value));
       expect(colours.length, 2);
     }
   });

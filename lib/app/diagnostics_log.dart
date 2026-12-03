@@ -258,7 +258,7 @@ class CalmErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = RunSoloTokens.light;
+    final t = RunSoloTokens.dark;
     return LayoutBuilder(
       builder: (context, box) =>
           box.maxHeight < 200 || box.maxWidth < 200 ? _compact(t) : _full(t),

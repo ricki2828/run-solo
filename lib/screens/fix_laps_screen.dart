@@ -373,7 +373,7 @@ class _LapSheetState extends State<_LapSheet> {
                       label,
                       style: RunSoloType.body17.copyWith(
                         color: onTap == null
-                            ? t.inkMuted
+                            ? t.inkDisabled
                             : (color ?? t.inkPrimary),
                       ),
                     ),

@@ -582,7 +582,7 @@ class RunButton extends StatelessWidget {
             shape: shape,
             backgroundColor: t.bgRaised,
             foregroundColor: t.inkPrimary,
-            disabledForegroundColor: t.inkMuted,
+            disabledForegroundColor: t.inkDisabled,
             side: BorderSide(
               color: onPressed == null ? t.lineHair : t.inkPrimary,
               width: 2,
@@ -600,7 +600,7 @@ class RunButton extends StatelessWidget {
             shape: shape,
             backgroundColor: t.bgRaised,
             foregroundColor: t.inkPrimary,
-            disabledForegroundColor: t.inkMuted,
+            disabledForegroundColor: t.inkDisabled,
             side: BorderSide(color: t.lineHair, width: 2),
             textStyle: RunSoloType.heading19,
           ),
