@@ -136,6 +136,13 @@ class FitnessHero {
     );
   }
 
+  /// "10 weeks ago", "6 months ago": the age label on a [stale] reading.
+  static String ageText(DateTime asOf, DateTime now) {
+    final days = now.difference(asOf).inDays;
+    if (days < 182) return '${days ~/ 7} weeks ago';
+    return '${days ~/ 30} months ago';
+  }
+
   static _Obs? _best(List<_Obs> obs, DateTime from, DateTime to) {
     _Obs? best;
     for (final o in obs) {

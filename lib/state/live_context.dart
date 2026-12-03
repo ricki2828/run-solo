@@ -307,6 +307,18 @@ class LiveContextSource {
       ? null
       : engine.FitnessHero.of(_cached, now: now(), names: names, hr: _hr);
 
+  /// The VO2 figure to carry: [fitnessHero], else the last one that ever
+  /// qualified. Null only when none has, or never prepared.
+  engine.FitnessHero? vo2Hero() => _cachedVersion == null
+      ? null
+      : fitnessHero() ??
+            engine.FitnessHero.lastKnown(
+              _cached,
+              now: now(),
+              names: names,
+              hr: _hr,
+            );
+
   /// Four identity lanes from the same prepared index as the VO2 hero.
   Map<engine.IdentityLane, engine.IdentityScore> identityScores() =>
       _cachedVersion == null

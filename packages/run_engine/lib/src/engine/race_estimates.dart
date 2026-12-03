@@ -52,7 +52,10 @@ class RaceEstimateRow {
 /// exponents the Goal target uses beyond 10 km ([GoalTarget.exponentsFor]),
 /// so the three screens never disagree. VO2 is the fitness hero's.
 class RaceEstimates {
-  const RaceEstimates._({required this.rows, this.vo2});
+  const RaceEstimates._({required this.rows, this.vo2, this.vo2Age});
+
+  /// The age of a [vo2] older than the window ("10 weeks ago"), else null.
+  final String? vo2Age;
 
   final List<RaceEstimateRow> rows;
   final FitnessHero? vo2;
@@ -198,16 +201,20 @@ class RaceEstimates {
       );
     }
 
+    final reading =
+        FitnessHero.of(runs, now: now, names: names, hr: hr) ??
+        FitnessHero.lastKnown(runs, now: now, names: names, hr: hr);
     return RaceEstimates._(
+      vo2: reading,
+      vo2Age: reading == null || !reading.stale
+          ? null
+          : FitnessHero.ageText(reading.asOf, now),
       rows: [
         short(PredictionTarget.k5, '5K'),
         short(PredictionTarget.k10, '10K'),
         long('Half', _halfM),
         long('Marathon', _marathonM),
       ],
-      vo2:
-          FitnessHero.of(runs, now: now, names: names, hr: hr) ??
-          FitnessHero.lastKnown(runs, now: now, names: names, hr: hr),
     );
   }
 
@@ -229,7 +236,10 @@ class RaceEstimates {
       for (final r in rows)
         if (r.hasTime && (r.label == 'Half' || r.label == 'Marathon'))
           '${r.label} ${r.time}',
-      ?(vo2 == null ? null : 'VO2 ${vo2!.vo2.round()}'),
+      ?(vo2 == null
+          ? null
+          : 'VO2 ${vo2!.vo2.round()}'
+                '${vo2Age == null ? '' : ' (${vo2Age!})'}'),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }

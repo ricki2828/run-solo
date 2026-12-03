@@ -76,7 +76,8 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
             ),
             Text(
               'From your ${vo2.sourceLabel} on ${vo2.asOf.day} '
-              '${_months[vo2.asOf.month - 1]}',
+              '${_months[vo2.asOf.month - 1]}'
+              '${e.vo2Age == null ? '' : ' · ${e.vo2Age}'}',
               style: RunSoloType.label13.copyWith(color: t.inkSecondary),
             ),
           ],

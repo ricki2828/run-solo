@@ -281,6 +281,20 @@ void main() {
       expect((last['vo2'] as Map)['method'], 'cooper');
     });
 
+    test('no figure never clears the server copy', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      await rig.host.sendVo2(
+        vo2: 48,
+        sourceLabel: 'Cooper test',
+        asOf: DateTime(2026, 9, 20),
+      );
+      // Nothing recent, and history not read yet, both arrive as null.
+      await rig.host.syncVo2(null);
+      await rig.host.syncVo2(null);
+      expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(1));
+    });
+
     test('a future date or an impossible value is not sent', () async {
       final rig = await overlayRig(switchedOn: true);
       addTearDown(rig.dispose);
