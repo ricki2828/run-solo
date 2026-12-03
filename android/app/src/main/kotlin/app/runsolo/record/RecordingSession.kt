@@ -940,7 +940,7 @@ class RecordingSession(
             cues.play(o.kind, words)
             writer.append(JournalLine.Cue(o.t, System.currentTimeMillis(), o.kind))
         }
-        // "spoken" arrives on main after this returns, so the last line is journaled as sent, held or toned.
+        // A line's final outcome comes when it ends, after this returns: journal what is still unfinished now.
         cues.noteUnfinished()
         journalVoice(t)
         RecorderEventBus.emit(StateEvent(state = app.runsolo.platform.RecorderState.FINALISING, runId = runId, phase = app.runsolo.platform.Phase.NONE))

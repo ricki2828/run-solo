@@ -6,9 +6,9 @@ package app.runsolo.record
  * fails to start, whose `speak` is refused, errors before it said a word, or never starts an utterance (a frozen engine
  * process) is re-created, with the unsaid lines put back at the front in their order. Lines older than [maxAgeMs]
  * ([boundaryMaxAgeMs] for a step boundary) are not said late: they are toned, or dropped when they have no tone. Every
- * line ends as one final outcome in [drainLog] (`spoken`, `cut:step`, `dropped:<why>`, `toned:<why>`; `held` on the
+ * line ends as one final outcome in [drainLog] (`spoken`, `cut:<why>`, `dropped:<why>`, `toned:<why>`; `held` on the
  * way), which the session journals so a silent run can be diagnosed afterwards. `spoken` is therefore logged when the
- * line ends, not when it starts: a line cut part way is `cut:step` instead.
+ * line ends, not when it starts: a line cut part way is `cut:<why>` instead.
  *
  * Every line the player counts in flight ends in exactly one [Action.Finish] or [Action.Tone], also across a re-create
  * (started lines are finished, unstarted ones re-queued), so the player's focus is always abandoned.
@@ -48,6 +48,12 @@ class SpeechQueue(
 
         /** When the engine started saying it (monotonic ms), for [watchdog]'s stuck-line cap. */
         var startedAt = 0L
+
+        /**
+         * Its outcome was already logged at run stop, while it was still being said. Nothing may drain the log after
+         * stop's drain (`journalVoice` in `RecordingSession.stop`): a later `spoken` would be a second outcome.
+         */
+        var closed = false
     }
 
     sealed class Action {
@@ -308,7 +314,7 @@ class SpeechQueue(
         val out = ArrayList<Action>()
         val items = ArrayList(flight.values)
         flight.clear()
-        for (item in items) if (item.started) said(item, out) else drop(item, why, out)
+        for (item in items) if (item.started) cut(item, why, out) else drop(item, why, out)
         if (dropHeld) {
             val queued = ArrayList(held)
             held.clear()
@@ -320,7 +326,7 @@ class SpeechQueue(
     /** Held lines and anything in flight are forgotten (the player was released). */
     fun clear() {
         for (item in held) note(item.tag, "dropped:released")
-        for (item in flight.values) note(item.tag, if (item.started) "spoken" else "dropped:released")
+        for (item in flight.values) if (!item.closed) note(item.tag, if (item.started) "cut:released" else "dropped:released")
         held.clear()
         flight.clear()
     }
@@ -336,7 +342,10 @@ class SpeechQueue(
     /** The run is closing: lines still waiting, or handed to the engine with no call back yet, are logged as such. */
     fun noteUnfinished() {
         for (item in held) note(item.tag, "unconfirmed:held")
-        for (item in flight.values) note(item.tag, if (item.started) "spoken" else "unconfirmed:sent")
+        for (item in flight.values) {
+            note(item.tag, if (item.started) "unconfirmed:speaking" else "unconfirmed:sent")
+            if (item.started) item.closed = true
+        }
     }
 
     private fun stale(item: Item, now: Long) = now - item.queuedAt > if (item.boundary) boundaryMaxAgeMs else maxAgeMs
@@ -406,7 +415,7 @@ class SpeechQueue(
         val started = flight.values.filter { it.started }
         for (item in started) {
             flight.remove(item.id)
-            said(item, out)
+            cut(item, "engine_replaced", out)
         }
         requeueUnstarted(now, out, "engine_replaced")
     }
@@ -449,9 +458,9 @@ class SpeechQueue(
         for (item in queued) if (item.tone) toneIt(item, why, out) else drop(item, why, out)
     }
 
-    /** [item] was being said and ends here. */
-    private fun said(item: Item, out: MutableList<Action>) {
-        note(item.tag, "spoken")
+    /** [item] was being said and is ended part way. */
+    private fun cut(item: Item, why: String, out: MutableList<Action>) {
+        note(item.tag, "cut:$why")
         out.add(Action.Finish(item))
     }
 

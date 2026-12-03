@@ -137,7 +137,7 @@ sealed class JournalLine {
         val atMs: Long,
     ) : JournalLine()
 
-    /** [voice] = what became of one spoken line ([key] = `outcome|tag`, e.g. `spoken|km:3`, `held:engine_starting|km:3`, `dropped:stale|km:3`, `toned:retries_exhausted|km:3`; [index] counts them), so a silent run can be diagnosed afterwards; [chase] = a chase line was spoken ([key] = its `ChaseKind` name, [index] = the km); an older build cannot read the line and skips it. */
+    /** [voice] = what became of one spoken line ([key] = `outcome|tag`, e.g. `spoken|km:3`, `held:engine_starting|km:3`, `dropped:stale|km:3`, `toned:retries_exhausted|km:3`, `cut:<why>|km:3` = ended part way, `unconfirmed:held|sent|speaking` = unfinished when the run stopped; [index] counts them), so a silent run can be diagnosed afterwards; [chase] = a chase line was spoken ([key] = its `ChaseKind` name, [index] = the km); an older build cannot read the line and skips it. */
     enum class FiredKind { compare, nudge, chase, voice }
 
     /**
