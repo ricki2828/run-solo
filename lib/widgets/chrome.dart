@@ -250,13 +250,16 @@ class BottomNav extends StatelessWidget {
                   Icon(
                     on ? active : icon,
                     size: 24,
-                    color: on ? t.inkPrimary : t.inkSecondary,
+                    color: on ? t.inkPrimary : t.inkMuted,
                   ),
                   const SizedBox(height: Space.x4),
                   Text(
                     label,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
                     style: RunSoloType.micro11.copyWith(
-                      color: on ? t.inkPrimary : t.inkSecondary,
+                      color: on ? t.inkPrimary : t.inkMuted,
                     ),
                   ),
                 ],
