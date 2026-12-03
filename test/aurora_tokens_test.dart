@@ -81,7 +81,7 @@ void main() {
     final decoration = box.decoration! as BoxDecoration;
     expect(
       (decoration.border! as Border).top.color,
-      NightSessionLight.inkPrimary,
+      NightSession.inkPrimary,
     );
   });
 }
