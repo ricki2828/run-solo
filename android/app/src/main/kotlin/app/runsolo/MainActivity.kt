@@ -3,6 +3,7 @@ package app.runsolo
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
@@ -87,6 +88,31 @@ class MainActivity : FlutterActivity() {
         RecorderEventsStreamHandler.register(flutterEngine.dartExecutor.binaryMessenger, RecorderEventBus)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsolo/diagnostics").setMethodCallHandler { call, result ->
             if (call.method == "exitTail") result.success(DiagnosticsFiles.exitTail(applicationContext)) else result.notImplemented()
+        }
+        // Ready's "you won't hear coaching" warning: the media stream the cues play on.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsolo/audio").setMethodCallHandler { call, result ->
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            val stream = AudioManager.STREAM_MUSIC
+            try {
+                when (call.method) {
+                    "mediaVolume" -> result.success(
+                        mapOf(
+                            "volume" to audio.getStreamVolume(stream),
+                            "max" to audio.getStreamMaxVolume(stream),
+                            "muted" to audio.isStreamMute(stream),
+                        ),
+                    )
+                    "raiseMediaVolume" -> {
+                        audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                        audio.setStreamVolume(stream, (audio.getStreamMaxVolume(stream) + 1) / 2, AudioManager.FLAG_SHOW_UI)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                // Do Not Disturb can refuse a volume change: the volume keys still work.
+                result.error("audio", e.message, null)
+            }
         }
         handleFinish(intent)
         handleDebugIntent(intent)

@@ -10,6 +10,7 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
 import '../state/settings.dart';
+import '../state/voice_warning.dart';
 import '../theme/caps_text.dart';
 import '../theme/theme.dart';
 import '../widgets/coach_choice_row.dart';
@@ -130,6 +131,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
   Timer? _timer;
   Timer? _bleTimer;
   BleStatus? _ble;
+  MediaVolume? _media;
 
   static const Color _ink = ReadyScreen.ink;
   static const Color _chipInk = NightSession.inkPrimary;
@@ -160,8 +162,12 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
     if (_bleStarted) return;
     _bleStarted = true;
     _readBle();
+    _readMedia();
     _warmVoice();
-    _bleTimer = Timer.periodic(const Duration(seconds: 3), (_) => _readBle());
+    _bleTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      _readBle();
+      _readMedia();
+    });
   }
 
   @override
@@ -188,6 +194,24 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
       if (mounted) setState(() => _ble = b);
     } catch (_) {
       // No strap status is the same as no strap: the chip stays as it was.
+    }
+  }
+
+  /// Read beside the strap, never awaited by START.
+  Future<void> _readMedia() async {
+    final m = await AppServices.of(context).mediaAudio.read();
+    if (mounted) setState(() => _media = m);
+  }
+
+  Future<void> _fixVoice(VoiceWarning warning) async {
+    final services = AppServices.of(context);
+    switch (warning) {
+      case VoiceWarning.cuesOff:
+        // `_start` reads the saved setting at GO and tells the recorder.
+        await services.settings.update((x) => x.copyWith(cues: true));
+      case VoiceWarning.volumeOff:
+        await services.mediaAudio.raise();
+        if (mounted) await _readMedia();
     }
   }
 
@@ -307,6 +331,46 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
 
   // ---- Ready ----
 
+  Widget _voiceWarningRow(VoiceWarning warning) {
+    final (text, action) = switch (warning) {
+      VoiceWarning.cuesOff => (
+        "Voice cues are off; you won't hear coaching",
+        'TURN ON',
+      ),
+      VoiceWarning.volumeOff => (
+        "Media volume is off; you won't hear coaching",
+        'TURN UP',
+      ),
+    };
+    return Padding(
+      key: const ValueKey('ready-voice-warning'),
+      padding: const EdgeInsets.only(top: Space.x8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: RunSoloType.body15.copyWith(
+                color: _ink,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.x8),
+          TextButton(
+            key: const ValueKey('ready-voice-fix'),
+            onPressed: () => _fixVoice(warning),
+            style: TextButton.styleFrom(foregroundColor: _ink),
+            child: Text(
+              action,
+              style: RunSoloType.heading19.copyWith(color: _ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _ready(AppSettings s) {
     // At large text nothing fits one screen: the whole page scrolls (START
     // included) rather than clip. Otherwise the run's words scroll alone.
@@ -360,9 +424,12 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
         ),
       ],
     ];
+    final warning = voiceWarning(cues: s.cues, media: _media);
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Inside the scrolling words, so it never pushes START off screen.
+        if (warning != null) _voiceWarningRow(warning),
         const SizedBox(height: Space.x8),
         Text(
           'READY?',
