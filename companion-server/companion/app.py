@@ -159,6 +159,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     limiter = IpLimiter(ENROLS_PER_HOUR, 3600)
     status_limiter = IpLimiter(STATUS_PER_MIN, 60)
     confirm_limiter = IpLimiter(CONFIRMS_PER_HOUR, 3600)
+    revoke_limiter = IpLimiter(STATUS_PER_MIN, 60)
     stop = threading.Event()
 
     def loop() -> None:
@@ -350,10 +351,26 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         """S5: delete only the calling token's app's overlay rows (never rate limited, like DELETE /v1/overlay)."""
         if not authorization or not authorization.lower().startswith("bearer "):
             raise HTTPException(401, "unauthorised")
-        found = svc.authenticate_device(authorization[7:].strip())
+        token = authorization[7:].strip()
+        found = svc.authenticate_device(token)
+        if found:
+            return JSONResponse(svc.overlay.delete_app_rows(found[0], found[1], svc.token_hash(token)), headers=NO_STORE)
+        app_off = svc.switched_off_app(token)
+        if not app_off:
+            raise HTTPException(401, "unauthorised")
+        return JSONResponse({"status": "ok", "app": app_off, "slots": 0, "workout_summaries": 0}, headers=NO_STORE)
+
+    @app.post("/v1/devices/self/revoke")
+    def revoke_self(request: Request, authorization: str | None = Header(default=None)):
+        """Unlink: the calling token stops working; no data is touched. Not gated; limited per IP."""
+        if not revoke_limiter.allow(client_ip(request)):
+            raise HTTPException(429, "slow down")
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise HTTPException(401, "unauthorised")
+        found = svc.revoke_device(authorization[7:].strip())
         if not found:
             raise HTTPException(401, "unauthorised")
-        return JSONResponse(svc.overlay.delete_app_rows(found[0], found[1]), headers=NO_STORE)
+        return JSONResponse({"status": "ok", "app": found[1]}, headers=NO_STORE)
 
     @app.get("/v1/overlay")
     def overlay_get(with_: Literal["others"] | None = Query(default=None, alias="with"),

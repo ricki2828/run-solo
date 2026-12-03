@@ -397,10 +397,11 @@ class Overlay:
         log.info("overlay week plan user=%s app=%s slots=%s", uid, app, len(body.slots))
         return len(body.slots)
 
-    def delete_app_rows(self, uid: str, app: str) -> dict:
+    def delete_app_rows(self, uid: str, app: str, token_hash: str | None = None) -> dict:
         """DELETE /v1/overlay/app: only this app's overlay-owned rows (its week slots; for Gym its workout summaries; for the
         hub its measured values, activities and fixed slots, with `measured`, `activities`, `fixed_slots` counts in the reply).
-        Never the other app's slots, habits, the profile or the opt-in. Works with the flag off (switching off must never fail)."""
+        Never the other app's slots, habits, the profile or the opt-in. Works with the flag off (switching off must never fail).
+        The hub unlinks on this call, so its token is revoked in the same transaction (see Service.revoke_device)."""
         with db.tx(self.s.db_path) as c:
             n = c.execute("DELETE FROM week_slots WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
             w = 0
@@ -409,6 +410,8 @@ class Overlay:
             hub = {}
             if app == "health":
                 hub = {key: c.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,)).rowcount for key, table in HUB_TABLES}
+                if token_hash:
+                    c.execute("UPDATE devices SET token_hash=? WHERE token_hash=?", (f"off:{token_hash}", token_hash))
         db.checkpoint_truncate(self.s.db_path)   # health values must not linger in the WAL
         log.info("overlay app delete user=%s app=%s slots=%s summaries=%s", uid, app, n, w)
         return {"status": "ok", "app": app, "slots": n, "workout_summaries": w, **hub}

@@ -338,7 +338,7 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
         nights = _nights(c, uid, today)
         if loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN:
-            if c.execute("SELECT 1 FROM devices WHERE user_id=? AND app='health'", (uid,)).fetchone():
+            if c.execute("SELECT 1 FROM devices WHERE user_id=? AND app='health' AND instr(token_hash, ':')=0", (uid,)).fetchone():
                 # a hub runner waits for last night's upload (B2); the habit rows alone must not freeze the day
                 ready = any(n["day"] == today.isoformat() and any(n[k] is not None for k in ("rhr", "hrv_ms", "sleep_min"))
                             for n in nights)
