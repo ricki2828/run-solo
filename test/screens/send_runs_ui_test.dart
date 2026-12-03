@@ -259,10 +259,22 @@ void main() {
     expect(store.values[IntervalsIcuTarget.keyName], 'k3y');
     expect(store.values[IntervalsIcuTarget.athleteName], 'i99');
     expect(services.settings.settings.autoSend, {IntervalsIcuTarget.targetId});
-    expect(find.text('Connected'), findsOneWidget);
+    // The state is visible on the row, and its switch turns it off and on.
+    expect(row(tester, 'Intervals.icu').value, 'On');
+    final send = switchOf('Send each run to Intervals.icu');
+    await scrollTo(tester, send);
+    expect(tester.widget<Switch>(send).value, isTrue);
+    await tester.tap(send);
+    await pumpTimes(tester, 2);
+    expect(row(tester, 'Intervals.icu').value, 'Off');
+    expect(services.settings.settings.autoSend, isEmpty);
+    await tester.tap(send);
+    await pumpTimes(tester, 2);
+    expect(row(tester, 'Intervals.icu').value, 'On');
 
     // Disconnect removes the key and switches automatic sending off.
-    await tester.tap(find.text('Manage connection'));
+    await scrollTo(tester, rowOf('Intervals.icu'));
+    await tester.tap(rowOf('Intervals.icu'));
     await settleAnimations(tester);
     await tester.tap(find.byKey(const ValueKey('intervals-disconnect')));
     await settleAnimations(tester);

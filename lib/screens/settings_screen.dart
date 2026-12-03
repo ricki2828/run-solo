@@ -675,27 +675,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                       listenable: target,
                       builder: (context, _) => Column(
                         children: [
-                          // No switch until there is an account to send to.
-                          if (target.connected)
-                            SettingsToggle(
-                              label: target.label,
-                              value: target.isEnabled(s),
-                              onChanged: (v) => _toggleIntervals(
-                                context,
-                                target,
-                                v,
-                                set,
-                                services.now(),
-                              ),
-                              detail: 'Sends each run when it finishes.',
-                            ),
+                          // The row says the state and opens the connection.
                           SettingsRow(
-                            label: target.connected
-                                ? 'Manage connection'
-                                : target.label,
-                            value: target.connected
-                                ? 'Connected'
-                                : 'Not connected',
+                            label: target.label,
+                            value: !target.connected
+                                ? 'Not connected'
+                                : target.isEnabled(s)
+                                ? 'On'
+                                : 'Off',
                             // Connecting from here still switches sending
                             // on, as the old switch did.
                             onTap: () => target.connected
@@ -711,6 +698,20 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     services.now(),
                                   ),
                           ),
+                          // No switch until there is an account to send to.
+                          if (target.connected)
+                            SettingsToggle(
+                              label: 'Send each run to ${target.label}',
+                              value: target.isEnabled(s),
+                              onChanged: (v) => _toggleIntervals(
+                                context,
+                                target,
+                                v,
+                                set,
+                                services.now(),
+                              ),
+                              detail: 'Sends each run when it finishes.',
+                            ),
                         ],
                       ),
                     )
