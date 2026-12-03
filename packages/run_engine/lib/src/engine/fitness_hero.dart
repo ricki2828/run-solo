@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../model/session_spec.dart';
+import '../run_mode.dart';
 import 'block_plan.dart';
 import 'run_identity.dart';
 import 'effort_gate.dart';
