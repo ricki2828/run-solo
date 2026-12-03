@@ -273,6 +273,23 @@ def test_profile_set_omit_and_null_delete(oc):
         assert oc.put("/v1/overlay/profile", json=b, headers=h).status_code == 422, b
 
 
+def test_an_older_vo2_never_replaces_a_newer_one(oc):
+    on(oc)
+    h = auth(oc.token)
+
+    def put(value, as_of, **other):
+        r = oc.put("/v1/overlay/profile", json={"vo2": {"value": value, "method": "vdot", "as_of": as_of}, **other}, headers=h)
+        assert r.status_code == 200
+        return q(oc, "SELECT vo2, vo2_as_of, sex FROM overlay_profile")[0]
+
+    assert put(48.0, "2026-11-20")["vo2"] == 48.0
+    assert put(40.0, "2026-11-19", sex="f") == {"vo2": 48.0, "vo2_as_of": "2026-11-20", "sex": "f"}   # the other keys apply
+    assert put(49.0, "2026-11-20")["vo2"] == 49.0
+    assert put(50.0, "2026-11-21") == {"vo2": 50.0, "vo2_as_of": "2026-11-21", "sex": "f"}
+    oc.put("/v1/overlay/profile", json={"vo2": None}, headers=h)
+    assert put(40.0, "2026-11-01")["vo2"] == 40.0   # after a delete there is nothing to be older than
+
+
 def test_delete_overlay_wipes_the_four_tables_and_switches_off(oc):
     on(oc)
     h = auth(oc.token)
