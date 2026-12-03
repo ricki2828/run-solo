@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../model/session_spec.dart';
+import 'block_plan.dart';
 import 'run_identity.dart';
 import 'effort_gate.dart';
 import 'event_names.dart';
@@ -163,6 +164,24 @@ class FitnessHero {
       runId: hero.runId,
       stale: now.difference(hero.date).inDays > windowDays,
     );
+  }
+
+  /// Race-equivalent seconds over [metres] for this figure, or null when the
+  /// pace tables cannot place it.
+  double? raceSeconds(double metres) {
+    final pace = BlockPaces.race(vo2, metres);
+    return pace == null ? null : pace * metres / 1000;
+  }
+
+  /// "Cooper test on 27 Sep, 9 weeks ago": where a carried target or time
+  /// comes from. No age while the reading is still fresh.
+  String carriedFrom(DateTime now) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '$sourceLabel on ${asOf.day} ${months[asOf.month - 1]}'
+        '${stale ? ', ${ageText(asOf, now)}' : ''}';
   }
 
   /// "10 weeks ago", "6 months ago": the age label on a [stale] reading.

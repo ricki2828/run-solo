@@ -102,7 +102,9 @@ class StartTarget {
         coursePbDate: pb?.date,
         now: now,
       );
-      if (chosen == null) return null;
+      if (chosen == null) {
+        return _carried(spec, runs, inputs, now: now, names: names, hr: hr);
+      }
       StartTarget of(double seconds, bool fromPb) => StartTarget(
         line: fromPb
             ? 'Target ${Prediction.clock(seconds)} (your PB)'
@@ -127,7 +129,9 @@ class StartTarget {
     }
     if (spec.isGoal) {
       final t = predictor.goalTarget(spec, inputs, now: now);
-      if (t == null) return null;
+      if (t == null) {
+        return _carried(spec, runs, inputs, now: now, names: names, hr: hr);
+      }
       return StartTarget(
         line: t.line,
         sourceText: t.sourceName.isEmpty
@@ -142,6 +146,63 @@ class StartTarget {
       );
     }
     return null;
+  }
+
+  /// Nothing in the window to predict from: the latest reading that ever
+  /// qualified, labelled with its age. Beyond 10 km still needs a run that
+  /// long at some point.
+  static StartTarget? _carried(
+    SessionSpec spec,
+    Iterable<LiveCandidate> runs,
+    List<PredictionInput> inputs, {
+    required DateTime now,
+    required EventNames names,
+    required EffortHr hr,
+  }) {
+    final hero = FitnessHero.latest(runs, now: now, names: names, hr: hr);
+    if (hero == null) return null;
+    bool allowed(double metres) =>
+        metres <= GoalTarget.longFromM ||
+        inputs.any((i) => i.distanceM >= GoalTarget.minLongInputM);
+    final from = hero.carriedFrom(now);
+    final double metres;
+    if (spec.templateId == SessionSpec.parkrunId) {
+      metres = 5000;
+    } else {
+      if (spec.workSteps.length != 1) return null;
+      final w = spec.workSteps.single;
+      if (w.target != TargetKind.distance) {
+        // A time goal: the distance whose race time is that long.
+        var lo = 800.0, hi = 60000.0;
+        for (var i = 0; i < 40; i++) {
+          final mid = (lo + hi) / 2;
+          final t = hero.raceSeconds(mid);
+          if (t == null) return null;
+          if (t < w.value) {
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+        if (!allowed(lo)) return null;
+        return StartTarget(
+          line:
+              'Target ${(lo / 1000).toStringAsFixed(2)} km (predicted), '
+              'from your $from',
+          sourceText: from,
+        );
+      }
+      metres = w.value.toDouble();
+    }
+    if (!allowed(metres)) return null;
+    final seconds = hero.raceSeconds(metres);
+    if (seconds == null) return null;
+    return StartTarget(
+      line: 'Target ${Prediction.clock(seconds)} (predicted), from your $from',
+      sourceText: from,
+      liveDistanceM: metres,
+      liveTargetMs: (seconds * 1000).round(),
+    );
   }
 }
 
@@ -185,21 +246,10 @@ class HomeEstimates {
   static const String emptyLine =
       'Run 3 km or more to see your estimated times.';
 
-  /// A newer run was an easy effort (the VO2 effort gate).
-  static String easyStaleLine(int weeks) =>
-      'Easy runs do not count. Run 3 km or more at a hard effort to refresh '
-      'your estimated times. The last one was $weeks weeks ago.';
-
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =
       'Easy runs do not count. Run 3 km or more at a hard effort to see '
       'your estimated times.';
-
-  /// "Run 3 km or more to refresh your estimated times. The last one was 8
-  /// weeks ago." No stale number is shown.
-  static String staleLine(int weeks) =>
-      'Run 3 km or more to refresh your estimated times. The last one was '
-      '$weeks weeks ago.';
 
   final List<HomeEstimateRow> rows;
 
@@ -227,29 +277,45 @@ class HomeEstimates {
       includeParkrun: includeEvent,
     );
     if (all.isEmpty) {
-      final qualifying = inputs.where(
-        (i) => i.distanceM >= Predictor.minInputM,
-      );
-      if (qualifying.isEmpty) {
-        // Runs that only the effort gate left out say so, not "run 3 km".
-        final easy = predictionInputsOf(runs)
-            .any((i) => i.distanceM >= Predictor.minInputM);
-        final empty = easy ? easyEmptyLine : emptyLine;
-        return HomeEstimates._(
-          message: note == null ? empty : '${note.line}. $empty',
-        );
+      // Never blank once there has been a result: the latest reading, with
+      // its age.
+      final hero = FitnessHero.latest(runs, now: now, names: names, hr: hr);
+      if (hero != null) {
+        final rows = <HomeEstimateRow>[];
+        for (final t in [
+          PredictionTarget.k5,
+          PredictionTarget.k10,
+          if (includeEvent) PredictionTarget.parkrun,
+        ]) {
+          final seconds = hero.raceSeconds(t.metres);
+          if (seconds == null) continue;
+          final time = Prediction.clock(seconds);
+          rows.add(
+            HomeEstimateRow(
+              label: t == PredictionTarget.parkrun
+                  ? 'Your ${names.parkrun}'
+                  : t.labelFor(names),
+              time: time,
+              semantics: 'Estimated ${t.labelFor(names)} $time',
+            ),
+          );
+        }
+        if (rows.isNotEmpty) {
+          return HomeEstimates._(
+            rows: rows,
+            sourceLines: [
+              'From your ${hero.carriedFrom(now)}',
+              if (note != null && note.date.isAfter(hero.asOf)) '${note.line}.',
+            ],
+          );
+        }
       }
-      final last = qualifying
-          .map((i) => i.date)
-          .reduce((a, b) => a.isAfter(b) ? a : b);
-      // A newer run only the gate left out says so, not "run 3 km".
-      final easyAfter = predictionInputsOf(
-        runs,
-      ).any((i) => i.distanceM >= Predictor.minInputM && i.date.isAfter(last));
-      final weeks = now.difference(last).inDays ~/ 7;
-      final stale = easyAfter ? easyStaleLine(weeks) : staleLine(weeks);
+      // Runs that only the effort gate left out say so, not "run 3 km".
+      final easy = predictionInputsOf(runs)
+          .any((i) => i.distanceM >= Predictor.minInputM);
+      final empty = easy ? easyEmptyLine : emptyLine;
       return HomeEstimates._(
-        message: note == null ? stale : '${note.line}. $stale',
+        message: note == null ? empty : '${note.line}. $empty',
       );
     }
     final order = [

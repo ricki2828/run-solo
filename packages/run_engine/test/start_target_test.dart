@@ -65,7 +65,7 @@ void main() {
       expect(h.message, 'Run 3 km or more to see your estimated times.');
     });
 
-    test('nothing in 6 weeks: the stale line, never a stale number', () {
+    test('nothing in 6 weeks: the latest reading, with its age', () {
       final h = HomeEstimates.of(
         [
           run(
@@ -78,12 +78,27 @@ void main() {
         names: names,
         hr: const EffortHr(190),
       );
-      expect(h.rows, isEmpty);
-      expect(
-        h.message,
-        'Run 3 km or more to refresh your estimated times. The last one was '
-        '8 weeks ago.',
-      );
+      expect(h.message, isNull);
+      expect(h.rows.map((r) => r.label), ['5K', '10K']);
+      expect(h.sourceLines.first, endsWith(', 8 weeks ago'));
+    });
+
+    test('a goal with nothing in 6 weeks targets from the latest reading', () {
+      final t = StartTarget.forSession(
+        SessionSpec.goalDistance(8000, '8 km'),
+        runs: [
+          run(
+            'old',
+            date: now.subtract(const Duration(days: 57)),
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1500)},
+          ),
+        ],
+        now: now,
+        names: names,
+        hr: const EffortHr(190),
+      )!;
+      expect(t.line, endsWith(', 8 weeks ago'));
+      expect(t.liveTargetMs, isNotNull);
     });
 
     test('5K and 10K rows from a 5K; source with the day', () {

@@ -1,5 +1,4 @@
 import '../model/run_file.dart';
-import 'block_plan.dart';
 import 'effort_gate.dart';
 import 'event_names.dart';
 import 'fitness_hero.dart';
@@ -91,11 +90,6 @@ class RaceEstimates {
         'do not count: a run needs a hard heart rate, or a pace close to a '
         'recent hard one. A lab or a watch will give different numbers. '
         'Research-based, not a promise.',
-  ];
-
-  static const List<String> _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
 
   static const double _halfM = 21097.5;
@@ -208,30 +202,23 @@ class RaceEstimates {
     }
 
     final reading = FitnessHero.latest(runs, now: now, names: names, hr: hr);
-    // Nothing in the window at all: the latest reading still gives a time
-    // (race equivalence), labelled with its age. Half and marathon only for a
-    // runner who has run long enough at some point.
-    final old = recent.isEmpty && reading != null && reading.stale
-        ? reading
-        : null;
+    // No time from the window: the latest reading still gives one (race
+    // equivalence), labelled with where it came from. Half and marathon only
+    // for a runner who has run long enough at some point.
     RaceEstimateRow carried(RaceEstimateRow row) {
-      if (old == null || row.hasTime) return row;
+      if (row.hasTime || reading == null) return row;
       if (row.metres > PredictionTarget.k10.metres &&
           !inputs.any((i) => i.distanceM >= longInputM)) {
         return row;
       }
-      final pace = BlockPaces.race(old.vo2, row.metres);
-      if (pace == null) return row;
-      final seconds = pace * row.metres / 1000;
-      final d = old.asOf;
+      final seconds = reading.raceSeconds(row.metres);
+      if (seconds == null) return row;
       return RaceEstimateRow._(
         label: row.label,
         metres: row.metres,
         seconds: seconds,
         time: Prediction.clock(seconds),
-        source:
-            'From your ${old.sourceLabel} on ${d.day} ${_months[d.month - 1]}'
-            ' · ${FitnessHero.ageText(d, now)}',
+        source: 'From your ${reading.carriedFrom(now)}',
       );
     }
 

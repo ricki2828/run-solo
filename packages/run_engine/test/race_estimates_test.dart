@@ -77,7 +77,7 @@ void main() {
     const hr = EffortHr(190);
     final r = RaceEstimates.of(history, now: now, hr: hr);
     expect(r.row('5K').time, isNotNull);
-    expect(r.row('5K').source, endsWith('8 weeks ago'));
+    expect(r.row('5K').source, endsWith(', 8 weeks ago'));
     expect(r.row('10K').hasTime, isTrue);
     expect(r.row('Half').hasTime, isFalse, reason: 'never ran 10 km');
     expect(r.vo2?.runId, 'last');
