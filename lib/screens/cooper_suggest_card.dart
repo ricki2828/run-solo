@@ -186,26 +186,22 @@ class _CooperSuggestCardState extends State<CooperSuggestCard> {
                   ),
                 ],
                 const SizedBox(height: Space.x12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('cooper-yes'),
-                        onPressed: _busy
-                            ? null
-                            : () => _setMode(RecordMode.cooper),
-                        child: const Text('YES, COUNT IT'),
-                      ),
-                    ),
-                    const SizedBox(width: Space.x12),
-                    Expanded(
-                      child: TextButton(
-                        key: const ValueKey('cooper-no'),
-                        onPressed: _busy ? null : _no,
-                        child: const Text('NO'),
-                      ),
-                    ),
-                  ],
+                // Stacked: "Yes, count it" does not fit half the width.
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const ValueKey('cooper-yes'),
+                    onPressed: _busy ? null : () => _setMode(RecordMode.cooper),
+                    child: const Text('YES, COUNT IT'),
+                  ),
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    key: const ValueKey('cooper-no'),
+                    onPressed: _busy ? null : _no,
+                    child: const Text('NO'),
+                  ),
                 ),
               ],
             ),
