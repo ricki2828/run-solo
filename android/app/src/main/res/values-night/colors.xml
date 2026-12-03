@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Same light ground in night mode: the app pins ThemeMode.light (NightSessionLight.bgBase #FBFBF9). -->
-    <color name="window_ground">#FFFBFBF9</color>
+    <!-- Window ground behind Flutter (launch splash and NormalTheme): the dark Night Session
+         ground #0A0B0D, matching the app (lib/main.dart), so launch never flashes light. -->
+    <color name="window_ground">#FF0A0B0D</color>
 </resources>

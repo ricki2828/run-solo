@@ -139,7 +139,7 @@ class RunSoloApp extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             theme: runSoloTheme(),
             darkTheme: runSoloTheme(),
-            themeMode: ThemeMode.light,
+            themeMode: ThemeMode.dark,
             builder: (context, child) {
               final app = IntroHost(kind: intro, child: child!);
               return reduced

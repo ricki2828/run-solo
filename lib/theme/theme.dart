@@ -10,13 +10,13 @@ export 'run_label.dart';
 export 'tokens.dart';
 export 'typography.dart';
 
-/// Everyday screens are light; the recording screen and the share card ask
-/// for [Brightness.dark] explicitly.
+/// The app is dark (Ledger redesign, 3-Dec-2026). Only the share card asks
+/// for [Brightness.light]: it is an image sent to other people.
 ///
 /// ThemeData mapping from the design brief §5: surface = bg.base,
 /// surfaceContainer = bg.raised, primary = ink.primary, tertiary = accent.arc,
 /// error = sem.danger. No shadow elevation, no default ripple colour.
-ThemeData runSoloTheme({Brightness brightness = Brightness.light}) {
+ThemeData runSoloTheme({Brightness brightness = Brightness.dark}) {
   final t = brightness == Brightness.dark
       ? RunSoloTokens.dark
       : RunSoloTokens.light;
