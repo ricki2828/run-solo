@@ -30,6 +30,7 @@ import '../widgets/weather_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
+import 'cooper_suggest_card.dart';
 import 'send_sheet.dart';
 import 'settings_screen.dart' show zonesSourceLine;
 import 'verdict_screen.dart';
@@ -89,6 +90,13 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
             child: RunDetailBody(
               detail: d,
               showHeader: true,
+              suggest: CooperSuggestCard(
+                detail: d,
+                padding: const EdgeInsets.only(bottom: Space.x16),
+                onSaved: () => setState(() {
+                  _load = AppServices.of(context).history.load(widget.runId);
+                }),
+              ),
               onFixLaps: d.summary.isFourByFour
                   ? () async {
                       await Navigator.of(context)
@@ -124,7 +132,11 @@ class RunDetailBody extends StatelessWidget {
     this.onFixLaps,
     this.onDelete,
     this.onVerdict,
+    this.suggest,
   });
+
+  /// A question about this run, shown above its figures.
+  final Widget? suggest;
   final RunDetail detail;
   final bool showHeader;
   final VoidCallback? onFixLaps;
@@ -173,6 +185,7 @@ class RunDetailBody extends StatelessWidget {
           // A10.6: on run detail the coaching follows the header.
           CoachingSection(runId: d.run.id),
         ],
+        ?suggest,
         // A6: the weather chip sits under the header, before the map.
         if (weather != null) ...[
           WeatherChip(view: weather),

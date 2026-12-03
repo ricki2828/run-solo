@@ -1,4 +1,5 @@
 import '../model/run_file.dart';
+import '../run_mode.dart';
 import 'trace.dart';
 
 /// Cooper 12-minute test projection (Phase 4 plan §3.3, B1 / CO1).
@@ -73,6 +74,9 @@ abstract final class CooperProjection {
   /// 3. any 12:00 lap (a pre-I2 file: one manual lap).
   /// With none: the end of the first lap when there are several, else 0.
   static int testStartMs(RunFile run) {
+    // A Free run re-tagged as a test later: the runner confirmed the first
+    // 12 minutes from the start of the recording, whatever its laps say.
+    if (run.mode == RunMode.free) return 0;
     final laps = [
       for (final l in run.laps)
         if (l.kind != LapKind.pause) l,
