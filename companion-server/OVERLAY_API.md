@@ -197,7 +197,8 @@ One day from one source per call:
 ```
 - `day`: for `sleep_*`, `rhr`, `hrv_ms` the night **ending** that morning; for `steps` the calendar day. `[today-35, today]`.
 - `source`: `strap | health_connect` (strap wins, field by field). `computed_at` (device time, with a zone) is last-write-wins
-  per `(day, source)`; clamped to `now+2min`. A call replaces the whole row, so send every value for that day.
+  per `(day, source)`, separately for the night values and for `steps`; clamped to `now+2min`. Only the keys sent are written
+  (an explicit `null` clears), so the steps of a day and that morning's night can be sent in separate calls.
 - Every value is optional and nullable. Bounds: `rhr` 30..120, `hrv_ms` 5..250, `sleep_min` 0..960, `sleep_mid_min` 0..1439
   (minutes after local midnight of the sleep midpoint), `steps` 0..150000, `coverage_pct` 0..100. `rhr` and `hrv` count only
   with `coverage_pct >= 60`.

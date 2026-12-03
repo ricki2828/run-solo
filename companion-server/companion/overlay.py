@@ -42,7 +42,9 @@ ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
                   "overlay_activities", "overlay_fixed_slots")
-MEASURED_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "steps", "coverage_pct")
+NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
+MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
+MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
 OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
 _SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
@@ -476,9 +478,12 @@ class Overlay:
 
     # ---- measured (B3)
     def put_measured(self, uid: str, body: MeasuredIn, now: datetime | None = None) -> dict | None:
-        """POST /v1/overlay/measured. Upsert on (day, source), last write wins on the device's computed_at. None = gate miss.
-        Never touches last_overlay_at (an automatic upload must not stop the idle purge, B7) and never logs a value."""
+        """POST /v1/overlay/measured. One row per (day, source). Only the keys sent are written (null clears), so the steps of a
+        day cannot wipe that morning's night. Last write wins on the device's computed_at, kept per group (night | steps).
+        None = gate miss. Never touches last_overlay_at (an automatic upload must not stop the idle purge, B7) and never logs a
+        value."""
         now = now or now_utc()
+        sent = body.model_fields_set
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
                 return None
@@ -487,18 +492,22 @@ class Overlay:
             if not today - timedelta(days=BACKFILL_DAYS) <= body.day <= today:
                 return {"status": "rejected", "reason": "day"}
             at = iso(min(body.computed_at.astimezone(now.tzinfo), now + EDIT_FUTURE_CLAMP))
-            cur = c.execute("SELECT computed_at FROM overlay_measured WHERE user_id=? AND day=? AND source=?",
-                            (uid, body.day.isoformat(), body.source)).fetchone()
-            if cur is not None and cur["computed_at"] > at:
-                status = "stale"
-            else:
-                cols = ", ".join(MEASURED_FIELDS)
-                marks = ",".join("?" * (len(MEASURED_FIELDS) + 4))
-                sets = ", ".join(f"{k}=excluded.{k}" for k in (*MEASURED_FIELDS, "computed_at"))
-                c.execute(f"INSERT INTO overlay_measured (user_id, day, source, computed_at, {cols}) VALUES ({marks}) "
-                          f"ON CONFLICT(user_id, day, source) DO UPDATE SET {sets}",
-                          (uid, body.day.isoformat(), body.source, at, *(getattr(body, k) for k in MEASURED_FIELDS)))
-                status = "applied"
+            key = (uid, body.day.isoformat(), body.source)
+            c.execute("INSERT OR IGNORE INTO overlay_measured (user_id, day, source) VALUES (?,?,?)", key)
+            cur = c.execute("SELECT night_at, steps_at FROM overlay_measured WHERE user_id=? AND day=? AND source=?", key).fetchone()
+            stale = wrote = False
+            for stamp, fields in MEASURED_GROUPS:
+                keys = [k for k in fields if k in sent]
+                if not keys:
+                    continue
+                if cur[stamp] is not None and cur[stamp] > at:
+                    stale = True
+                    continue
+                sets = ", ".join(f"{k}=?" for k in (*keys, stamp))
+                c.execute(f"UPDATE overlay_measured SET {sets} WHERE user_id=? AND day=? AND source=?",
+                          (*(getattr(body, k) for k in keys), at, *key))
+                wrote = True
+            status = "stale" if stale and not wrote else "applied"
         log.info("overlay measured user=%s status=%s", uid, status)
         return {"status": status}
 
@@ -605,7 +614,7 @@ class Overlay:
                 "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at FROM health_age_daily "
                 "WHERE user_id=? ORDER BY local_date, formula_v", (uid,))],
             "measured": [dict(r) for r in c.execute(
-                f"SELECT day, source, computed_at, {', '.join(MEASURED_FIELDS)} FROM overlay_measured WHERE user_id=? "
+                f"SELECT day, source, night_at, steps_at, {', '.join(MEASURED_FIELDS)} FROM overlay_measured WHERE user_id=? "
                 "ORDER BY day, source", (uid,))],
             "activities": [dict(r) for r in c.execute(
                 "SELECT op_id, start_utc, end_utc, kind, source, avg_hr, strain, estimated, slot_id, deleted_at, created_at "

@@ -65,10 +65,24 @@ def test_retry_rescore_out_of_order_and_two_sources(hub):
     assert q(hub, "SELECT COUNT(*) n FROM overlay_measured")[0]["n"] == 2
 
 
+def test_a_later_steps_upload_keeps_the_night_and_does_not_make_it_stale(hub):
+    day = today_of(hub) - timedelta(days=1)
+    t0 = now_utc() - timedelta(hours=20)
+    only = {"day": day.isoformat(), "source": "strap"}
+    assert post(hub, {**only, "computed_at": iso(t0 + timedelta(hours=18)), "steps": 11000}, hub.hub).json()["status"] == "applied"
+    # the night was computed earlier and arrives late: still applied
+    assert post(hub, {**only, "computed_at": iso(t0), "rhr": 52, "coverage_pct": 90}, hub.hub).json()["status"] == "applied"
+    assert post(hub, {**only, "computed_at": iso(t0 + timedelta(hours=19)), "steps": 12000}, hub.hub).json()["status"] == "applied"
+    assert q(hub, "SELECT rhr, coverage_pct, steps FROM overlay_measured") == [{"rhr": 52, "coverage_pct": 90.0, "steps": 12000}]
+    # an explicit null still clears
+    post(hub, {**only, "computed_at": iso(t0 + timedelta(hours=1)), "rhr": None}, hub.hub)
+    assert q(hub, "SELECT rhr, steps FROM overlay_measured") == [{"rhr": None, "steps": 12000}]
+
+
 def test_a_future_computed_at_cannot_lock_a_night(hub):
     day = today_of(hub)
     post(hub, night(day, computed_at="2099-01-01T00:00:00Z"), hub.hub)
-    stored = parse_iso(q(hub, "SELECT computed_at FROM overlay_measured")[0]["computed_at"])
+    stored = parse_iso(q(hub, "SELECT night_at FROM overlay_measured")[0]["night_at"])
     assert stored == now_utc() + timedelta(minutes=2)
 
 
@@ -111,6 +125,30 @@ def test_export_backup_and_switch_off(hub, tmp_path):
     hub.delete("/v1/overlay", headers=auth(hub.hub))
     assert q(hub, "SELECT COUNT(*) n FROM overlay_measured")[0]["n"] == 0
     assert post(hub, night(today_of(hub)), hub.hub).status_code == 404
+
+
+def test_devices_without_the_app_column_are_added_then_widened(tmp_path):
+    path = str(tmp_path / "older.db")
+    old = db.SCHEMA
+    for table in ("devices", "enrolments"):
+        a = old.index(f"CREATE TABLE IF NOT EXISTS {table} (")
+        b = old.index(");", a)
+        block = "\n".join(line for line in old[a:b].split("\n") if not line.strip().startswith("app TEXT"))
+        head, _, last = block.rstrip().rpartition("\n")
+        code, sep, comment = last.partition("--")
+        old = old[:a] + head + "\n" + code.rstrip().rstrip(",") + " " + sep + comment + "\n" + old[b:]
+    c = sqlite3.connect(path)
+    c.executescript(old)
+    assert "app" not in {r[1] for r in c.execute("PRAGMA table_info(devices)")}
+    c.close()
+    db.init(path)
+    c = db.connect(path)
+    try:
+        for table in ("devices", "enrolments"):
+            sql = c.execute("SELECT sql FROM sqlite_master WHERE name=?", (table,)).fetchone()[0]
+            assert "('run','gym','health')" in sql, table
+    finally:
+        c.close()
 
 
 def test_an_old_database_is_widened_once_and_keeps_its_rows(tmp_path):

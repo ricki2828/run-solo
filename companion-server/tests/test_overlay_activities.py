@@ -7,6 +7,7 @@ from companion import activities as act
 from companion import db
 from companion.overlay import OVERLAY_TABLES
 from companion.timeutil import iso
+from companion.timeutil import now_utc as real_now
 from conftest import auth
 from test_overlay import enrol_app, frozen_clock, now_utc, oc, on, q, today_of  # noqa: F401  (fixtures)
 from test_overlay_measured import night, post
@@ -91,6 +92,13 @@ def test_one_session_per_overlapping_window_by_precedence(hub):
     # deleting never removes the run; back-to-back sessions do not overlap
     add(hub, entry("op-man-002", 2, strain=3))
     assert read(hub)["weeks"][0]["strain"] == 11.0 and len(read(hub)["sessions"]) == 2
+
+
+def test_the_read_routes_shape(hub):
+    add_run(hub, "r-shape", 3)
+    assert read(hub)["sessions"] == [{"day": "2026-11-24", "op_id": None, "run_id": "r-shape", "start": "2026-11-24T07:00:00Z",
+                                      "end": "2026-11-24T08:00:00Z", "kind": "run", "source": "run", "avg_hr": None,
+                                      "strain": 8.0, "estimated": True, "slot_id": None}]
 
 
 def test_delete_gives_the_slot_back_and_the_total_follows(hub):
@@ -202,6 +210,7 @@ def test_every_user_keyed_table_is_emptied(hub, path):
     with db.ro(hub.svc.s.db_path) as con:
         every = db.user_tables(con)
     assert set(OVERLAY_TABLES) <= set(every)
+    assert {t for t in every if t.startswith("overlay_")} <= set(OVERLAY_TABLES)
     if path == "overlay_off":
         hub.delete("/v1/overlay", headers=auth(hub.hub))
         tables = OVERLAY_TABLES
@@ -209,7 +218,7 @@ def test_every_user_keyed_table_is_emptied(hub, path):
         hub.delete("/v1/me", headers=auth(hub.token))
         tables = every
     else:
-        hub.svc.purge(now_utc() + timedelta(days=400))
+        hub.svc.purge(real_now() + timedelta(days=400))   # users.created_at is the real clock
         tables = every
     left = {t: n for t, n in counts(hub, tables).items() if n and t not in db.ANONYMISE_ON_DELETE}
     assert left == {}

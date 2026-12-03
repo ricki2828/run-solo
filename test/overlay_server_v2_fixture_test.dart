@@ -9,9 +9,7 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 /// file to what the server really sends.
 void main() {
   test('a v2 server reply parses', () {
-    final file = File(
-      '../../companion-server/tests/fixtures/overlay_v2_reply.json',
-    );
+    final file = File('companion-server/tests/fixtures/overlay_v2_reply.json');
     final s = OverlaySnapshot.parse(jsonDecode(file.readAsStringSync()))!;
     expect(s.formulaV, 2);
     expect(s.healthAge!.value, isNotNull);

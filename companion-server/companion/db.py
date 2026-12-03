@@ -505,7 +505,7 @@ CREATE TABLE IF NOT EXISTS health_age_daily (
   PRIMARY KEY (user_id, local_date, formula_v)
 );
 -- Measured nightly values from the hub (POST /v1/overlay/measured, B3). day: the night ENDING that morning for sleep, rhr
--- and hrv; the calendar day for steps. One row per (day, source); last write wins on the device's computed_at. Health data:
+-- and hrv; the calendar day for steps. One row per (day, source); last write wins on the device's computed_at, per group of values. Health data:
 -- never logged, never in a model prompt. sleep_mid_min = minutes after local midnight of the sleep midpoint.
 CREATE TABLE IF NOT EXISTS overlay_measured (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -517,7 +517,8 @@ CREATE TABLE IF NOT EXISTS overlay_measured (
   sleep_mid_min INTEGER,
   steps INTEGER,
   coverage_pct REAL,
-  computed_at TEXT NOT NULL,
+  night_at TEXT,   -- computed_at of the last write of the night values (rhr, hrv, sleep, coverage)
+  steps_at TEXT,   -- computed_at of the last write of steps: they arrive a day later and must not fight the night
   PRIMARY KEY (user_id, day, source)
 );
 -- The hub's activities (S3, B5). A deleted one stays as a tombstone (values wiped) so a queued retry cannot bring it back.
