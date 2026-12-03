@@ -24,7 +24,6 @@ import 'package:run_solo/screens/permissions_screen.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/screens/send_sheet.dart';
 import 'package:run_solo/screens/watch_sheet.dart';
-import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/screens/shell_screen.dart';
 import 'package:run_solo/screens/trend_screen.dart';
 import 'package:run_solo/state/history_store.dart';
