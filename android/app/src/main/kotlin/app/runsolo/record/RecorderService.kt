@@ -169,6 +169,9 @@ class RecorderService : Service() {
         const val PREFS = "runsolo.settings"
         const val PREF_RAW_GPS = "rawGps"
         const val PREF_CUES = "cues"
+
+        /** Settings → Voice → "Pause music for spoken coaching" (default on). */
+        const val PREF_PAUSE_MUSIC = "pauseMusic"
         const val PREF_VOLUME_KEY_LAPS = "volumeKeyLaps"
         const val PREF_KM_SPLITS = "kmSplits"
 

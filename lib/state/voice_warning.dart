@@ -33,6 +33,9 @@ abstract class MediaAudio {
 
   /// Unmutes the media stream and sets it to about half. Never throws.
   Future<void> raise();
+
+  /// "Pause music for spoken coaching", kept by native. Never throws.
+  Future<void> setPauseMusic(bool on);
 }
 
 class NoMediaAudio implements MediaAudio {
@@ -43,6 +46,9 @@ class NoMediaAudio implements MediaAudio {
 
   @override
   Future<void> raise() async {}
+
+  @override
+  Future<void> setPauseMusic(bool on) async {}
 }
 
 /// MainActivity.kt's `app.runsolo/audio`; iOS has no handler, so reads null.
@@ -72,6 +78,15 @@ class ChannelMediaAudio implements MediaAudio {
       await _channel.invokeMethod<void>('raiseMediaVolume');
     } catch (_) {
       // The volume keys still work.
+    }
+  }
+
+  @override
+  Future<void> setPauseMusic(bool on) async {
+    try {
+      await _channel.invokeMethod<void>('setPauseMusic', on);
+    } catch (_) {
+      // Native keeps its last value (default on).
     }
   }
 }

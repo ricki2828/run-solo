@@ -740,6 +740,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     StartResult result;
     try {
       await services.recorder.setCues(s.cues);
+      unawaited(services.mediaAudio.setPauseMusic(s.pauseMusicForCoaching));
       await services.recorder.setKmSplits(s.kmSplits);
       final checkIn = VoiceCoachPlan.checkIn(
         settings: s,

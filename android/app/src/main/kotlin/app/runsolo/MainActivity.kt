@@ -102,6 +102,11 @@ class MainActivity : FlutterActivity() {
                             "muted" to audio.isStreamMute(stream),
                         ),
                     )
+                    "setPauseMusic" -> {
+                        getSharedPreferences(RecorderService.PREFS, MODE_PRIVATE).edit()
+                            .putBoolean(RecorderService.PREF_PAUSE_MUSIC, call.arguments as Boolean).apply()
+                        result.success(null)
+                    }
                     "raiseMediaVolume" -> {
                         audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
                         audio.setStreamVolume(stream, (audio.getStreamMaxVolume(stream) + 1) / 2, AudioManager.FLAG_SHOW_UI)
