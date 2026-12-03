@@ -320,7 +320,7 @@ class OverlayHost extends ChangeNotifier {
 
   /// `vo2` from [engine.FitnessHero], when it changed. No figure (none yet,
   /// or history not read) sends nothing: it must never clear the server's
-  /// copy, which goes only with the companion's own delete.
+  /// copy (see [sendVo2] for the one case that does, to replace it).
   Future<void> syncVo2(engine.FitnessHero? hero) async {
     if (hero == null) return;
     return sendVo2(
@@ -349,6 +349,16 @@ class OverlayHost extends ChangeNotifier {
       sent = await companion.store.read(vo2SentName);
     } catch (_) {}
     if (sent == key) return;
+    // The server ignores an as_of older than the one it holds, so a reading
+    // that moved back (run deleted or re-judged) clears it first: the one
+    // time a null is sent.
+    final sentDay = sent?.split('|').last;
+    if (sentDay != null && dayKey(day).compareTo(sentDay) < 0) {
+      final cleared = await overlay.client.putProfile({'vo2': null});
+      if (cleared == OverlayOutcome.off) await overlay.markServerOff();
+      if (cleared != OverlayOutcome.ok) return;
+      await companion.store.delete(vo2SentName);
+    }
     final o = await overlay.client.putProfile({
       'vo2': {'value': value, 'method': method, 'as_of': dayKey(day)},
     });

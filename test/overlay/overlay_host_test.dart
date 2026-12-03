@@ -331,6 +331,28 @@ void main() {
       });
     });
 
+    test('a reading that moved to an earlier day clears first', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      Future<void> send(double vo2, int day) => rig.host.sendVo2(
+        vo2: vo2,
+        sourceLabel: '5K',
+        asOf: DateTime(2026, 9, day),
+      );
+      await send(48, 21);
+      await send(46, 19);
+      final bodies = [
+        for (final p in rig.server.to('PUT', '/v1/overlay/profile'))
+          jsonDecode(utf8.decode(p.body!)),
+      ];
+      expect(bodies.skip(1), [
+        {'vo2': null},
+        {
+          'vo2': {'value': 46.0, 'method': 'vdot', 'as_of': '2026-09-19'},
+        },
+      ]);
+    });
+
     test('a future date or an impossible value is not sent', () async {
       final rig = await overlayRig(switchedOn: true);
       addTearDown(rig.dispose);
