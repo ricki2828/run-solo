@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
+import 'package:run_solo/state/settings.dart';
 
 import '../helpers.dart';
 import 'home_hero_support.dart';
