@@ -2047,7 +2047,7 @@ void main() {
     }
 
     testWidgets('Settings Profile and the sex sheet', (tester) async {
-      await pumpApp(tester, fakeServices(), home: SettingsScreen(now: now));
+      await pumpSettingsTab(tester, fakeServices());
       tester.view.physicalSize = const Size(1080, 2400);
       await pumpTimes(tester, 4);
       final row = find.byKey(const ValueKey('profile-sex'));

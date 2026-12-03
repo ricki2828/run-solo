@@ -78,9 +78,8 @@ class SettingsGroup extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: Space.x24, bottom: Space.x8),
-          // Its own header node: not merged with the card under it.
-          // Aligned so the node hugs the word: a full-width node makes the
-          // contrast check sample blended edge pixels instead of the ink.
+          // Its own header node, hugging the word: not merged with the card
+          // under it.
           child: Align(
             alignment: Alignment.centerLeft,
             child: Semantics(
