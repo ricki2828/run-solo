@@ -287,6 +287,7 @@ enum FaultKind: Int {
   /// volume-key laps are off. Fired at most once per run when volume-key laps
   /// are on; show a one-time note "use the lock-screen LAP".
   case volumeKeyUnavailable = 8
+  case voiceUnavailable = 9
 }
 
 /// Typed errors returned by `start` (plan §2). Never a stringly-typed map.

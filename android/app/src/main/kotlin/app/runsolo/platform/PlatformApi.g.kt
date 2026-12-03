@@ -378,7 +378,8 @@ enum class FaultKind(val raw: Int) {
    * volume-key laps are off. Fired at most once per run when volume-key laps
    * are on; show a one-time note "use the lock-screen LAP".
    */
-  VOLUME_KEY_UNAVAILABLE(8);
+  VOLUME_KEY_UNAVAILABLE(8),
+  VOICE_UNAVAILABLE(9);
 
   companion object {
     fun ofRaw(raw: Int): FaultKind? {

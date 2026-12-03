@@ -423,6 +423,10 @@ class RecordingSession(
         attached = true
         cues.enabled = cuesEnabled
         cues.init()
+        if (replay == null) {
+            cues.noteAudioState()
+            journalVoice(clock())
+        }
         enableLapInput()
         speakStart()
         val r = replay
@@ -936,6 +940,8 @@ class RecordingSession(
             cues.play(o.kind, words)
             writer.append(JournalLine.Cue(o.t, System.currentTimeMillis(), o.kind))
         }
+        // "spoken" arrives on main after this returns, so the last line is journaled as sent, held or toned.
+        cues.noteUnfinished()
         journalVoice(t)
         RecorderEventBus.emit(StateEvent(state = app.runsolo.platform.RecorderState.FINALISING, runId = runId, phase = app.runsolo.platform.Phase.NONE))
         detachSensors()
@@ -1077,6 +1083,7 @@ class RecordingSession(
     }
 
     private var voiceSeq = 0
+    private val voiceFault = VoiceFaultOnce()
 
     /** What became of each line the player was asked to say (spoken, held, dropped, toned), so a silent run can be diagnosed. */
     private fun journalVoice(t: Long) {
@@ -1084,6 +1091,7 @@ class RecordingSession(
         for (o in cues.drainOutcomes()) {
             writer.append(JournalLine.CueFired(t, System.currentTimeMillis(), JournalLine.FiredKind.voice, "${o.outcome}|${o.tag}".take(80), voiceSeq++, core.status(t).elapsedMs))
             if (o.outcome != "spoken") Log.i(TAG, "voice ${o.outcome} ${o.tag}")
+            if (voiceFault.shouldRaise(o.outcome)) fault(FaultKind.VOICE_UNAVAILABLE, "Voice not ready, using beeps")
         }
     }
 
