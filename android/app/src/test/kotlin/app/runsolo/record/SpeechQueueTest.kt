@@ -36,7 +36,7 @@ class SpeechQueueTest {
     }
 
     @Test
-    fun `a ready engine speaks at once and the first utterance start is logged as spoken`() {
+    fun `a ready engine speaks at once and the line is logged as spoken when it is done`() {
         val q = SpeechQueue()
         q.engineStarting(0)
         q.engineInit(true, 10)
@@ -44,8 +44,9 @@ class SpeechQueueTest {
         val speak = q.submit("1 k done", "km:1", 1_000).single() as Action.Speak
         assertTrue(q.speakResult(speak.item, true, 1_001).isEmpty())
         q.utteranceStarted(speak.item.id)
-        assertEquals(listOf("spoken|km:1"), outcomes(q))
+        assertTrue(outcomes(q).isEmpty())
         assertTrue(q.utteranceDone(speak.item.id).single() is Action.Finish)
+        assertEquals(listOf("spoken|km:1"), outcomes(q))
     }
 
     @Test
@@ -522,6 +523,7 @@ class SpeechQueueTest {
         val q = ready()
         val go = q.say("Go", 1_000, boundary = true)
         assertTrue(q.utteranceStarted(go.id, now = 1_400).isEmpty())
+        q.utteranceDone(go.id, 2_000)
         assertEquals(listOf("spoken|Go"), outcomes(q))
     }
 
@@ -586,7 +588,10 @@ class SpeechQueueTest {
         assertEquals(listOf("Go"), out.filterIsInstance<Action.Tone>().map { it.item.text })
         assertEquals(listOf<Action>(Action.Finish(km)), out.filterIsInstance<Action.Finish>())
         assertEquals(0, q.inFlightCount)
-        assertEquals(listOf(false), faults(q))
+        val log = q.drainLog()
+        // The cut line has the one outcome, not "spoken" as well.
+        assertEquals(listOf("toned:stale|Go", "cut:step|km"), log.map { "${it.outcome}|${it.tag}" })
+        assertTrue(log.none { it.engineFault })
     }
 
     @Test

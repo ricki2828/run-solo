@@ -4,12 +4,14 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import app.runsolo.core.model.CueKind
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,7 +43,10 @@ class CuePlayerFocusTest {
     }
 
     @After
-    fun release() = cues.release()
+    fun release() {
+        CuePlayer.holdSpeechUntil = 0L
+        cues.release()
+    }
 
     private fun playing(usage: Int) = audio.setActivePlaybackConfigurationsFor(listOf(AudioAttributes.Builder().setUsage(usage).build()))
 
@@ -128,6 +133,16 @@ class CuePlayerFocusTest {
         // Two words at 400 ms plus the 3 s margin.
         advance(5)
         assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, gain())
+    }
+
+    @Test
+    fun `the pause is asked for after the countdown's Go hold, not before`() {
+        CuePlayer.holdSpeechUntil = SystemClock.elapsedRealtime() + CuePlayer.GO_HOLD_MS
+        cues.announce("Hello there")
+        assertNull(audio.lastAudioFocusRequest)
+        advance(2)
+        assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, gain())
+        assertGivenBack()
     }
 
     @Test

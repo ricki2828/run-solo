@@ -644,7 +644,6 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         // A step line's age counts from here, not from after the hold for the countdown's "Go".
         val askedAt = mono()
         queue.note(tag, "line:m=${bit(music)} out=${outputRoute()}".take(LINE_NOTE_MAX))
-        requestFocus(speech = ttsReady)
         inFlight++
         scheduleWatchdog()
         // The Ready countdown's "Go" is still being said by its own engine: wait it out.
@@ -664,6 +663,8 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
             queue.note(tag, "dropped:released")
             return done()
         }
+        // Asked for only now, so the countdown's "Go" is not paused over while this line waits for it.
+        requestFocus(speech = ttsReady)
         run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary, askedAt = askedAt))
         // The 2 s watchdog alone could leave a step line's beep late: look again just as it goes stale.
         if (boundary) main.postDelayed(stepCheck, STEP_CHECK_MS)
