@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+
+import 'tokens.dart';
+
+/// "Ledger" tokens (docs/design/ledger-spec.md, shared by the fitness apps).
+/// Names match the spec's token table; add, don't rename.
+abstract final class Ledger {
+  static const Color bg = Color(0xFF0D0F13);
+  static const Color card = Color(0xFF161921);
+  static const Color card2 = Color(0xFF1E222D);
+  static const Color divider = Color(0xFF2A2F3B);
+  static const Color text = Color(0xFFF3F5F8);
+  static const Color text2 = Color(0xFFB4BAC7);
+  static const Color text3 = Color(0xFF8C93A4);
+  static const Color success = Color(0xFF5CE092);
+  static const Color warning = Color(0xFFD9A21B);
+  static const Color error = Color(0xFFFF6B6B);
+
+  /// Run Supreme's one pastel. Text on it uses the two inks, never [text].
+  static const Color hero = Color(0xFFD5E0FF);
+  static const Color heroInk = Color(0xFF0D111A);
+  static const Color heroInkMuted = Color(0xFF3A4663);
+
+  static const double radiusCard = 20;
+  static const double radiusHero = 24;
+  static const double radiusButton = 16;
+  static const double radiusChip = 8;
+  static const double screenSide = 20;
+  static const double screenSideNarrow = 16;
+  static const double narrowBelow = 380;
+  static const double cardGap = 12;
+  static const double cardPad = 18;
+  static const double heroPad = 22;
+  static const double rowMin = 56;
+
+  static const Duration standard = Duration(milliseconds: 270);
+  static const Duration feedback = Duration(milliseconds: 150);
+  static const Curve curve = Cubic(0.22, 1, 0.36, 1);
+  static const Duration heroAdvance = Duration(seconds: 3);
+  static const Duration heroResumeAfterTouch = Duration(seconds: 5);
+
+  static double side(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < narrowBelow
+      ? screenSideNarrow
+      : screenSide;
+}
+
+/// The app theme with Ledger's surfaces and inks, for the screens already
+/// moved to Ledger (the tab shell). Everything else keeps its colours until
+/// its own sweep.
+ThemeData ledgerTheme(ThemeData base) {
+  final t = base.extension<RunSoloTokens>()!;
+  final ledger = t.copyWith(
+    bgBase: Ledger.bg,
+    bgRaised: Ledger.card,
+    bgSunken: Ledger.card2,
+    lineHair: Ledger.divider,
+    inkPrimary: Ledger.text,
+    inkSecondary: Ledger.text2,
+    inkMuted: Ledger.text3,
+    semWarn: Ledger.warning,
+  );
+  return base.copyWith(
+    scaffoldBackgroundColor: Ledger.bg,
+    canvasColor: Ledger.bg,
+    dividerColor: Ledger.divider,
+    colorScheme: base.colorScheme.copyWith(
+      surface: Ledger.bg,
+      surfaceContainer: Ledger.card,
+      surfaceContainerLowest: Ledger.card2,
+      onSurface: Ledger.text,
+      onSurfaceVariant: Ledger.text2,
+      primary: Ledger.text,
+      onPrimary: Ledger.bg,
+      outlineVariant: Ledger.divider,
+    ),
+    appBarTheme: base.appBarTheme.copyWith(
+      backgroundColor: Ledger.bg,
+      foregroundColor: Ledger.text,
+    ),
+    cardTheme: base.cardTheme.copyWith(color: Ledger.card),
+    extensions: [
+      ...base.extensions.values.where((e) => e is! RunSoloTokens),
+      ledger,
+    ],
+  );
+}
