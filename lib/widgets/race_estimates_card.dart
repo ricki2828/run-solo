@@ -8,9 +8,12 @@ import '../theme/theme.dart';
 /// says why. The detail (tap "How this works") explains the method and is
 /// the one place the word "estimate" appears.
 class RaceEstimatesCard extends StatefulWidget {
-  const RaceEstimatesCard({super.key, required this.estimates});
+  const RaceEstimatesCard({super.key, required this.estimates, this.trend});
 
   final engine.RaceEstimates estimates;
+
+  /// The VO2 trend line, under the number's source; null for none.
+  final String? trend;
 
   @override
   State<RaceEstimatesCard> createState() => _RaceEstimatesCardState();
@@ -82,6 +85,12 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
               '${e.vo2Age == null ? '' : ' · ${e.vo2Age}'}',
               style: RunSoloType.label13.copyWith(color: t.inkSecondary),
             ),
+            if (widget.trend case final trend?)
+              Text(
+                trend,
+                key: const ValueKey('race-vo2-trend'),
+                style: RunSoloType.label13.copyWith(color: t.inkPrimary),
+              ),
             if (e.aerobicNote case final note?)
               Text(
                 note,

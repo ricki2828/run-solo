@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:run_engine/run_engine.dart';
 import 'package:test/test.dart';
 
@@ -193,6 +195,151 @@ void main() {
     // 140-152 against 148-160: 4 bpm shared.
     final r = Vo2Trend.compare(at(140), at(148), vo2: 45);
     expect(r.hrOverlap, 4);
+  });
+
+  group('the line from the index', () {
+    final now = DateTime.utc(2026, 9, 20, 6);
+    var n = 0;
+    LiveCandidate candidate(
+      int daysAgo, {
+      required double mps,
+      required int hr,
+      int version = RunDerived.currentVersion,
+      bool onBelt = false,
+    }) {
+      final run = road(
+        '00000000-0000-4000-9000-${(n++).toString().padLeft(12, '0')}',
+        now.subtract(Duration(days: daysAgo)),
+        mps: mps,
+        hr: hr,
+      );
+      final efforts = <BestEffortDistance, BestEffort>{
+        if (hr > 165)
+          BestEffortDistance.k5: BestEffort(
+            distance: BestEffortDistance.k5,
+            elapsedMs: 1390000,
+            startMs: 0,
+            startOffsetM: 0,
+            splitsMs: const [],
+            avgHr: hr.toDouble(),
+          ),
+      };
+      return LiveCandidate(
+        BoardInput(
+          runId: run.id,
+          date: run.start,
+          mode: RunMode.free,
+          onBelt: onBelt,
+          efforts: efforts,
+        ),
+        RunDerived(
+          version: version,
+          bestEfforts: RunBestEfforts(
+            efforts: efforts,
+            fromStartSplitsMs: const [],
+          ),
+          live: LiveFigures(trendSplits: Vo2Trend.keptSplits(run)),
+        ),
+      );
+    }
+
+    List<LiveCandidate> history() => [
+      candidate(100, mps: 3.6, hr: 172),
+      for (var i = 0; i < 4; i++)
+        candidate(50 + i * 8, mps: 2.8 + i * 0.04, hr: 138 + i * 4),
+      for (var i = 0; i < 4; i++)
+        candidate(2 + i * 8, mps: 3.0 + i * 0.04, hr: 138 + i * 4),
+    ];
+    const hr = EffortHr(190);
+
+    test('says up from the stored km', () {
+      final r = Vo2Trend.latest(history(), now: now, hr: hr)!;
+      expect((r.baseRuns, r.recentRuns), (4, 4));
+      expect(
+        Vo2Trend.line(r),
+        matches(
+          r'^Your steady runs suggest up about \d+ in the last 6 weeks\.$',
+        ),
+      );
+    });
+
+    test('no line without a max HR or while a run in range is stale', () {
+      expect(Vo2Trend.latest(history(), now: now, hr: EffortHr.none), isNull);
+      expect(
+        Vo2Trend.latest(
+          [...history(), candidate(5, mps: 3, hr: 145, version: 11)],
+          now: now,
+          hr: hr,
+        ),
+        isNull,
+      );
+    });
+
+    test('a run with no usable GPS keeps no km', () {
+      final fine = road('a', now, mps: 3, hr: 145);
+      // The same run with no fixes: indoor.
+      final blind = RunFile(
+        id: 'b',
+        device: 'test',
+        app: 'test',
+        start: fine.start,
+        end: fine.end,
+        tz: 'UTC',
+        mode: RunMode.free,
+        units: Units.km,
+        laps: const [],
+        pauses: const [],
+        samples: [
+          for (final s in fine.samples)
+            Sample(tMs: s.tMs, distM: s.distM, hr: s.hr),
+        ],
+      );
+      List<TrendSplit> kept(RunFile run) => RunDerived.of(
+        run,
+        const RunEngine().analyze(run, now: run.end),
+      ).live.trendSplits;
+      expect(kept(fine), isNotEmpty);
+      expect(kept(blind), isEmpty);
+    });
+
+    test('belt runs are not read', () {
+      expect(
+        Vo2Trend.runOf(candidate(3, mps: 3, hr: 145, onBelt: true), maxHr: 190),
+        isNull,
+      );
+    });
+
+    test('the km survive the index round trip', () {
+      final d = history()[1].derived;
+      final back = RunDerived.fromJson(
+        jsonDecode(jsonEncode(d.toJson())) as Map<String, Object?>,
+      );
+      expect(back.live.trendSplits.length, d.live.trendSplits.length);
+      expect(back.live.trendSplits.first.hr, 138);
+      expect(back.live.trendSplits.first.seconds, closeTo(357, 1));
+    });
+
+    test('wary readings give no line', () {
+      TrendResult result({double overlap = 20, bool slower = false}) =>
+          TrendResult(
+            baseRuns: 4,
+            baseKm: 20,
+            recentRuns: 4,
+            recentKm: 20,
+            verdict: TrendVerdict.steady,
+            change: 0.4,
+            low: -1,
+            high: 1,
+            hrOverlap: overlap,
+            slowerWithHr: slower,
+          );
+      expect(
+        Vo2Trend.line(result()),
+        'Your steady runs suggest no change in the last 6 weeks.',
+      );
+      expect(Vo2Trend.line(result(overlap: 6)), isNull);
+      expect(Vo2Trend.line(result(slower: true)), isNull);
+    });
   });
 
   group('weekly backtest', () {
