@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import threading
 from datetime import timezone
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS devices (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
-  app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym'))   -- which app holds the token; a confirm rotates only its own app's (B1)
+  app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym','health'))   -- which app holds the token; a confirm rotates only its own app's (B1)
 );
 CREATE TABLE IF NOT EXISTS enrolments (
   nonce TEXT PRIMARY KEY,
@@ -55,7 +56,7 @@ CREATE TABLE IF NOT EXISTS enrolments (
   attempts INTEGER NOT NULL DEFAULT 0,
   consent_msg_id TEXT,
   chat_name TEXT,
-  app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym'))
+  app TEXT NOT NULL DEFAULT 'run' CHECK (app IN ('run','gym','health'))
 );
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -447,7 +448,7 @@ CREATE TABLE IF NOT EXISTS daily_habits (
   row TEXT NOT NULL CHECK (row IN ('food','sleep','alcohol')),
   value TEXT NOT NULL CHECK (value IN ('yes','no','none','few','lot','cleared')),
   edited_at TEXT NOT NULL,
-  source TEXT NOT NULL CHECK (source IN ('run','gym','telegram')),
+  source TEXT NOT NULL CHECK (source IN ('run','gym','health','telegram')),
   op_id TEXT,
   seq INTEGER NOT NULL,
   PRIMARY KEY (user_id, day, row)
@@ -502,6 +503,51 @@ CREATE TABLE IF NOT EXISTS health_age_daily (
   factors_json TEXT NOT NULL,
   computed_at TEXT NOT NULL,
   PRIMARY KEY (user_id, local_date, formula_v)
+);
+-- Measured nightly values from the hub (POST /v1/overlay/measured, B3). day: the night ENDING that morning for sleep, rhr
+-- and hrv; the calendar day for steps. One row per (day, source); last write wins on the device's computed_at, per group of values. Health data:
+-- never logged, never in a model prompt. sleep_mid_min = minutes after local midnight of the sleep midpoint.
+CREATE TABLE IF NOT EXISTS overlay_measured (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('strap','health_connect')),
+  rhr INTEGER,
+  hrv_ms REAL,
+  sleep_min INTEGER,
+  sleep_mid_min INTEGER,
+  steps INTEGER,
+  coverage_pct REAL,
+  night_at TEXT,   -- computed_at of the last write of the night values (rhr, hrv, sleep, coverage)
+  steps_at TEXT,   -- computed_at of the last write of steps: they arrive a day later and must not fight the night
+  PRIMARY KEY (user_id, day, source)
+);
+-- The hub's activities (S3, B5). A deleted one stays as a tombstone (values wiped) so a queued retry cannot bring it back.
+CREATE TABLE IF NOT EXISTS overlay_activities (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  op_id TEXT NOT NULL,
+  start_utc TEXT, end_utc TEXT,
+  kind TEXT CHECK (kind IN ('hockey','walk','cycle','padel','other')),
+  source TEXT CHECK (source IN ('strap_auto','manual','slot_confirm')),
+  avg_hr INTEGER,
+  strain REAL,
+  estimated INTEGER,
+  slot_id TEXT,
+  deleted_at TEXT,
+  created_at TEXT NOT NULL,
+  CHECK (deleted_at IS NOT NULL OR (start_utc IS NOT NULL AND end_utc IS NOT NULL AND kind IS NOT NULL
+         AND source IS NOT NULL AND strain IS NOT NULL AND estimated IS NOT NULL)),
+  PRIMARY KEY (user_id, op_id)
+);
+-- Fixed weekly slots (B4): their own table and 'fx-' ids, so no week-plan PUT can touch them. weekday 0 = Monday.
+CREATE TABLE IF NOT EXISTS overlay_fixed_slots (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slot_id TEXT NOT NULL,
+  weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  time TEXT NOT NULL,
+  title TEXT NOT NULL,
+  is_match INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, slot_id)
 );
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
@@ -563,6 +609,44 @@ def migrate_week_slots_ownership(c: sqlite3.Connection) -> None:
     except BaseException:
         c.rollback()
         raise
+
+
+_WIDEN_CHECKS = (("devices", "('run','gym')", "('run','gym','health')"),
+                 ("enrolments", "('run','gym')", "('run','gym','health')"),
+                 ("daily_habits", "('run','gym','telegram')", "('run','gym','health','telegram')"))
+
+
+def widen_app_checks(c: sqlite3.Connection) -> None:
+    """Let `health` into the three CHECK lists. SQLite cannot alter a CHECK, so each old table is rebuilt from its own stored
+    SQL (every ALTER-added column kept) in one transaction. Idempotent: a table that already allows it is left alone."""
+    c.commit()
+    c.execute("PRAGMA foreign_keys=OFF")   # a no-op inside a transaction, so it is set before BEGIN
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            for table, old, new in _WIDEN_CHECKS:
+                sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+                if new in sql:
+                    continue
+                if old not in sql:
+                    raise RuntimeError(f"cannot widen the CHECK on {table}")
+                indexes = [r[0] for r in c.execute(
+                    "SELECT sql FROM sqlite_master WHERE type IN ('index','trigger') AND tbl_name=? AND sql IS NOT NULL", (table,))]
+                made, n = re.subn(rf'^CREATE TABLE\s+"?{table}"?', f"CREATE TABLE {table}_new", sql.replace(old, new))
+                if n != 1:
+                    raise RuntimeError(f"cannot rebuild {table}")
+                c.execute(made)
+                c.execute(f"INSERT INTO {table}_new SELECT * FROM {table}")
+                c.execute(f"DROP TABLE {table}")
+                c.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+                for ix in indexes:
+                    c.execute(ix)
+            c.commit()
+        except BaseException:
+            c.rollback()
+            raise
+    finally:
+        c.execute("PRAGMA foreign_keys=ON")
 
 
 def init(path: str) -> None:
@@ -631,6 +715,7 @@ def init(path: str) -> None:
         c.execute("CREATE INDEX IF NOT EXISTS llm_calls_user ON llm_calls (user_id, ts)")
         c.commit()
         migrate_week_slots_ownership(c)
+        widen_app_checks(c)
         number_testers(c)
         if "triage" not in {r["name"] for r in c.execute("PRAGMA table_info(coach_jobs)")}:  # coach PR3
             try:

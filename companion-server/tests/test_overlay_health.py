@@ -170,7 +170,7 @@ def test_ensure_today_stores_once_and_the_tile_reads_it(store):
     assert ha.ensure_today(store, "u_x", NOW + timedelta(hours=1)) is None        # already stored today
     with db.ro(store) as c:
         rows = c.execute("SELECT * FROM health_age_daily").fetchall()
-        assert len(rows) == 1 and rows[0]["formula_v"] == 1 and rows[0]["local_date"] == "2026-11-24"
+        assert len(rows) == 1 and rows[0]["formula_v"] == 2 and rows[0]["local_date"] == "2026-11-24"
         tile, why = ha.tile(c, "u_x", TODAY)
     assert why == [] and tile["band_y"] == 3 and tile["change_28d"] is None and tile["trend"] is False
     assert tile["label"] == ha.LABEL and tile["value"] == pytest.approx(44 + tile["offset_y"], abs=0.06)
@@ -180,7 +180,7 @@ def test_change_28d_and_trend_after_14_snapshots(store):
     with db.tx(store) as c:
         for i in range(1, 30):
             d = (TODAY - timedelta(days=i)).isoformat()
-            c.execute("INSERT INTO health_age_daily VALUES ('u_x',?,1,44,?,?, '[]', ?)", (d, -1.0, 43.0, iso(NOW)))
+            c.execute("INSERT INTO health_age_daily VALUES ('u_x',?,2,44,?,?, '[]', ?)", (d, -1.0, 43.0, iso(NOW)))
     ha.ensure_today(store, "u_x", NOW)
     with db.ro(store) as c:
         tile, _ = ha.tile(c, "u_x", TODAY)

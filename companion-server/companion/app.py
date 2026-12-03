@@ -7,10 +7,11 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from collections import defaultdict, deque
+from datetime import date, timedelta
 from typing import Literal
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
@@ -18,7 +19,7 @@ from . import logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import HabitsIn, OverlayOnIn, ProfileIn, UserLimiter, WeekPlanIn
+from .overlay import ActivityIn, FixedSlotsIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -77,7 +78,7 @@ class _TooLarge(Exception):
 
 class EnrolStartIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    app: Literal["run", "gym"] = "run"   # B1: which app's token the confirm rotates
+    app: Literal["run", "gym", "health"] = "run"   # B1: which app's token the confirm rotates
 
 
 class FeelIn(BaseModel):
@@ -371,7 +372,50 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     @app.put("/v1/overlay/week-plan")
     def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_device)):
+        if dev[1] == "health":   # the hub has no plan of its own, and this PUT replaces the app plan: it must not wipe Run's
+            raise HTTPException(422, "no week plan for this app", headers=NO_STORE)
         n = svc.overlay.put_week_plan(dev[0], body, dev[1])   # the owner is the token's app, never a request field
+        if n is None:
+            raise _404()
+        return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
+
+    @app.post("/v1/overlay/measured")
+    def overlay_measured(body: MeasuredIn, uid: str = Depends(overlay_user)):
+        out = svc.overlay.put_measured(uid, body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/activities")
+    def overlay_activity(body: ActivityIn, uid: str = Depends(overlay_user)):
+        out = svc.overlay.put_activity(uid, body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.delete("/v1/overlay/activities/{op_id}")
+    def overlay_activity_delete(op_id: str = Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$"),
+                                uid: str = Depends(overlay_user)):
+        out = svc.overlay.delete_activity(uid, op_id)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/v1/overlay/activities")
+    def overlay_activities(first: date = Query(alias="from"), last: date = Query(alias="to"),
+                           uid: str = Depends(overlay_user)):
+        if not (2000 <= first.year <= 2100 and timedelta(0) <= last - first <= timedelta(days=62)):
+            raise HTTPException(422, "from..to must be 0 to 62 days", headers=NO_STORE)
+        out = svc.overlay.activities(uid, first, last)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.put("/v1/overlay/fixed-slots")
+    def overlay_fixed_slots(body: FixedSlotsIn, dev: tuple[str, str] = Depends(overlay_device)):
+        if dev[1] != "health":   # written by the hub only
+            raise HTTPException(422, "no fixed slots for this app", headers=NO_STORE)
+        n = svc.overlay.put_fixed_slots(dev[0], body)
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
