@@ -2,6 +2,8 @@
 
 Spec: eng-review `fitness-overlay-p1.md` (B1, B3, B4, B5a, B5b, B6, B7). This file is the contract PR-B codes against.
 Additive only: a field may be added to a reply, never removed or renamed, and `v` stays 1.
+Health Supreme (the hub, token app `health`) added measured values, activities, fixed slots and Health Age `formula_v` 2: see
+"Health Supreme additions" at the end. Fixture of a v2 reply: `tests/fixtures/overlay_v2_reply.json`.
 
 ## Gate
 
@@ -67,14 +69,22 @@ Gate: on. Reply 200:
     "slots": [ {"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min",
                 "state": "planned", "source": "app_plan"} ]
   },
+  "next_week": {"monday": "2026-11-30", "source": "none", "slots": []},
+  "caps": {"plan_ownership": true},
   "health_age": null,
   "why": ["need_vo2"],
   "formula_v": 1
 }
 ```
 - `habits`: every stored row with `day` in `[M-27, M]`, oldest first (28 days). Cleared rows included with `value: null`.
-- `week.source`: `app_plan` when the app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
+- Without a plan of the calling app's own this week, its default week is always built, beside any other rows it may see.
+- `week.source`: `app_plan` when the **calling** app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
   not stored; `slots` may be `[]`). `slot.kind`: `run | gym | race_sim | fixed | rest`. `slot.state`: `planned | done | moved | skipped`.
+- **Own rows by default (S5).** `week` and `next_week` carry the calling app's rows only, with the prefix stripped (Run sees the ids it
+  sent), plus any owner-less rows. `?with=others` (the only accepted value) adds the other apps' rows with their stored
+  `<app>:<id>` ids, and every row then carries `owner_app`. A client never PUTs a foreign row.
+- `slot.effort` is present only when set. `next_week` = `{monday, source: app_plan | none, slots}` for the following Monday (no default plan is computed for it).
+- `caps.plan_ownership: true` (S5): this server scopes week-plan PUTs per app. A client must make a week-plan PUT only after a GET that showed it (a missing or false flag = an older server that would replace every app's rows).
 - `health_age` (null until the first number is allowed):
   ```json
   {"value": 41.2, "chrono_age": 44, "offset_y": -2.8, "band_y": 3, "change_28d": -0.6, "trend": false,
@@ -107,15 +117,27 @@ Gate: on. Body:
   ```
   `rejected` results also carry `"reason": "day" | "value"`.
 
-### `PUT /v1/overlay/week-plan` (B3)
-Gate: on. Body: this week's and next week's planned sessions; the latest call replaces every stored `app_plan` slot.
+### `PUT /v1/overlay/week-plan` (B3, S5)
+Gate: on. Body: this week's and next week's planned sessions; the latest call replaces **the calling app's** stored `app_plan` slots.
 ```json
 {"monday": "2026-11-23",
- "slots": [{"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min", "state": "planned"}]}
+ "slots": [{"slot_id": "w3s1", "date": "2026-11-24", "kind": "run", "title": "Easy run", "size": "40 min", "state": "planned", "effort": "easy"}]}
 ```
 - `monday` must be a Monday. Each `date` must fall in `[monday, monday+13]`. At most 28 slots. `slot_id` `^[a-z0-9_]{1,16}$`,
-  unique in the call. `title` 1..60 chars, `size` 0..24 chars (printable, no control characters, links, bidi controls, invisible spaces or line separators; emoji with a zero-width joiner are fine; 422 otherwise). `slots: []` clears the plan.
+  unique in the call. `title` 1..60 chars, `size` 0..24 chars (printable, no control characters, links, bidi controls, invisible spaces or line separators; emoji with a zero-width joiner are fine; 422 otherwise). `slots: []` clears the calling app's plan.
+- `effort` (optional, S5): `easy | long | hard`. Run sends it so Gym's run guard can read it; omitted = unknown.
+- **Ownership (S5).** The owner is the **token's app** (`devices.app`), never a request field (an `owner_app` key is a 422, `extra=forbid`
+  stays). A PUT deletes and replaces only `app_plan` rows owned by that app: a Gym PUT never touches Run's rows and vice versa.
+  The server stores `slot_id` as `<app>:<id>` (the client's ids have no colon, so the prefix is unambiguous) with `owner_app` and
+  `filled_by` = the token's app. The same client id from both apps is two rows. Rows with no owner (`coach` / `manual`, none today) are never deleted by a PUT.
 - Reply 200 `{"status": "ok", "slots": N}`.
+
+### `DELETE /v1/overlay/app` (S5)
+Any valid device token; not gated, never rate limited (switching off must always work). Deletes only the calling token's app's
+overlay rows: its `week_slots` (`owner_app` = token app) and, for the Gym token, that user's `workout_summaries` rows (when that
+table exists). Never the other app's slots, habits, the profile, Health Age or the opt-in. Gym's switch-off calls this, not
+`DELETE /v1/overlay` (which stays per user and wipes every app's rows). Reply 200
+`{"status": "ok", "app": "gym", "slots": 2, "workout_summaries": 5}`.
 
 ### `PUT /v1/overlay/profile` (B2)
 Gate: on. Every key optional; an omitted key leaves the stored value; `null` deletes it.
@@ -139,7 +161,7 @@ Gate: on. Every key optional; an omitted key leaves the stored value; `null` del
 
 ## Enrolment (B1)
 
-`POST /v1/enrol/start` takes an optional body `{"app": "run" | "gym"}` (default `run`, `extra=forbid`; no body still works).
+`POST /v1/enrol/start` takes an optional body `{"app": "run" | "gym" | "health"}` (default `run`, `extra=forbid`; no body still works).
 Confirming deletes only that app's device tokens, and only a `run` confirm resets check-in consent, the weather switch and the
 stored area. A `gym` enrol never revokes Run's token.
 
@@ -150,5 +172,91 @@ nightly encrypted backup (14-day retention; B5c, Ricki 24-Nov), so a deleted row
 
 ## Retention
 
-Overlay rows are kept while the overlay is on (no 14-day purge, B5a). `DELETE /v1/overlay` and `DELETE /v1/me` remove them.
+Overlay rows are kept while the overlay is on (no 14-day purge, B5a). `DELETE /v1/overlay` and `DELETE /v1/me` remove them for every app; `DELETE /v1/overlay/app` removes one app's rows. `week_slots` in the export carries `owner_app`, `effort` and `filled_by`, with the stored (prefixed) `slot_id`.
 The idle purge (183 days) counts overlay use as activity (B5b, `users.last_overlay_at`).
+
+## Health Supreme additions
+
+Everything here keeps `v: 1`. Same gate (404), rate limit (120/h, shared), body cap and `extra=forbid` as above.
+
+### Enrolment and the hub token
+`app: "health"` joins `run` and `gym`; the same chat is the same runner, and a `health` confirm rotates only the hub's token.
+Habit edits from it have `source: "health"`. It cannot `PUT /v1/overlay/week-plan` (`422`): it uses fixed slots.
+
+### Health Age, `formula_v: 2`
+A new series: v1 snapshots stay stored and are not shown. Factor statuses stay `ok | estimated | missing`; each factor with a
+value now carries `source`: `measured | self | estimate`. New keys, only for a runner who has measured rows: `rhr hrv
+sleep_dur sleep_reg steps strength` (`strength` is `missing` until Gym sessions reach the server). `sleep` is left out when
+`sleep_dur` counts. Blocks, clamps and minimum data: the table in `companion/health_age.py`. For a runner with a hub token the
+day's snapshot waits for a measured row for today (with sleep, rhr or hrv), or 12:00 local.
+
+### `POST /v1/overlay/measured`
+One day from one source per call:
+```json
+{"day": "2026-11-24", "source": "strap", "computed_at": "2026-11-24T07:02:00Z", "rhr": 57, "hrv_ms": 44.5,
+ "sleep_min": 431, "sleep_mid_min": 195, "steps": 9123, "coverage_pct": 91.0}
+```
+- `day`: for `sleep_*`, `rhr`, `hrv_ms` the night **ending** that morning; for `steps` the calendar day. `[today-35, today]`.
+- `source`: `strap | health_connect` (strap wins, field by field, subject to coverage below). `computed_at` (device time, with a zone) is last-write-wins
+  per `(day, source)`, separately for the night values and for `steps`; clamped to `now+2min`. Only the keys sent are written
+  (an explicit `null` clears), so the steps of a day and that morning's night can be sent in separate calls.
+- Every value is optional and nullable. Bounds: `rhr` 30..120, `hrv_ms` 5..250, `sleep_min` 0..960, `sleep_mid_min` 0..1439
+  (minutes after local midnight of the sleep midpoint), `steps` 0..150000, `coverage_pct` 0..100. `rhr` and `hrv` count only
+  with `coverage_pct >= 60`, and so do `sleep_min` and `sleep_mid_min`; `sleep_min: 0` counts as no night. A strap night value
+  below 60 gives way to Health Connect.
+- Reply: `{"status": "applied" | "stale"}` or `{"status": "rejected", "reason": "day"}`.
+
+### Activities
+`POST /v1/overlay/activities`
+```json
+{"op_id": "uuid4", "start": "2026-11-24T07:00:00Z", "end": "2026-11-24T08:30:00Z", "kind": "hockey",
+ "source": "slot_confirm", "slot_id": "fx-prac-20261124", "avg_hr": 128, "strain": 12.4, "estimated": false}
+```
+- `kind`: `hockey | walk | cycle | padel | other`. `source`: `strap_auto | manual | slot_confirm`. `slot_id` goes with
+  `slot_confirm` and only with it. A confirm must start (local day) on the slot's date, and a slot takes one confirm that is not
+  deleted; otherwise `rejected`, `slot`. `avg_hr`, `strain` (0..21), `slot_id` optional; `estimated` required.
+- No `strain`: duration x the kind's default, stored `estimated: true`.
+- Reply `{"status": "applied"}` (also for a retried `op_id`; an `op_id` is written once, so correct by delete and a new one),
+  `{"status": "deleted"}` (that `op_id` was deleted: drop it), or `{"status": "rejected", "reason": "time" | "slot"}`
+  (`time`: ends in the future or starts more than 35 days back).
+
+`DELETE /v1/overlay/activities/{op_id}` -> `{"status": "deleted"}`. Leaves a tombstone, also for an `op_id` not yet received.
+
+`GET /v1/overlay/activities?from=YYYY-MM-DD&to=YYYY-MM-DD` (local days, at most 62 apart; any app's token):
+```json
+{"v": 1, "from": "2026-11-23", "to": "2026-11-29",
+ "sessions": [{"day": "2026-11-24", "op_id": null, "run_id": "abc", "start": "2026-11-24T07:00:00Z",
+               "end": "2026-11-24T08:00:00Z", "kind": "run", "source": "run", "avg_hr": null, "strain": 8.0,
+               "estimated": true, "slot_id": null}],
+ "weeks": [{"monday": "2026-11-23", "strain": 8.0, "estimated_strain": 8.0, "sessions": 1, "estimated_sessions": 1}]}
+```
+- Fixture of this reply: `tests/fixtures/overlay_activities_reply.json`.
+- Run's uploaded runs plus the activities. Gym sessions are not on the server yet.
+- One session per overlapping window: `run` > `slot_confirm` > `manual` > `strap_auto`.
+- `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
+
+### `PUT /v1/overlay/fixed-slots` (hub token only, else `422`)
+```json
+{"slots": [{"slot_id": "match", "weekday": 6, "time": "11:00", "title": "Hockey match", "match": true}]}
+```
+Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default strain. Reply `{"status": "ok", "slots": N}`.
+`GET /v1/overlay` merges them into `week.slots` and `next_week.slots` for every app, after any week-plan PUT, without changing `week.source`:
+`{"slot_id": "fx-match-20261129", "date": "2026-11-29", "kind": "fixed", "title": "Hockey match", "size": null,
+"time": "11:00", "state": "planned" | "done", "source": "manual"}`. `done` = an activity that is not deleted names the
+`slot_id`. `fx-` ids cannot be sent to week-plan.
+
+### Deletion and export
+`overlay_measured`, `overlay_activities` and `overlay_fixed_slots` go with `DELETE /v1/overlay`, `DELETE /v1/me` and the idle
+purge, are in the nightly backup, and are exported as `measured`, `activities`, `fixed_slots`. Measured and activity writes do
+**not** count as overlay use for the idle purge. A client that gets the gate's 404 drops its queue and does not backfill by
+itself when the overlay is switched on again. These values are never logged or put in a model prompt.
+
+`DELETE /v1/overlay/app` with the hub's token removes all three (reply adds `measured`, `activities`, `fixed_slots` counts) and
+nothing else. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
+slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
+
+## Changelog
+
+- Health Supreme (S1-S4): Health Age `formula_v` 2 **resets every series**: v1 snapshots stay stored, are not shown, and
+  nothing is recomputed. Accepted by the lead: `health_age_daily` had 0 rows on 2-Dec-2026 and the overlay allowlist is the
+  owner only, so there is no trend to lose. No split deploy. Also added: app `health`, measured values, activities, fixed slots.

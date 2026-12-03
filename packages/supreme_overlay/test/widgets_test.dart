@@ -367,5 +367,27 @@ void main() {
       );
       expect(find.textContaining('vo2'), findsNothing);
     });
+
+    for (final (key, label) in const [
+      ('rhr', 'Resting HR'),
+      ('hrv', 'HRV'),
+      ('sleep_dur', 'Sleep'),
+      ('sleep_reg', 'Sleep timing'),
+      ('steps', 'Steps'),
+      ('strength', 'Strength'),
+    ]) {
+      testWidgets('"Why this number" names the $key factor', (t) async {
+        final health = healthAgeJson()
+          ..['factors'] = [
+            {'key': key, 'years': -0.4, 'status': 'ok'},
+          ];
+        await pumpOverlay(t, reply: overlayJson(healthAge: health));
+        await t.ensureVisible(find.byKey(const ValueKey('overlay-why-button')));
+        await t.tap(find.byKey(const ValueKey('overlay-why-button')));
+        await t.pumpAndSettle();
+        expect(find.text(label), findsOneWidget);
+        expect(find.text('Other'), findsNothing);
+      });
+    }
   });
 }

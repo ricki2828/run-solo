@@ -488,7 +488,26 @@ APP_BEST = {"id": "q_2026-11_trail_best_dddd", "kind": "trail_best", "target": 2
 APP_DIST = {"id": "q_2026-11_distance_month_aaaa", "kind": "distance_month", "target": 20, "baseline": 15, "unit": "km"}
 
 
-def test_the_apps_exact_quest_payloads_are_accepted_inside_a_full_run_upload(client):
+APP_NOW = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)   # inside the month these payloads belong to
+
+
+@pytest.fixture
+def november(monkeypatch):
+    """Pin the server's clock and run_payload's: the payloads below end on 2026-12-01, after which their quest is expired."""
+    import conftest
+    from companion import checkin_service, service
+
+    class Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return APP_NOW.astimezone(tz) if tz else APP_NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr(conftest, "datetime", Fixed)
+    for module in (service, checkin_service):
+        monkeypatch.setattr(module, "now_utc", lambda: APP_NOW)
+
+
+def test_the_apps_exact_quest_payloads_are_accepted_inside_a_full_run_upload(november, client):
     t = enrol(client)
     place_on(client, t)
     ends = "2026-12-01"
