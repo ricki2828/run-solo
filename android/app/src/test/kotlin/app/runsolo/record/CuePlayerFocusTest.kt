@@ -1,9 +1,11 @@
 package app.runsolo.record
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import app.runsolo.core.model.CueKind
 import java.time.Duration
 import org.junit.After
@@ -31,6 +33,7 @@ class CuePlayerFocusTest {
     fun start() {
         CuePlayer.holdSpeechUntil = 0L
         audio.setIsMusicActive(true)
+        playing(AudioAttributes.USAGE_MEDIA)
         cues = CuePlayer(context)
         cues.init()
         shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(TextToSpeech.SUCCESS)
@@ -39,6 +42,8 @@ class CuePlayerFocusTest {
 
     @After
     fun release() = cues.release()
+
+    private fun playing(usage: Int) = audio.setActivePlaybackConfigurationsFor(listOf(AudioAttributes.Builder().setUsage(usage).build()))
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -102,6 +107,37 @@ class CuePlayerFocusTest {
 
     @Test
     fun `a delayed focus request still says the line and is logged`() = refused(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
+
+    @Test
+    fun `a started line that never finishes does not keep the music paused`() {
+        val tts = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        val real = shadowOf(tts).utteranceProgressListener
+        // The engine takes the line and then says nothing more than that it started.
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+
+            override fun onDone(utteranceId: String?) {}
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {}
+        })
+        cues.announce("Hello there")
+        real.onStart("cue-1.1")
+        idle()
+        assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, gain())
+        // Two words at 400 ms plus the 3 s margin.
+        advance(5)
+        assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, gain())
+    }
+
+    @Test
+    fun `the journal's music flag ignores our own guidance audio`() {
+        playing(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        cues.drainOutcomes()
+        cues.announce("Hello there")
+        val outcomes = cues.drainOutcomes().map { it.outcome }
+        assertTrue(outcomes.toString(), outcomes.any { it.startsWith("line:m=0 out=") })
+    }
 
     private fun refused(response: Int) {
         cues.drainOutcomes()

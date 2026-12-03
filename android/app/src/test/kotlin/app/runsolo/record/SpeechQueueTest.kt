@@ -552,4 +552,59 @@ class SpeechQueueTest {
         q.noteUnfinished()
         assertEquals(listOf("unconfirmed:sent|stop"), outcomes(q))
     }
+
+    private fun faults(q: SpeechQueue) = q.drainLog().filter { it.outcome.startsWith("toned") }.map { it.engineFault }
+
+    @Test
+    fun `a line gone stale waiting for the engine is an engine fault`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.submit("Go", "start", 100, boundary = true)
+        q.watchdog(3_200)
+        assertEquals(listOf(true), faults(q))
+    }
+
+    @Test
+    fun `giving up on the engine is an engine fault`() {
+        val q = SpeechQueue(maxRecreates = 0)
+        q.engineStarting(0)
+        q.engineInit(false, 1)
+        q.submit("x", "km", 10)
+        assertEquals(listOf(true), faults(q))
+    }
+
+    @Test
+    fun `a stale step line behind a speaking line is silenced and toned by the watchdog`() {
+        val q = ready()
+        val km = q.say("km", 1_000)
+        q.say("Go", 1_100, boundary = true)
+        q.utteranceStarted(km.id, now = 1_100)
+        q.drainLog()
+        assertTrue(q.watchdog(4_000).isEmpty())
+        val out = q.watchdog(4_200)
+        assertEquals(Action.Silence, out.first())
+        assertEquals(listOf("Go"), out.filterIsInstance<Action.Tone>().map { it.item.text })
+        assertEquals(listOf<Action>(Action.Finish(km)), out.filterIsInstance<Action.Finish>())
+        assertEquals(0, q.inFlightCount)
+        assertEquals(listOf(false), faults(q))
+    }
+
+    @Test
+    fun `a step line's age counts from when it was asked for`() {
+        val q = ready()
+        val out = q.submit("Go", "start", 4_000, boundary = true, askedAt = 500)
+        assertTrue(out.single() is Action.Tone)
+        assertEquals(listOf("toned:stale|start"), outcomes(q))
+    }
+
+    @Test
+    fun `a held line is noted when the run stops`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.submit("Run saved", "stop", 10)
+        q.drainLog()
+        q.noteUnfinished()
+        assertEquals(listOf("unconfirmed:held|stop"), outcomes(q))
+    }
 }
+
