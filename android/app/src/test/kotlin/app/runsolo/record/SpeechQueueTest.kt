@@ -621,5 +621,49 @@ class SpeechQueueTest {
         assertTrue(q.watchdog(4_200).none { it == Action.Silence })
         assertEquals(2, q.inFlightCount)
     }
-}
 
+    @Test
+    fun `a step line behind a speaking one is toned on its turn`() {
+        val q = ready()
+        val recover = q.say("Recover", 1_000, boundary = true)
+        val go = q.say("Go", 1_100, boundary = true)
+        q.utteranceStarted(recover.id, now = 1_100)
+        q.utteranceDone(recover.id, 4_300)
+        q.drainLog()
+        val out = q.utteranceStarted(go.id, now = 4_400)
+        assertEquals(Action.Silence, out.first())
+        assertEquals(listOf("Go"), out.filterIsInstance<Action.Tone>().map { it.item.text })
+        assertEquals(listOf("toned:stale|Go"), outcomes(q))
+    }
+
+    @Test
+    fun `a speaking line the player flushes is logged as cut`() {
+        val q = ready()
+        val a = q.say("briefing", 100)
+        q.utteranceStarted(a.id, now = 100)
+        q.drainLog()
+        q.flushed("quiet_flush", dropHeld = false)
+        assertEquals(listOf("cut:quiet_flush|briefing"), outcomes(q))
+    }
+
+    @Test
+    fun `a speaking line forgotten on release is logged as cut`() {
+        val q = ready()
+        val a = q.say("km", 100)
+        q.utteranceStarted(a.id, now = 100)
+        q.drainLog()
+        q.clear()
+        assertEquals(listOf("cut:released|km"), outcomes(q))
+    }
+
+    @Test
+    fun `a speaking line lost with its engine is logged as cut`() {
+        val q = ready()
+        val a = q.say("km", 100)
+        val b = q.say("two", 110)
+        q.utteranceStarted(a.id, now = 120)
+        q.drainLog()
+        q.utteranceError(b.id, 200)
+        assertTrue(outcomes(q).contains("cut:engine_replaced|km"))
+    }
+}
