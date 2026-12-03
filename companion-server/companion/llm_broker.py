@@ -167,7 +167,7 @@ def render(messages: list[dict]) -> str:
 
 def argv_for(claude: str, plan: Plan, system_file: str) -> list[str]:
     argv = [claude, "-p", "--model", plan.model, "--effort", "low", "--no-session-persistence", "--tools", "",
-            "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+            "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
             "--system-prompt-file", system_file, "--output-format", "json",
             "--max-turns", "2" if plan.schema else "1"]   # structured output takes one extra internal turn
     if plan.schema is not None:
@@ -182,6 +182,10 @@ def child_env(plan: Plan, base: dict[str, str] | None = None) -> dict[str, str]:
     env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
     env["DISABLE_AUTOUPDATER"] = "1"    # 22-Nov: a spawned claude self-updated and removed its own binary mid-run
     env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+    # Prompts carry runner text. Without these an "@/path" in it attaches that file to the call, even with --tools "".
+    env["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "1"
+    env["CLAUDE_CODE_DISABLE_FILE_MENTIONS"] = "1"
+    env["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] = "1"
     if plan.thinking_off:
         env["MAX_THINKING_TOKENS"] = "0"
     return env

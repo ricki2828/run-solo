@@ -23,8 +23,8 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ReadWritePaths=%h/companion-data/llm %h/.claude %h/.claude.json /var/tmp
-ReadOnlyPaths=%h/.ssh
-InaccessiblePaths=-%h/.secrets
+# Second line behind the broker's no-attachment switches: keys and shared env files are not there to be read.
+InaccessiblePaths=-%h/.secrets -%h/.ssh -%h/ai/config
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
