@@ -1,10 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/app/diagnostics_log.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/send_sheet.dart';
 import 'package:run_solo/screens/settings_screen.dart';
+import 'package:run_solo/topo/pack_models.dart';
 
 import '../helpers.dart';
+import '../topo/scripted_pack_manager.dart';
 import 'settings_support.dart';
 
 /// Ledger Settings: every setting and every explanation is on the screen
@@ -54,6 +59,39 @@ void main() {
     }
     expect(find.byKey(const ValueKey('units-km')), findsOneWidget);
     expect(find.byKey(const ValueKey('units-mi')), findsOneWidget);
+  });
+
+  testWidgets('the rows that depend on the build are on the screen too', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('reach');
+    final before = DiagnosticsLog.instance;
+    DiagnosticsLog.instance = DiagnosticsLog(dir);
+    addTearDown(() {
+      DiagnosticsLog.instance = before;
+      dir.deleteSync(recursive: true);
+    });
+    final packs = ScriptedPackManager(
+      scriptedRegions: [fixtureRegion('milos', 'Milos, Greece', 100)],
+      statuses: const {'milos': PackStatus(PackStatusKind.installed)},
+    );
+    await pumpApp(
+      tester,
+      fakeServices(topo: packs),
+      home: SettingsScreen(now: now),
+    );
+    await pumpTimes(tester, 4);
+    tester.view.physicalSize = const Size(1080, 12000);
+    await pumpTimes(tester, 3);
+    for (final label in [
+      'Strap',
+      'Offline maps',
+      'Share diagnostics',
+      'Share file',
+      'Intervals.icu',
+    ]) {
+      expect(rowOf(label), findsOneWidget, reason: label);
+    }
   });
 
   testWidgets('every explanation is one tap away', (tester) async {

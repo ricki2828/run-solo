@@ -79,6 +79,16 @@ ThemeData ledgerTheme(ThemeData base) {
       foregroundColor: Ledger.text,
     ),
     cardTheme: base.cardTheme.copyWith(color: Ledger.card),
+    // Pickers and dialogs match the Ledger sheets.
+    dialogTheme: base.dialogTheme.copyWith(backgroundColor: Ledger.card),
+    bottomSheetTheme: base.bottomSheetTheme.copyWith(
+      backgroundColor: Ledger.card,
+      modalBackgroundColor: Ledger.card,
+    ),
+    textTheme: base.textTheme.apply(
+      bodyColor: Ledger.text,
+      displayColor: Ledger.text,
+    ),
     extensions: [
       ...base.extensions.values.where((e) => e is! RunSoloTokens),
       ledger,
