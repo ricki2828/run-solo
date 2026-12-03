@@ -51,6 +51,10 @@ final class HealthApiStub: HealthApi {
   }
   func requestAccess(route: Bool, completion: @escaping (Result<Bool, Error>) -> Void) { completion(.success(false)) }
   func openInstall() throws {}
+  func readRestingHr(fromEpochMs: Int64, toEpochMs: Int64, completion: @escaping (Result<HealthRestingRead, Error>) -> Void) {
+    completion(.success(HealthRestingRead(granted: false, samples: [])))
+  }
+  func requestRestingAccess(completion: @escaping (Result<Bool, Error>) -> Void) { completion(.success(false)) }
   func writeWorkout(workout: HealthWorkout, completion: @escaping (Result<HealthWriteResult, Error>) -> Void) {
     completion(.success(HealthWriteResult(outcome: .notAvailable, detail: "Apple Health is not supported yet")))
   }

@@ -3713,6 +3713,91 @@ data class HealthWriteResult (
 }
 
 /**
+ * One resting heart rate reading from the health store.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class HealthRestingSample (
+  val epochMs: Long,
+  val bpm: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): HealthRestingSample {
+      val epochMs = pigeonVar_list[0] as Long
+      val bpm = pigeonVar_list[1] as Long
+      return HealthRestingSample(epochMs, bpm)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      epochMs,
+      bpm,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as HealthRestingSample
+    return PlatformApiPigeonUtils.deepEquals(this.epochMs, other.epochMs) && PlatformApiPigeonUtils.deepEquals(this.bpm, other.bpm)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlatformApiPigeonUtils.deepHash(this.epochMs)
+    result = 31 * result + PlatformApiPigeonUtils.deepHash(this.bpm)
+    return result
+  }
+}
+
+/**
+ * [granted] false: the runner has not allowed the read (or the store is
+ * not there); [samples] is then empty.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class HealthRestingRead (
+  val granted: Boolean,
+  val samples: List<HealthRestingSample>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): HealthRestingRead {
+      val granted = pigeonVar_list[0] as Boolean
+      val samples = pigeonVar_list[1] as List<HealthRestingSample>
+      return HealthRestingRead(granted, samples)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      granted,
+      samples,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as HealthRestingRead
+    return PlatformApiPigeonUtils.deepEquals(this.granted, other.granted) && PlatformApiPigeonUtils.deepEquals(this.samples, other.samples)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlatformApiPigeonUtils.deepHash(this.granted)
+    result = 31 * result + PlatformApiPigeonUtils.deepHash(this.samples)
+    return result
+  }
+}
+
+/**
  * Voice coaching for the next run (Settings → Voice → "Voice coaching" and
  * "Coaching detail"), set before start like [RecorderApi.setSpokenSummary]
  * and read natively by the recorder service, so the lines are said with the
@@ -4161,6 +4246,16 @@ private open class PlatformApiPigeonCodec : StandardMessageCodec() {
       }
       195.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
+          HealthRestingSample.fromList(it)
+        }
+      }
+      196.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          HealthRestingRead.fromList(it)
+        }
+      }
+      197.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
           VoiceCoachConfig.fromList(it)
         }
       }
@@ -4433,8 +4528,16 @@ private open class PlatformApiPigeonCodec : StandardMessageCodec() {
         stream.write(194)
         writeValue(stream, value.toList())
       }
-      is VoiceCoachConfig -> {
+      is HealthRestingSample -> {
         stream.write(195)
+        writeValue(stream, value.toList())
+      }
+      is HealthRestingRead -> {
+        stream.write(196)
+        writeValue(stream, value.toList())
+      }
+      is VoiceCoachConfig -> {
+        stream.write(197)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -5724,7 +5827,8 @@ override fun onCancel(p0: Any?) {}
       
 /**
  * The workout write. Android: Health Connect (`androidx.health.connect`).
- * iOS: HealthKit, a later PR. The app only ever writes; it reads nothing.
+ * iOS: HealthKit, a later PR. The app writes finished runs; the only thing it
+ * reads back is resting heart rate, after the runner taps to allow it.
  *
  * Generated interface from Pigeon that represents a handler of messages from Flutter.
  */
@@ -5738,6 +5842,13 @@ interface HealthApi {
   /** Open the store page to install or update Health Connect. */
   fun openInstall()
   fun writeWorkout(workout: HealthWorkout, callback: (Result<HealthWriteResult>) -> Unit)
+  /**
+   * Resting heart rate readings between the two times. Never asks for
+   * permission.
+   */
+  fun readRestingHr(fromEpochMs: Long, toEpochMs: Long, callback: (Result<HealthRestingRead>) -> Unit)
+  /** Ask to read resting heart rate; true when allowed afterwards. */
+  fun requestRestingAccess(callback: (Result<Boolean>) -> Unit)
 
   companion object {
     /** The codec used by HealthApi. */
@@ -5809,6 +5920,45 @@ interface HealthApi {
             val args = message as List<Any?>
             val workoutArg = args[0] as HealthWorkout
             api.writeWorkout(workoutArg) { result: Result<HealthWriteResult> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(PlatformApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(PlatformApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.run_solo.HealthApi.readRestingHr$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val fromEpochMsArg = args[0] as Long
+            val toEpochMsArg = args[1] as Long
+            api.readRestingHr(fromEpochMsArg, toEpochMsArg) { result: Result<HealthRestingRead> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(PlatformApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(PlatformApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.run_solo.HealthApi.requestRestingAccess$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.requestRestingAccess{ result: Result<Boolean> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(PlatformApiPigeonUtils.wrapError(error))

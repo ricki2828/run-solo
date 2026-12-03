@@ -236,13 +236,16 @@ If asked: `FOREGROUND_SERVICE_LOCATION` in the manifest, the service is `START_N
 
 ## 9. Health apps and Health Connect
 
+> **Note (3 Dec 2026), not yet submitted:** `READ_RESTING_HEART_RATE` is new. Include it in the Health
+> Connect declaration below before the next AAB rolls out.
+
 **Policy > App content > Health apps.**
 
 - Health features: **Yes**, **Activity and fitness tracking**. Paste in the description box:
 
 > Run Supreme records running workouts with GPS pace and, from a paired Bluetooth chest strap, heart rate. It is a training tool, not a medical device, and makes no clinical or diagnostic claims. Health and fitness data stays on the phone unless the runner chooses to send it: as a file through the share sheet, to Health Connect, to Intervals.icu, or, with the optional Run coach turned on, as run summaries to our server in Germany (and to an AI provider to write coaching replies). The coach is off until the runner turns it on and accepts a consent screen.
 
-**Policy > App content > Health Connect permissions** (must be completed before an AAB with these permissions can roll out). The app requests exactly four, all write only, and reads nothing:
+**Policy > App content > Health Connect permissions** (must be completed before an AAB with these permissions can roll out). The app requests five: four write, and one read (resting heart rate):
 <!-- android/app/src/main/AndroidManifest.xml:29-32 -->
 
 | Permission | Paste as the justification |
@@ -251,13 +254,14 @@ If asked: `FOREGROUND_SERVICE_LOCATION` in the manifest, the service is `START_N
 | Exercise route (`WRITE_EXERCISE_ROUTE`) | Saves the GPS route of the run on the session, without the first and last 200 m, so the runner can see the run's map in their health apps. Optional: the run is saved without the route if the runner declines this permission. |
 | Heart rate (`WRITE_HEART_RATE`) | Saves the heart-rate readings from the runner's own chest strap during the run on the session. |
 | Distance (`WRITE_DISTANCE`) | Saves the distance covered in the run on the session. |
+| Resting heart rate (`READ_RESTING_HEART_RATE`) | Shows how hard a run was as a share of heart rate reserve. Asked only when the runner taps "Use resting HR from Health Connect"; read on the phone, not saved, not sent. |
 
 <!-- session + laps + pauses: android/app/src/main/kotlin/app/runsolo/platform/HealthRecords.kt:58-110; route only when granted:
      HealthRecords.kt:79, HealthApiImpl.kt:106-115 (WRITTEN_WITHOUT_ROUTE); 200 m trim: lib/state/health_workout.dart:36-38 -->
 
 Also enter, if asked:
 - **How users turn it on**: off by default. Settings, Send runs to, Health Connect; or Send on a single run.
-- **Privacy policy for Health Connect**: the permission rationale screen opens `https://runsupreme.taiaroa.xyz/privacy/` (section 4 of the policy names the four permissions). <!-- PrivacyPolicyActivity.kt:23; alias ViewPermissionUsageActivity, android/app/src/main/AndroidManifest.xml:85 -->
+- **Privacy policy for Health Connect**: the permission rationale screen opens `https://runsupreme.taiaroa.xyz/privacy/` (section 4 of the policy names the permissions). <!-- PrivacyPolicyActivity.kt:23; alias ViewPermissionUsageActivity, android/app/src/main/AndroidManifest.xml:85 -->
 
 ## 10. Other declarations
 

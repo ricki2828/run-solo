@@ -3847,6 +3847,99 @@ class HealthWriteResult {
   int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
 }
 
+/// One resting heart rate reading from the health store.
+class HealthRestingSample {
+  HealthRestingSample({
+    required this.epochMs,
+    required this.bpm,
+  });
+
+  int epochMs;
+
+  int bpm;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      epochMs,
+      bpm,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static HealthRestingSample decode(Object result) {
+    result as List<Object?>;
+    return HealthRestingSample(
+      epochMs: result[0]! as int,
+      bpm: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! HealthRestingSample || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(epochMs, other.epochMs) && _deepEquals(bpm, other.bpm);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+}
+
+/// [granted] false: the runner has not allowed the read (or the store is
+/// not there); [samples] is then empty.
+class HealthRestingRead {
+  HealthRestingRead({
+    required this.granted,
+    required this.samples,
+  });
+
+  bool granted;
+
+  List<HealthRestingSample> samples;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      granted,
+      samples,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static HealthRestingRead decode(Object result) {
+    result as List<Object?>;
+    return HealthRestingRead(
+      granted: result[0]! as bool,
+      samples: (result[1]! as List<Object?>).cast<HealthRestingSample>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! HealthRestingRead || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(granted, other.granted) && _deepEquals(samples, other.samples);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+}
+
 /// Voice coaching for the next run (Settings → Voice → "Voice coaching" and
 /// "Coaching detail"), set before start like [RecorderApi.setSpokenSummary]
 /// and read natively by the recorder service, so the lines are said with the
@@ -4180,8 +4273,14 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is HealthWriteResult) {
       buffer.putUint8(194);
       writeValue(buffer, value.encode());
-    }    else if (value is VoiceCoachConfig) {
+    }    else if (value is HealthRestingSample) {
       buffer.putUint8(195);
+      writeValue(buffer, value.encode());
+    }    else if (value is HealthRestingRead) {
+      buffer.putUint8(196);
+      writeValue(buffer, value.encode());
+    }    else if (value is VoiceCoachConfig) {
+      buffer.putUint8(197);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -4342,6 +4441,10 @@ class _PigeonCodec extends StandardMessageCodec {
       case 194:
         return HealthWriteResult.decode(readValue(buffer)!);
       case 195:
+        return HealthRestingSample.decode(readValue(buffer)!);
+      case 196:
+        return HealthRestingRead.decode(readValue(buffer)!);
+      case 197:
         return VoiceCoachConfig.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -5533,7 +5636,8 @@ Stream<RecorderEvent> recorderEvents( {String instanceName = ''}) {
     
 
 /// The workout write. Android: Health Connect (`androidx.health.connect`).
-/// iOS: HealthKit, a later PR. The app only ever writes; it reads nothing.
+/// iOS: HealthKit, a later PR. The app writes finished runs; the only thing it
+/// reads back is resting heart rate, after the runner taps to allow it.
 class HealthApi {
   /// Constructor for [HealthApi].  The [binaryMessenger] named argument is
   /// available for dependency injection.  If it is left null, the default
@@ -5623,5 +5727,46 @@ class HealthApi {
     )
     ;
     return pigeonVar_replyValue! as HealthWriteResult;
+  }
+
+  /// Resting heart rate readings between the two times. Never asks for
+  /// permission.
+  Future<HealthRestingRead> readRestingHr(int fromEpochMs, int toEpochMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.run_solo.HealthApi.readRestingHr$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[fromEpochMs, toEpochMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as HealthRestingRead;
+  }
+
+  /// Ask to read resting heart rate; true when allowed afterwards.
+  Future<bool> requestRestingAccess() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.run_solo.HealthApi.requestRestingAccess$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
   }
 }

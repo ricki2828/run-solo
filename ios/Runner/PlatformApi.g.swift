@@ -3531,6 +3531,83 @@ struct HealthWriteResult: Hashable {
   }
 }
 
+/// One resting heart rate reading from the health store.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct HealthRestingSample: Hashable {
+  var epochMs: Int64
+  var bpm: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> HealthRestingSample? {
+    let epochMs = pigeonVar_list[0] as! Int64
+    let bpm = pigeonVar_list[1] as! Int64
+
+    return HealthRestingSample(
+      epochMs: epochMs,
+      bpm: bpm
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      epochMs,
+      bpm,
+    ]
+  }
+  static func == (lhs: HealthRestingSample, rhs: HealthRestingSample) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsPlatformApi(lhs.epochMs, rhs.epochMs) && deepEqualsPlatformApi(lhs.bpm, rhs.bpm)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("HealthRestingSample")
+    deepHashPlatformApi(value: epochMs, hasher: &hasher)
+    deepHashPlatformApi(value: bpm, hasher: &hasher)
+  }
+}
+
+/// [granted] false: the runner has not allowed the read (or the store is
+/// not there); [samples] is then empty.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct HealthRestingRead: Hashable {
+  var granted: Bool
+  var samples: [HealthRestingSample]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> HealthRestingRead? {
+    let granted = pigeonVar_list[0] as! Bool
+    let samples = pigeonVar_list[1] as! [HealthRestingSample]
+
+    return HealthRestingRead(
+      granted: granted,
+      samples: samples
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      granted,
+      samples,
+    ]
+  }
+  static func == (lhs: HealthRestingRead, rhs: HealthRestingRead) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsPlatformApi(lhs.granted, rhs.granted) && deepEqualsPlatformApi(lhs.samples, rhs.samples)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("HealthRestingRead")
+    deepHashPlatformApi(value: granted, hasher: &hasher)
+    deepHashPlatformApi(value: samples, hasher: &hasher)
+  }
+}
+
 /// Voice coaching for the next run (Settings → Voice → "Voice coaching" and
 /// "Coaching detail"), set before start like [RecorderApi.setSpokenSummary]
 /// and read natively by the recorder service, so the lines are said with the
@@ -3858,6 +3935,10 @@ private class PlatformApiPigeonCodecReader: FlutterStandardReader {
     case 194:
       return HealthWriteResult.fromList(self.readValue() as! [Any?])
     case 195:
+      return HealthRestingSample.fromList(self.readValue() as! [Any?])
+    case 196:
+      return HealthRestingRead.fromList(self.readValue() as! [Any?])
+    case 197:
       return VoiceCoachConfig.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -4065,8 +4146,14 @@ private class PlatformApiPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? HealthWriteResult {
       super.writeByte(194)
       super.writeValue(value.toList())
-    } else if let value = value as? VoiceCoachConfig {
+    } else if let value = value as? HealthRestingSample {
       super.writeByte(195)
+      super.writeValue(value.toList())
+    } else if let value = value as? HealthRestingRead {
+      super.writeByte(196)
+      super.writeValue(value.toList())
+    } else if let value = value as? VoiceCoachConfig {
+      super.writeByte(197)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -5293,7 +5380,8 @@ class RecorderEventsStreamHandler: PigeonEventChannelWrapper<RecorderEvent> {
 }
       
 /// The workout write. Android: Health Connect (`androidx.health.connect`).
-/// iOS: HealthKit, a later PR. The app only ever writes; it reads nothing.
+/// iOS: HealthKit, a later PR. The app writes finished runs; the only thing it
+/// reads back is resting heart rate, after the runner taps to allow it.
 ///
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol HealthApi {
@@ -5304,6 +5392,11 @@ protocol HealthApi {
   /// Open the store page to install or update Health Connect.
   func openInstall() throws
   func writeWorkout(workout: HealthWorkout, completion: @escaping (Result<HealthWriteResult, Error>) -> Void)
+  /// Resting heart rate readings between the two times. Never asks for
+  /// permission.
+  func readRestingHr(fromEpochMs: Int64, toEpochMs: Int64, completion: @escaping (Result<HealthRestingRead, Error>) -> Void)
+  /// Ask to read resting heart rate; true when allowed afterwards.
+  func requestRestingAccess(completion: @escaping (Result<Bool, Error>) -> Void)
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -5376,6 +5469,42 @@ class HealthApiSetup {
       }
     } else {
       writeWorkoutChannel.setMessageHandler(nil)
+    }
+    /// Resting heart rate readings between the two times. Never asks for
+    /// permission.
+    let readRestingHrChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.run_solo.HealthApi.readRestingHr\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      readRestingHrChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let fromEpochMsArg = args[0] as! Int64
+        let toEpochMsArg = args[1] as! Int64
+        api.readRestingHr(fromEpochMs: fromEpochMsArg, toEpochMs: toEpochMsArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      readRestingHrChannel.setMessageHandler(nil)
+    }
+    /// Ask to read resting heart rate; true when allowed afterwards.
+    let requestRestingAccessChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.run_solo.HealthApi.requestRestingAccess\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      requestRestingAccessChannel.setMessageHandler { _, reply in
+        api.requestRestingAccess { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      requestRestingAccessChannel.setMessageHandler(nil)
     }
   }
 }

@@ -1,7 +1,7 @@
 /// The health store seam (Send runs): Health Connect on Android, HealthKit on
 /// iOS later. Behind a gateway so widget and unit tests never touch a
-/// platform channel. The app only ever writes a finished run; it reads
-/// nothing back.
+/// platform channel. The app writes finished runs; the only thing it reads
+/// back is resting heart rate.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +15,13 @@ abstract class HealthGateway {
   /// Ask for the core permissions, or (with [route]) the route permission.
   /// True when that group is granted afterwards.
   Future<bool> requestAccess({required bool route});
+
+  /// Resting heart rate readings in the span. Never asks and never throws:
+  /// not allowed (or unreadable) is `granted: false`.
+  Future<HealthRestingRead> readRestingHr(DateTime from, DateTime to);
+
+  /// Ask to read resting heart rate; true when allowed afterwards.
+  Future<bool> requestRestingAccess();
 
   /// Open the store page to install or update Health Connect.
   Future<void> openInstall();
@@ -48,6 +55,29 @@ class PigeonHealthGateway implements HealthGateway {
       return await _api.requestAccess(route);
     } catch (e) {
       debugPrint('health: access request failed ($e)');
+      return false;
+    }
+  }
+
+  @override
+  Future<HealthRestingRead> readRestingHr(DateTime from, DateTime to) async {
+    try {
+      return await _api.readRestingHr(
+        from.millisecondsSinceEpoch,
+        to.millisecondsSinceEpoch,
+      );
+    } catch (e) {
+      debugPrint('health: resting HR read failed ($e)');
+      return HealthRestingRead(granted: false, samples: []);
+    }
+  }
+
+  @override
+  Future<bool> requestRestingAccess() async {
+    try {
+      return await _api.requestRestingAccess();
+    } catch (e) {
+      debugPrint('health: resting HR request failed ($e)');
       return false;
     }
   }
@@ -95,6 +125,33 @@ class FakeHealthGateway implements HealthGateway {
 
   /// What the next write answers.
   HealthWriteOutcome outcome;
+
+  /// Resting HR: whether the read is allowed, and what the store holds.
+  bool restingGranted = false;
+  bool grantRestingOnRequest = true;
+  List<HealthRestingSample> resting = [];
+  int restingReads = 0;
+
+  @override
+  Future<HealthRestingRead> readRestingHr(DateTime from, DateTime to) async {
+    restingReads++;
+    return HealthRestingRead(
+      granted: restingGranted,
+      samples: [
+        for (final s in resting)
+          if (restingGranted &&
+              s.epochMs >= from.millisecondsSinceEpoch &&
+              s.epochMs <= to.millisecondsSinceEpoch)
+            s,
+      ],
+    );
+  }
+
+  @override
+  Future<bool> requestRestingAccess() async {
+    restingGranted = grantRestingOnRequest;
+    return restingGranted;
+  }
 
   final List<HealthWorkout> written = [];
   final List<bool> requests = [];
