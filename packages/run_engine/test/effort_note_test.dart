@@ -101,14 +101,20 @@ void main() {
     );
   });
 
+  // Trail runs never set VO2, so the newest-run note skips them; the counted
+  // runs list still explains them through forRun (MID and LONG count trail).
+  String? own(LiveCandidate c) => EffortNote.forRun(c)?.line;
+
   test('a trail run without elevation says so; with elevation it counts', () {
+    final bare = run('t', mode: RunMode.trail, counts: true);
     expect(
-      line([run('t', mode: RunMode.trail, counts: true)]),
+      own(bare),
       "Your trail run on 20 Oct didn't count: no elevation data to adjust for "
       'hills',
     );
+    expect(line([bare]), isNull);
     expect(
-      line([run('t', mode: RunMode.trail, counts: true, trailMs: 1900000)]),
+      own(run('t', mode: RunMode.trail, counts: true, trailMs: 1900000)),
       isNull,
     );
   });
@@ -121,10 +127,8 @@ void main() {
       trailMs: 1900000,
       miss: const EffortMiss(EffortMissKind.pause, atM: 3200),
     );
-    expect(
-      line([c]),
-      "Your trail run on 20 Oct didn't count: paused at 3.2 km",
-    );
+    expect(own(c), "Your trail run on 20 Oct didn't count: paused at 3.2 km");
+    expect(line([c]), isNull);
   });
 
   test("distances follow the runner's units; a long pause has none", () {
