@@ -23,6 +23,7 @@ import 'state/settings.dart';
 import 'platform/gateway.dart' show Units;
 import 'theme/theme.dart';
 import 'topo/pack_manager.dart';
+import 'topo/pack_models.dart';
 import 'topo/topo_files.dart';
 import 'widgets/activity_map.dart';
 import 'widgets/run_card.dart';
