@@ -241,10 +241,11 @@ void main() {
 
   test('uncertainty widens with age and is capped', () {
     final at = DateTime(2026, 12, 3);
-    int pct(int days) => IdentityScore.uncertaintyAt(
-      at.subtract(Duration(days: days)),
-      at,
-    );
+    int pct(int days) {
+      final measured = at.subtract(Duration(days: days));
+      return IdentityScore.uncertaintyAt(measured, at);
+    }
+
     expect(pct(43), 2);
     expect(pct(50), 4);
     expect(pct(400), 20);

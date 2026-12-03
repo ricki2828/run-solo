@@ -217,8 +217,7 @@ class RaceEstimates {
   RaceEstimateRow row(String label) => rows.firstWhere((r) => r.label == label);
 
   /// "VO2 max 47.3", with how it was set.
-  String? get vo2Text =>
-      vo2 == null
+  String? get vo2Text => vo2 == null
       ? null
       : 'VO2 max ${vo2!.vo2.toStringAsFixed(1)}${vo2!.stale ? ' (rough)' : ''}';
 

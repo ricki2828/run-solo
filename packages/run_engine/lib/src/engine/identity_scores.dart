@@ -39,7 +39,8 @@ class IdentityScore {
   static const int maxPct = 20;
 
   static int uncertaintyAt(DateTime measured, DateTime now) {
-    final past = now.difference(measured).inDays - IdentityScores.window.inDays;
+    final past =
+        now.difference(measured).inDays - IdentityScores.window.inDays;
     final weeks = past <= 0 ? 1 : (past + 6) ~/ 7;
     return (weeks * pctPerWeek).clamp(pctPerWeek, maxPct);
   }
