@@ -95,7 +95,8 @@ Gate: on. Reply 200:
   has NO VO2 term (the VO2 referent is the FRIEND median for age and sex), so an app adding age locally must add VO2 too. `change_28d` is null
   until a snapshot 28 days back exists; `trend` is true after 14 snapshots. Factor keys: `vo2 z13 z45 alcohol sleep food`;
   status `ok | estimated | missing`. The last VO2 sent always counts: past 90 days it is `estimated`, never dropped, and does not
-  raise `need_vo2`.
+  raise `need_vo2`. The `vo2` factor may carry `vo2_as_of` (the date of the figure used when the number was computed); it is
+  absent on older snapshots and on a `missing` factor.
 - Today's snapshot is stored once yesterday's three rows are in, or from 12:00 local, whichever is first; until then the
   newest stored snapshot is shown.
 - `why`: what still blocks the first number, any of `need_profile` (no birth year or sex on the server; added in round 4,

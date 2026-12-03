@@ -162,6 +162,7 @@
     "key": "vo2",
     "years": -3.68,
     "status": "ok",
+    "vo2_as_of": "2026-11-24",
     "source": "estimate"
    },
    {
