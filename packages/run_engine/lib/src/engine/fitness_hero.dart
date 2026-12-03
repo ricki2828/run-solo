@@ -38,7 +38,11 @@ class FitnessHero {
     required this.runId,
     this.deltaVs6wks,
     this.spark = const [],
+    this.stale = false,
   });
+
+  /// From [lastKnown]: older than the window.
+  final bool stale;
 
   /// The headline estimate, ml/kg/min, one decimal when shown.
   final double vo2;
@@ -99,6 +103,36 @@ class FitnessHero {
           ))
             o.vo2,
       ],
+    );
+  }
+
+  /// For when [of] has nothing in its window: the best qualifying reading of
+  /// the last window that had one, so old evidence is kept, not thrown away.
+  /// Null only when no reading has ever qualified. No delta or sparkline.
+  /// Targets and race estimates do not read this.
+  static FitnessHero? lastKnown(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    EventNames names = EventNames.generic,
+    required EffortHr hr,
+  }) {
+    final obs = [
+      for (final o in _observations(runs, names, hr).obs)
+        if (o.date.isBefore(now)) o,
+    ];
+    if (obs.isEmpty) return null;
+    final last = obs.last.date;
+    final hero = _best(
+      obs,
+      last.subtract(const Duration(days: windowDays)),
+      now,
+    )!;
+    return FitnessHero._(
+      vo2: hero.vo2,
+      asOf: hero.date,
+      sourceLabel: hero.label,
+      runId: hero.runId,
+      stale: true,
     );
   }
 

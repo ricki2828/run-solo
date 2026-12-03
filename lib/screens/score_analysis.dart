@@ -388,6 +388,18 @@ class _LaneAnalysis extends StatelessWidget {
             style: RunSoloType.heading19.copyWith(color: t.inkPrimary),
           ),
           const SizedBox(height: Space.x8),
+          if (s != null && s.stale) ...[
+            Text(
+              'Rough: fitness index '
+              '${(s.vdot * (1 - s.uncertaintyPct / 100)).toStringAsFixed(1)}'
+              ' to '
+              '${(s.vdot * (1 + s.uncertaintyPct / 100)).toStringAsFixed(1)}'
+              ' (±${s.uncertaintyPct}%). '
+              'Last measured ${Fmt.dayMonth(s.date)}.',
+              key: ValueKey('analysis-${lane.name}-rough'),
+              style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            ),
+          ],
           if (s != null) ...[
             Text(
               '${s.source == 'Cooper test' ? '12-minute test' : s.source} · ${Fmt.dayDate(s.date)} · fitness index ${s.vdot.toStringAsFixed(1)}',

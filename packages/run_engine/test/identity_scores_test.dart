@@ -216,8 +216,38 @@ void main() {
     expect(scores[IdentityLane.speed]?.runId, 'oct17');
     expect(scores[IdentityLane.aerobic]?.runId, 'cooper');
     expect(scores[IdentityLane.speed]?.changeVs6Weeks, isNull);
+    expect(scores[IdentityLane.speed]?.stale, isTrue);
+    expect(scores[IdentityLane.aerobic]?.stale, isTrue);
     expect(scores[IdentityLane.mid], isNull, reason: 'never any 5K');
     expect(scores[IdentityLane.long], isNull, reason: 'never any 15K');
+    // 47 days old is one week past the window; 67 days is four.
+    expect(scores[IdentityLane.speed]?.uncertaintyPct, 2);
+    expect(scores[IdentityLane.aerobic]?.uncertaintyPct, 8);
+    // Paces and VO2 read the same aged figure.
+    final paces = TargetPaces.of(
+      history,
+      now: morning,
+      hr: const EffortHr(190),
+    );
+    expect(paces?.vdot, scores[IdentityLane.aerobic]!.vdot);
+    final estimates = RaceEstimates.of(
+      history,
+      now: morning,
+      hr: const EffortHr(190),
+    );
+    expect(estimates.vo2?.stale, isTrue);
+    expect(estimates.vo2Text, 'VO2 max 45.0 (rough)');
+  });
+
+  test('uncertainty widens with age and is capped', () {
+    final at = DateTime(2026, 12, 3);
+    int pct(int days) => IdentityScore.uncertaintyAt(
+      at.subtract(Duration(days: days)),
+      at,
+    );
+    expect(pct(43), 2);
+    expect(pct(50), 4);
+    expect(pct(400), 20);
   });
 
   test('six-week comparison uses prior-window best and ignores stale runs', () {
@@ -237,14 +267,14 @@ void main() {
       hr: const EffortHr(190),
     )[IdentityLane.mid]!;
     expect(score.changeVs6Weeks, greaterThan(0));
-    expect(
-      IdentityScores.of(
-        [prior],
-        now: now,
-        hr: const EffortHr(190),
-      )[IdentityLane.mid],
-      isNull,
-    );
+    // Alone, the old run is kept as a rough reading, with no change to show.
+    final old = IdentityScores.of(
+      [prior],
+      now: now,
+      hr: const EffortHr(190),
+    )[IdentityLane.mid]!;
+    expect(old.stale, isTrue);
+    expect(old.changeVs6Weeks, isNull);
   });
 
   group('scores move with true pace, not with flat cool runs', () {

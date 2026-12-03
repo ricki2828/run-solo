@@ -205,7 +205,9 @@ class RaceEstimates {
         long('Half', _halfM),
         long('Marathon', _marathonM),
       ],
-      vo2: FitnessHero.of(runs, now: now, names: names, hr: hr),
+      vo2:
+          FitnessHero.of(runs, now: now, names: names, hr: hr) ??
+          FitnessHero.lastKnown(runs, now: now, names: names, hr: hr),
     );
   }
 
@@ -216,7 +218,9 @@ class RaceEstimates {
 
   /// "VO2 max 47.3", with how it was set.
   String? get vo2Text =>
-      vo2 == null ? null : 'VO2 max ${vo2!.vo2.toStringAsFixed(1)}';
+      vo2 == null
+      ? null
+      : 'VO2 max ${vo2!.vo2.toStringAsFixed(1)}${vo2!.stale ? ' (rough)' : ''}';
 
   /// The Home line: only what the Home table does not already show (the
   /// half and marathon when there is a long enough run, and VO2), or null
