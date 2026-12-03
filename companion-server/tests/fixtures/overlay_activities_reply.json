@@ -1,0 +1,75 @@
+{
+ "v": 1,
+ "from": "2026-11-22",
+ "to": "2026-11-24",
+ "sessions": [
+  {
+   "day": "2026-11-22",
+   "op_id": null,
+   "run_id": "r1",
+   "start": "2026-11-22T10:00:00Z",
+   "end": "2026-11-22T11:00:00Z",
+   "kind": "run",
+   "source": "run",
+   "avg_hr": null,
+   "strain": 8.0,
+   "estimated": true,
+   "slot_id": null
+  },
+  {
+   "day": "2026-11-23",
+   "op_id": "op-fixture2",
+   "run_id": null,
+   "start": "2026-11-23T08:00:00Z",
+   "end": "2026-11-23T08:45:00Z",
+   "kind": "walk",
+   "source": "manual",
+   "avg_hr": null,
+   "strain": 2.2,
+   "estimated": true,
+   "slot_id": null
+  },
+  {
+   "day": "2026-11-23",
+   "op_id": "op-fixture3",
+   "run_id": null,
+   "start": "2026-11-23T14:00:00Z",
+   "end": "2026-11-23T15:00:00Z",
+   "kind": "cycle",
+   "source": "strap_auto",
+   "avg_hr": null,
+   "strain": 6.2,
+   "estimated": false,
+   "slot_id": null
+  },
+  {
+   "day": "2026-11-24",
+   "op_id": "op-fixture1",
+   "run_id": null,
+   "start": "2026-11-24T07:00:00Z",
+   "end": "2026-11-24T08:00:00Z",
+   "kind": "hockey",
+   "source": "slot_confirm",
+   "avg_hr": 128,
+   "strain": 12.4,
+   "estimated": false,
+   "slot_id": "fx-prac-20261124"
+  }
+ ],
+ "weeks": [
+  {
+   "monday": "2026-11-16",
+   "strain": 8.0,
+   "estimated_strain": 8.0,
+   "sessions": 1,
+   "estimated_sessions": 1
+  },
+  {
+   "monday": "2026-11-23",
+   "strain": 20.8,
+   "estimated_strain": 2.2,
+   "sessions": 3,
+   "estimated_sessions": 1
+  }
+ ]
+}

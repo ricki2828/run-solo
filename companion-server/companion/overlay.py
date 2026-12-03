@@ -443,9 +443,10 @@ class Overlay:
         monday = monday_of(today)
         rows = self._slots(c, uid, monday, app, others)
         fixed = act.fixed_week(c, uid, monday)   # merged at read time; they never change `source` (B4)
-        if rows:
-            return {"monday": monday.isoformat(), "source": "app_plan" if self._has_own(c, uid, monday, app) else "default",
+        if self._has_own(c, uid, monday, app):
+            return {"monday": monday.isoformat(), "source": "app_plan",
                     "slots": sorted([*rows, *fixed], key=lambda s: s["date"])}
+        # no plan of the caller's own: its default week, beside whatever other rows it may see and the fixed slots
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         slots = []
@@ -456,7 +457,7 @@ class Overlay:
                           "title": x.name or cc.WORD.get(x.type, "Run"), "size": f"{dw._km(x.distance_m)} km",
                           "state": "planned", "source": "default"})
         return {"monday": monday.isoformat(), "source": "default",
-                "slots": sorted([*slots, *fixed], key=lambda s: s["date"])}
+                "slots": sorted([*rows, *slots, *fixed], key=lambda s: s["date"])}
 
     def _next_week(self, c, uid: str, today: date, app: str, others: bool) -> dict:
         monday = monday_of(today) + timedelta(days=7)

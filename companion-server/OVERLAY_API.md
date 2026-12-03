@@ -77,6 +77,7 @@ Gate: on. Reply 200:
 }
 ```
 - `habits`: every stored row with `day` in `[M-27, M]`, oldest first (28 days). Cleared rows included with `value: null`.
+- Without a plan of the calling app's own this week, its default week is always built, beside any other rows it may see.
 - `week.source`: `app_plan` when the **calling** app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
   not stored; `slots` may be `[]`). `slot.kind`: `run | gym | race_sim | fixed | rest`. `slot.state`: `planned | done | moved | skipped`.
 - **Own rows by default (S5).** `week` and `next_week` carry the calling app's rows only, with the prefix stripped (Run sees the ids it
@@ -229,6 +230,7 @@ One day from one source per call:
                "estimated": true, "slot_id": null}],
  "weeks": [{"monday": "2026-11-23", "strain": 8.0, "estimated_strain": 8.0, "sessions": 1, "estimated_sessions": 1}]}
 ```
+- Fixture of this reply: `tests/fixtures/overlay_activities_reply.json`.
 - Run's uploaded runs plus the activities. Gym sessions are not on the server yet.
 - One session per overlapping window: `run` > `slot_confirm` > `manual` > `strap_auto`.
 - `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
@@ -250,7 +252,8 @@ purge, are in the nightly backup, and are exported as `measured`, `activities`, 
 itself when the overlay is switched on again. These values are never logged or put in a model prompt.
 
 `DELETE /v1/overlay/app` with the hub's token removes all three (reply adds `measured`, `activities`, `fixed_slots` counts) and
-nothing else. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
+nothing else. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
+slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 
 ## Changelog
 
