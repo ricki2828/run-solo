@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/history_store.dart';
+import 'package:run_solo/state/progress/progress_build.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/run_index.dart' show IndexRow;
 import 'package:run_solo/state/zone_histogram.dart' show HrHist;
@@ -171,6 +172,14 @@ void main() {
       );
       expect(s.level.ageGradePct, isNotNull);
     });
+  });
+
+  test('trail and treadmill runs never set the VO2 level', () {
+    final day = now.subtract(const Duration(days: 3));
+    for (final mode in [RecordMode.trail, RecordMode.treadmill]) {
+      expect(ProgressRun(run(day, mode: mode)).vdot, isNull, reason: '$mode');
+    }
+    expect(ProgressRun(run(day)).vdot, isNotNull);
   });
 
   group('null profile', () {

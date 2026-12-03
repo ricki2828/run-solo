@@ -172,6 +172,12 @@ class FitnessHero {
     return best;
   }
 
+  /// Only road runs and tests may set VO2 (3-Dec): a trail or treadmill run
+  /// never does, and is no pace reference for the gate either. A belt
+  /// session has no efforts and a belt test no [BoardInput.cooperVo2].
+  static bool setsVo2(LiveCandidate c) =>
+      c.input.mode != RunMode.trail && c.input.mode != RunMode.treadmill;
+
   /// The prediction inputs that pass the effort gate: what the race-time
   /// estimates, the Home ESTIMATED TIMES and the Start targets read, so an
   /// easy run never predicts slow race times.
@@ -252,22 +258,7 @@ class FitnessHero {
         );
       }
     }
-    for (final c in runs) {
-      // A qualifying Trail run counts at its true pace (see TrailScore).
-      final d = c.input.trailDistanceM, ms = c.input.trailMovingMs;
-      if (d != null && ms != null) {
-        out.add(
-          _Obs(
-            RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
-            vdot(d, c.input.factorsFor().applyForScore(ms.toDouble()).round()),
-            'trail run',
-            c.input.runId,
-            hrSpans: VoEffortGate.covering(c.derived.live.wholeHr, ms),
-          ),
-        );
-      }
-    }
-    for (final i in predictionInputsOf(runs)) {
+    for (final i in predictionInputsOf(runs.where(setsVo2))) {
       out.add(
         _Obs(
           i.date,

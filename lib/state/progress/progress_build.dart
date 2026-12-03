@@ -48,6 +48,7 @@ class ProgressRun {
       distanceM = s.distanceM,
       mode = s.mode,
       isGoal = s.spec?.isGoal == true,
+      onBelt = s.mode == RecordMode.treadmill || s.treadmillInclinePct != null,
       // A treadmill test stays out of the outdoor level (7-Nov).
       cooperVo2 = s.cooper?.valid == true && !s.cooper!.onTreadmill
           ? (s.cooper!.vo2Adjusted ?? s.cooper!.vo2)
@@ -79,6 +80,7 @@ class ProgressRun {
   final double distanceM;
   final RecordMode mode;
   final bool isGoal;
+  final bool onBelt;
   final double? cooperVo2;
   final bool hardInterval;
   final double? workPaceSecPerKm;
@@ -97,7 +99,8 @@ class ProgressRun {
 
   double? get vdot {
     if (cooperVo2 != null) return _sane(cooperVo2!);
-    if (isTrail) return null;
+    // Only road runs and tests set VO2: no trail, no belt (typed distance).
+    if (isTrail || onBelt) return null;
     if (mode == RecordMode.intervals && !isGoal) {
       final p = workPaceSecPerKm;
       if (!hardInterval || p == null || p <= 0) return null;

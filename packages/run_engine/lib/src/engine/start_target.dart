@@ -322,12 +322,13 @@ class HomeEstimates {
           // The latest reading is the newest that counted, so anything run
           // after it was left out by the effort gate.
           final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);
-          final easyAfter = predictionInputsOf(runs).any(
-            (i) =>
-                easyIds.contains(i.runId) &&
-                i.distanceM >= Predictor.minInputM &&
-                i.date.isAfter(hero.asOf),
-          );
+          final easyAfter = predictionInputsOf(runs.where(FitnessHero.setsVo2))
+              .any(
+                (i) =>
+                    easyIds.contains(i.runId) &&
+                    i.distanceM >= Predictor.minInputM &&
+                    i.date.isAfter(hero.asOf),
+              );
           return HomeEstimates._(
             rows: rows,
             sourceLines: [
@@ -340,7 +341,7 @@ class HomeEstimates {
       }
       // Runs that only the effort gate left out say so, not "run 3 km".
       final long = [
-        for (final i in predictionInputsOf(runs))
+        for (final i in predictionInputsOf(runs.where(FitnessHero.setsVo2)))
           if (i.distanceM >= Predictor.minInputM) i.runId,
       ];
       final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);

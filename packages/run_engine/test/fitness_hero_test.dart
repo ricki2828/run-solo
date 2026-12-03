@@ -452,41 +452,29 @@ void main() {
       ),
     );
 
-    test('a Trail run with hard strap HR counts with no reference', () {
-      final hero = FitnessHero.of(
-        [
-          trailRun([const HrSpan(172, 52 * 60 * 1000)]),
-        ],
-        now: now,
-        hr: hr,
+    test('a newer hard trail run never sets VO2: the road reading stays', () {
+      // The shape of a real barometer trail run: one lap, hard strap HR.
+      final road = fiveK('road', 20, 1500, hr: 175);
+      final trail = trailRun([const HrSpan(172, 52 * 60 * 1000)]);
+      final hero = FitnessHero.of([road, trail], now: now, hr: hr)!;
+      expect(hero.sourceLabel, '5K');
+      expect(hero.asOf.day, road.input.date.day);
+      expect(FitnessHero.of([trail], now: now, hr: hr), isNull);
+    });
+
+    test('a treadmill run never sets VO2, even with 5K figures', () {
+      final belt = run(
+        'belt',
+        date: daysAgo(3),
+        mode: RunMode.treadmill,
+        efforts: {
+          BestEffortDistance.k5: be(BestEffortDistance.k5, 1300, hr: 175),
+        },
       );
-      expect(hero?.sourceLabel, 'trail run');
-      // Easy strap HR: out. No HR at all: no reference, out.
-      expect(
-        FitnessHero.of(
-          [
-            trailRun([const HrSpan(130, 52 * 60 * 1000)]),
-          ],
-          now: now,
-          hr: hr,
-        ),
-        isNull,
-      );
-      expect(FitnessHero.of([trailRun(const [])], now: now, hr: hr), isNull);
+      expect(FitnessHero.of([belt], now: now, hr: hr), isNull);
     });
 
     test('HR over under 80% of the run is judged as no HR', () {
-      // A hard first 20 minutes of a 52 minute run is the warm-up only.
-      expect(
-        FitnessHero.of(
-          [
-            trailRun([const HrSpan(172, 20 * 60 * 1000)]),
-          ],
-          now: now,
-          hr: hr,
-        ),
-        isNull,
-      );
       final partial = run(
         'p',
         date: daysAgo(3),

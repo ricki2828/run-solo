@@ -415,8 +415,8 @@ void main() {
     });
 
     test(
-      'a trail run lifts AEROBIC only through the hero, never SPEED; with no '
-      '5K window it sets no MID',
+      'a trail run sets no AEROBIC (VO2) or SPEED; with no 5K window it sets '
+      'no MID',
       () {
         final scores = IdentityScores.of(
           [hilly],
@@ -425,12 +425,12 @@ void main() {
         );
         expect(scores[IdentityLane.speed], isNull);
         expect(scores[IdentityLane.mid], isNull);
-        expect(scores[IdentityLane.aerobic]!.source, 'trail run');
+        expect(scores[IdentityLane.aerobic], isNull);
         expect(scores[IdentityLane.long]!.source, TrailScore.longSource);
       },
     );
 
-    test('under 15 km feeds AEROBIC but not LONG', () {
+    test('under 15 km feeds neither AEROBIC nor LONG', () {
       final short = run(
         'short',
         mode: RunMode.trail,
@@ -442,7 +442,7 @@ void main() {
         now: now,
         hr: const EffortHr(190),
       );
-      expect(scores[IdentityLane.aerobic], isNotNull);
+      expect(scores[IdentityLane.aerobic], isNull);
       expect(scores[IdentityLane.long], isNull);
     });
   });

@@ -119,7 +119,7 @@ class RaceEstimates {
   }) {
     // Only hard efforts predict race times (the VO2 effort gate).
     final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
-    final all = predictionInputsOf(runs);
+    final all = predictionInputsOf(runs.where(FitnessHero.setsVo2));
     final predictor = Predictor(names: names);
     final since = DateTime(now.year, now.month, now.day - Predictor.windowDays);
     final recent = [
