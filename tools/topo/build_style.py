@@ -86,7 +86,9 @@ def contrast(a: Rgb, b: Rgb) -> float:
 def palette(tokens: dict) -> dict[str, Rgb]:
     ns = {k: v[:3] for k, v in tokens["NightSession"].items()}
     base, raised, sunken = ns["bgBase"], ns["bgRaised"], ns["bgSunken"]
-    ink2, muted = ns["inkSecondary"], ns["inkMuted"]
+    # The map's quiet grey is the dim one: the brighter text ink (inkMuted) would
+    # lift the boundary lines into the route colours.
+    ink2, muted = ns["inkSecondary"], ns["inkDisabled"]
     green, cyan = ns["semImproving"], ns["accentArc"]
 
     land = mix(base, raised, 0.35)
