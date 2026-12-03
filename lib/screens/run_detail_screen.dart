@@ -16,6 +16,7 @@ import '../theme/theme.dart';
 import '../widgets/activity_map.dart' show routeHasShape;
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
+import '../widgets/how_hard_card.dart';
 import '../widgets/elevation_profile.dart';
 import '../widgets/followed_route_line.dart';
 import '../widgets/hold_button.dart';
@@ -305,6 +306,7 @@ class RunDetailBody extends StatelessWidget {
           },
         ),
         const SizedBox(height: Space.x16),
+        HowHardCard(detail: d),
         SectionCard(
           child: TimeInZone(
             seconds: zoneSecondsOf(d.run, services.hrZones),

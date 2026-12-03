@@ -23,6 +23,7 @@ import '../widgets/coaching.dart';
 import '../widgets/recent_activity.dart' show runTypeColor;
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
+import '../widgets/how_hard_card.dart';
 import '../widgets/vo2_trend.dart';
 import 'run_detail_screen.dart';
 import 'settings_screen.dart' show kOpenMeteoAttribution;
@@ -332,6 +333,10 @@ class _CooperResultScreenState extends State<CooperResultScreen> {
                       ],
                     ),
                   ),
+                HowHardCard(
+                  detail: d,
+                  padding: const EdgeInsets.only(top: Space.x16),
+                ),
                 if (c?.heatLine != null) ...[
                   const SizedBox(height: Space.x16),
                   SectionCard(child: _HeatLine(result: c!)),
