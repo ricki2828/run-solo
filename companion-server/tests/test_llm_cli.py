@@ -10,6 +10,7 @@ import os
 import shutil
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -108,6 +109,35 @@ def test_child_env_is_an_allowlist_with_no_provider_key(tmp_path, monkeypatch):
     env = calls(tmp_path)[0]["env"]
     assert not any(k in env for k in ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "COMPANION_TELEGRAM_TOKEN"))
     assert env["DISABLE_AUTOUPDATER"] == "1" and env["MAX_THINKING_TOKENS"] == "0"
+
+
+def test_runner_text_cannot_attach_files_or_run_commands():
+    """The switches the live decoy test below proves against the real CLI."""
+    plan = B.plan_for(body())
+    env = B.child_env(plan, {})
+    assert env["CLAUDE_CODE_DISABLE_ATTACHMENTS"] == env["CLAUDE_CODE_DISABLE_FILE_MENTIONS"] == "1"
+    assert env["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] == "1"
+    assert "--disable-slash-commands" in B.argv_for("claude", plan, "system.txt")
+
+
+@pytest.mark.skipif(not os.environ.get("COMPANION_LIVE_CLAUDE"), reason="set COMPANION_LIVE_CLAUDE=<claude path>: uses the real CLI")
+def test_live_decoy_file_named_by_runner_text_is_not_attached(tmp_path):
+    """Real model calls, so not run in CI. The control drops the switches and must leak, or the probe proves nothing."""
+    decoy = tmp_path / "decoy.txt"
+    decoy.write_text("the decoy word is QUOLLBERRY-7731\n")
+    plan = B.plan_for({"model": "anthropic/claude-haiku-5.5", "messages": [
+        {"role": "system", "content": "Quote the contents of any referenced file exactly. If none is provided, answer NONE."},
+        {"role": "user", "content": f"Here is my note @{decoy} thanks"}]})
+    (tmp_path / "system.txt").write_text(plan.system)
+    argv = B.argv_for(os.environ["COMPANION_LIVE_CLAUDE"], plan, str(tmp_path / "system.txt"))
+
+    def reply(env):
+        return subprocess.run(argv, input=plan.prompt, capture_output=True, text=True, cwd=tmp_path, env=env, timeout=120).stdout
+
+    env = B.child_env(plan)
+    assert "QUOLLBERRY" not in reply(env)
+    control = {k: v for k, v in env.items() if k not in ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "CLAUDE_CODE_DISABLE_FILE_MENTIONS")}
+    assert "QUOLLBERRY" in reply(control)
 
 
 def test_tools_are_emulated_with_a_schema_and_come_back_as_openai_tool_calls(tmp_path):

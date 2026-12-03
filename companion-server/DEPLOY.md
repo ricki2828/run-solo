@@ -181,6 +181,10 @@ claude-cli (Max limits reset), 24 h on OpenRouter.
 After a code deploy (sync-and-restart.sh restarts only companion.service and the render worker), also
 `systemctl --user restart companion-llm.service` so the sidecar runs the same commit.
 
+A change to `deploy/companion-llm.service` is not applied by a code sync: copy it again, `systemctl --user daemon-reload`,
+then restart companion-llm. After any change to how it runs claude, run the decoy test:
+`COMPANION_LIVE_CLAUDE=~/.npm-global/bin/claude python -m pytest tests/test_llm_cli.py -k live_decoy`.
+
 ## 4. Public exposure (Cloudflare tunnel, same pattern as the other services)
 
 Add to `~/.cloudflared/config.yml` **above** the final `http_status:404` rule. Only `/v1/*` and `/hooks/*` are routed:
