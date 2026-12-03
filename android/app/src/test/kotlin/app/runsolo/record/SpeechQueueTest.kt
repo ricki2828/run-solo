@@ -23,7 +23,7 @@ class SpeechQueueTest {
         val out = q.engineInit(true, 700)
         assertEquals(listOf("Free run. Goal: 8 kilometres."), speaks(out))
         assertTrue(out.none { it is Action.Tone })
-        assertEquals(listOf("held:engine_starting|summary"), outcomes(q))
+        assertEquals(listOf("held:engine_starting|summary", "engine_ready|-"), outcomes(q))
     }
 
     @Test
@@ -106,10 +106,10 @@ class SpeechQueueTest {
     }
 
     @Test
-    fun `a line that waited longer than the age cap is dropped not said late`() {
+    fun `a line with no tone that waited longer than the age cap is dropped not said late`() {
         val q = SpeechQueue(maxAgeMs = 45_000)
         q.engineStarting(0)
-        q.submit("old", "km:1", 1_000)
+        q.submit("old", "km:1", 1_000, tone = false)
         val out = q.engineInit(true, 60_000)
         assertTrue(speaks(out).isEmpty())
         assertTrue(out.single() is Action.Finish)
@@ -189,6 +189,7 @@ class SpeechQueueTest {
                 when (a) {
                     is Action.Speak -> spoken.add(a.item)
                     is Action.Tone, is Action.Finish -> inFlight--
+                    Action.Silence -> {}
                     Action.Recreate -> recreates++
                 }
             }
@@ -425,5 +426,130 @@ class SpeechQueueTest {
         q.engineInit(false, 1)
         val tone = q.submit("8 K. Go", "start", 10, accent = true).single() as Action.Tone
         assertTrue(tone.item.accent)
+    }
+
+    private fun ready(): SpeechQueue {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.engineInit(true, 1)
+        q.drainLog()
+        return q
+    }
+
+    private fun SpeechQueue.say(tag: String, now: Long, boundary: Boolean = false) =
+        (submit(tag, tag, now, boundary = boundary).single() as Action.Speak).item
+
+    @Test
+    fun `the engine becoming ready is noted`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.engineInit(true, 10)
+        assertEquals(listOf("engine_ready|-"), outcomes(q))
+    }
+
+    @Test
+    fun `a stale tone-eligible line is toned not dropped`() {
+        val q = SpeechQueue(maxAgeMs = 45_000)
+        q.engineStarting(0)
+        q.submit("old", "km:1", 1_000)
+        val out = q.engineInit(true, 60_000)
+        assertTrue(speaks(out).isEmpty())
+        assertTrue(out.single() is Action.Tone)
+        assertTrue(outcomes(q).contains("toned:stale|km:1"))
+    }
+
+    @Test
+    fun `a line that finishes without onStart is noted spoken once`() {
+        val q = ready()
+        val a = q.say("km", 100)
+        assertTrue(q.utteranceDone(a.id, 900).single() is Action.Finish)
+        assertEquals(listOf("spoken|km"), outcomes(q))
+    }
+
+    @Test
+    fun `a line stopped before it started is not noted spoken`() {
+        val q = ready()
+        val a = q.say("km", 100)
+        assertTrue(q.utteranceStopped(a.id, 900).single() is Action.Finish)
+        assertEquals(listOf("dropped:stopped|km"), outcomes(q))
+    }
+
+    @Test
+    fun `a step line held past 3 seconds is toned when the engine is ready`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.submit("Go", "start", 100, boundary = true)
+        q.submit("1 k", "km", 100)
+        val out = q.engineInit(true, 3_200)
+        assertEquals(listOf("1 k"), speaks(out))
+        assertEquals(listOf("Go"), out.filterIsInstance<Action.Tone>().map { it.item.text })
+    }
+
+    @Test
+    fun `the watchdog tones a held step line without waiting for the engine`() {
+        val q = SpeechQueue()
+        q.engineStarting(0)
+        q.submit("Go", "start", 100, boundary = true)
+        assertTrue(q.watchdog(3_000).isEmpty())
+        assertTrue(q.watchdog(3_200).single() is Action.Tone)
+        assertEquals(0, q.heldCount)
+        assertTrue(outcomes(q).contains("toned:stale|start"))
+    }
+
+    @Test
+    fun `a step line that only starts late is silenced and toned and the lines behind it are re-spoken`() {
+        val q = ready()
+        val km = q.say("km", 1_000)
+        val go = q.say("Go", 1_100, boundary = true)
+        val next = q.say("next", 1_200)
+        val firstAttempt = next.attempts
+        q.utteranceStarted(km.id, now = 1_100)
+        q.utteranceDone(km.id, 9_000)
+        q.drainLog()
+        val out = q.utteranceStarted(go.id, now = 9_100)
+        assertEquals(Action.Silence, out[0])
+        assertTrue(out[1] is Action.Tone)
+        assertEquals(listOf("next"), speaks(out))
+        assertTrue(next.attempts > firstAttempt)
+        assertEquals(listOf("toned:stale|Go"), outcomes(q))
+        assertEquals(1, q.inFlightCount)
+        // The silenced line's late onStop finds nothing.
+        assertTrue(q.utteranceStopped(go.id, 9_200).isEmpty())
+    }
+
+    @Test
+    fun `a step line that starts in time is spoken`() {
+        val q = ready()
+        val go = q.say("Go", 1_000, boundary = true)
+        assertTrue(q.utteranceStarted(go.id, now = 1_400).isEmpty())
+        assertEquals(listOf("spoken|Go"), outcomes(q))
+    }
+
+    @Test
+    fun `a step line on a frozen engine is toned not retried`() {
+        val q = ready()
+        q.say("Go", 1_000, boundary = true)
+        val out = q.watchdog(7_000)
+        assertTrue(out.any { it is Action.Tone })
+        assertTrue(speaks(q.engineInit(true, 7_500)).isEmpty())
+    }
+
+    @Test
+    fun `lines forgotten on release are noted`() {
+        val q = ready()
+        q.say("one", 100)
+        q.engineStarting(200)
+        q.submit("two", "two", 300)
+        q.drainLog()
+        q.clear()
+        assertEquals(listOf("dropped:released|two", "dropped:released|one"), outcomes(q))
+    }
+
+    @Test
+    fun `a line the engine has not confirmed is noted when the run stops`() {
+        val q = ready()
+        q.say("stop", 100)
+        q.noteUnfinished()
+        assertEquals(listOf("unconfirmed:sent|stop"), outcomes(q))
     }
 }

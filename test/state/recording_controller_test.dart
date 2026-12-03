@@ -318,6 +318,18 @@ void main() {
     expect(ctl.snapshot.recording, isTrue);
   });
 
+  test('voiceUnavailable shows its message as a notice', () async {
+    await ctl.start(RecordMode.free, null, Units.km);
+    fake.emitFault(
+      FaultKind.voiceUnavailable,
+      'Voice not ready, using beeps',
+    );
+    await settle();
+    expect(ctl.snapshot.fault, isNull);
+    expect(ctl.snapshot.notice, 'Voice not ready, using beeps');
+    expect(ctl.snapshot.recording, isTrue);
+  });
+
   test('memento for another run is ignored', () async {
     final memento = MemoryZoneMementoStore()
       ..memento = const ZoneMemento(
