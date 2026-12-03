@@ -133,9 +133,7 @@ class FitnessHero {
       sourceLabel: hero.label,
       runId: hero.runId,
       // The same edge [of] uses: stale means [of] would not see it.
-      stale: hero.date.isBefore(
-        now.subtract(const Duration(days: windowDays)),
-      ),
+      stale: hero.date.isBefore(now.subtract(const Duration(days: windowDays))),
     );
   }
 
