@@ -43,7 +43,17 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     // A new runner: the default session, "Norwegian 4x4" (spec R6).
     await pumpHome(tester, fakeServices());
-    expect(find.text('NORWEGIAN 4X4'), findsOneWidget);
+    expect(find.text('NORWEGIAN 4x4'), findsOneWidget);
     await golden(tester, 'home_hero_text13');
+  });
+
+  // The tile is as tall as its tallest page: show that one at large text.
+  testWidgets('home hero: all pages at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    await swipeHero(tester);
+    await swipeHero(tester);
+    await golden(tester, 'home_hero_lanes_text13');
   });
 }

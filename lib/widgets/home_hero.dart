@@ -25,6 +25,16 @@ class HeroPage {
   final VoidCallback? onTap;
 }
 
+/// Capitals for a hero title, keeping units and the "x" of "4x4" lower case:
+/// "NORWEGIAN 4x4", "8 × 400 m", "6.00 km".
+String heroCase(String s) => s
+    .toUpperCase()
+    .replaceAllMapped(
+      RegExp(r'(\d ?)(KM|MI|M)\b'),
+      (m) => '${m[1]}${m[2]!.toLowerCase()}',
+    )
+    .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
+
 class HomeHero extends StatefulWidget {
   const HomeHero({super.key, required this.pages, required this.footer});
 
@@ -206,7 +216,7 @@ class _PageBody extends StatelessWidget {
         ),
       ),
       const SizedBox(height: Space.x8),
-      _FittedTitle(page.title.toUpperCase()),
+      _FittedTitle(heroCase(page.title)),
       for (final line in page.lines) ...[
         const SizedBox(height: Space.x8),
         Text(

@@ -418,9 +418,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (last case final run?)
         HeroPage(
           id: 'last',
-          kicker: 'LAST RUN · ${Fmt.dayDate(run.start).toUpperCase()}',
-          title: Fmt.distance(run.distanceM, settings.units),
-          lines: [Fmt.clock(run.durationMs)],
+          kicker: 'LAST RUN · ${Fmt.dayDate(run.localStart).toUpperCase()}',
+          // A run with no distance (some treadmill runs) leads with time.
+          title: run.distanceM > 0
+              ? Fmt.distance(run.distanceM, settings.units)
+              : Fmt.clock(run.durationMs),
+          lines: [if (run.distanceM > 0) Fmt.clock(run.durationMs)],
           onTap: () => _openRun(run),
         ),
       ?lanes,
@@ -473,6 +476,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       lines: [
         'Percentile of your age band.',
         if (ranked.length > 1) 'Weakest: ${_laneName(worst.$1)} ${worst.$2}',
+        // As on the blocks below: an old score says so.
+        for (final lane in {best.$1, worst.$1})
+          if (scores[lane]!.stale)
+            '${_laneName(lane)} is ±${scores[lane]!.uncertaintyPct}% '
+                'as of ${Fmt.dayMonth(scores[lane]!.date)}',
         if (locked != null)
           'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}',
       ],

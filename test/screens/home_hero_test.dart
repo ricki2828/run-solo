@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/widgets/home_hero.dart';
 
 import '../helpers.dart';
 import 'home_hero_support.dart';
@@ -14,7 +15,7 @@ void main() {
   ) async {
     await pumpHome(tester, fakeServices());
     expect(find.text('NEXT SESSION'), findsOneWidget);
-    expect(find.text('NORWEGIAN 4X4'), findsOneWidget);
+    expect(find.text('NORWEGIAN 4x4'), findsOneWidget);
     expect(start, findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Card ')), findsNothing);
     await tester.pump(const Duration(seconds: 4));
@@ -84,5 +85,23 @@ void main() {
     )..layout();
     expect(painter.width, lessThanOrEqualTo(box.constraints.maxWidth));
     painter.dispose();
+  });
+
+  test('hero capitals keep units and 4x4 lower case', () {
+    expect(heroCase('Norwegian 4x4'), 'NORWEGIAN 4x4');
+    expect(heroCase('8 × 400 m'), '8 × 400 m');
+    expect(heroCase('6.00 km'), '6.00 km');
+    expect(heroCase('Mid 85'), 'MID 85');
+  });
+
+  testWidgets('every hero page passes the contrast rule', (tester) async {
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    for (var page = 0; page < 4; page++) {
+      final handle = tester.ensureSemantics();
+      await tester.pump();
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+      await swipeHero(tester);
+    }
   });
 }
