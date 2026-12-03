@@ -79,12 +79,17 @@ class SettingsGroup extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: Space.x24, bottom: Space.x8),
           // Its own header node: not merged with the card under it.
-          child: Semantics(
-            container: true,
-            header: true,
-            child: Text(
-              title.toUpperCase(),
-              style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+          // Aligned so the node hugs the word: a full-width node makes the
+          // contrast check sample blended edge pixels instead of the ink.
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              container: true,
+              header: true,
+              child: Text(
+                title.toUpperCase(),
+                style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+              ),
             ),
           ),
         ),
@@ -151,7 +156,12 @@ class SettingsRow extends StatelessWidget {
               ),
               if (value.isNotEmpty) ...[
                 const SizedBox(width: Space.x12),
-                Flexible(
+                // Takes only its own width (capped), so it sits by the
+                // chevron and the label keeps the rest.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                  ),
                   child: Text(
                     value,
                     textAlign: TextAlign.end,

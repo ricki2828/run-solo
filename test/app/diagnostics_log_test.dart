@@ -243,6 +243,8 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(row);
+    await tester.pump();
     await tester.tap(row);
     for (var i = 0; i < 20; i++) {
       await tester.runAsync(

@@ -44,6 +44,7 @@ import '../helpers.dart';
 import '../screens/load_warning_test.dart' show hotWeek;
 import '../route_fixtures.dart';
 import '../run_fixtures.dart';
+import '../screens/settings_support.dart';
 
 /// Brief-fidelity goldens (design brief §2.2 tokens, §4.4 record states).
 /// PNGs are rendered on Linux CI (the "Render goldens" step in ci.yml,
@@ -1272,7 +1273,7 @@ void main() {
   });
 
   testWidgets('settings: heart rate section with strap source', (tester) async {
-    await pumpApp(
+    await pumpSettingsTab(
       tester,
       fakeServices(
         settings: AppSettings(
@@ -1283,19 +1284,15 @@ void main() {
           pendingObservedMaxHr: 205,
         ),
       ),
-      home: SettingsScreen(now: now),
     );
-    await pumpTimes(tester, 4);
     await golden(tester, 'settings');
   });
 
   testWidgets('settings: Send runs to section', (tester) async {
-    await pumpApp(
+    await pumpSettingsTab(
       tester,
       fakeServices(settings: const AppSettings(onboardingDone: true)),
-      home: SettingsScreen(now: now),
     );
-    await pumpTimes(tester, 4);
     await scrollTo(tester, find.text('SEND RUNS TO'));
     await Scrollable.ensureVisible(
       tester.element(find.text('SEND RUNS TO')),
@@ -1309,12 +1306,10 @@ void main() {
   testWidgets('settings: large text (1.3)', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await pumpApp(
+    await pumpSettingsTab(
       tester,
       fakeServices(settings: const AppSettings(onboardingDone: true)),
-      home: SettingsScreen(now: now),
     );
-    await pumpTimes(tester, 4);
     await golden(tester, 'settings_text13');
   });
 
