@@ -409,7 +409,7 @@ void main() {
         ),
       };
       final r = rec(s);
-      expect(r.reason, 'AEROBIC: a Norwegian 4x4 this week keeps it climbing.');
+      expect(r.reason, 'AEROBIC: a Norwegian 4x4 this week builds it, a 12-minute test shows it.');
     });
 
     test('recently done: moves on to the next lane', () {
