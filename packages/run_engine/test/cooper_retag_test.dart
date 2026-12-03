@@ -66,8 +66,22 @@ void main() {
   test('a re-tagged Free run is read from the start whatever its laps', () {
     final r = run(
       laps: const [
-        Lap(n: 1, t0Ms: 0, t1Ms: 60000, distM: 210, kind: LapKind.manual),
-        Lap(n: 2, t0Ms: 60000, t1Ms: 768000, distM: 2478, kind: LapKind.manual),
+        Lap(
+          index: 0,
+          t0Ms: 0,
+          t1Ms: 60000,
+          d0M: 0,
+          d1M: 210,
+          kind: LapKind.manual,
+        ),
+        Lap(
+          index: 1,
+          t0Ms: 60000,
+          t1Ms: 768000,
+          d0M: 210,
+          d1M: 2688,
+          kind: LapKind.manual,
+        ),
       ],
     );
     expect(CooperProjection.testStartMs(r), 0);

@@ -11,17 +11,8 @@ import '../run_fixtures.dart';
 /// The "was this a 12-minute test?" prompt on a past Free run.
 void main() {
   final d1 = DateTime.utc(2026, 9, 24, 6);
-  final base = freeRunFile(n: 1, start: d1);
-  // The first 12.8 minutes of it.
-  const endMs = 768000;
-  final short = base.copyWith(
-    end: d1.add(const Duration(milliseconds: endMs)),
-    samples: [
-      for (final s in base.samples)
-        if (s.tMs <= endMs) s,
-    ],
-    laps: const [],
-  );
+  // 12.8 minutes of Free running.
+  final short = freeRunFile(n: 1, start: d1, seconds: 768);
 
   test('the effect on the VO2 number is said before Yes', () {
     final result = candidateOf(short)!;
