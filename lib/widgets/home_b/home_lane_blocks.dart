@@ -27,7 +27,8 @@ class HomeLaneBlocks extends StatelessWidget {
   final VoidCallback onOpen;
   final void Function(AppSettings Function(AppSettings)) onUnlock;
 
-  static const _setBy = {
+  /// What sets each lane's first score.
+  static const setBy = {
     engine.IdentityLane.aerobic: '12 min test',
     engine.IdentityLane.speed: '8\u00A0x\u00A0400',
     engine.IdentityLane.mid: '5K or 10K',
@@ -52,7 +53,7 @@ class HomeLaneBlocks extends StatelessWidget {
         key: ValueKey('home-unlock-${lane.name}'),
         lane: lane,
         value: null,
-        caption: 'Unlock: ${_setBy[lane]!}',
+        caption: 'Unlock: ${setBy[lane]!}',
         onTap: () => onUnlock(laneUnlockApply(lane)),
       );
     }

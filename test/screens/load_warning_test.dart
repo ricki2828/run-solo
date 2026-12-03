@@ -69,6 +69,8 @@ void main() {
       );
       await pumpTimes(tester, 6);
       expect(find.text('Easy run ›'), findsOneWidget);
+      // The reason sits beside Start.
+      expect(find.byKey(const ValueKey('home-hero-why')), findsOneWidget);
       expect(find.text('Norwegian 4x4 ›'), findsNothing);
       final anyway = find.byKey(const ValueKey('home-do-anyway'));
       expect(anyway, findsOneWidget);

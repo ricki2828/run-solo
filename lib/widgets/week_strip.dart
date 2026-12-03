@@ -129,7 +129,8 @@ class WeekStrip extends StatelessWidget {
           ),
           const SizedBox(height: Space.x8),
           SizedBox(
-            height: barAreaHeight + 22,
+            // The day letter grows with the text size.
+            height: barAreaHeight + MediaQuery.textScalerOf(context).scale(22),
             child: Row(
               children: [
                 for (var i = 0; i < 7; i++)

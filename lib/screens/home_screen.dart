@@ -16,6 +16,8 @@ import '../state/live_context.dart';
 import '../state/load_guard.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
+import '../theme/ledger_tokens.dart';
+import '../widgets/home_hero.dart';
 import 'start_screen.dart' show StartArgs;
 import '../widgets/week_strip.dart';
 import '../widgets/chrome.dart';
@@ -380,6 +382,114 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// As the lane blocks below spell it.
+  static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
+
+  /// The hero's pages, each only when it has something real: the next
+  /// session (always), the last run, a summary of the lanes, the race
+  /// estimates.
+  List<HeroPage> _heroPages({
+    required String nextTitle,
+    required bool planned,
+    required _HomeData? data,
+    required engine.HomeEstimates? estimates,
+    required AppSettings settings,
+    required int? age,
+    engine.IdentityLane? better,
+  }) {
+    RunSummary? last;
+    for (final r in data?.runs ?? const <RunSummary>[]) {
+      if (r.missing) continue;
+      if (last == null || r.start.isAfter(last.start)) last = r;
+    }
+    final lanes = data == null || data.failed
+        ? null
+        : _lanePage(data.scores, settings.profileSex, age, better);
+    final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
+    return [
+      HeroPage(
+        id: 'next',
+        kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
+        title: _capitalised(nextTitle),
+      ),
+      if (last case final run?)
+        HeroPage(
+          id: 'last',
+          kicker: 'LAST RUN · ${Fmt.dayDate(run.localStart).toUpperCase()}',
+          // A run with no distance (some treadmill runs) leads with time.
+          title: run.distanceM > 0
+              ? Fmt.distance(run.distanceM, settings.units)
+              : Fmt.clock(run.durationMs),
+          lines: [if (run.distanceM > 0) Fmt.clock(run.durationMs)],
+          onTap: () => _openRun(run),
+        ),
+      ?lanes,
+      if (times.isNotEmpty)
+        HeroPage(
+          id: 'race',
+          kicker: 'RACE ESTIMATE',
+          title: '${times.first.label} ${times.first.time}',
+          lines: [
+            for (final r in times.skip(1).take(2)) '${r.label} ${r.time}',
+            ...?estimates?.sourceLines.take(1),
+          ],
+          onTap: _openProgress,
+        ),
+    ];
+  }
+
+  /// Strongest, weakest and what unlocks next; the four blocks stay below.
+  /// Without an age band there is nothing to rank, so no page.
+  HeroPage? _lanePage(
+    Map<engine.IdentityLane, engine.IdentityScore> scores,
+    ProfileSex sex,
+    int? age,
+    engine.IdentityLane? better,
+  ) {
+    final ranked = <(engine.IdentityLane, int)>[];
+    // The lane "How to get better" is about, when it is still locked: the
+    // two must not name different next unlocks.
+    engine.IdentityLane? locked = better != null && scores[better] == null
+        ? better
+        : null;
+    for (final lane in engine.IdentityLane.values) {
+      final s = scores[lane];
+      if (s == null) {
+        locked ??= lane;
+        continue;
+      }
+      final p = ScoreNorms.percentile(
+        lane,
+        s.vdot,
+        s.source,
+        sex: sex,
+        age: age,
+      );
+      if (p != null) ranked.add((lane, p));
+    }
+    if (ranked.isEmpty) return null;
+    ranked.sort((a, b) => b.$2.compareTo(a.$2));
+    final best = ranked.first;
+    final worst = ranked.last;
+    return HeroPage(
+      id: 'lanes',
+      kicker: 'YOUR STRONGEST LANE',
+      title: '${_laneName(best.$1)} ${best.$2}',
+      lines: [
+        'Percentile of your age band.',
+        if (ranked.length > 1) 'Weakest: ${_laneName(worst.$1)} ${worst.$2}',
+        // As on the blocks below: an old score says so.
+        for (final lane in {best.$1, worst.$1})
+          if (scores[lane]!.stale)
+            '${_laneName(lane)} is ±${scores[lane]!.uncertaintyPct}% '
+                'as of ${Fmt.dayMonth(scores[lane]!.date)}',
+        if (locked != null)
+          'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}',
+      ],
+      onTap: _openProgress,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
@@ -523,20 +633,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           ),
                           const SizedBox(height: Space.x8),
-                          PackHero(
-                            compact: MediaQuery.sizeOf(context).height < 720,
-                            level: snap0.level,
-                            pack: snap0.pack,
-                            runCount: snap0.runCount,
-                            noNorms:
-                                settings.profileSex == ProfileSex.preferNot,
-                            needsBirthYear: settings.birthYear == null,
-                            needsProfile:
-                                settings.profileSex == ProfileSex.notSet ||
-                                settings.birthYear == null,
-                            onAddProfile: () =>
-                                Navigator.of(context)
-                                    .pushNamed(Routes.settings),
+                          FutureBuilder<engine.HomeEstimates?>(
+                            future: _estimates,
+                            builder: (context, estimates) => HomeHero(
+                              pages: _heroPages(
+                                nextTitle: hardPick
+                                    ? 'Easy run'
+                                    : next?.session.name ?? plannedName,
+                                planned: next != null,
+                                data: data,
+                                estimates: estimates.data,
+                                settings: settings,
+                                age: age,
+                                better: rec?.lane,
+                              ),
+                              footer: _HeroFooter(
+                                // Why Start says "Easy run", beside it; the
+                                // full warning is in the card below.
+                                why: hardPick
+                                    ? 'Easy today: this week is well above '
+                                          'your usual.'
+                                    : null,
+                                startLabel: hardPick
+                                    ? 'Easy run ›'
+                                    : startLabel,
+                                onStart: () => _start(
+                                  hardPick ? PlanStart.easyRun : plannedApply,
+                                  ready: true,
+                                ),
+                                onChange: () => _start(null),
+                              ),
+                            ),
                           ),
                           // The daily check-in (about yesterday) and the week
                           // strip sit above the coach's card; nothing at all
@@ -587,16 +714,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     settings.units,
                                     paces: services.currentTargetPaces(),
                                   ),
-                            startLabel: hardPick ? 'Easy run ›' : startLabel,
-                            onStart: () => _start(
-                              hardPick ? PlanStart.easyRun : plannedApply,
-                              ready: true,
-                            ),
                             anywayLabel: hardPick
                                 ? 'Do the $plannedName anyway'
                                 : null,
                             onAnyway: () => _start(plannedApply, ready: true),
-                            onChange: () => _start(null),
                             planLabel: planView == null
                                 ? (data == null || data.failed
                                       ? null
@@ -606,6 +727,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       '${planView.totalCount}. Build the next 4 weeks'
                                 : 'See the plan',
                             onPlan: _openPlan,
+                          ),
+                          const SizedBox(height: Space.x16),
+                          // Where you sit in your age band: a card now, the
+                          // screen's one pastel is the hero above.
+                          PackHero(
+                            compact: MediaQuery.sizeOf(context).height < 720,
+                            level: snap0.level,
+                            pack: snap0.pack,
+                            runCount: snap0.runCount,
+                            noNorms:
+                                settings.profileSex == ProfileSex.preferNot,
+                            needsBirthYear: settings.birthYear == null,
+                            needsProfile:
+                                settings.profileSex == ProfileSex.notSet ||
+                                settings.birthYear == null,
+                            onAddProfile: () =>
+                                Navigator.of(context)
+                                    .pushNamed(Routes.settings),
                           ),
                           const SizedBox(height: Space.x16),
                           StreakCard(
@@ -856,13 +995,78 @@ class _CoachSlot extends StatelessWidget {
   }
 }
 
+/// Start and Change, fixed under the hero's pages.
+class _HeroFooter extends StatelessWidget {
+  const _HeroFooter({
+    required this.startLabel,
+    required this.onStart,
+    required this.onChange,
+    this.why,
+  });
+  final String? why;
+  final String startLabel;
+  final VoidCallback onStart;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Ledger.radiusButton),
+    );
+    final buttons = Row(
+      children: [
+        Expanded(
+          child: FilledButton(
+            key: const ValueKey('home-start'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Ledger.heroInk,
+              foregroundColor: Ledger.hero,
+              minimumSize: const Size(48, 56),
+              shape: shape,
+            ),
+            onPressed: onStart,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: CapsText(startLabel),
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.x8),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Ledger.heroInk,
+            side: const BorderSide(color: Ledger.heroInkMuted),
+            minimumSize: const Size(48, 56),
+            shape: shape,
+          ),
+          onPressed: onChange,
+          child: const Text('Change'),
+        ),
+      ],
+    );
+    if (why == null) return buttons;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          why!,
+          key: const ValueKey('home-hero-why'),
+          style: RunSoloType.body15.copyWith(
+            color: Ledger.heroInk,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: Space.x8),
+        buttons,
+      ],
+    );
+  }
+}
+
 class _GetBetter extends StatelessWidget {
   const _GetBetter({
     required this.lane,
     required this.reason,
-    required this.startLabel,
-    required this.onStart,
-    required this.onChange,
     this.summary,
     this.target,
     this.planLabel,
@@ -879,9 +1083,6 @@ class _GetBetter extends StatelessWidget {
 
   /// The pace the session aims at, when there is an estimate.
   final String? target;
-  final String startLabel;
-  final VoidCallback onStart;
-  final VoidCallback onChange;
 
   /// The link to the Plan screen (or to build a plan).
   final String? planLabel;
@@ -897,6 +1098,15 @@ class _GetBetter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    // Nothing to say (still loading): no empty card.
+    if (reason == null &&
+        summary == null &&
+        target == null &&
+        warning == null &&
+        anywayLabel == null &&
+        planLabel == null) {
+      return const SizedBox.shrink();
+    }
     return LaneTintCard(
       lane: lane,
       child: Column(
@@ -933,23 +1143,7 @@ class _GetBetter extends StatelessWidget {
               style: RunSoloType.label13.copyWith(color: t.inkSecondary),
             ),
           ],
-          const SizedBox(height: Space.x12),
-          if (warning != null) ...[warning!, const SizedBox(height: Space.x12)],
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: onStart,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: CapsText(startLabel),
-                  ),
-                ),
-              ),
-              const SizedBox(width: Space.x8),
-              OutlinedButton(onPressed: onChange, child: const Text('Change')),
-            ],
-          ),
+          if (warning != null) ...[const SizedBox(height: Space.x12), warning!],
           if (anywayLabel != null)
             Align(
               alignment: Alignment.centerLeft,
