@@ -455,7 +455,7 @@ class _BuildYourOwn extends StatelessWidget {
                   style: RunSoloType.title28.copyWith(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: full ? t.inkMuted : t.inkPrimary,
+                    color: full ? t.inkDisabled : t.inkPrimary,
                   ),
                 ),
                 Text(

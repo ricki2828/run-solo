@@ -15,6 +15,8 @@ abstract final class NightSession {
   // The quiet ink carries real text, so it clears AA (the Ledger spec's
   // text3). The old Concrete #5F646D was 3.3:1 on the ground.
   static const Color inkMuted = Color(0xFF8C93A4);
+  // Disabled controls only (WCAG exempts them): they should look off.
+  static const Color inkDisabled = Color(0xFF5F646D);
 
   // Accent
   static const Color accentArc = Color(0xFF19E6FF);
@@ -192,6 +194,7 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
     required this.inkPrimary,
     required this.inkSecondary,
     required this.inkMuted,
+    required this.inkDisabled,
     required this.accentArc,
     required this.accentArcInk,
     required this.semFaster,
@@ -222,6 +225,7 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
     inkPrimary: NightSession.inkPrimary,
     inkSecondary: NightSession.inkSecondary,
     inkMuted: NightSession.inkMuted,
+    inkDisabled: NightSession.inkDisabled,
     accentArc: NightSession.accentArc,
     accentArcInk: NightSession.accentArcInk,
     semFaster: NightSession.semFaster,
@@ -252,6 +256,7 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
     inkPrimary: NightSessionLight.inkPrimary,
     inkSecondary: NightSessionLight.inkSecondary,
     inkMuted: NightSessionLight.inkMuted,
+    inkDisabled: NightSessionLight.inkMuted,
     accentArc: NightSessionLight.accentArc,
     accentArcInk: NightSessionLight.accentArcInk,
     semFaster: NightSessionLight.semFaster,
@@ -281,6 +286,9 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
   final Color inkPrimary;
   final Color inkSecondary;
   final Color inkMuted;
+
+  /// A disabled control's label or icon. Never for text that informs.
+  final Color inkDisabled;
   final Color accentArc;
   final Color accentArcInk;
   final Color semFaster;
@@ -319,6 +327,7 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
     Color? inkPrimary,
     Color? inkSecondary,
     Color? inkMuted,
+    Color? inkDisabled,
     Color? accentArc,
     Color? accentArcInk,
     Color? semFaster,
@@ -348,6 +357,7 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
       inkPrimary: inkPrimary ?? this.inkPrimary,
       inkSecondary: inkSecondary ?? this.inkSecondary,
       inkMuted: inkMuted ?? this.inkMuted,
+      inkDisabled: inkDisabled ?? this.inkDisabled,
       accentArc: accentArc ?? this.accentArc,
       accentArcInk: accentArcInk ?? this.accentArcInk,
       semFaster: semFaster ?? this.semFaster,
@@ -383,6 +393,7 @@ class RunSoloTokens extends ThemeExtension<RunSoloTokens> {
       inkPrimary: l(inkPrimary, other.inkPrimary),
       inkSecondary: l(inkSecondary, other.inkSecondary),
       inkMuted: l(inkMuted, other.inkMuted),
+      inkDisabled: l(inkDisabled, other.inkDisabled),
       accentArc: l(accentArc, other.accentArc),
       accentArcInk: l(accentArcInk, other.accentArcInk),
       semFaster: l(semFaster, other.semFaster),

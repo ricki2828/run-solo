@@ -1458,7 +1458,7 @@ class SettingsRow extends StatelessWidget {
                 child: Text(
                   label,
                   style: RunSoloType.body17.copyWith(
-                    color: onTap == null ? t.inkMuted : t.inkPrimary,
+                    color: onTap == null ? t.inkDisabled : t.inkPrimary,
                   ),
                 ),
               ),
@@ -1472,7 +1472,7 @@ class SettingsRow extends StatelessWidget {
               Icon(
                 Icons.chevron_right,
                 size: 20,
-                color: onTap == null ? t.inkMuted : t.inkSecondary,
+                color: onTap == null ? t.inkDisabled : t.inkSecondary,
               ),
             ],
           ),

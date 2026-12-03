@@ -48,7 +48,7 @@ class ValueStepper extends StatelessWidget {
               child: Icon(
                 icon,
                 size: 24,
-                color: cb == null ? t.inkMuted : t.inkPrimary,
+                color: cb == null ? t.inkDisabled : t.inkPrimary,
               ),
             ),
           ),

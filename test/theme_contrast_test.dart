@@ -159,6 +159,15 @@ void main() {
     }
   });
 
+  test('disabled controls look off, and are not the quiet text ink', () {
+    const d = RunSoloTokens.dark;
+    expect(d.inkDisabled, isNot(d.inkMuted));
+    expect(
+      _ratio(d.inkDisabled, d.bgBase),
+      lessThan(_ratio(d.inkMuted, d.bgBase)),
+    );
+  });
+
   test('the app theme is dark by default', () {
     expect(runSoloTheme().scaffoldBackgroundColor, RunSoloTokens.dark.bgBase);
     expect(
