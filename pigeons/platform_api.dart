@@ -1678,6 +1678,21 @@ class HealthWriteResult {
   String? detail;
 }
 
+/// One resting heart rate reading from the health store.
+class HealthRestingSample {
+  HealthRestingSample({required this.epochMs, required this.bpm});
+  int epochMs;
+  int bpm;
+}
+
+/// [granted] false: the runner has not allowed the read (or the store is
+/// not there); [samples] is then empty.
+class HealthRestingRead {
+  HealthRestingRead({required this.granted, required this.samples});
+  bool granted;
+  List<HealthRestingSample> samples;
+}
+
 /// Voice coaching for the next run (Settings → Voice → "Voice coaching" and
 /// "Coaching detail"), set before start like [RecorderApi.setSpokenSummary]
 /// and read natively by the recorder service, so the lines are said with the
@@ -1752,4 +1767,13 @@ abstract class HealthApi {
 
   @async
   HealthWriteResult writeWorkout(HealthWorkout workout);
+
+  /// Resting heart rate readings between the two times. Never asks for
+  /// permission.
+  @async
+  HealthRestingRead readRestingHr(int fromEpochMs, int toEpochMs);
+
+  /// Ask to read resting heart rate; true when allowed afterwards.
+  @async
+  bool requestRestingAccess();
 }

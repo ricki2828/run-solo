@@ -236,6 +236,11 @@ If asked: `FOREGROUND_SERVICE_LOCATION` in the manifest, the service is `START_N
 
 ## 9. Health apps and Health Connect
 
+> **Note (3 Dec 2026), not yet submitted:** the app now also asks for `READ_RESTING_HEART_RATE`, so the
+> "all write only, reads nothing" text below is out of date. Before the next AAB rolls out, add that
+> permission to the Health Connect declaration (use: show how hard a run was as a share of heart rate
+> reserve; read on the phone, not saved, not sent).
+
 **Policy > App content > Health apps.**
 
 - Health features: **Yes**, **Activity and fitness tracking**. Paste in the description box:

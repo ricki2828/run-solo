@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../app/format.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart';
+import '../state/resting_hr.dart';
 import '../theme/theme.dart';
 import 'section_card.dart';
 
 /// The panel's figures for [d] from the runner's own settings, or null when
 /// it is not a test or a hard effort ([engine.HowHard]).
-engine.HowHard? howHardOf(RunDetail d, AppServices services) {
+engine.HowHard? howHardOf(
+  RunDetail d,
+  AppServices services, {
+  int? storeRestingHr,
+}) {
   // A test with no result (paused, cut short) is not shown as a test.
   if (d.summary.mode == RecordMode.cooper &&
       d.analysis.cooper?.invalid != null) {
@@ -24,7 +30,7 @@ engine.HowHard? howHardOf(RunDetail d, AppServices services) {
     maxHr: max.maxHr,
     maxKnown: max.source != MaxHrSource.fallback,
     zones: services.hrZones,
-    restingHr: services.settings.settings.restingHr,
+    restingHr: storeRestingHr ?? services.settings.settings.restingHr,
   );
 }
 
@@ -45,8 +51,22 @@ String howHardLine(engine.HowHard h) {
   return '$share\n${zones.isEmpty ? 'No time in Z4 or Z5' : zones}';
 }
 
-/// "How hard": beside a 12-minute test or a hard effort.
-class HowHardCard extends StatelessWidget {
+/// Where the resting HR behind the figures came from, in one line.
+String restingSourceLine({StoreRestingHr? store, int? typed}) {
+  if (store != null) {
+    final span = store.first == store.last
+        ? Fmt.dayMonth(store.last)
+        : '${Fmt.dayMonth(store.first)} to ${Fmt.dayMonth(store.last)}';
+    return 'Resting HR ${store.bpm}: Health Connect median, '
+        '${store.days} ${store.days == 1 ? 'day' : 'days'}, $span.';
+  }
+  if (typed != null) return 'Resting HR $typed, typed in Settings.';
+  return 'Add resting HR for reserve.';
+}
+
+/// "How hard": beside a 12-minute test or a hard effort. Resting HR comes
+/// from Health Connect, else the typed one; with neither, % of max.
+class HowHardCard extends StatefulWidget {
   const HowHardCard({
     super.key,
     required this.detail,
@@ -56,15 +76,62 @@ class HowHardCard extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
+  State<HowHardCard> createState() => _HowHardCardState();
+}
+
+class _HowHardCardState extends State<HowHardCard> {
+  StoreRestingHr? _store;
+
+  /// The store is there and the read has not been allowed yet.
+  bool _offer = false;
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked || howHardOf(widget.detail, AppServices.of(context)) == null) {
+      return;
+    }
+    _asked = true;
+    _read();
+  }
+
+  Future<void> _read() async {
+    final health = AppServices.of(context).health;
+    final end = widget.detail.run.end;
+    final status = await health.status();
+    if (status.availability != HealthAvailability.available) return;
+    final read = await health.readRestingHr(
+      end.subtract(const Duration(days: StoreRestingHr.windowDays)),
+      end,
+    );
+    if (!mounted) return;
+    setState(() {
+      _offer = !read.granted;
+      _store = read.granted ? StoreRestingHr.of(read.samples, end) : null;
+    });
+  }
+
+  Future<void> _allow() async {
+    if (await AppServices.of(context).health.requestRestingAccess() &&
+        mounted) {
+      await _read();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final services = AppServices.of(context);
-    final h = howHardOf(detail, services);
+    final max = services.maxHr;
+    // A stored value at or above max cannot make a reserve: not used.
+    final stored = _store != null && _store!.bpm < max.maxHr ? _store : null;
+    final h = howHardOf(widget.detail, services, storeRestingHr: stored?.bpm);
     if (h == null) return const SizedBox.shrink();
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final max = services.maxHr;
     final fallback = max.source == MaxHrSource.fallback;
+    final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
     return Padding(
-      padding: padding,
+      padding: widget.padding,
       child: SectionCard(
         key: const ValueKey('how-hard'),
         child: Column(
@@ -85,13 +152,19 @@ class HowHardCard extends StatelessWidget {
               child: Text(
                 fallback
                     ? 'Max HR ${max.maxHr} is a default. Set yours'
-                    : 'From this run\'s heart rate, max ${max.maxHr}.'
-                          '${h.ofReserve ? '' : ' Add resting HR for reserve.'}'
+                    : 'From this run\'s heart rate, max ${max.maxHr}. '
+                          '${restingSourceLine(store: stored, typed: services.settings.settings.restingHr)}'
                           // The share is capped at 100: a max set too low.
                           '${h.percent >= 100 ? ' Your max HR may be set too low.' : ''}',
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                style: small,
               ),
             ),
+            if (_offer)
+              TextButton(
+                key: const ValueKey('how-hard-health'),
+                onPressed: _allow,
+                child: const Text('Use resting HR from Health Connect'),
+              ),
           ],
         ),
       ),

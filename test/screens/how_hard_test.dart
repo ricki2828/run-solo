@@ -1,5 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/routes.dart';
+import 'package:run_solo/platform/gateway.dart';
+import 'package:run_solo/platform/health_gateway.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/how_hard_card.dart';
 
@@ -11,10 +14,14 @@ void main() {
   final d1 = DateTime.utc(2026, 9, 24, 6);
   final test4 = cooperTestFile(n: 1, start: d1);
 
-  Future<void> open(WidgetTester tester, AppSettings settings) async {
+  Future<void> open(
+    WidgetTester tester,
+    AppSettings settings, {
+    FakeHealthGateway? health,
+  }) async {
     await pumpApp(
       tester,
-      fakeServices(files: [test4], settings: settings),
+      fakeServices(files: [test4], settings: settings, health: health),
       pushRoute: Routes.runDetail,
       pushArguments: test4.id,
     );
@@ -52,5 +59,47 @@ void main() {
     );
     await tester.scrollUntilVisible(find.byType(HowHardCard), 200);
     expect(find.textContaining('% of heart rate reserve'), findsOneWidget);
+  });
+
+  FakeHealthGateway store() => FakeHealthGateway()
+    ..resting = [
+      HealthRestingSample(
+        epochMs: d1.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
+        bpm: 52,
+      ),
+    ];
+
+  testWidgets('Health Connect is offered, then wins over the typed one', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      const AppSettings(onboardingDone: true, typedMaxHr: 188, restingHr: 60),
+      health: store(),
+    );
+    await tester.scrollUntilVisible(find.byType(HowHardCard), 200);
+    expect(find.textContaining('typed in Settings'), findsOneWidget);
+    final button = find.byKey(const ValueKey('how-hard-health'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await pumpTimes(tester, 8);
+    expect(
+      find.textContaining('Resting HR 52: Health Connect median, 1 day, '),
+      findsOneWidget,
+    );
+    expect(button, findsNothing);
+  });
+
+  testWidgets('allowed but empty falls back to % of max, no button', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      const AppSettings(onboardingDone: true, typedMaxHr: 188),
+      health: FakeHealthGateway()..restingGranted = true,
+    );
+    await tester.scrollUntilVisible(find.byType(HowHardCard), 200);
+    expect(find.textContaining('% of max HR'), findsOneWidget);
+    expect(find.byKey(const ValueKey('how-hard-health')), findsNothing);
   });
 }

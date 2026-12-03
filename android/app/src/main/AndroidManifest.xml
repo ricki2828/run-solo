@@ -25,7 +25,9 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
-    <!-- Send runs → Health Connect: write only, nothing is read. The route is its own permission. -->
+    <!-- Health Connect: Send runs writes (the route is its own permission); the only read is resting
+         heart rate, asked from the "how hard" panel. -->
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE_ROUTE" />
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />

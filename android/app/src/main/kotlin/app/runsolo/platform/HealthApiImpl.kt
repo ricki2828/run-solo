@@ -7,10 +7,14 @@ import android.os.Build
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /** Shows Health Connect's permission screen; answers the permissions that are granted afterwards. */
 fun interface HealthPrompter {
@@ -18,7 +22,7 @@ fun interface HealthPrompter {
 }
 
 /**
- * Writes finished runs to Health Connect. Write only: no read permission is declared or asked.
+ * Writes finished runs to Health Connect, and reads one thing back: resting heart rate.
  * Permissions are asked from a runner's tap (Settings switch or the Send sheet), never from the
  * background; a write without them reports `permissionDenied` and writes nothing.
  */
@@ -70,6 +74,58 @@ class HealthApiImpl(
                 return@launch
             }
             prompter.request(wanted) { granted -> callback(Result.success(granted.containsAll(wanted))) }
+        }
+    }
+
+    override fun readRestingHr(
+        fromEpochMs: Long,
+        toEpochMs: Long,
+        callback: (Result<HealthRestingRead>) -> Unit,
+    ) {
+        scope.launch {
+            fun reply(granted: Boolean, samples: List<HealthRestingSample> = emptyList()) =
+                callback(Result.success(HealthRestingRead(granted, samples)))
+            if (availability() != HealthAvailability.AVAILABLE) {
+                reply(false)
+                return@launch
+            }
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+                if (RESTING !in client.permissionController.getGrantedPermissions()) {
+                    reply(false)
+                    return@launch
+                }
+                val found = client.readRecords(
+                    ReadRecordsRequest(
+                        RestingHeartRateRecord::class,
+                        TimeRangeFilter.between(Instant.ofEpochMilli(fromEpochMs), Instant.ofEpochMilli(toEpochMs)),
+                    ),
+                )
+                reply(true, found.records.map { HealthRestingSample(it.time.toEpochMilli(), it.beatsPerMinute) })
+            } catch (e: Exception) {
+                // Includes a range older than the store lets an app read.
+                Log.w(TAG, "resting heart rate unreadable", e)
+                reply(true)
+            }
+        }
+    }
+
+    override fun requestRestingAccess(callback: (Result<Boolean>) -> Unit) {
+        scope.launch {
+            if (availability() != HealthAvailability.AVAILABLE) {
+                callback(Result.success(false))
+                return@launch
+            }
+            val already = try {
+                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+            } catch (e: Exception) {
+                emptySet()
+            }
+            if (RESTING in already) {
+                callback(Result.success(true))
+                return@launch
+            }
+            prompter.request(setOf(RESTING)) { granted -> callback(Result.success(RESTING in granted)) }
         }
     }
 
@@ -137,5 +193,8 @@ class HealthApiImpl(
             "android.permission.health.WRITE_DISTANCE",
         )
         const val ROUTE = "android.permission.health.WRITE_EXERCISE_ROUTE"
+
+        /** The one read: resting heart rate, for the "how hard" panel. */
+        const val RESTING = "android.permission.health.READ_RESTING_HEART_RATE"
     }
 }

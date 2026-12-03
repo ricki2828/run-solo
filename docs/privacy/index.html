@@ -27,7 +27,7 @@
 <body>
 <main>
   <h1>Run Supreme privacy policy</h1>
-  <p class="meta">Applies to the Run Supreme Android app. Last updated 24 November 2026.</p>
+  <p class="meta">Applies to the Run Supreme Android app. Last updated 3 December 2026.</p>
 
   <p>Run Supreme is a running app with no account and no ads. The companion (section 2b) counts button taps and activity per tester; see "Counting taps and activity". This page says
   plainly what stays on your phone, what outside services receive so the app can work, and
@@ -47,7 +47,12 @@
   or tap Send to Health Connect on a run, Run Supreme writes that run to Health Connect on your phone: the exercise
   session with its laps and pauses, the heart rate, the distance and, if you allow it, the route (without the first
   and last 200 m). Sending the same run again replaces it, never duplicates it. From there, the apps you allow in
-  Health Connect can read it under their own policies. Run Supreme does not read anything from Health Connect.</p>
+  Health Connect can read it under their own policies.</p>
+  <p>Run Supreme reads one thing from Health Connect: your resting heart rate, and only if you tap "Use resting HR from
+  Health Connect" on a run's "How hard" panel and allow it. It reads the 28 days ending with the run you are looking at,
+  works out the middle value on your phone and shows it with the days it came from. It is not saved, not sent to our
+  server or anyone else, and changes no estimate or pace. You can withdraw the permission in Health Connect at any
+  time.</p>
   <p>Run detail has a Send button. It makes a TCX or GPX file of that run (the first and last 200 m
   of the route are left out) and opens Android's share sheet, so you pick the app that receives it.
   The Strava row only opens Strava's upload page in your browser; you upload the file yourself.
@@ -523,7 +528,8 @@
     <tr><td>Files (no permission needed)</td><td>When you choose "Import a GPX or TCX file" under Follow a route, Android's file picker hands Run Supreme the one file you pick. Run Supreme cannot see any other file, and keeps only the simplified route.</td></tr>
     <tr><td>Nearby devices (Bluetooth)</td><td>To pair a heart-rate strap. Bluetooth is not used to work out where you are.</td></tr>
     <tr><td>Notifications</td><td>The recording notification with its LAP and Stop buttons, and cues while your screen is off.</td></tr>
-    <tr><td>Health Connect (write only)</td><td>Only if you switch on Health Connect in Settings, Send runs to, or tap Send to Health Connect on a run. Health Connect asks you for four write permissions: exercise, exercise route, heart rate and distance. Run Supreme writes the finished run (its laps and pauses, route, heart rate and distance) and reads nothing back from Health Connect. You can turn it off in Settings, or withdraw the permissions in Health Connect, at any time.</td></tr>
+    <tr><td>Health Connect (write)</td><td>Only if you switch on Health Connect in Settings, Send runs to, or tap Send to Health Connect on a run. Health Connect asks you for four write permissions: exercise, exercise route, heart rate and distance. Run Supreme writes the finished run (its laps and pauses, route, heart rate and distance). You can turn it off in Settings, or withdraw the permissions in Health Connect, at any time.</td></tr>
+    <tr><td>Health Connect (read resting heart rate)</td><td>Only if you tap "Use resting HR from Health Connect" on a run's "How hard" panel. Used on your phone to show how hard that run was. Not saved and not sent anywhere.</td></tr>
     <tr><td>Internet</td><td>Map tiles from Google, offline map downloads from our own hosting (only when you tap Download), and weather from Open-Meteo, as described above. Place names come from your phone's own geocoder, as described above. If you connect Intervals.icu, the runs you send to it. If you turn on the Run companion, the run summaries described in section 2b. Nothing else.</td></tr>
   </table>
 
