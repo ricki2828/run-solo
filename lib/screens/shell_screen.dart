@@ -5,6 +5,7 @@ import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/settings.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import 'companion_screen.dart';
@@ -78,23 +79,28 @@ class _ShellScreenState extends State<ShellScreen> {
   @override
   Widget build(BuildContext context) {
     if (_onboarding) return _OnboardingRoute(onDone: _finishOnboarding);
-    return Scaffold(
-      body: IndexedStack(
-        index: _tab.index,
-        children: [
-          HomeScreen(
-            now: widget.now,
-            onShowHistory: () => setState(() => _tab = AppTab.history),
-            onShowProgress: () => setState(() => _tab = AppTab.trend),
-          ),
-          HistoryScreen(onStart: () => setState(() => _tab = AppTab.home)),
-          const ProgressScreen(),
-          SettingsScreen(now: widget.now),
-        ],
-      ),
-      bottomNavigationBar: BottomNav(
-        current: _tab,
-        onSelect: (t) => setState(() => _tab = t),
+    // The four tab screens are on Ledger; pushed screens keep the app theme
+    // until their sweep.
+    return Theme(
+      data: ledgerTheme(Theme.of(context)),
+      child: Scaffold(
+        body: IndexedStack(
+          index: _tab.index,
+          children: [
+            HomeScreen(
+              now: widget.now,
+              onShowHistory: () => setState(() => _tab = AppTab.history),
+              onShowProgress: () => setState(() => _tab = AppTab.trend),
+            ),
+            HistoryScreen(onStart: () => setState(() => _tab = AppTab.home)),
+            const ProgressScreen(),
+            SettingsScreen(now: widget.now),
+          ],
+        ),
+        bottomNavigationBar: BottomNav(
+          current: _tab,
+          onSelect: (t) => setState(() => _tab = t),
+        ),
       ),
     );
   }

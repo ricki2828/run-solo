@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/state/settings.dart';
 
 import '../helpers.dart';
+import '../screens/settings_support.dart';
 
 /// Settings rows for "Move all runs (one file)" and "Import runs". The PNG
 /// comes from CI like every golden (see screens_golden_test.dart).
@@ -19,12 +19,10 @@ void main() {
       isTrue,
       reason: 'golden settings_move_runs.png missing: commit it from CI',
     );
-    await pumpApp(
+    await pumpSettingsTab(
       tester,
       fakeServices(settings: const AppSettings(onboardingDone: true)),
-      home: SettingsScreen(now: now),
     );
-    await pumpTimes(tester, 4);
     await scrollTo(tester, find.text('Move all runs (one file)'));
     await Scrollable.ensureVisible(
       tester.element(find.text('Move all runs (one file)')),

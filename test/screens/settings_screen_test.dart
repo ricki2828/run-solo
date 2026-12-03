@@ -16,6 +16,7 @@ import 'package:run_solo/state/settings.dart';
 import '../helpers.dart';
 import '../run_fixtures.dart';
 import '../topo/scripted_pack_manager.dart';
+import 'settings_support.dart';
 
 import 'package:run_solo/topo/pack_models.dart';
 
@@ -185,18 +186,24 @@ void main() {
     );
     await pumpTimes(tester, 3);
     await scrollTo(tester, find.text('Battery optimisation'));
-    expect(find.text('NEEDED'), findsOneWidget);
+    expect(row(tester, 'Battery optimisation').value, 'Needed');
+    // The warning is on screen without a tap while it matters.
+    expect(find.textContaining('stop recording mid-run'), findsOneWidget);
     await tester.tap(find.text('Battery optimisation'));
     await pumpTimes(tester, 4);
     expect(perms.batteryExemptionRequests, 1);
-    expect(find.text('NEEDED'), findsOneWidget, reason: 'page only opened');
+    expect(
+      row(tester, 'Battery optimisation').value,
+      'Needed',
+      reason: 'page only opened',
+    );
     // The user grants it on the system page and comes back: refresh on resume.
     perms.snapshot = perms.snapshot.copyWith(batteryUnrestricted: true);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await pumpTimes(tester, 4);
-    expect(find.text('NEEDED'), findsNothing);
-    expect(find.text('OK'), findsWidgets);
+    expect(row(tester, 'Battery optimisation').value, 'OK');
+    expect(find.textContaining('stop recording mid-run'), findsNothing);
   });
 
   testWidgets('Android 14: volume-key toggle disabled with its reason', (
@@ -208,20 +215,12 @@ void main() {
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
     await scrollTo(tester, find.text('Volume-key lap (Laps run)'));
+    // No dead switch: a row that says so, with the why one tap away.
+    expect(switchOf('Volume-key lap (Laps run)'), findsNothing);
+    expect(row(tester, 'Volume-key lap (Laps run)').value, 'Not available');
+    expect(find.text(kVolumeKeyToggleReason), findsNothing);
+    await openFrom(tester, rowOf('Volume-key lap (Laps run)'));
     expect(find.text(kVolumeKeyToggleReason), findsOneWidget);
-    final sw = tester.widget<Switch>(
-      find.descendant(
-        of: find
-            .ancestor(
-              of: find.text('Volume-key lap (Laps run)'),
-              matching: find.byType(Row),
-            )
-            .first,
-        matching: find.byType(Switch),
-      ),
-    );
-    expect(sw.onChanged, isNull);
-    expect(sw.value, isFalse);
   });
 
   testWidgets('other Android versions: volume-key toggle works, no reason', (
@@ -232,17 +231,7 @@ void main() {
     await pumpTimes(tester, 3);
     await scrollTo(tester, find.text('Volume-key lap (Laps run)'));
     expect(find.text(kVolumeKeyToggleReason), findsNothing);
-    final sw = tester.widget<Switch>(
-      find.descendant(
-        of: find
-            .ancestor(
-              of: find.text('Volume-key lap (Laps run)'),
-              matching: find.byType(Row),
-            )
-            .first,
-        matching: find.byType(Switch),
-      ),
-    );
+    final sw = tester.widget<Switch>(switchOf('Volume-key lap (Laps run)'));
     expect(sw.onChanged, isNotNull);
     expect(sw.value, isTrue);
   });
@@ -254,13 +243,11 @@ void main() {
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
     await scrollTo(tester, find.text('Auto-pause'));
+    expect(find.text(kAutoPauseLine), findsNothing);
+    await openAbout(tester, 'Auto-pause');
     expect(find.text(kAutoPauseLine), findsOneWidget);
-    final toggle = find.descendant(
-      of: find
-          .ancestor(of: find.text('Auto-pause'), matching: find.byType(Row))
-          .first,
-      matching: find.byType(Switch),
-    );
+    await closeSheet(tester);
+    final toggle = switchOf('Auto-pause');
     expect(tester.widget<Switch>(toggle).value, isTrue);
     expect(services.settings.settings.autoPause, isTrue);
     await tester.tap(toggle);
@@ -276,15 +263,7 @@ void main() {
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
     await scrollTo(tester, find.text('Weather for each run'));
-    final toggle = find.descendant(
-      of: find
-          .ancestor(
-            of: find.text('Weather for each run'),
-            matching: find.byType(Row),
-          )
-          .first,
-      matching: find.byType(Switch),
-    );
+    final toggle = switchOf('Weather for each run');
     expect(tester.widget<Switch>(toggle).value, isTrue);
     await tester.tap(toggle);
     await pumpTimes(tester, 3);
@@ -297,7 +276,8 @@ void main() {
     final services = fakeServices();
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
-    await scrollTo(tester, find.textContaining('True pace is your pace'));
+    expect(find.textContaining('True pace is your pace'), findsNothing);
+    await openFrom(tester, find.byKey(const ValueKey('true-pace-row')));
     expect(find.textContaining('hills and the heat taken out'), findsOneWidget);
     expect(find.text('Compare heat-adjusted paces'), findsNothing);
     // The paragraph is plain: no em dash, and "estimate" stays in details.
@@ -318,7 +298,10 @@ void main() {
       ..recordHistoryOpen(const Duration(milliseconds: 90));
     await pumpApp(tester, fakeServices(), home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
-    await scrollTo(tester, find.byKey(const ValueKey('perf-diagnostics')));
+    // Behind a debug entry, not on the screen.
+    expect(find.textContaining('Live compare'), findsNothing);
+    await openFrom(tester, find.byKey(const ValueKey('perf-row')));
+    expect(find.byKey(const ValueKey('perf-diagnostics')), findsOneWidget);
     expect(find.text('Live compare prepare: 38 ms (212 runs)'), findsOneWidget);
     expect(find.text('Live compare at Start: not yet'), findsOneWidget);
     expect(find.text('Slowest Start this session: not yet'), findsOneWidget);
@@ -351,7 +334,7 @@ void main() {
   ) async {
     await pumpApp(tester, fakeServices(), home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
-    await scrollTo(tester, find.byKey(const ValueKey('privacy-paragraph')));
+    await openFrom(tester, find.byKey(const ValueKey('about-row')));
     expect(find.text(kPrivacyParagraph), findsOneWidget);
     expect(find.text(kNoAnalyticsLine), findsOneWidget);
     expect(find.text(kOpenMeteoAttribution), findsOneWidget);
@@ -363,8 +346,10 @@ void main() {
   ) async {
     await pumpApp(tester, fakeServices(), home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
-    await scrollTo(tester, find.byKey(const ValueKey('privacy-paragraph')));
+    await openFrom(tester, find.byKey(const ValueKey('about-row')));
+    expect(find.byKey(const ValueKey('privacy-paragraph')), findsOneWidget);
     expect(find.byKey(const ValueKey('topo-credits')), findsNothing);
+    await closeSheet(tester);
 
     final packs = ScriptedPackManager(
       scriptedRegions: [fixtureRegion('milos', 'Milos, Greece', 100)],
@@ -376,7 +361,8 @@ void main() {
       home: SettingsScreen(now: now),
     );
     await pumpTimes(tester, 3);
-    await scrollTo(tester, find.byKey(const ValueKey('topo-credits')));
+    await openFrom(tester, find.byKey(const ValueKey('about-row')));
+    expect(find.byKey(const ValueKey('topo-credits')), findsOneWidget);
     expect(find.text(kTopoAttributionLine), findsOneWidget);
     expect(
       find.text('© OpenStreetMap contributors (ODbL 1.0 (Produced Work))'),
@@ -493,13 +479,13 @@ void main() {
         tester.getTopLeft(f).dy,
     ];
     expect(y, orderedEquals([...y]..sort()));
+    await openAbout(tester, 'Coaching tips');
     expect(find.text(kCoachingTipsLine), findsOneWidget);
+    await closeSheet(tester);
+    await openAbout(tester, 'Show while running');
     expect(find.text(kShowWhileRunningLine), findsOneWidget);
+    await closeSheet(tester);
 
-    Finder switchOf(String label) => find.descendant(
-      of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
-      matching: find.byType(Switch),
-    );
     Switch toggle(String label) => tester.widget<Switch>(switchOf(label));
     expect(toggle('Coaching tips').value, isTrue);
     await tester.tap(switchOf('Coaching tips'));
@@ -513,8 +499,8 @@ void main() {
 
     await tester.tap(switchOf('Voice cues'));
     await pumpTimes(tester, 3);
-    expect(find.text('Needs voice cues'), findsOneWidget);
-    expect(toggle('Coaching tips').onChanged, isNull);
+    expect(switchOf('Coaching tips'), findsNothing);
+    expect(row(tester, 'Coaching tips').value, kNeedsVoiceCues);
   });
 
   test('Voice settings persist', () {
@@ -540,11 +526,15 @@ void main() {
         lessThan(tester.getTopLeft(find.text('RECORDING')).dy),
       ),
     );
-    Finder switchOf(String label) => find.descendant(
-      of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
-      matching: find.byType(Switch),
-    );
     Switch toggle(String label) => tester.widget<Switch>(switchOf(label));
+    await openAbout(tester, 'Spoken summary');
+    expect(
+      find.text(
+        'Says what the run is at the start and how it went at the end.',
+      ),
+      findsOneWidget,
+    );
+    await closeSheet(tester);
     expect(services.settings.settings.spokenSummary, isTrue);
     expect(toggle('Spoken summary').value, isTrue);
 
@@ -553,11 +543,11 @@ void main() {
     expect(services.settings.settings.spokenSummary, isFalse);
     expect(toggle('Spoken summary').value, isFalse);
 
-    // Voice cues off: the switch is locked, with its reason.
+    // Voice cues off: no switch, a row saying what it needs.
     await tester.tap(switchOf('Voice cues'));
     await pumpTimes(tester, 3);
-    expect(toggle('Spoken summary').onChanged, isNull);
-    expect(find.text('Turn on voice cues first'), findsWidgets);
+    expect(switchOf('Spoken summary'), findsNothing);
+    expect(row(tester, 'Spoken summary').value, kNeedsVoiceCues);
   });
 
   test('Spoken summary persists, and an old file has it on', () {
@@ -576,12 +566,12 @@ void main() {
       await pumpTimes(tester, 3);
       tester.view.physicalSize = const Size(1080, 9000);
       await pumpTimes(tester, 3);
-      Finder switchOf(String label) => find.descendant(
-        of: find
-            .ancestor(of: find.text(label), matching: find.byType(Row))
-            .first,
-        matching: find.byType(Switch),
+      await openAbout(tester, 'Voice coaching');
+      expect(
+        find.text('Says what is next, and whether you are on pace.'),
+        findsOneWidget,
       );
+      await closeSheet(tester);
       expect(services.settings.settings.voiceCoaching, isTrue);
       expect(
         tester.getTopLeft(find.text('Voice coaching')).dy,

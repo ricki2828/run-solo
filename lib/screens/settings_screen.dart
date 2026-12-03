@@ -20,12 +20,32 @@ import '../state/send_runs.dart' show ExportTarget, HealthTarget, TargetSetup;
 import '../state/settings.dart';
 import '../topo/pack_manager.dart';
 import '../topo/pack_models.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/hr_zones_section.dart';
 import 'companion_screen.dart';
 import 'intervals_connect_sheet.dart';
 import 'send_sheet.dart' show kSendPrivacyLine;
+import 'settings_rows.dart';
+
+export 'settings_rows.dart' show SettingsRow;
+
+/// The words behind Settings rows (shown in a sheet, not under the row).
+const String kTruePaceExplainer =
+    'True pace is your pace with the hills and the heat taken out: what it '
+    'would be on flat ground on a cool day. Every comparison, score, board '
+    'and trend uses it, and your actual pace is always shown beside it. Hills '
+    'come from an energy model and heat from temperature and dew point '
+    '(research-based), so a run with no weather or no barometer reading is '
+    'only adjusted for what we know.';
+const String kMoveRunsLine =
+    'Save the file to Drive or Files, then open Import runs in the other Run '
+    'Supreme (runs already there are skipped).';
+const String kDiagnosticsLine =
+    'Errors stay on this phone. This opens the share sheet so you choose '
+    'where the file goes.';
+const String kNeedsVoiceCues = 'Needs voice cues';
 
 /// Privacy copy (plan §18.6, addendum A7): one paragraph on every surface.
 /// Store listing, About, privacy page and onboarding change together.
@@ -363,420 +383,518 @@ class _SettingsScreenState extends State<SettingsScreen>
         final resolved = MaxHr.resolve(s, now);
         Future<void> set(AppSettings Function(AppSettings) f) =>
             services.settings.update(f);
+        final side = Ledger.side(context);
         return Scaffold(
           appBar: const RunAppBar(title: 'SETTINGS'),
           body: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
+            padding: EdgeInsets.fromLTRB(side, 0, side, Space.x32),
             children: [
-              const _Section('Units'),
-              SettingsRow(
-                label: 'Units',
-                value: s.units == Units.km ? 'km' : 'mi',
-                onTap: () => set(
-                  (x) => x.copyWith(
-                    units: x.units == Units.km ? Units.mi : Units.km,
-                  ),
+              SettingsGroup('Units', [
+                SettingsUnitsRow(
+                  units: s.units,
+                  onChanged: (u) => set((x) => x.copyWith(units: u)),
                 ),
-              ),
-              const _Section('Heart rate'),
-              if (HostCaps.strapPairing)
-                SettingsRow(
-                  label: 'Strap',
-                  value: s.strap?.label ?? 'Pair',
-                  onTap: () => Navigator.of(context).pushNamed(Routes.pairing),
-                ),
-              SettingsRow(
-                key: const ValueKey('max-hr-row'),
-                label: 'Max HR',
-                value: maxHrRowValue(resolved),
-                valueColor: s.pendingObservedMaxHr != null
-                    ? t.inkPrimary
-                    : null,
-                onTap: () => _maxHrSheet(context, now),
-              ),
-              SettingsRow(
-                label: 'Birth year',
-                value: s.birthYear == null ? 'Not entered' : '${s.birthYear}',
-                onTap: () => _editNumber(
-                  context,
-                  title: 'BIRTH YEAR',
-                  hint: 'Used for max heart rate (220 minus age) and age comparisons',
-                  initial: s.birthYear,
-                  validate: (v) => MaxHrRules.validBirthYear(v, now.year),
-                  onSave: (v) => set(
-                    (x) => v == null
-                        ? x.copyWith(clearBirthYear: true)
-                        : x.copyWith(birthYear: v),
-                  ),
-                ),
-              ),
-              HrZonesSection(
-                settings: s,
-                now: now,
-                onChange: services.settings.update,
-                restingSuggestion: _restingSuggestion,
-              ),
-              // A10.7: Profile, under Heart rate (birth year stays there).
-              const _Section('Profile'),
-              SettingsRow(
-                key: const ValueKey('profile-sex'),
-                label: 'Sex (for comparisons)',
-                value: s.profileSex.label,
-                onTap: () => _pickSex(context, s.profileSex, set),
-              ),
-              // A10.7: Voice sits above Recording; voice cues moved here.
-              const _Section('Voice'),
-              _Toggle(
-                label: 'Voice cues',
-                value: s.cues,
-                onChanged: (v) => set((x) => x.copyWith(cues: v)),
-              ),
-              _Toggle(
-                label: 'Pause music for spoken coaching',
-                value: s.cues && s.pauseMusicForCoaching,
-                onChanged: s.cues
-                    ? (v) {
-                        set((x) => x.copyWith(pauseMusicForCoaching: v));
-                        services.mediaAudio.setPauseMusic(v);
-                      }
-                    : null,
-                reason: s.cues ? null : 'Turn on voice cues first',
-              ),
-              _Toggle(
-                label: 'Km check-in (Free and Trail)',
-                value: s.cues && s.kmSplits,
-                onChanged: s.cues
-                    ? (v) => set((x) => x.copyWith(kmSplits: v))
-                    : null,
-                reason: s.cues ? null : 'Turn on voice cues first',
-              ),
-              if (s.cues && s.kmSplits)
-                SettingsRow(
-                  key: const ValueKey('voice-detail'),
-                  label: 'Voice detail',
-                  value: s.voiceDetail.label,
-                  onTap: () => _pickVoiceDetail(context, s.voiceDetail, set),
-                ),
-              if (s.cues && s.kmSplits)
-                SettingsRow(
-                  key: const ValueKey('check-in-metrics'),
-                  label: 'Check-in says',
-                  value:
-                      '${s.checkInMetrics.where(CheckInMetric.pickable.contains).length} of '
-                      '${CheckInMetric.pickable.length}',
-                  onTap: () => _pickCheckIn(context, s.checkInMetrics, set),
-                ),
-              _Toggle(
-                label: 'Spoken summary',
-                value: s.cues && s.spokenSummary,
-                onChanged: s.cues
-                    ? (v) => set((x) => x.copyWith(spokenSummary: v))
-                    : null,
-                reason: s.cues
-                    ? 'Says what the run is at the start and how it went at the end.'
-                    : 'Turn on voice cues first',
-              ),
-              _Toggle(
-                label: 'Voice coaching',
-                value: s.cues && s.voiceCoaching,
-                onChanged: s.cues
-                    ? (v) => set((x) => x.copyWith(voiceCoaching: v))
-                    : null,
-                reason: s.cues
-                    ? 'Says what is next, and whether you are on pace.'
-                    : 'Turn on voice cues first',
-              ),
-              if (s.cues && s.voiceCoaching)
-                SettingsRow(
-                  key: const ValueKey('coaching-detail'),
-                  label: 'Coaching detail',
-                  value: s.coachingDetail.label,
-                  onTap: () => _pickDetail(context, s.coachingDetail, set),
-                ),
-              _Toggle(
-                label: 'Coaching tips',
-                value: s.tipsSpoken,
-                onChanged: s.cues
-                    ? (v) => set((x) => x.copyWith(coachingTips: v))
-                    : null,
-                reason: s.cues ? kCoachingTipsLine : 'Needs voice cues',
-              ),
-              _Toggle(
-                label: 'Show while running',
-                value: s.showWhileRunning,
-                onChanged: (v) => set((x) => x.copyWith(showWhileRunning: v)),
-                reason: kShowWhileRunningLine,
-              ),
-              const _Section('Recording'),
-              SettingsRow(
-                key: const ValueKey('countdown-row'),
-                label: 'Countdown',
-                value: _countdownLabel(s.countdownSeconds),
-                onTap: () => _pickCountdown(context, s.countdownSeconds, set),
-              ),
-              _Toggle(
-                label: 'Auto-pause',
-                value: s.autoPause,
-                onChanged: (v) {
-                  set((x) => x.copyWith(autoPause: v));
-                  services.recorder.setAutoPause(v);
-                },
-                reason: kAutoPauseLine,
-              ),
-              _Toggle(
-                label: 'Keep screen on',
-                value: s.keepScreenOn,
-                onChanged: (v) => set((x) => x.copyWith(keepScreenOn: v)),
-              ),
-              _Toggle(
-                label: 'Volume-key lap (Laps run)',
-                value: _volumeKeyLaps && s.volumeKeyLapFor(RecordMode.laps),
-                onChanged: _volumeKeyLaps
-                    ? (v) => set((x) => x.copyWith(volumeKeyLap: v))
-                    : null,
-                reason: _volumeKeyLaps ? null : kVolumeKeyToggleReason,
-              ),
-              _Toggle(
-                label: 'Haptics',
-                value: s.haptics,
-                onChanged: (v) => set((x) => x.copyWith(haptics: v)),
-              ),
-              _BatteryRow(
-                perms: _perms,
-                onTap: () async {
-                  await services.permissions.requestBatteryExemption();
-                  _refreshPerms();
-                },
-              ),
-              SettingsRow(
-                label: 'Setup checklist',
-                value: '',
-                onTap: () =>
-                    Navigator.of(context).pushNamed(Routes.permissions),
-              ),
-              const _Section('Data'),
-              _Toggle(
-                label: 'Weather for each run',
-                value: s.weatherPerRun,
-                onChanged: (v) => set((x) => x.copyWith(weatherPerRun: v)),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.x12),
-                child: Text(
-                  'True pace is your pace with the hills and the heat taken '
-                  'out: what it would be on flat ground on a cool day. Every '
-                  'comparison, score, board and trend uses it, and your '
-                  'actual pace is always shown beside it. Hills come from an '
-                  'energy model and heat from temperature and dew point '
-                  '(research-based), so a run with no weather or no '
-                  'barometer reading is only adjusted for what we know.',
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                ),
-              ),
-              if (services.topo case final topo?)
-                ListenableBuilder(
-                  listenable: topo,
-                  builder: (context, _) => SettingsRow(
-                    label: 'Offline maps',
-                    value: topo.installed.isEmpty
-                        ? ''
-                        : '${topo.installed.length} on phone',
+              ]),
+              SettingsGroup('Heart rate', [
+                if (HostCaps.strapPairing)
+                  SettingsRow(
+                    label: 'Strap',
+                    value: s.strap?.label ?? 'Pair',
                     onTap: () =>
-                        Navigator.of(context).pushNamed(Routes.offlineMaps),
+                        Navigator.of(context).pushNamed(Routes.pairing),
+                  ),
+                SettingsRow(
+                  key: const ValueKey('max-hr-row'),
+                  label: 'Max HR',
+                  value: maxHrRowValue(resolved),
+                  valueColor: s.pendingObservedMaxHr != null
+                      ? t.inkPrimary
+                      : null,
+                  onTap: () => _maxHrSheet(context, now),
+                ),
+                SettingsRow(
+                  key: const ValueKey('hr-zones-row'),
+                  label: 'Heart rate zones',
+                  value: HrZonesSection.methodName(s.hrZoneMethod),
+                  onTap: () => _hrZonesSheet(context, now),
+                ),
+              ]),
+              // A10.7: Profile, under Heart rate. Birth year sits by Sex.
+              SettingsGroup('Profile', [
+                SettingsRow(
+                  key: const ValueKey('profile-sex'),
+                  label: 'Sex (for comparisons)',
+                  value: s.profileSex.label,
+                  onTap: () => _pickSex(context, s.profileSex, set),
+                ),
+                SettingsRow(
+                  label: 'Birth year',
+                  value: s.birthYear == null ? 'Not entered' : '${s.birthYear}',
+                  onTap: () => _editNumber(
+                    context,
+                    title: 'BIRTH YEAR',
+                    hint: 'Used for max heart rate (220 minus age) and age comparisons',
+                    initial: s.birthYear,
+                    validate: (v) => MaxHrRules.validBirthYear(v, now.year),
+                    onSave: (v) => set(
+                      (x) => v == null
+                          ? x.copyWith(clearBirthYear: true)
+                          : x.copyWith(birthYear: v),
+                    ),
                   ),
                 ),
-              SettingsRow(
-                label: 'Move all runs (one file)',
-                value: _busy ? 'Working' : '',
-                onTap: _busy ? null : () => _moveRuns(context),
-              ),
-              SettingsRow(
-                label: 'Import runs',
-                value: _busy ? 'Working' : '',
-                onTap: _busy ? null : () => _importRuns(context),
-              ),
-              if (HostCaps.diagnosticsShare)
+              ]),
+              // A10.7: Voice sits above Recording; voice cues moved here.
+              SettingsGroup('Voice', [
+                SettingsToggle(
+                  label: 'Voice cues',
+                  value: s.cues,
+                  onChanged: (v) => set((x) => x.copyWith(cues: v)),
+                ),
+                SettingsToggle(
+                  label: 'Pause music for spoken coaching',
+                  value: s.cues && s.pauseMusicForCoaching,
+                  onChanged: s.cues
+                      ? (v) {
+                          set((x) => x.copyWith(pauseMusicForCoaching: v));
+                          services.mediaAudio.setPauseMusic(v);
+                        }
+                      : null,
+                  needs: kNeedsVoiceCues,
+                ),
+                SettingsToggle(
+                  label: 'Km check-in (Free and Trail)',
+                  value: s.cues && s.kmSplits,
+                  onChanged: s.cues
+                      ? (v) => set((x) => x.copyWith(kmSplits: v))
+                      : null,
+                  needs: kNeedsVoiceCues,
+                ),
+                if (s.cues && s.kmSplits)
+                  SettingsRow(
+                    key: const ValueKey('voice-detail'),
+                    label: 'Voice detail',
+                    value: s.voiceDetail.label,
+                    onTap: () => _pickVoiceDetail(context, s.voiceDetail, set),
+                  ),
+                if (s.cues && s.kmSplits)
+                  SettingsRow(
+                    key: const ValueKey('check-in-metrics'),
+                    label: 'Check-in says',
+                    value:
+                        '${s.checkInMetrics.where(CheckInMetric.pickable.contains).length} of '
+                        '${CheckInMetric.pickable.length}',
+                    onTap: () => _pickCheckIn(context, s.checkInMetrics, set),
+                  ),
+                SettingsToggle(
+                  label: 'Spoken summary',
+                  value: s.cues && s.spokenSummary,
+                  onChanged: s.cues
+                      ? (v) => set((x) => x.copyWith(spokenSummary: v))
+                      : null,
+                  needs: kNeedsVoiceCues,
+                  detail: 'Says what the run is at the start and how it went at the end.',
+                ),
+                SettingsToggle(
+                  label: 'Voice coaching',
+                  value: s.cues && s.voiceCoaching,
+                  onChanged: s.cues
+                      ? (v) => set((x) => x.copyWith(voiceCoaching: v))
+                      : null,
+                  needs: kNeedsVoiceCues,
+                  detail: 'Says what is next, and whether you are on pace.',
+                ),
+                if (s.cues && s.voiceCoaching)
+                  SettingsRow(
+                    key: const ValueKey('coaching-detail'),
+                    label: 'Coaching detail',
+                    value: s.coachingDetail.label,
+                    onTap: () => _pickDetail(context, s.coachingDetail, set),
+                  ),
+                SettingsToggle(
+                  label: 'Coaching tips',
+                  value: s.tipsSpoken,
+                  onChanged: s.cues
+                      ? (v) => set((x) => x.copyWith(coachingTips: v))
+                      : null,
+                  needs: kNeedsVoiceCues,
+                  detail: kCoachingTipsLine,
+                ),
+                SettingsToggle(
+                  label: 'Show while running',
+                  value: s.showWhileRunning,
+                  onChanged: (v) => set((x) => x.copyWith(showWhileRunning: v)),
+                  detail: kShowWhileRunningLine,
+                ),
+              ]),
+              SettingsGroup('Recording', [
                 SettingsRow(
-                  label: 'Share diagnostics',
+                  key: const ValueKey('countdown-row'),
+                  label: 'Countdown',
+                  value: _countdownLabel(s.countdownSeconds),
+                  onTap: () => _pickCountdown(context, s.countdownSeconds, set),
+                ),
+                SettingsToggle(
+                  label: 'Auto-pause',
+                  value: s.autoPause,
+                  onChanged: (v) {
+                    set((x) => x.copyWith(autoPause: v));
+                    services.recorder.setAutoPause(v);
+                  },
+                  detail: kAutoPauseLine,
+                ),
+                SettingsToggle(
+                  label: 'Keep screen on',
+                  value: s.keepScreenOn,
+                  onChanged: (v) => set((x) => x.copyWith(keepScreenOn: v)),
+                ),
+                SettingsToggle(
+                  label: 'Volume-key lap (Laps run)',
+                  value: _volumeKeyLaps && s.volumeKeyLapFor(RecordMode.laps),
+                  onChanged: _volumeKeyLaps
+                      ? (v) => set((x) => x.copyWith(volumeKeyLap: v))
+                      : null,
+                  needs: 'Not available',
+                  needsDetail: kVolumeKeyToggleReason,
+                ),
+                SettingsToggle(
+                  label: 'Haptics',
+                  value: s.haptics,
+                  onChanged: (v) => set((x) => x.copyWith(haptics: v)),
+                ),
+                _BatteryRow(
+                  perms: _perms,
+                  onTap: () async {
+                    await services.permissions.requestBatteryExemption();
+                    _refreshPerms();
+                  },
+                ),
+                SettingsRow(
+                  label: 'Setup checklist',
                   value: '',
-                  onTap: _shareDiagnostics,
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(Routes.permissions),
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Space.x12),
-                child: Text(
-                  'Save the file to Drive or Files, then open Import runs in '
-                  'the other Run Supreme (runs already there are skipped).',
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+              ]),
+              SettingsGroup('Data', [
+                SettingsToggle(
+                  label: 'Weather for each run',
+                  value: s.weatherPerRun,
+                  onChanged: (v) => set((x) => x.copyWith(weatherPerRun: v)),
                 ),
-              ),
-              if (services.companion case final companion?) ...[
-                const _Section('Companion'),
-                ListenableBuilder(
-                  listenable: companion,
-                  builder: (context, _) => SettingsRow(
-                    label: 'Run companion',
-                    value: companion.enrolled ? 'On' : 'Off',
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const CompanionScreen(),
+                SettingsRow(
+                  key: const ValueKey('true-pace-row'),
+                  label: 'True pace',
+                  value: '',
+                  onTap: () => showSettingsDetail(
+                    context,
+                    'True pace',
+                    kTruePaceExplainer,
+                  ),
+                ),
+                if (services.topo case final topo?)
+                  ListenableBuilder(
+                    listenable: topo,
+                    builder: (context, _) => SettingsRow(
+                      label: 'Offline maps',
+                      value: topo.installed.isEmpty
+                          ? ''
+                          : '${topo.installed.length} on phone',
+                      onTap: () =>
+                          Navigator.of(context).pushNamed(Routes.offlineMaps),
+                    ),
+                  ),
+                SettingsRow(
+                  label: 'Move all runs (one file)',
+                  value: _busy ? 'Working' : '',
+                  onTap: _busy ? null : () => _moveRuns(context),
+                ),
+                SettingsRow(
+                  label: 'Import runs',
+                  value: _busy ? 'Working' : '',
+                  onTap: _busy ? null : () => _importRuns(context),
+                ),
+                SettingsRow(
+                  key: const ValueKey('move-runs-help'),
+                  label: 'Moving to another phone',
+                  value: '',
+                  onTap: () => showSettingsDetail(
+                    context,
+                    'Moving to another phone',
+                    kMoveRunsLine,
+                  ),
+                ),
+                if (HostCaps.diagnosticsShare)
+                  SettingsRow(
+                    label: 'Share diagnostics',
+                    value: '',
+                    onTap: _shareDiagnostics,
+                  ),
+                if (!HostCaps.diagnosticsShare &&
+                    DiagnosticsLog.instance != null)
+                  SettingsRow(
+                    label: 'Share diagnostics',
+                    value: '',
+                    onTap: _shareErrorLog,
+                  ),
+              ]),
+              if (services.companion case final companion?)
+                SettingsGroup('Companion', [
+                  ListenableBuilder(
+                    listenable: companion,
+                    builder: (context, _) => SettingsRow(
+                      label: 'Run companion',
+                      value: companion.enrolled ? 'On' : 'Off',
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => const CompanionScreen(),
+                        ),
                       ),
                     ),
                   ),
+                ]),
+              SettingsGroup('Send runs to', [
+                SettingsRow(
+                  key: const ValueKey('send-what-row'),
+                  label: 'What gets sent',
+                  value: '',
+                  onTap: () => showSettingsDetail(
+                    context,
+                    'What gets sent',
+                    kSendPrivacyLine,
+                    textKey: const ValueKey('send-settings-line'),
+                  ),
                 ),
-              ],
-              const _Section('Send runs to'),
+                for (final target in services.sender.targets.where(
+                  (t) => t.listed,
+                )) ...[
+                  if (target is HealthTarget && !HostCaps.healthExport)
+                    const SizedBox.shrink()
+                  else if (target is IntervalsIcuTarget)
+                    ListenableBuilder(
+                      listenable: target,
+                      builder: (context, _) => Column(
+                        children: [
+                          // The row says the state and opens the connection.
+                          SettingsRow(
+                            label: target.label,
+                            value: !target.connected
+                                ? 'Not connected'
+                                : target.isEnabled(s)
+                                ? 'On'
+                                : 'Off',
+                            // Connecting from here still switches sending
+                            // on, as the old switch did.
+                            onTap: () => target.connected
+                                ? showIntervalsConnectSheet(
+                                    context,
+                                    target: target,
+                                  )
+                                : _toggleIntervals(
+                                    context,
+                                    target,
+                                    true,
+                                    set,
+                                    services.now(),
+                                  ),
+                          ),
+                          // No switch until there is an account to send to.
+                          if (target.connected)
+                            SettingsToggle(
+                              label: 'Send each run to ${target.label}',
+                              value: target.isEnabled(s),
+                              onChanged: (v) => _toggleIntervals(
+                                context,
+                                target,
+                                v,
+                                set,
+                                services.now(),
+                              ),
+                              detail: 'Sends each run when it finishes.',
+                            ),
+                        ],
+                      ),
+                    )
+                  else if (target.supportsAutomatic)
+                    SettingsToggle(
+                      label: target.label,
+                      value: target.isEnabled(s),
+                      onChanged: target.comingSoon
+                          ? null
+                          : (v) => _toggleAuto(target, v),
+                      needs: 'Coming soon',
+                      detail: target.comingSoon
+                          ? null
+                          : 'Sends each run when it finishes.',
+                    )
+                  else
+                    SettingsRow(
+                      label: target.label,
+                      value: 'From a run',
+                      onTap: () => showSettingsDetail(
+                        context,
+                        target.label,
+                        'Only when you tap Send on a run.',
+                      ),
+                    ),
+                  // A failed switch-on says why, in place.
+                  if (_setupProblems[target.id]?.message case final message?)
+                    SettingsNotice(message),
+                  if (target is HealthTarget && target.isEnabled(s))
+                    ValueListenableBuilder<(int, int)?>(
+                      valueListenable: _backfill,
+                      builder: (context, p, _) => p == null
+                          ? switch (s.pastRunsSent[target.id]) {
+                              final done? => SettingsRow(
+                                key: const ValueKey('backfill-done'),
+                                label:
+                                    'All ${done.count} past run'
+                                    '${done.count == 1 ? '' : 's'} sent on '
+                                    '${Fmt.dayMonth(done.at.toLocal())}',
+                                value: 'Send again',
+                                onTap: () => _sendAllPast(target),
+                              ),
+                              null => SettingsRow(
+                                label: 'Send all past runs',
+                                value: '',
+                                onTap: () => _sendAllPast(target),
+                              ),
+                            }
+                          : Padding(
+                              key: const ValueKey('backfill-progress'),
+                              padding: const EdgeInsets.all(Ledger.cardPad),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Sending ${p.$1} of ${p.$2}',
+                                    style: RunSoloType.body15.copyWith(
+                                      color: t.inkPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: Space.x8),
+                                  LinearProgressIndicator(
+                                    value: p.$2 == 0 ? null : p.$1 / p.$2,
+                                    minHeight: 6,
+                                    color: t.inkPrimary,
+                                    backgroundColor: t.bgSunken,
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                  if (_setupProblems[target.id]?.canInstall ?? false)
+                    SettingsRow(
+                      label: 'Open the Play Store',
+                      value: '',
+                      onTap: target.openInstall,
+                    ),
+                ],
+              ]),
+              SettingsGroup('Motion', [
+                SettingsToggle(
+                  label: 'Reduced motion',
+                  value: s.reducedMotion,
+                  onChanged: (v) => set((x) => x.copyWith(reducedMotion: v)),
+                ),
+              ]),
+              SettingsGroup('About', [
+                SettingsRow(
+                  key: const ValueKey('about-row'),
+                  label: 'About Run Supreme',
+                  value: versionLabel(kAppVersion, kBuildSha),
+                  onTap: () => _aboutSheet(context),
+                ),
+              ]),
+              // G5: developer timings sit behind a debug entry, and only in
+              // dogfood and debug builds.
+              if (kPerfDiagnostics)
+                SettingsGroup('Debug', [
+                  SettingsRow(
+                    key: const ValueKey('perf-row'),
+                    label: 'Phone timings',
+                    value: '',
+                    onTap: () => _timingsSheet(context),
+                  ),
+                ]),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _timingsSheet(BuildContext context) => showSettingsSheet(
+    context,
+    ListenableBuilder(
+      listenable: PerfDiagnostics.instance,
+      builder: (context, _) {
+        final t = Theme.of(context).extension<RunSoloTokens>()!;
+        return Column(
+          key: const ValueKey('perf-diagnostics'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const RunSheetHeader(title: 'PHONE TIMINGS'),
+            for (final line in PerfDiagnostics.instance.lines)
               Padding(
-                padding: const EdgeInsets.only(bottom: Space.x8),
+                padding: const EdgeInsets.only(top: Space.x8),
                 child: Text(
-                  kSendPrivacyLine,
-                  key: const ValueKey('send-settings-line'),
+                  line,
                   style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                 ),
               ),
-              for (final target in services.sender.targets.where(
-                (t) => t.listed,
-              )) ...[
-                if (target is HealthTarget && !HostCaps.healthExport)
-                  const SizedBox.shrink()
-                else if (target is IntervalsIcuTarget)
-                  ListenableBuilder(
-                    listenable: target,
-                    builder: (context, _) => Column(
-                      children: [
-                        _Toggle(
-                          label: target.label,
-                          value: target.isEnabled(s) && target.connected,
-                          onChanged: (v) => _toggleIntervals(
-                            context,
-                            target,
-                            v,
-                            set,
-                            services.now(),
-                          ),
-                          reason: target.connected
-                              ? 'Sends each run when it finishes.'
-                              : 'Connect your account to switch it on.',
-                        ),
-                        SettingsRow(
-                          label: target.connected
-                              ? 'Manage connection'
-                              : 'Connect',
-                          value: target.connected
-                              ? 'Connected'
-                              : 'Not connected',
-                          onTap: () => showIntervalsConnectSheet(
-                            context,
-                            target: target,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (target.supportsAutomatic)
-                  _Toggle(
-                    label: target.label,
-                    value: target.isEnabled(s),
-                    onChanged: target.comingSoon
-                        ? null
-                        : (v) => _toggleAuto(target, v),
-                    reason: target.comingSoon
-                        ? 'Coming soon'
-                        : _setupProblems[target.id]?.message ??
-                              'Sends each run when it finishes.',
-                  )
-                else
-                  _StaticRow(
-                    label: target.label,
-                    reason: 'Only when you tap Send on a run.',
-                  ),
-                if (target is HealthTarget && target.isEnabled(s))
-                  ValueListenableBuilder<(int, int)?>(
-                    valueListenable: _backfill,
-                    builder: (context, p, _) => p == null
-                        ? switch (s.pastRunsSent[target.id]) {
-                            final done? => SettingsRow(
-                              key: const ValueKey('backfill-done'),
-                              label:
-                                  'All ${done.count} past run'
-                                  '${done.count == 1 ? '' : 's'} sent on '
-                                  '${Fmt.dayMonth(done.at.toLocal())}',
-                              value: 'Send again',
-                              onTap: () => _sendAllPast(target),
-                            ),
-                            null => SettingsRow(
-                              label: 'Send all past runs',
-                              value: '',
-                              onTap: () => _sendAllPast(target),
-                            ),
-                          }
-                        : Padding(
-                            key: const ValueKey('backfill-progress'),
-                            padding: const EdgeInsets.symmetric(
-                              vertical: Space.x12,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Sending ${p.$1} of ${p.$2}',
-                                  style: RunSoloType.body15.copyWith(
-                                    color: t.inkPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: Space.x8),
-                                LinearProgressIndicator(
-                                  value: p.$2 == 0 ? null : p.$1 / p.$2,
-                                  minHeight: 6,
-                                  color: t.inkPrimary,
-                                  backgroundColor: t.bgSunken,
-                                ),
-                              ],
-                            ),
-                          ),
-                  ),
-                if (_setupProblems[target.id]?.canInstall ?? false)
-                  SettingsRow(
-                    label: 'Open the Play Store',
-                    value: '',
-                    onTap: target.openInstall,
-                  ),
-              ],
-              const _Section('Motion'),
-              _Toggle(
-                label: 'Reduced motion',
-                value: s.reducedMotion,
-                onChanged: (v) => set((x) => x.copyWith(reducedMotion: v)),
-              ),
-              const _Section('About'),
-              const SizedBox(height: Space.x8),
-              Text(
-                'RUN SUPREME',
-                style: RunSoloType.title28.copyWith(
-                  color: t.inkPrimary,
-                  letterSpacing: 28 * 0.02,
-                ),
-              ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Future<void> _hrZonesSheet(BuildContext context, DateTime now) {
+    final services = AppServices.of(context);
+    return showSettingsSheet(
+      context,
+      ListenableBuilder(
+        listenable: services.settings,
+        builder: (context, _) => HrZonesSection(
+          settings: services.settings.settings,
+          now: now,
+          onChange: services.settings.update,
+          restingSuggestion: _restingSuggestion,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _aboutSheet(BuildContext context) {
+    final services = AppServices.of(context);
+    return showSettingsSheet(
+      context,
+      Builder(
+        builder: (context) {
+          final t = Theme.of(context).extension<RunSoloTokens>()!;
+          final body = RunSoloType.body15.copyWith(color: t.inkSecondary);
+          final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const RunSheetHeader(title: 'RUN SUPREME'),
               Text(
                 'Version ${versionLabel(kAppVersion, kBuildSha)}',
                 key: const ValueKey('about-version'),
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                style: small,
               ),
               const SizedBox(height: Space.x12),
               Text(
                 kPrivacyParagraph,
                 key: const ValueKey('privacy-paragraph'),
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                style: body,
               ),
               const SizedBox(height: Space.x8),
-              Text(
-                kNoAnalyticsLine,
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-              ),
+              Text(kNoAnalyticsLine, style: body),
               const SizedBox(height: Space.x8),
-              Text(
-                kOpenMeteoAttribution,
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-              ),
+              Text(kOpenMeteoAttribution, style: small),
               if (services.topo case final topo?)
                 ListenableBuilder(
                   listenable: topo,
@@ -785,12 +903,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: Space.x8),
-                      Text(
-                        kTopoAttributionLine,
-                        style: RunSoloType.label13.copyWith(
-                          color: t.inkSecondary,
-                        ),
-                      ),
+                      Text(kTopoAttributionLine, style: small),
                       for (final c in _packCredits(topo))
                         Padding(
                           padding: const EdgeInsets.only(top: Space.x4),
@@ -809,45 +922,16 @@ class _SettingsScreenState extends State<SettingsScreen>
               if (!HostCaps.diagnosticsShare &&
                   DiagnosticsLog.instance != null) ...[
                 const SizedBox(height: Space.x8),
-                SettingsRow(
-                  label: 'Share diagnostics',
-                  value: '',
-                  onTap: _shareErrorLog,
-                ),
                 Text(
-                  'Errors stay on this phone. This opens the share sheet '
-                  'so you choose where the file goes.',
+                  kDiagnosticsLine,
                   key: const ValueKey('diagnostics-line'),
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  style: small,
                 ),
               ],
-              if (kPerfDiagnostics) ...[
-                const _Section('Diagnostics'),
-                ListenableBuilder(
-                  listenable: PerfDiagnostics.instance,
-                  builder: (context, _) => Column(
-                    key: const ValueKey('perf-diagnostics'),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final line in PerfDiagnostics.instance.lines)
-                        Padding(
-                          padding: const EdgeInsets.only(top: Space.x8),
-                          child: Text(
-                            line,
-                            style: RunSoloType.label13.copyWith(
-                              color: t.inkSecondary,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: Space.x32),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1152,6 +1236,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                   SettingsRow(
                     key: const ValueKey('max-hr-entered'),
+                    inset: false,
                     label: 'Entered',
                     value: s.typedMaxHr == null
                         ? 'Not entered'
@@ -1172,6 +1257,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                   SettingsRow(
                     key: const ValueKey('max-hr-observed'),
+                    inset: false,
                     label: 'Seen on your strap',
                     value: s.observedMaxHr == null
                         ? 'None yet'
@@ -1181,6 +1267,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   if (s.pendingObservedMaxHr != null)
                     SettingsRow(
                       key: const ValueKey('max-hr-pending'),
+                      inset: false,
                       label: 'Strap saw ${s.pendingObservedMaxHr} bpm',
                       value: 'Review',
                       valueColor: t.semWarn,
@@ -1188,6 +1275,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   SettingsRow(
                     key: const ValueKey('max-hr-reset'),
+                    inset: false,
                     label: 'Reset observed max',
                     value: '',
                     onTap:
@@ -1409,173 +1497,8 @@ Future<void> showPendingMaxSheet(BuildContext context) async {
   );
 }
 
-class _Section extends StatelessWidget {
-  const _Section(this.title);
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.x24, bottom: Space.x8),
-      child: Text(
-        title.toUpperCase(),
-        style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
-      ),
-    );
-  }
-}
-
-class SettingsRow extends StatelessWidget {
-  const SettingsRow({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.onTap,
-    this.valueColor,
-  });
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-  final Color? valueColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Semantics(
-      button: onTap != null,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 64,
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.lineHair)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: RunSoloType.body17.copyWith(
-                    color: onTap == null ? t.inkDisabled : t.inkPrimary,
-                  ),
-                ),
-              ),
-              Text(
-                value,
-                style: RunSoloType.label13.copyWith(
-                  color: valueColor ?? t.inkSecondary,
-                ),
-              ),
-              const SizedBox(width: Space.x8),
-              Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: onTap == null ? t.inkDisabled : t.inkSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A settings line with no switch: the target has no automatic mode.
-class _StaticRow extends StatelessWidget {
-  const _StaticRow({required this.label, required this.reason});
-  final String label;
-  final String reason;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 64),
-      alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.lineHair)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: RunSoloType.body17.copyWith(color: t.inkPrimary)),
-          Text(
-            reason,
-            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Toggle extends StatelessWidget {
-  const _Toggle({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.reason,
-  });
-  final String label;
-  final bool value;
-
-  /// Null disables the switch.
-  final ValueChanged<bool>? onChanged;
-
-  /// One line under the label, e.g. why the switch is disabled.
-  final String? reason;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 64),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.lineHair)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: RunSoloType.body17.copyWith(
-                    color: onChanged == null ? t.inkSecondary : t.inkPrimary,
-                  ),
-                ),
-                if (reason != null)
-                  Text(
-                    reason!,
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-              ],
-            ),
-          ),
-          Semantics(
-            label: label,
-            child: Switch(
-              value: value,
-              onChanged: onChanged,
-              activeThumbColor: t.bgBase,
-              activeTrackColor: t.inkPrimary,
-              inactiveThumbColor: t.inkSecondary,
-              inactiveTrackColor: t.bgRaised,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Battery shortcut row (Phase 2 backlog): one line of why, opens the
-/// system battery page via the gateway; the pill refreshes on resume.
+/// Battery shortcut row (Phase 2 backlog): opens the system battery page via
+/// the gateway and refreshes on resume. The why shows only while it is needed.
 class _BatteryRow extends StatelessWidget {
   const _BatteryRow({required this.perms, required this.onTap});
   final PermissionSnapshot? perms;
@@ -1585,47 +1508,21 @@ class _BatteryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final ok = perms?.batteryUnrestricted ?? false;
-    return Semantics(
-      button: true,
-      label: 'Battery optimisation',
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.symmetric(vertical: Space.x12),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.lineHair)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Battery optimisation',
-                      style: RunSoloType.body17.copyWith(color: t.inkPrimary),
-                    ),
-                    Text(
-                      ok
-                          ? 'Off for Run Supreme. Recording survives a long run with the screen off.'
-                          : 'Android can stop recording mid-run. Tap to allow Run Supreme to keep going.',
-                      style: RunSoloType.label13.copyWith(
-                        color: ok ? t.inkSecondary : t.semWarn,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Space.x8),
-              StatusPill(
-                label: ok ? 'OK' : 'NEEDED',
-                tone: ok ? PillTone.ok : PillTone.warn,
-              ),
-            ],
-          ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsRow(
+          label: 'Battery optimisation',
+          value: ok ? 'OK' : 'Needed',
+          valueColor: ok ? null : t.semWarn,
+          onTap: onTap,
         ),
-      ),
+        if (!ok)
+          const SettingsNotice(
+            'Android can stop recording mid-run. Tap to allow Run Supreme to '
+            'keep going.',
+          ),
+      ],
     );
   }
 }

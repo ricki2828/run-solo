@@ -9,7 +9,6 @@ import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/load_trends.dart';
 import 'package:run_solo/screens/permissions_screen.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
-import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/screens/weekly_load_page.dart';
 import 'package:run_solo/screens/trend_screen.dart';
 import 'package:run_solo/theme/lanes.dart';
@@ -18,6 +17,7 @@ import 'package:run_solo/widgets/hold_button.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
+import 'settings_support.dart';
 
 /// Outdoor rules (design brief §4): 56 dp targets, labelled targets, and
 /// contrast. `textContrastGuideline` is WCAG AA (4.5:1); the 7:1 record
@@ -163,9 +163,10 @@ void main() {
     }
     handle.dispose();
 
+    // Settings as the runner sees it: the shell tab.
+    await pumpSettingsTab(tester, services);
     handle = tester.ensureSemantics();
-    await pumpApp(tester, services, home: SettingsScreen(now: now));
-    await pumpTimes(tester, 4);
+    await tester.pump();
     await expectGuidelines(tester);
     handle.dispose();
   });
