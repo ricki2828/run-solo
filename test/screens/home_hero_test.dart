@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/platform/gateway.dart';
+
+import '../helpers.dart';
+import 'home_hero_support.dart';
+
+void main() {
+  final start = find.byKey(const ValueKey('home-start'));
+
+  testWidgets('a new runner has one page: the next session, no dots', (
+    tester,
+  ) async {
+    await pumpHome(tester, fakeServices());
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+    expect(find.text('NORWEGIAN 4X4'), findsOneWidget);
+    expect(start, findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Card ')), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+  });
+
+  testWidgets('swiping visits every page and Start stays', (tester) async {
+    await pumpHome(tester, heroServices());
+    for (final kicker in [
+      'NEXT SESSION',
+      'LAST RUN',
+      'YOUR STRONGEST LANE',
+      'RACE ESTIMATE',
+    ]) {
+      expect(find.textContaining(kicker), findsOneWidget, reason: kicker);
+      expect(start, findsOneWidget);
+      await swipeHero(tester);
+    }
+    // Round again to the first.
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+  });
+
+  testWidgets('rotates every 3 s; a touch holds it for 5 s', (tester) async {
+    await pumpHome(tester, heroServices());
+    await tester.pump(const Duration(milliseconds: 3100));
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+
+    // A corner of the tile, clear of the page and the buttons.
+    await tester.tapAt(
+      tester.getBottomRight(find.byKey(const ValueKey('home-hero'))) -
+          const Offset(8, 8),
+    );
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(find.text('YOUR STRONGEST LANE'), findsOneWidget);
+  });
+
+  testWidgets('reduced motion: no rotation, swiping still works', (
+    tester,
+  ) async {
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    await tester.pump(const Duration(seconds: 12));
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+    await swipeHero(tester);
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+  });
+
+  testWidgets('a long session name fits at large text on 360', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpHome(
+      tester,
+      fakeServices(
+        settings: const AppSettings(onboardingDone: true, units: Units.km),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final title = find.byKey(const ValueKey('hero-title'));
+    final box = tester.renderObject<RenderBox>(title);
+    final text = tester.widget<Text>(title);
+    // Its longest word is no wider than the space it has.
+    final painter = TextPainter(
+      text: TextSpan(text: 'NORWEGIAN', style: text.style),
+      textDirection: TextDirection.ltr,
+      textScaler: const TextScaler.linear(1.3),
+    )..layout();
+    expect(painter.width, lessThanOrEqualTo(box.constraints.maxWidth));
+    painter.dispose();
+  });
+}

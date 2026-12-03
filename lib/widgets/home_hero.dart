@@ -1,0 +1,244 @@
+/// Home's one pastel tile (Ledger spec): pages that rotate over a fixed
+/// footer, so Start never leaves the screen.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../theme/ledger_tokens.dart';
+import '../theme/theme.dart';
+
+/// One page of the hero. [lines] sit under the title.
+class HeroPage {
+  const HeroPage({
+    required this.id,
+    required this.kicker,
+    required this.title,
+    this.lines = const [],
+    this.onTap,
+  });
+  final String id;
+  final String kicker;
+  final String title;
+  final List<String> lines;
+  final VoidCallback? onTap;
+}
+
+class HomeHero extends StatefulWidget {
+  const HomeHero({super.key, required this.pages, required this.footer});
+
+  /// Only pages with something real to show; never empty.
+  final List<HeroPage> pages;
+
+  /// Start and Change: the same on every page.
+  final Widget footer;
+
+  @override
+  State<HomeHero> createState() => _HomeHeroState();
+}
+
+class _HomeHeroState extends State<HomeHero> {
+  /// The page showing, by id: pages arrive as their data loads, and the one
+  /// being read must not change under the runner.
+  String? _id;
+  Timer? _timer;
+  bool _still = false;
+
+  int get _index {
+    final i = widget.pages.indexWhere((p) => p.id == _id);
+    return i < 0 ? 0 : i;
+  }
+
+  bool get _rotates => !_still && widget.pages.length > 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The in-app "Reduced motion" setting arrives here too (main.dart).
+    _still = MediaQuery.disableAnimationsOf(context);
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(HomeHero old) {
+    super.didUpdateWidget(old);
+    // Rebuilds are frequent: only start or stop, never restart the wait.
+    if (!_rotates) {
+      _timer?.cancel();
+      _timer = null;
+    } else if (_timer == null) {
+      _arm();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _arm([Duration wait = Ledger.heroAdvance]) {
+    _timer?.cancel();
+    _timer = null;
+    if (!_rotates) return;
+    _timer = Timer(wait, () {
+      if (!mounted) return;
+      _step(1);
+      _arm();
+    });
+  }
+
+  void _step(int by) {
+    final n = widget.pages.length;
+    setState(() => _id = widget.pages[(_index + by) % n].id);
+  }
+
+  /// A touch holds the page; rotation comes back after the last one.
+  void _touched() => _arm(Ledger.heroResumeAfterTouch);
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = widget.pages;
+    final index = _index;
+    final page = pages[index];
+    // Sized to the tallest page, so the footer and what follows never jump.
+    // Pages not showing are offstage: not painted, tapped or read out.
+    Widget body = IndexedStack(
+      index: index,
+      children: [for (final p in pages) _PageBody(p)],
+    );
+    if (!_still) {
+      body = TweenAnimationBuilder<double>(
+        key: ValueKey(page.id),
+        tween: Tween(begin: 0, end: 1),
+        duration: Ledger.standard,
+        curve: Ledger.curve,
+        builder: (context, v, child) => Opacity(opacity: v, child: child),
+        child: body,
+      );
+    }
+    return Listener(
+      onPointerDown: (_) => _touched(),
+      onPointerUp: (_) => _touched(),
+      child: Container(
+        key: const ValueKey('home-hero'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(Ledger.heroPad),
+        decoration: BoxDecoration(
+          color: Ledger.hero,
+          borderRadius: BorderRadius.circular(Ledger.radiusHero),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: page.onTap,
+              onHorizontalDragEnd: pages.length < 2
+                  ? null
+                  : (d) {
+                      final v = d.primaryVelocity ?? 0;
+                      if (v != 0) _step(v < 0 ? 1 : -1);
+                    },
+              child: KeyedSubtree(
+                key: ValueKey('hero-page-${page.id}'),
+                child: body,
+              ),
+            ),
+            const SizedBox(height: Space.x16),
+            widget.footer,
+            if (pages.length > 1) ...[
+              const SizedBox(height: Space.x16),
+              Semantics(
+                container: true,
+                label: 'Card ${index + 1} of ${pages.length}',
+                onIncrease: () => _step(1),
+                onDecrease: () => _step(-1),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < pages.length; i++)
+                      Container(
+                        width: i == index ? 18 : 6,
+                        height: 6,
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: BoxDecoration(
+                          color: i == index
+                              ? Ledger.heroInk
+                              : Ledger.heroInkMuted.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PageBody extends StatelessWidget {
+  const _PageBody(this.page);
+  final HeroPage page;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        page.kicker,
+        style: RunSoloType.micro11.copyWith(
+          fontSize: 12,
+          height: 16 / 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
+          color: Ledger.heroInkMuted,
+        ),
+      ),
+      const SizedBox(height: Space.x8),
+      _FittedTitle(page.title.toUpperCase()),
+      for (final line in page.lines) ...[
+        const SizedBox(height: Space.x8),
+        Text(
+          line,
+          style: RunSoloType.body15.copyWith(color: Ledger.heroInkMuted),
+        ),
+      ],
+    ],
+  );
+}
+
+/// A title that wraps between words and shrinks until its longest word fits:
+/// a long session name is never clipped or broken mid-word (spec R6).
+class _FittedTitle extends StatelessWidget {
+  const _FittedTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = RunSoloType.display64.copyWith(color: Ledger.heroInk);
+      final scaler = MediaQuery.textScalerOf(context);
+      var widest = 0.0;
+      for (final word in text.split(' ')) {
+        final painter = TextPainter(
+          text: TextSpan(text: word, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+        )..layout();
+        if (painter.width > widest) widest = painter.width;
+        painter.dispose();
+      }
+      final fit = widest <= box.maxWidth ? 1.0 : box.maxWidth / widest;
+      return Text(
+        text,
+        key: const ValueKey('hero-title'),
+        style: style.copyWith(fontSize: style.fontSize! * fit * 0.98),
+      );
+    },
+  );
+}

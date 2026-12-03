@@ -1,0 +1,47 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers.dart';
+import '../screens/home_hero_support.dart';
+
+/// The Home hero: each page, reduced motion, and a long session name at
+/// large text. PNGs come from CI like every golden.
+void main() {
+  Future<void> golden(WidgetTester tester, String name) async {
+    expect(tester.takeException(), isNull);
+    expect(
+      File('test/golden/goldens/$name.png').existsSync() ||
+          autoUpdateGoldenFiles,
+      isTrue,
+      reason: 'golden $name.png missing: commit it from CI',
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/$name.png'),
+    );
+  }
+
+  testWidgets('home hero: every page', (tester) async {
+    await pumpHome(tester, heroServices());
+    await settleAnimations(tester);
+    for (final page in ['next', 'last', 'lanes', 'race']) {
+      await golden(tester, 'home_hero_$page');
+      await swipeHero(tester);
+    }
+  });
+
+  testWidgets('home hero: reduced motion', (tester) async {
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    await tester.pump(const Duration(seconds: 12));
+    await golden(tester, 'home_hero_reduced_motion');
+  });
+
+  testWidgets('home hero: long session name at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    await golden(tester, 'home_hero_text13');
+  });
+}

@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
+import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
 import '../../theme/theme.dart';
 import 'block_chip.dart';
@@ -65,7 +66,7 @@ class PackHistogram extends StatelessWidget {
   return (who: m.group(1) == 'F' ? 'women' : 'men', ages: m.group(2)!);
 }
 
-/// The big violet block: where you sit in your age-band pack, from published
+/// The pack card: where you sit in your age-band pack, from published
 /// norms, with the calibrating level and age grade underneath. With no pack
 /// yet it invites the first run instead of showing an empty chart.
 class PackHero extends StatelessWidget {
@@ -111,6 +112,7 @@ class PackHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final p = pack;
     final words = p == null ? null : _bandWords(p.band);
     final n = p?.fasterThanInTen.clamp(0, 9);
@@ -168,10 +170,10 @@ class PackHero extends StatelessWidget {
       child: Container(
         key: const ValueKey('pack-hero'),
         width: double.infinity,
-        padding: const EdgeInsets.all(Space.x16),
+        padding: const EdgeInsets.all(Ledger.cardPad),
         decoration: BoxDecoration(
-          color: PackLook.violet,
-          borderRadius: BorderRadius.circular(Radii.sheet),
+          color: t.bgRaised,
+          borderRadius: BorderRadius.circular(Ledger.radiusCard),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,7 +203,7 @@ class PackHero extends StatelessWidget {
             Text(
               big,
               key: const ValueKey('pack-hero-big'),
-              style: (compact ? RunSoloType.statement56 : RunSoloType.display64)
+              style: (compact ? RunSoloType.title28 : RunSoloType.display44)
                   .copyWith(color: PackLook.onViolet),
             ),
             if (showSub) ...[
@@ -255,6 +257,7 @@ class PackHero extends StatelessWidget {
                   PackHistogram(
                     bins: p?.histogram ?? PackHistogram.placeholder,
                     youBin: p?.youBin,
+                    you: Ledger.hero,
                     height: compact ? 56 : 64,
                   ),
                   SizedBox(height: compact ? Space.x4 : Space.x8),
