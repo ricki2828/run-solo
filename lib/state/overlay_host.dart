@@ -350,10 +350,11 @@ class OverlayHost extends ChangeNotifier {
     } catch (_) {}
     if (sent == key) return;
     // The server ignores an as_of older than the one it holds, so a reading
-    // that moved back (run deleted or re-judged) clears it first: the one
-    // time a null is sent.
+    // that moved back (run deleted or re-judged), or with no record of what
+    // it holds (relink, reinstall), clears it first. A null is only ever
+    // sent ahead of a value.
     final sentDay = sent?.split('|').last;
-    if (sentDay != null && dayKey(day).compareTo(sentDay) < 0) {
+    if (sentDay == null || dayKey(day).compareTo(sentDay) < 0) {
       final cleared = await overlay.client.putProfile({'vo2': null});
       if (cleared == OverlayOutcome.off) await overlay.markServerOff();
       if (cleared != OverlayOutcome.ok) return;

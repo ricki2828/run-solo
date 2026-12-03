@@ -266,8 +266,10 @@ void main() {
         asOf: DateTime(2026, 9, 20),
       );
       final puts = rig.server.to('PUT', '/v1/overlay/profile');
-      expect(puts, hasLength(1));
-      final body = jsonDecode(utf8.decode(puts.single.body!)) as Map;
+      // No record yet: a clear, then the value.
+      expect(puts, hasLength(2));
+      expect(jsonDecode(utf8.decode(puts.first.body!)), {'vo2': null});
+      final body = jsonDecode(utf8.decode(puts.last.body!)) as Map;
       expect(body, {
         'vo2': {'value': 48.5, 'method': 'vdot', 'as_of': '2026-09-20'},
       });
@@ -293,7 +295,7 @@ void main() {
       // Nothing recent, and history not read yet, both arrive as null.
       await rig.host.syncVo2(null);
       await rig.host.syncVo2(null);
-      expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(1));
+      expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(2));
     });
 
     test('a 60-day-old last effort is sent with its own date', () async {
@@ -325,13 +327,13 @@ void main() {
         cooper('last', DateTime(2026, 7, 26, 8), 45),
       ], now: () => DateTime(2026, 9, 24, 10));
       await rig.host.syncVo2(live.vo2Hero());
-      final put = rig.server.to('PUT', '/v1/overlay/profile').single;
+      final put = rig.server.to('PUT', '/v1/overlay/profile').last;
       expect(jsonDecode(utf8.decode(put.body!)), {
         'vo2': {'value': 45.0, 'method': 'cooper', 'as_of': '2026-07-26'},
       });
     });
 
-    test('a reading that moved to an earlier day clears first', () async {
+    test('no sent record, or an earlier day, clears first', () async {
       final rig = await overlayRig(switchedOn: true);
       addTearDown(rig.dispose);
       Future<void> send(double vo2, int day) => rig.host.sendVo2(
@@ -345,7 +347,11 @@ void main() {
         for (final p in rig.server.to('PUT', '/v1/overlay/profile'))
           jsonDecode(utf8.decode(p.body!)),
       ];
-      expect(bodies.skip(1), [
+      expect(bodies, [
+        {'vo2': null},
+        {
+          'vo2': {'value': 48.0, 'method': 'vdot', 'as_of': '2026-09-21'},
+        },
         {'vo2': null},
         {
           'vo2': {'value': 46.0, 'method': 'vdot', 'as_of': '2026-09-19'},
