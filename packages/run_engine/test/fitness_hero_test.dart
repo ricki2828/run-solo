@@ -309,13 +309,14 @@ void main() {
       // The easy run is faster: a time of 24:30 proves it was gated out.
       final both = RaceEstimates.of([easy, hard], now: now, hr: hr);
       expect(both.row('5K').time, '24:30');
+      // No HR: gated, but never called easy.
       expect(
         RaceEstimates.of(
           [fiveK('x', 3, 1470)],
           now: now,
           hr: hr,
         ).row('5K').whyNot,
-        RaceEstimates.easyShortWhyNot,
+        RaceEstimates.hardShortWhyNot,
       );
     });
 
