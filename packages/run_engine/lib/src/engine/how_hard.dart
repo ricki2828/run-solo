@@ -25,13 +25,18 @@ class HowHard {
   final int z4Seconds;
   final int z5Seconds;
 
-  /// How much less distance each heartbeat bought in the second half; null
-  /// when it cannot be read (rep sessions, short runs, no distance).
+  /// How much less distance each heartbeat bought in the second half, after
+  /// the warm-in ([driftSkipTestMs], else [driftSkipRunM]). Road runs only
+  /// (free, goal, test); null for belt, trail, rep sessions, short runs.
   final int? driftPct;
 
   /// HR must cover this share of the window.
   static const double minCoverage = 0.8;
   static const int minDriftMs = 10 * 60 * 1000;
+
+  /// Heart rate is still climbing at the start: not counted as drift.
+  static const int driftSkipTestMs = 2 * 60 * 1000;
+  static const double driftSkipRunM = 1000;
 
   /// A longer gap between samples is not counted as time at either end.
   static const int _maxStepMs = 5000;
@@ -55,7 +60,7 @@ class HowHard {
     final to = isTest
         ? from + CooperProjection.testSeconds * 1000
         : run.elapsedMs;
-    final steps = <({int t, int ms, int hr, double metres})>[];
+    final steps = <({int t, int ms, int hr, double metres, double at})>[];
     final s = run.samples;
     for (var i = 1; i < s.length; i++) {
       final a = s[i - 1], b = s[i];
@@ -64,7 +69,13 @@ class HowHard {
       final ms = b.tMs - a.tMs;
       if (ms <= 0 || ms > _maxStepMs) continue;
       if (run.pauses.any((p) => b.tMs > p.t0Ms && a.tMs < p.t1Ms)) continue;
-      steps.add((t: b.tMs, ms: ms, hr: hr, metres: b.distM - a.distM));
+      steps.add((
+        t: b.tMs,
+        ms: ms,
+        hr: hr,
+        metres: b.distM - a.distM,
+        at: b.distM,
+      ));
     }
     var paused = 0;
     for (final p in run.pauses) {
@@ -96,13 +107,22 @@ class HowHard {
         : mean / maxHr;
 
     int? drift;
-    final steady = mode != RunMode.intervals && mode != RunMode.laps;
-    if (steady && total >= minDriftMs) {
-      // Metres per beat, each half of the counted time.
+    final road =
+        !run.onTreadmill &&
+        (mode == RunMode.free ||
+            mode == RunMode.cooper ||
+            (mode == RunMode.intervals && run.session?.isGoal == true));
+    if (road && total >= minDriftMs) {
+      final settled = [
+        for (final x in steps)
+          if (isTest ? x.t > from + driftSkipTestMs : x.at > driftSkipRunM) x,
+      ];
+      final counted = settled.fold(0, (n, x) => n + x.ms);
+      // Metres per beat, each half of the settled time.
       double? half(bool second) {
         var seen = 0, metres = 0.0, b = 0.0;
-        for (final x in steps) {
-          if ((seen >= total / 2) == second) {
+        for (final x in settled) {
+          if ((seen >= counted / 2) == second) {
             metres += x.metres;
             b += x.hr * x.ms / 60000;
           }

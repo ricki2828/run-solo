@@ -55,9 +55,24 @@ void main() {
   });
 
   test('drift: the same pace for more beats in the second half', () {
-    final h = of(run(hr: (t) => t <= 360 ? 170 : 187))!;
+    // A test: the halves are of the 10 minutes after the first two.
+    final h = of(run(hr: (t) => t <= 420 ? 170 : 187), mode: RunMode.cooper)!;
     expect(h.driftPct, 9);
-    expect(of(run(hr: (_) => 180), mode: RunMode.intervals)!.driftPct, isNull);
+  });
+
+  test('the climb at the start is not drift', () {
+    int ramp(int t) => t < 120 ? 100 + (75 * t / 120).round() : 175;
+    expect(of(run(hr: ramp), mode: RunMode.cooper)!.driftPct, 0);
+    // A run skips its first km.
+    expect(of(run(seconds: 900, hr: ramp))!.driftPct, 0);
+  });
+
+  test('drift is read on the road only; the rest is still shown', () {
+    for (final mode in [RunMode.intervals, RunMode.trail, RunMode.treadmill]) {
+      final h = of(run(hr: (_) => 180), mode: mode)!;
+      expect(h.driftPct, isNull, reason: '$mode');
+      expect(h.percent, 90);
+    }
   });
 
   test('an easy run is not shown, a test always is', () {

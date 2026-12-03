@@ -86,7 +86,9 @@ class HowHardCard extends StatelessWidget {
                 fallback
                     ? 'Max HR ${max.maxHr} is a default. Set yours'
                     : 'From this run\'s heart rate, max ${max.maxHr}.'
-                          '${h.ofReserve ? '' : ' Add resting HR for reserve.'}',
+                          '${h.ofReserve ? '' : ' Add resting HR for reserve.'}'
+                          // The share is capped at 100: a max set too low.
+                          '${h.percent >= 100 ? ' Your max HR may be set too low.' : ''}',
                 style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),
             ),
