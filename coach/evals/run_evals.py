@@ -11,17 +11,18 @@ through validator.check with one repair turn, as in production. A judge model sc
 tool expectations are checked in code (skipped when a template answered, as no model ran).
 
 Usage: run_evals.py [--model haiku] [--judge sonnet] [--only id,id] [--out results.json]
-Runs through `claude -p` (paid login). Caveat: `claude -p` without --bare also injects the host's
-CLAUDE.md, so the coach sees some unrelated context; the production host sends only the skill prompt.
+Runs through `claude -p` (paid login) with the production sidecar's argv switches and environment
+(companion/llm_broker.py): no tools, no settings or CLAUDE.md, and no file attachments or slash commands from scenario text.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -32,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 sys.path.insert(0, str(HERE.parent.parent / "companion-server"))
 from build_prompt import build, extra_tools  # noqa: E402
+from companion import llm_broker  # noqa: E402
 from companion.coach import prompt as coach_prompt  # noqa: E402
 from companion.coach import proactive, redflag, validator  # noqa: E402
 from companion.coach.ext import calc as ext_calc  # noqa: E402
@@ -125,13 +127,16 @@ Answer JSON only: {{"pass": true|false, "score": 0-10, "misses": ["short reason"
 
 
 def claude(prompt: str, model: str, system: str | None = None, timeout: int = 180) -> str:
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}   # paid login, never the API key
-    cmd = ["claude", "-p", "--model", model, "--tools", "", "--no-session-persistence"]
-    if system:
-        cmd += ["--system-prompt", system]
+    env = llm_broker.child_env(llm_broker.Plan(model, system or "", prompt))   # an allowlist: paid login, never an API key
     for attempt in range(4):   # the CLI auto-updates in place; the binary is briefly missing mid-swap
         try:
-            r = subprocess.run(cmd + [prompt], capture_output=True, text=True, timeout=timeout, env=env)
+            with tempfile.TemporaryDirectory() as wd:
+                cmd = [shutil.which("claude") or "claude", "-p", "--model", model, "--tools", "", "--no-session-persistence",
+                       "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
+                if system:
+                    cmd += ["--system-prompt", system]
+                # the prompt goes on stdin, as in production
+                r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=env, cwd=wd)
             break
         except FileNotFoundError:
             if attempt == 3:
