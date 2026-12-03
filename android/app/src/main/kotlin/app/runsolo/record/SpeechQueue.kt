@@ -69,7 +69,8 @@ class SpeechQueue(
         data class Finish(val item: Item) : Action()
     }
 
-    data class Outcome(val tag: String, val outcome: String)
+    /** [engineFault]: a line was toned because the engine itself was not usable, not just because it was late. */
+    data class Outcome(val tag: String, val outcome: String, val engineFault: Boolean = false)
 
     var engine = Engine.starting
         private set
@@ -99,7 +100,7 @@ class SpeechQueue(
         engineSince = now
     }
 
-    /** A line to say. [tag] names it in the log (the cue's slot/key). */
+    /** A line to say. [tag] names it in the log (the cue's slot/key); [askedAt] is when its age counts from. */
     fun submit(
         text: String,
         tag: String,
@@ -107,8 +108,14 @@ class SpeechQueue(
         tone: Boolean = true,
         accent: Boolean = false,
         boundary: Boolean = false,
+        askedAt: Long = now,
     ): List<Action> {
-        val item = Item(nextId++, text, tag, tone, now, accent, boundary)
+        val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary)
+        if (stale(item, now)) {
+            val out = ArrayList<Action>()
+            expire(item, out, engineFault = engine != Engine.ready)
+            return out
+        }
         return when (engine) {
             Engine.ready -> speak(item, now)
             Engine.starting -> hold(item, now, "engine_starting")
@@ -136,7 +143,8 @@ class SpeechQueue(
             val queued = ArrayList(held)
             held.clear()
             for (item in queued) {
-                if (stale(item, now)) expire(item, out) else out.addAll(speak(item, now))
+                // It waited for an engine that was not ready, too long.
+                if (stale(item, now)) expire(item, out, engineFault = true) else out.addAll(speak(item, now))
             }
         } else {
             engine = Engine.failed
@@ -176,7 +184,7 @@ class SpeechQueue(
         held.remove(late)
         if (late.boundary && stale(late, now)) {
             val out = arrayListOf<Action>(Action.Silence)
-            expire(late, out)
+            expire(late, out, engineFault = true)
             return out
         }
         late.started = true
@@ -244,7 +252,15 @@ class SpeechQueue(
         // A step line still waiting for an engine is not worth its words any more.
         for (item in held.filter { it.boundary && stale(it, now) }) {
             held.remove(item)
-            expire(item, out)
+            expire(item, out, engineFault = true)
+        }
+        // A step line waiting in the engine behind another: toned on time, not after the line in front.
+        if (flight.values.any { it.started }) {
+            val waiting = flight.values.firstOrNull { !it.started && it.boundary && stale(it, now) }
+            if (waiting != null) {
+                out.addAll(silence(waiting, now))
+                return out
+            }
         }
         val stuck = flight.values.firstOrNull { it.started && now - it.startedAt >= doneCapMs(it) }
         if (stuck != null) {
@@ -310,20 +326,23 @@ class SpeechQueue(
     }
 
     /** How long a started line may take before it counts as stuck: twice its spoken length, at least [minDoneCapMs]. */
-    private fun doneCapMs(item: Item): Long {
-        val words = item.text.split(' ').count { it.isNotBlank() }
-        return maxOf(minDoneCapMs, words * MS_PER_WORD * 2)
-    }
+    private fun doneCapMs(item: Item): Long = maxOf(minDoneCapMs, spokenMs(item) * 2)
 
-    /** The run is closing: a line handed to the engine that has not called back yet is logged as such. */
+    private fun spokenMs(item: Item): Long = item.text.split(' ').count { it.isNotBlank() } * MS_PER_WORD
+
+    /** Words of the line being said at the pace the stuck-line cap uses, or null when none is. */
+    fun speakingMs(): Long? = flight.values.firstOrNull { it.started }?.let { spokenMs(it) }
+
+    /** The run is closing: lines still waiting, or handed to the engine with no call back yet, are logged as such. */
     fun noteUnfinished() {
+        for (item in held) note(item.tag, "unconfirmed:held")
         for (item in flight.values) if (!item.started) note(item.tag, "unconfirmed:sent")
     }
 
     private fun stale(item: Item, now: Long) = now - item.queuedAt > if (item.boundary) boundaryMaxAgeMs else maxAgeMs
 
-    private fun expire(item: Item, out: MutableList<Action>) {
-        if (item.tone) toneIt(item, "stale", out) else drop(item, "stale", out)
+    private fun expire(item: Item, out: MutableList<Action>, engineFault: Boolean = false) {
+        if (item.tone) toneIt(item, "stale", out, engineFault) else drop(item, "stale", out)
     }
 
     /** [late] is being started too late: the engine is stopped, and what it still had queued behind it is handed over again. */
@@ -398,7 +417,7 @@ class SpeechQueue(
         for (item in unstarted) {
             flight.remove(item.id)
             when {
-                stale(item, now) -> expire(item, out)
+                stale(item, now) -> expire(item, out, engineFault = true)
                 item.attempts >= maxAttempts -> {
                     if (item.tone) toneIt(item, "retries_exhausted", out) else drop(item, "retries_exhausted", out)
                 }
@@ -429,8 +448,8 @@ class SpeechQueue(
         for (item in queued) if (item.tone) toneIt(item, why, out) else drop(item, why, out)
     }
 
-    private fun toneIt(item: Item, why: String, out: MutableList<Action>) {
-        note(item.tag, "toned:$why")
+    private fun toneIt(item: Item, why: String, out: MutableList<Action>, engineFault: Boolean = true) {
+        note(item.tag, "toned:$why", engineFault)
         out.add(Action.Tone(item))
     }
 
@@ -440,10 +459,10 @@ class SpeechQueue(
     }
 
     /** Adds an outcome to the log (also used by the player for focus and engine events). */
-    fun note(tag: String, outcome: String) {
+    fun note(tag: String, outcome: String, engineFault: Boolean = false) {
         // Undrained (a Ready screen with no recording to journal it), the log keeps only the newest entries.
         if (log.size >= MAX_LOG) log.removeAt(0)
-        log.add(Outcome(tag, outcome))
+        log.add(Outcome(tag, outcome, engineFault))
     }
 
     companion object {

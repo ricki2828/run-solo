@@ -1091,7 +1091,7 @@ class RecordingSession(
         for (o in cues.drainOutcomes()) {
             writer.append(JournalLine.CueFired(t, System.currentTimeMillis(), JournalLine.FiredKind.voice, "${o.outcome}|${o.tag}".take(80), voiceSeq++, core.status(t).elapsedMs))
             if (o.outcome != "spoken") Log.i(TAG, "voice ${o.outcome} ${o.tag}")
-            if (voiceFault.shouldRaise(o.outcome)) fault(FaultKind.VOICE_UNAVAILABLE, "Voice not ready, using beeps")
+            if (voiceFault.shouldRaise(o)) fault(FaultKind.VOICE_UNAVAILABLE, "Voice not ready, using beeps")
         }
     }
 

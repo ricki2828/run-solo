@@ -200,7 +200,13 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
   /// Read beside the strap, never awaited by START.
   Future<void> _readMedia() async {
     final m = await AppServices.of(context).mediaAudio.read();
-    if (mounted) setState(() => _media = m);
+    if (!mounted) return;
+    final old = _media;
+    final same =
+        m?.volume == old?.volume &&
+        m?.max == old?.max &&
+        m?.muted == old?.muted;
+    if (!same) setState(() => _media = m);
   }
 
   Future<void> _fixVoice(VoiceWarning warning) async {

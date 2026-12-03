@@ -60,6 +60,13 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** The gain type [focus] was asked with. */
     private var focusGain = 0
 
+    /** Music never stays paused for a line that does not end: a pause past its time drops to a duck. */
+    private val pauseCap: Runnable = Runnable {
+        synchronized(this) {
+            if (focus != null && focusGain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) duckInstead()
+        }
+    }
+
     private val speech = SpeechClock()
     private val followUp = NudgeFollowUp()
 
@@ -159,7 +166,12 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         override fun onStart(utteranceId: String?) {
             main.post {
                 synchronized(this@CuePlayer) {
-                    if (gen == engineGen) SpeechQueue.parseUtteranceId(utteranceId)?.let { (id, attempt) -> run(queue.utteranceStarted(id, attempt, mono())) }
+                    if (gen == engineGen) {
+                        SpeechQueue.parseUtteranceId(utteranceId)?.let { (id, attempt) ->
+                            run(queue.utteranceStarted(id, attempt, mono()))
+                            queue.speakingMs()?.let { capPause(it + PAUSE_MARGIN_MS) }
+                        }
+                    }
                 }
             }
         }
@@ -208,6 +220,8 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     val engine = tts
                     // A line held for a starting engine was waiting under a duck: the pause starts now.
                     if (ttsReady) requestFocus(speech = true)
+                    // Until it starts it gets the flat cap; a line already being said keeps its own.
+                    if (queue.speakingMs() == null) capPause(PAUSE_CAP_MS)
                     val ok = ttsReady && engine != null && try {
                         engine.speak(a.item.text, TextToSpeech.QUEUE_ADD, fullVolume(), a.utteranceId) == TextToSpeech.SUCCESS
                     } catch (e: Exception) {
@@ -227,10 +241,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     Log.w(TAG, "re-creating the TTS engine (#${queue.recreateCount})")
                     repeat(quiet.clear()) { done() }
                     // Music is not kept paused while a dead engine is rebuilt.
-                    if (focus != null && focusGain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) {
-                        abandonFocus()
-                        requestFocus(speech = false)
-                    }
+                    if (focus != null && focusGain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) duckInstead()
                     // Those done() calls (or a Finish just before) can end the last line with releaseWhenIdle set: the
                     // player is released then, and a new engine would leak its TTS binding.
                     if (!released) createEngine()
@@ -252,6 +263,26 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** Logs lines the engine has not confirmed yet, for the journal's last read before it closes. */
     @Synchronized
     fun noteUnfinished() = queue.noteUnfinished()
+
+    private fun capPause(ms: Long) {
+        main.removeCallbacks(pauseCap)
+        if (focus != null && focusGain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) main.postDelayed(pauseCap, ms)
+    }
+
+    private fun duckInstead() {
+        abandonFocus()
+        requestFocus(speech = false)
+    }
+
+    /** Whether someone else's media is playing, for the journal: our own speech (navigation guidance) does not count. */
+    private fun otherMediaPlaying(): Boolean = try {
+        audio.activePlaybackConfigurations.any {
+            val usage = it.audioAttributes.usage
+            usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_GAME || usage == AudioAttributes.USAGE_UNKNOWN
+        }
+    } catch (_: Exception) {
+        false
+    }
 
     /**
      * Logs what a silent run would need to know: the cue setting, the media stream, whether the beeper exists and where
@@ -297,6 +328,12 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         if (watching) return
         watching = true
         main.postDelayed(watchdog, WATCHDOG_MS)
+    }
+
+    private val stepCheck: Runnable = Runnable {
+        synchronized(this) {
+            if (!released) run(queue.watchdog(mono()))
+        }
     }
 
     private val watchdog = object : Runnable {
@@ -603,7 +640,9 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
 
     private fun say(kind: CueKind?, text: String, tag: String, boundary: Boolean = false) {
         // Read before the focus request, which is what stops the music.
-        val music = musicActive()
+        val music = otherMediaPlaying()
+        // A step line's age counts from here, not from after the hold for the countdown's "Go".
+        val askedAt = mono()
         queue.note(tag, "line:m=${bit(music)} out=${outputRoute()}".take(LINE_NOTE_MAX))
         requestFocus(speech = ttsReady)
         inFlight++
@@ -611,17 +650,23 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         // The Ready countdown's "Go" is still being said by its own engine: wait it out.
         val wait = holdSpeechUntil - SystemClock.elapsedRealtime()
         val accent = kind == CueKind.start
-        if (wait > 0) main.postDelayed({ sayNow(text, tag, accent, boundary) }, wait) else sayNow(text, tag, accent, boundary)
+        if (wait > 0) {
+            main.postDelayed({ sayNow(text, tag, accent, boundary, askedAt) }, wait)
+        } else {
+            sayNow(text, tag, accent, boundary, askedAt)
+        }
     }
 
     @Synchronized
-    private fun sayNow(text: String, tag: String, accent: Boolean, boundary: Boolean) {
+    private fun sayNow(text: String, tag: String, accent: Boolean, boundary: Boolean, askedAt: Long) {
         // Released while it waited out the countdown's "Go": nothing left to say it with.
         if (released) {
             queue.note(tag, "dropped:released")
             return done()
         }
-        run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary))
+        run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary, askedAt = askedAt))
+        // The 2 s watchdog alone could leave a step line's beep late: look again just as it goes stale.
+        if (boundary) main.postDelayed(stepCheck, STEP_CHECK_MS)
     }
 
     @Synchronized
@@ -680,6 +725,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
         if (held == gain) return
         abandonFocus()
+        main.removeCallbacks(pauseCap)
         focusGain = gain
         val req = AudioFocusRequest.Builder(gain)
             .setAudioAttributes(speechAttributes())
@@ -694,6 +740,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
         // Delayed focus is not asked for, so anything but granted is a refusal.
         if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) queue.note("-", "focus_denied")
+        if (gain == pause) capPause(PAUSE_CAP_MS)
     }
 
     private fun speechAttributes(): AudioAttributes = AudioAttributes.Builder()
@@ -702,6 +749,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         .build()
 
     private fun abandonFocus() {
+        main.removeCallbacks(pauseCap)
         focus?.let { audio.abandonAudioFocusRequest(it) }
         focus = null
     }
@@ -711,6 +759,13 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
 
         /** The per-line note is cut here so its tag still fits the journal's 80-character key. */
         private const val LINE_NOTE_MAX = 56
+
+        /** The longest a pause is held for a line that has not started, and the slack past a started line's length. */
+        private const val PAUSE_CAP_MS = 8_000L
+        private const val PAUSE_MARGIN_MS = 3_000L
+
+        /** Just past the queue's 3 s step-line age. */
+        private const val STEP_CHECK_MS = 3_100L
 
         /** How long a Ready countdown beat waits for TTS to finish starting. */
         private const val QUIET_WAIT_MS = 300L
