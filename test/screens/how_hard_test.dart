@@ -61,13 +61,31 @@ void main() {
     expect(find.textContaining('% of heart rate reserve'), findsOneWidget);
   });
 
-  FakeHealthGateway store() => FakeHealthGateway()
+  FakeHealthGateway store([int days = 5]) => FakeHealthGateway()
     ..resting = [
-      HealthRestingSample(
-        epochMs: d1.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
-        bpm: 52,
-      ),
+      for (var back = 1; back <= days; back++)
+        HealthRestingSample(
+          epochMs: d1.subtract(Duration(days: back)).millisecondsSinceEpoch,
+          bpm: 52,
+        ),
     ];
+
+  testWidgets('two days in Health Connect: said, and the typed one is used', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      const AppSettings(onboardingDone: true, typedMaxHr: 188, restingHr: 60),
+      health: store(2)..restingGranted = true,
+    );
+    await tester.scrollUntilVisible(find.byType(HowHardCard), 200);
+    expect(
+      find.textContaining(
+        'Health Connect: only 2 days of resting HR. Resting HR 60, typed',
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('Health Connect is offered, then wins over the typed one', (
     tester,
@@ -84,7 +102,7 @@ void main() {
     await tester.tap(button);
     await pumpTimes(tester, 8);
     expect(
-      find.textContaining('Resting HR 52: Health Connect median, 1 day, '),
+      find.textContaining('Resting HR 52: Health Connect median, 5 days, '),
       findsOneWidget,
     );
     expect(button, findsNothing);

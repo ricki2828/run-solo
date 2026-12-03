@@ -53,12 +53,17 @@ String howHardLine(engine.HowHard h) {
 
 /// Where the resting HR behind the figures came from, in one line.
 String restingSourceLine({StoreRestingHr? store, int? typed}) {
+  if (store != null && !store.enough) {
+    return 'Health Connect: only ${store.days} '
+        '${store.days == 1 ? 'day' : 'days'} of resting HR. '
+        '${restingSourceLine(typed: typed)}';
+  }
   if (store != null) {
     final span = store.first == store.last
         ? Fmt.dayMonth(store.last)
         : '${Fmt.dayMonth(store.first)} to ${Fmt.dayMonth(store.last)}';
     return 'Resting HR ${store.bpm}: Health Connect median, '
-        '${store.days} ${store.days == 1 ? 'day' : 'days'}, $span.';
+        '${store.days} days, $span.';
   }
   if (typed != null) return 'Resting HR $typed, typed in Settings.';
   return 'Add resting HR for reserve.';
@@ -124,7 +129,9 @@ class _HowHardCardState extends State<HowHardCard> {
     final services = AppServices.of(context);
     final max = services.maxHr;
     // A stored value at or above max cannot make a reserve: not used.
-    final stored = _store != null && _store!.bpm < max.maxHr ? _store : null;
+    final usable = _store != null && _store!.bpm < max.maxHr ? _store : null;
+    // Too few days: said in the line, but not used.
+    final stored = usable != null && usable.enough ? usable : null;
     final h = howHardOf(widget.detail, services, storeRestingHr: stored?.bpm);
     if (h == null) return const SizedBox.shrink();
     final t = Theme.of(context).extension<RunSoloTokens>()!;
@@ -153,7 +160,7 @@ class _HowHardCardState extends State<HowHardCard> {
                 fallback
                     ? 'Max HR ${max.maxHr} is a default. Set yours'
                     : 'From this run\'s heart rate, max ${max.maxHr}. '
-                          '${restingSourceLine(store: stored, typed: services.settings.settings.restingHr)}'
+                          '${restingSourceLine(store: usable, typed: services.settings.settings.restingHr)}'
                           // The share is capped at 100: a max set too low.
                           '${h.percent >= 100 ? ' Your max HR may be set too low.' : ''}',
                 style: small,

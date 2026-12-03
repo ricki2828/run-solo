@@ -13,6 +13,10 @@ class StoreRestingHr {
 
   static const int windowDays = 28;
 
+  /// Fewer days than this is too thin to call a resting heart rate.
+  static const int minDays = 5;
+  bool get enough => days >= minDays;
+
   /// Null with no plausible reading in the window.
   static StoreRestingHr? of(
     Iterable<HealthRestingSample> samples,

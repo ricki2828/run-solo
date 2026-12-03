@@ -28,11 +28,11 @@ Future<void> golden(WidgetTester tester, String name) async {
 
 void main() {
   final run = cooperTestFile(n: 1, start: DateTime.utc(2026, 9, 24, 6));
-  // Two days of store readings, so the panel shows a value with its dates.
+  // Five days of store readings, so the panel shows a value with its dates.
   FakeHealthGateway store() => FakeHealthGateway()
     ..restingGranted = true
     ..resting = [
-      for (final back in [2, 9])
+      for (final back in [2, 4, 6, 8, 9])
         HealthRestingSample(
           epochMs: run.end
               .subtract(Duration(days: back))

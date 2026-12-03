@@ -25,6 +25,13 @@ void main() {
     expect(r.last, DateTime(2026, 9, 23));
   });
 
+  test('under 5 days is not enough to use', () {
+    StoreRestingHr of(int days) =>
+        StoreRestingHr.of([for (var d = 1; d <= days; d++) at(d, 50)], end)!;
+    expect(of(4).enough, isFalse);
+    expect(of(5).enough, isTrue);
+  });
+
   test('nothing plausible in the window is no reading', () {
     expect(StoreRestingHr.of(const [], end), isNull);
     expect(StoreRestingHr.of([at(40, 50), at(1, 5)], end), isNull);
