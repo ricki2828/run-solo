@@ -41,7 +41,9 @@ void main() {
   testWidgets('home hero: long session name at large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await pumpHome(tester, heroServices(reducedMotion: true));
+    // A new runner: the default session, "Norwegian 4x4" (spec R6).
+    await pumpHome(tester, fakeServices());
+    expect(find.text('NORWEGIAN 4X4'), findsOneWidget);
     await golden(tester, 'home_hero_text13');
   });
 }

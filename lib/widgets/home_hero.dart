@@ -89,9 +89,15 @@ class _HomeHeroState extends State<HomeHero> {
     });
   }
 
+  /// The first page is there at once; only a change of page fades in.
+  bool _stepped = false;
+
   void _step(int by) {
     final n = widget.pages.length;
-    setState(() => _id = widget.pages[(_index + by) % n].id);
+    setState(() {
+      _stepped = true;
+      _id = widget.pages[(_index + by) % n].id;
+    });
   }
 
   /// A touch holds the page; rotation comes back after the last one.
@@ -108,7 +114,7 @@ class _HomeHeroState extends State<HomeHero> {
       index: index,
       children: [for (final p in pages) _PageBody(p)],
     );
-    if (!_still) {
+    if (!_still && _stepped) {
       body = TweenAnimationBuilder<double>(
         key: ValueKey(page.id),
         tween: Tween(begin: 0, end: 1),
