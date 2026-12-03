@@ -139,6 +139,13 @@ table exists). Never the other app's slots, habits, the profile, Health Age or t
 `DELETE /v1/overlay` (which stays per user and wipes every app's rows). Reply 200
 `{"status": "ok", "app": "gym", "slots": 2, "workout_summaries": 5}`.
 
+A `health` token is revoked by this call (the hub unlinks on `ok`). Repeating it with the same token answers `ok` with zero counts
+and without the hub's extra keys, so a lost reply is safe to retry. Run and Gym tokens keep working.
+
+### `POST /v1/devices/self/revoke`
+Any device token; no body; not gated or rate limited. The token stops working; no data is touched. Reply 200
+`{"status": "ok", "app": "health"}`, also when repeated; 401 for an unknown token (including one replaced by a later enrol).
+
 ### `PUT /v1/overlay/profile` (B2)
 Gate: on. Every key optional; an omitted key leaves the stored value; `null` deletes it.
 ```json

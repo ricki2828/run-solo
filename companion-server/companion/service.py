@@ -515,6 +515,23 @@ class Service(CheckinMixin, MeasureMixin):
             r = c.execute("SELECT user_id, app FROM devices WHERE token_hash = ?", (self.token_hash(token),)).fetchone()
         return (r["user_id"], r["app"] or "run") if r else None
 
+    def revoke_device(self, token: str) -> tuple[str, str] | None:
+        """POST /v1/devices/self/revoke: this token stops working. -> (user id, app), also for one already revoked.
+
+        The row stays, renamed so no token can match it: a runner with no device row at all is purged as never connected.
+        A re-enrol of the same app deletes it."""
+        h = self.token_hash(token)
+        with db.tx(self.s.db_path) as c:
+            c.execute("UPDATE devices SET token_hash=? WHERE token_hash=?", (f"revoked:{h}", h))
+            r = c.execute("SELECT user_id, app FROM devices WHERE token_hash IN (?,?)", (f"revoked:{h}", f"off:{h}")).fetchone()
+        return (r["user_id"], r["app"]) if r else None
+
+    def switched_off_app(self, token: str) -> str | None:
+        """The app of a token that DELETE /v1/overlay/app revoked, so a retry after a lost reply is answered "ok"."""
+        with db.ro(self.s.db_path) as c:
+            r = c.execute("SELECT app FROM devices WHERE token_hash=?", (f"off:{self.token_hash(token)}",)).fetchone()
+        return r["app"] if r else None
+
     def _mac(self, value: str) -> str:
         return hmac.new(self.s.pepper, value.encode(), hashlib.sha256).hexdigest()
 
