@@ -298,7 +298,10 @@ void main() {
       ..recordHistoryOpen(const Duration(milliseconds: 90));
     await pumpApp(tester, fakeServices(), home: SettingsScreen(now: now));
     await pumpTimes(tester, 3);
-    await scrollTo(tester, find.byKey(const ValueKey('perf-diagnostics')));
+    // Behind a debug entry, not on the screen.
+    expect(find.textContaining('Live compare'), findsNothing);
+    await openFrom(tester, find.byKey(const ValueKey('perf-row')));
+    expect(find.byKey(const ValueKey('perf-diagnostics')), findsOneWidget);
     expect(find.text('Live compare prepare: 38 ms (212 runs)'), findsOneWidget);
     expect(find.text('Live compare at Start: not yet'), findsOneWidget);
     expect(find.text('Slowest Start this session: not yet'), findsOneWidget);

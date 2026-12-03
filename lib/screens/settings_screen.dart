@@ -806,29 +806,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                   onTap: () => _aboutSheet(context),
                 ),
               ]),
+              // G5: developer timings sit behind a debug entry, and only in
+              // dogfood and debug builds.
               if (kPerfDiagnostics)
-                SettingsGroup('Diagnostics', [
-                  ListenableBuilder(
-                    listenable: PerfDiagnostics.instance,
-                    builder: (context, _) => Padding(
-                      padding: const EdgeInsets.all(Ledger.cardPad),
-                      child: Column(
-                        key: const ValueKey('perf-diagnostics'),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final line in PerfDiagnostics.instance.lines)
-                            Padding(
-                              padding: const EdgeInsets.only(top: Space.x8),
-                              child: Text(
-                                line,
-                                style: RunSoloType.label13.copyWith(
-                                  color: t.inkSecondary,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                SettingsGroup('Debug', [
+                  SettingsRow(
+                    key: const ValueKey('perf-row'),
+                    label: 'Phone timings',
+                    value: '',
+                    onTap: () => _timingsSheet(context),
                   ),
                 ]),
             ],
@@ -837,6 +823,32 @@ class _SettingsScreenState extends State<SettingsScreen>
       },
     );
   }
+
+  Future<void> _timingsSheet(BuildContext context) => showSettingsSheet(
+    context,
+    ListenableBuilder(
+      listenable: PerfDiagnostics.instance,
+      builder: (context, _) {
+        final t = Theme.of(context).extension<RunSoloTokens>()!;
+        return Column(
+          key: const ValueKey('perf-diagnostics'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const RunSheetHeader(title: 'PHONE TIMINGS'),
+            for (final line in PerfDiagnostics.instance.lines)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.x8),
+                child: Text(
+                  line,
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 
   Future<void> _hrZonesSheet(BuildContext context, DateTime now) {
     final services = AppServices.of(context);
