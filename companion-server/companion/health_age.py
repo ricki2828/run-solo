@@ -7,7 +7,7 @@ factor; habits are added without it; the total is clamped to +-10.
 Factor table (B2). "7 nights" ends with the night that ended this morning; "7 days" (steps) ends yesterday.
 
   key        block    clamp (y)   minimum data
-  vo2        fitness  -6 .. +6    VO2 at most 90 days old, plus age and sex
+  vo2        fitness  -6 .. +6    the last VO2 sent, plus age and sex (`estimated` once it is over 90 days old)
   z13        fitness  -4 .. +4    a run in 28 d with zones, or an easy / long run
   z45        fitness  -2 .. +2    as z13
   rhr        fitness  -2 .. +2    4 of 7 nights, each with coverage >= 60%
@@ -45,7 +45,7 @@ FORMULA_V = 2
 LABEL = "lifestyle score, population-median referent"
 BAND_Y = 3
 WINDOW_DAYS = 28
-VO2_MAX_AGE_DAYS = 90
+VO2_FRESH_DAYS = 90   # older than this the VO2 still counts, marked `estimated`: it never drops
 MET = 3.5                     # ml/kg/min
 VO2_Y_PER_MET = -1.39         # Kodama
 FITNESS_CAP = 8.0
@@ -136,10 +136,9 @@ def vo2_factor(profile: Mapping[str, Any] | None, referent: float | None, today:
     vo2, as_of = (profile or {}).get("vo2"), (profile or {}).get("vo2_as_of")
     if vo2 is None or as_of is None or referent is None:
         return {"key": "vo2", "years": None, "status": "missing"}
-    if (today - date.fromisoformat(as_of)).days > VO2_MAX_AGE_DAYS:
-        return {"key": "vo2", "years": None, "status": "missing"}
     mets = (float(vo2) - referent) / MET
-    return {"key": "vo2", "years": _clamp("vo2", VO2_Y_PER_MET * mets), "status": "ok"}
+    status = "ok" if (today - date.fromisoformat(as_of)).days <= VO2_FRESH_DAYS else "estimated"
+    return {"key": "vo2", "years": _clamp("vo2", VO2_Y_PER_MET * mets), "status": status}
 
 
 def zone_factors(runs: Sequence[Mapping[str, Any]]) -> tuple[dict, dict]:
@@ -271,7 +270,7 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
     p = profile or {}
     if chrono_age_and_referent(profile, today) is None:
         why.append("need_profile")   # no birth year or sex: no referent, so no VO2 term; the series must not start without it
-    if p.get("vo2") is None or p.get("vo2_as_of") is None or (today - date.fromisoformat(p["vo2_as_of"])).days > VO2_MAX_AGE_DAYS:
+    if p.get("vo2") is None or p.get("vo2_as_of") is None:
         why.append("need_vo2")
     by_day: dict[str, set[str]] = {}
     for r in habit_rows_7:

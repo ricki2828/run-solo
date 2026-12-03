@@ -197,6 +197,18 @@ def test_noon_fallback_and_a_later_upload_does_not_recompute(oc):
     assert stored(oc) == before
 
 
+@pytest.mark.parametrize("age_days, status", [(70, "ok"), (100, "estimated")])
+def test_an_old_vo2_still_gives_the_card_a_number(oc, age_days, status):
+    ready_runner(oc)
+    with db.tx(oc.svc.s.db_path) as con:
+        con.execute("UPDATE overlay_profile SET vo2_as_of=? WHERE user_id=?",
+                    ((today_of(oc) - timedelta(days=age_days)).isoformat(), oc.uid))
+    res = ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 8))
+    assert res["why"] == []
+    [row] = stored(oc)
+    assert by_key(json.loads(row["factors_json"]))["vo2"]["status"] == status
+
+
 @pytest.mark.parametrize("call", [("delete", "/v1/overlay/app"), ("post", "/v1/devices/self/revoke")])
 def test_a_revoked_hub_no_longer_holds_the_day_for_its_upload(oc, call):
     ready_runner(oc)

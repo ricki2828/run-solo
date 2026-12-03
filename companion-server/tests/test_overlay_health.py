@@ -59,13 +59,17 @@ def test_b2_seam_none_without_age_or_sex():
     assert age == 44 and ref == pytest.approx(friend_norms.p50(44, female=False))
 
 
-def test_vo2_factor_per_met_clamped_and_stale_is_missing():
+def test_vo2_factor_per_met_clamped_and_an_old_one_still_counts():
     ref = 40.0
     assert ha.vo2_factor(prof(40.0), ref, TODAY)["years"] == 0
     assert ha.vo2_factor(prof(43.5), ref, TODAY)["years"] == pytest.approx(-1.39)
     assert ha.vo2_factor(prof(90.0), ref, TODAY)["years"] == -6.0
     assert ha.vo2_factor(prof(15.0), ref, TODAY)["years"] == 6.0
-    assert ha.vo2_factor(prof(50.0, as_of="2026-08-01"), ref, TODAY) == {"key": "vo2", "years": None, "status": "missing"}
+    fresh = ha.vo2_factor(prof(50.0), ref, TODAY)
+    for days, status in ((90, "ok"), (91, "estimated"), (200, "estimated")):
+        old = prof(50.0, as_of=(TODAY - timedelta(days=days)).isoformat())
+        assert ha.vo2_factor(old, ref, TODAY) == {**fresh, "status": status}
+        assert "need_vo2" not in ha.gates(old, [], [], TODAY)
     assert ha.vo2_factor(prof(50.0), None, TODAY)["status"] == "missing"
 
 

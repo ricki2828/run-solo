@@ -94,7 +94,8 @@ Gate: on. Reply 200:
   `value` and `chrono_age` are `null` when age or sex is not on the server (B2 fallback): then `offset_y` only, and that offset
   has NO VO2 term (the VO2 referent is the FRIEND median for age and sex), so an app adding age locally must add VO2 too. `change_28d` is null
   until a snapshot 28 days back exists; `trend` is true after 14 snapshots. Factor keys: `vo2 z13 z45 alcohol sleep food`;
-  status `ok | estimated | missing`.
+  status `ok | estimated | missing`. The last VO2 sent always counts: past 90 days it is `estimated`, never dropped, and does not
+  raise `need_vo2`.
 - Today's snapshot is stored once yesterday's three rows are in, or from 12:00 local, whichever is first; until then the
   newest stored snapshot is shown.
 - `why`: what still blocks the first number, any of `need_profile` (no birth year or sex on the server; added in round 4,
