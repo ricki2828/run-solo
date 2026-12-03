@@ -197,6 +197,17 @@ def test_noon_fallback_and_a_later_upload_does_not_recompute(oc):
     assert stored(oc) == before
 
 
+@pytest.mark.parametrize("call", [("delete", "/v1/overlay/app"), ("post", "/v1/devices/self/revoke")])
+def test_a_revoked_hub_no_longer_holds_the_day_for_its_upload(oc, call):
+    ready_runner(oc)
+    hub = enrol_app(oc, "health")
+    ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 8))
+    assert stored(oc) == []                                   # a live hub token: waiting
+    assert getattr(oc, call[0])(call[1], headers=auth(hub)).status_code == 200
+    ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 8))
+    assert len(stored(oc)) == 1
+
+
 def test_a_runner_without_the_hub_is_stored_as_soon_as_yesterday_is_complete(oc):
     ready_runner(oc)
     ha.ensure_today(oc.svc.s.db_path, oc.uid, at_hour(oc, 8))
