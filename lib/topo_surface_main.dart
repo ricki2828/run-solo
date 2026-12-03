@@ -23,6 +23,7 @@ import 'state/settings.dart';
 import 'platform/gateway.dart' show Units;
 import 'theme/theme.dart';
 import 'topo/pack_manager.dart';
+import 'topo/pack_models.dart';
 import 'topo/topo_files.dart';
 import 'widgets/activity_map.dart';
 import 'widgets/run_card.dart';
@@ -186,10 +187,18 @@ class _HarnessState extends State<_Harness> {
     );
     await packs.load();
     if (packs.installed.isEmpty) {
-      await packs.refreshRegions();
-      final ok = await packs.download('milos');
-      log('download milos ok=$ok error=${packs.statusOf('milos').error}');
-      await packs.load();
+      // A host that refuses must end the run now, with the status, not leave
+      // the script waiting on a harness that died quietly.
+      try {
+        await packs.refreshRegions();
+        final ok = await packs.download('milos');
+        log('download milos ok=$ok error=${packs.statusOf('milos').error}');
+        await packs.load();
+      } on PackException catch (e) {
+        log('pack FAILED ${e.message} ${e.detail ?? ''}');
+        log('DONE');
+        return;
+      }
     }
     if (packs.installed.isEmpty) {
       log('pack FAILED');

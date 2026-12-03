@@ -262,6 +262,32 @@ void main() {
     expect(m.installed, isEmpty);
   });
 
+  test('a refused or missing map list says maps are unavailable', () async {
+    for (final status in [403, 404, 500]) {
+      server.failStatus = status;
+      final m = manager();
+      await expectLater(
+        m.refreshRegions(),
+        throwsA(
+          isA<PackException>()
+              .having((e) => e.kind, 'kind', PackErrorKind.http)
+              .having(
+                (e) => e.message,
+                'message',
+                status == 500
+                    ? 'The map list answered 500.'
+                    : PackManager.mapsUnavailable,
+              )
+              .having(
+                (e) => e.detail,
+                'detail',
+                status == 500 ? null : 'The map list answered $status.',
+              ),
+        ),
+      );
+    }
+  });
+
   test('delete frees the space and the pack', () async {
     final m = await withIndex([server.addPack('milos')]);
     await m.download('milos');
