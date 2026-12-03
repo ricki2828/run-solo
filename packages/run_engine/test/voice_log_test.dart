@@ -18,7 +18,8 @@ void main() {
   RunFile withVoice() {
     final json = runWithPaces([300, 300, 300, 300]).toJson();
     return RunFile.fromJson(
-      jsonDecode(jsonEncode({...json, 'voice': rows})) as Map<String, Object?>,
+      jsonDecode(jsonEncode({...json, 'schema': 10, 'voice': rows}))
+          as Map<String, Object?>,
     );
   }
 
@@ -30,6 +31,7 @@ void main() {
     for (final row in rows) {
       expect(text, contains(jsonEncode(row)));
     }
+    expect(text, contains('"schema":10'));
     final back = RunExportCodec.decode(text).single.run;
     expect([for (final v in back.voice) v.toJson()], rows);
     expect(back.copyWith(mode: RunMode.free).voice, hasLength(4));
@@ -38,11 +40,21 @@ void main() {
   test('a run without voice rows writes no key', () {
     final run = runWithPaces([300, 300, 300, 300]);
     expect(run.toJson().containsKey('voice'), isFalse);
+    expect(run.writeSchema, RunFile.phoneSchema);
+  });
+
+  test('voice rows under an older schema are refused', () {
+    final json = {...withVoice().toJson(), 'schema': 7};
+    expect(
+      () => RunFile.fromJson(json),
+      throwsA(isA<RunFileFormatException>()),
+    );
   });
 
   test('a malformed row is refused', () {
     final json = {
       ...runWithPaces([300, 300, 300, 300]).toJson(),
+      'schema': 10,
       'voice': [
         [1000, 'km:1'],
       ],

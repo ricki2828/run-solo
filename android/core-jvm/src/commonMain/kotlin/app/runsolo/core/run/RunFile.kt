@@ -156,7 +156,7 @@ data class RunFile(
     val elapsedMs: Long get() = endEpochMs - startEpochMs
 
     fun toJson(): Map<String, Any?> = linkedMapOf(
-        "schema" to if (onTreadmill) 9 else if (watch != null) WATCH_SCHEMA else SCHEMA,
+        "schema" to if (voice.isNotEmpty()) VOICE_SCHEMA else if (onTreadmill) 9 else if (watch != null) WATCH_SCHEMA else SCHEMA,
         "id" to id,
         "device" to device,
         "app" to app,
@@ -224,6 +224,9 @@ data class RunFile(
 
         /** Written (and only written) when [watch] is set: a build older than this cannot read the file. */
         const val WATCH_SCHEMA = 8
+
+        /** Written when [voice] has rows (every new phone run: the audio state is noted at Start). */
+        const val VOICE_SCHEMA = 10
 
         private fun round6(v: Double): Double = (v * 1e6).roundToLong() / 1e6
 

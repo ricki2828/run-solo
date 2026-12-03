@@ -465,16 +465,20 @@ class RunFile {
     this.readSchema = schema,
   });
 
-  /// The newest schema this build reads, and the one it writes for a watch run
-  /// ([watch] set). A phone-recorded run is written as [phoneSchema].
-  static const int schema = 9;
+  /// The newest schema this build reads, and the one it writes for a run with
+  /// [voice] rows.
+  static const int schema = 10;
 
-  /// The schema of a run with no `watch` block, so a build from before schema 8
-  /// still reads every phone-recorded run.
+  /// The schema of a run with no `voice` rows, `watch` block or belt, so a
+  /// build from before those still reads it. The phone recorder notes the
+  /// audio state at Start, so its own new runs carry voice rows and are 10.
   static const int phoneSchema = 7;
 
-  /// The schema [toJson] writes for this run: 8 with a watch block, else 7.
-  int get writeSchema => onTreadmill ? 9 : (watch != null ? 8 : phoneSchema);
+  /// The schema [toJson] writes for this run: 10 with voice rows, else 9 on a
+  /// treadmill, 8 with a watch block, else 7.
+  int get writeSchema => voice.isNotEmpty
+      ? schema
+      : (onTreadmill ? 9 : (watch != null ? 8 : phoneSchema));
 
   /// The lowest schema this build reads (every older one is mapped forward).
   static const int minReadSchema = 1;
@@ -681,6 +685,9 @@ class RunFile {
     final id = _readString(json, 'id');
     if (!idPattern.hasMatch(id)) {
       throw RunFileFormatException('id must be a filename-safe token');
+    }
+    if (json['voice'] != null && schemaValue < 10) {
+      throw RunFileFormatException('voice needs schema 10, got $schemaValue');
     }
     final mode = RunMode.decode(_readString(json, 'mode'), schema: schemaValue);
     if ((mode == RunMode.treadmill ||

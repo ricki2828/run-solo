@@ -17,8 +17,9 @@ void main() {
     ]);
   });
 
-  test('run file reads schema 9, ordinary phone writes stay schema 7', () {
-    expect(RunFile.schema, 9);
+  test('run file reads schema 10, a run with no extras stays schema 7', () {
+    expect(RunFile.schema, 10);
+    expect(RunFile.phoneSchema, 7);
     expect(RunFile.minReadSchema, 1);
     expect(RunSidecar.schema, 3);
     expect(RunSidecar.minReadSchema, 1);
