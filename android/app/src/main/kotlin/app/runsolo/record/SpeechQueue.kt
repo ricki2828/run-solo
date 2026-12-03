@@ -49,7 +49,10 @@ class SpeechQueue(
         /** When the engine started saying it (monotonic ms), for [watchdog]'s stuck-line cap. */
         var startedAt = 0L
 
-        /** Its outcome was already logged at run stop, while it was still being said. */
+        /**
+         * Its outcome was already logged at run stop, while it was still being said. Nothing may drain the log after
+         * stop's drain (`journalVoice` in `RecordingSession.stop`): a later `spoken` would be a second outcome.
+         */
         var closed = false
     }
 

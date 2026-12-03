@@ -256,7 +256,11 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
     }
 
-    /** What happened to every line since the last call (`spoken`, `held:..`, `dropped:..`, `toned:..`), for the run journal. */
+    /**
+     * What happened to every line since the last call (`spoken`, `held:..`, `dropped:..`, `toned:..`, `cut:step`,
+     * `cut:briefing_cut`, `cut:quiet_flush`, `cut:released`, `cut:engine_replaced`, `unconfirmed:held`,
+     * `unconfirmed:sent`, `unconfirmed:speaking`), for the run journal.
+     */
     @Synchronized
     fun drainOutcomes(): List<SpeechQueue.Outcome> = queue.drainLog()
 
