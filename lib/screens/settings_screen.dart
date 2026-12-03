@@ -727,8 +727,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ),
                     ),
                   // A failed switch-on says why, in place.
-                  if (_setupProblems[target.id] case final problem?)
-                    SettingsNotice(problem.message),
+                  if (_setupProblems[target.id]?.message case final message?)
+                    SettingsNotice(message),
                   if (target is HealthTarget && target.isEnabled(s))
                     ValueListenableBuilder<(int, int)?>(
                       valueListenable: _backfill,
