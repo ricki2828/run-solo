@@ -31,11 +31,19 @@ engine.HowHard? howHardOf(RunDetail d, AppServices services) {
 String _minutes(int seconds) =>
     seconds < 60 ? '$seconds s' : '${(seconds / 60).round()} min';
 
-String howHardLine(engine.HowHard h) => [
-  '${h.percent}% of ${h.ofReserve ? 'heart rate reserve' : 'max HR'}',
-  '${_minutes(h.z4Seconds)} Z4, ${_minutes(h.z5Seconds)} Z5',
-  if (h.driftPct case final d?) 'drift $d%',
-].join(' · ');
+/// Two lines, so a narrow screen never breaks one figure in two: the share
+/// and drift, then the zones with any time in them.
+String howHardLine(engine.HowHard h) {
+  final share = [
+    '${h.percent}% of ${h.ofReserve ? 'heart rate reserve' : 'max HR'}',
+    if (h.driftPct case final d?) 'drift $d%',
+  ].join(' · ');
+  final zones = [
+    if (h.z4Seconds > 0) 'Z4 ${_minutes(h.z4Seconds)}',
+    if (h.z5Seconds > 0) 'Z5 ${_minutes(h.z5Seconds)}',
+  ].join(' · ');
+  return '$share\n${zones.isEmpty ? 'No time in Z4 or Z5' : zones}';
+}
 
 /// "How hard": beside a 12-minute test or a hard effort.
 class HowHardCard extends StatelessWidget {

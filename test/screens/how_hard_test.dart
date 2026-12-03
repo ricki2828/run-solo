@@ -31,6 +31,16 @@ void main() {
     await tester.scrollUntilVisible(find.byType(HowHardCard), 200);
     expect(find.textContaining('% of max HR'), findsOneWidget);
     expect(find.textContaining('Add resting HR'), findsOneWidget);
+    // 172 of 188 is all Z5: the empty zone is left out.
+    expect(find.textContaining('\nZ5 12 min'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(HowHardCard),
+        matching: find.textContaining('Z4'),
+      ),
+      findsNothing,
+      reason: 'no "0 s Z4"',
+    );
   });
 
   testWidgets('with a typed resting HR it is a share of reserve', (
