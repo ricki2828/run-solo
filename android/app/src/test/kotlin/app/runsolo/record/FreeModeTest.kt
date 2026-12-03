@@ -82,7 +82,7 @@ class FreeModeTest {
         assertTrue(path != null)
         val m = app.runsolo.core.run.RunFile.readJson(fs.readBytes(path!!))
         assertEquals("free", m["mode"])
-        assertEquals(7L, m["schema"])
+        assertEquals(7L, m["schema"]) // no sensors or cues attached: no voice rows
         assertEquals(1, (m["laps"] as List<*>).size)
     }
 

@@ -1,6 +1,7 @@
 package app.runsolo
 
 import android.content.Context
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +42,31 @@ class DiagnosticsFilesTest {
         DiagnosticsFiles.appendCrash(context, "t", RuntimeException("new"), "v", 2_000)
         assertTrue(file.length() < DiagnosticsFiles.MAX_BYTES)
         assertTrue(file.readText().contains("RuntimeException: new"))
+    }
+
+    private val voiceFile get() = File(File(context.filesDir, DiagnosticsFiles.DIR), DiagnosticsFiles.VOICE_FILE)
+
+    @Test
+    fun `voice lines are appended and the file is trimmed past the cap`() {
+        voiceFile.delete()
+        DiagnosticsFiles.appendVoice(context, "abcdefgh-ijkl", listOf("1000 km:1 spoken"))
+        assertEquals("abcdefgh 1000 km:1 spoken\n", voiceFile.readText())
+        voiceFile.writeText((0 until 4000).joinToString("\n") { "old line $it padding padding padding" } + "\n")
+        assertTrue(voiceFile.length() > DiagnosticsFiles.MAX_BYTES)
+        DiagnosticsFiles.appendVoice(context, "abcdefgh-ijkl", listOf("2000 rep:2 toned:stale"))
+        assertTrue(voiceFile.length() < DiagnosticsFiles.MAX_BYTES)
+        assertTrue(voiceFile.readText().endsWith("abcdefgh 2000 rep:2 toned:stale\n"))
+    }
+
+    @Test
+    fun `appending voice lines never throws`() {
+        voiceFile.delete()
+        voiceFile.mkdirs() // a directory where the file should be
+        try {
+            DiagnosticsFiles.appendVoice(context, "r", listOf("1 km:1 spoken"))
+        } finally {
+            voiceFile.deleteRecursively()
+        }
     }
 
     @Test

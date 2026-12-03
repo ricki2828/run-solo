@@ -87,7 +87,15 @@ data class RunFile(
     val treadmillMarks: List<TreadmillMarkPoint> = emptyList(),
     /** A session run on a treadmill (intervals, the 12-minute test): the incline in percent, 3 = "3 or more". Null = not on a treadmill session. Key `treadmillInclinePct`. */
     val treadmillInclinePct: Double? = null,
+    /**
+     * What became of every spoken line and the audio state around it (the journal's `voice` lines), so a silent run can be
+     * diagnosed from a shared export: the journal itself is deleted at finalise. Key `voice`, `[[t, tag, outcome]]`,
+     * `t` = elapsed ms from Start; written only when there are some.
+     */
+    val voice: List<VoiceNote> = emptyList(),
 ) {
+    data class VoiceNote(val tMs: Long, val tag: String, val outcome: String)
+
     /** Recorded with no GPS: a free treadmill run or a session on the belt. */
     val onTreadmill: Boolean get() = mode == RunMode.treadmill || treadmillInclinePct != null
 
@@ -148,7 +156,7 @@ data class RunFile(
     val elapsedMs: Long get() = endEpochMs - startEpochMs
 
     fun toJson(): Map<String, Any?> = linkedMapOf(
-        "schema" to if (onTreadmill) 9 else if (watch != null) WATCH_SCHEMA else SCHEMA,
+        "schema" to if (voice.isNotEmpty()) VOICE_SCHEMA else if (onTreadmill) 9 else if (watch != null) WATCH_SCHEMA else SCHEMA,
         "id" to id,
         "device" to device,
         "app" to app,
@@ -201,6 +209,7 @@ data class RunFile(
                 ),
             )
         }
+        if (voice.isNotEmpty()) put("voice", voice.map { listOf(it.tMs, it.tag, it.outcome) })
         watch?.let { w ->
             put("watch", linkedMapOf("model" to w.model, "rateChanges" to w.rateChanges.map { listOf(it.first, it.second) }))
         }
@@ -215,6 +224,9 @@ data class RunFile(
 
         /** Written (and only written) when [watch] is set: a build older than this cannot read the file. */
         const val WATCH_SCHEMA = 8
+
+        /** Written when [voice] has rows (every new phone run: the audio state is noted at Start). */
+        const val VOICE_SCHEMA = 10
 
         private fun round6(v: Double): Double = (v * 1e6).roundToLong() / 1e6
 
@@ -346,11 +358,17 @@ data class RunFile(
                 elevSrc = if (samples.any { it.elevM != null }) fuser.source else null,
                 route = r.route?.let { FollowedRoute(it, offSpans) },
                 coach = coachLog(r),
+                voice = voiceLog(r),
                 treadmillDistanceM = r.treadmillDistanceM.takeIf { h.indoor },
                 treadmillMarks = if (h.indoor) r.treadmillMarks else emptyList(),
                 treadmillInclinePct = h.treadmillInclinePct,
             )
         }
+
+        /** The journal's `voice` lines, whose key is `outcome|tag`, in journal order. */
+        private fun voiceLog(r: Replay): List<VoiceNote> = r.cuesFired
+            .filter { it.kind == JournalLine.FiredKind.voice }
+            .map { VoiceNote(it.atMs, it.key.substringAfter('|', ""), it.key.substringBefore('|')) }
 
         /** The Start choice and the chase lines said under it; null when the run carried no choice. */
         private fun coachLog(r: Replay): CoachLog? {

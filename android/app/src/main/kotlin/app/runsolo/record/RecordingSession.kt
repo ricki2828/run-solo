@@ -1,5 +1,6 @@
 package app.runsolo.record
 
+import app.runsolo.DiagnosticsFiles
 import app.runsolo.core.model.LiveContext
 import android.content.Context
 import android.os.Handler
@@ -1088,7 +1089,10 @@ class RecordingSession(
     /** What became of each line the player was asked to say (spoken, held, dropped, toned), so a silent run can be diagnosed. */
     private fun journalVoice(t: Long) {
         if (replay != null) return
-        for (o in cues.drainOutcomes()) {
+        val outcomes = cues.drainOutcomes()
+        // A second copy for Share diagnostics: it also survives a discarded run, which has no run file.
+        DiagnosticsFiles.appendVoice(context, runId, outcomes.map { "${core.status(t).elapsedMs} ${it.tag} ${it.outcome}" })
+        for (o in outcomes) {
             writer.append(JournalLine.CueFired(t, System.currentTimeMillis(), JournalLine.FiredKind.voice, "${o.outcome}|${o.tag}".take(80), voiceSeq++, core.status(t).elapsedMs))
             if (o.outcome != "spoken") Log.i(TAG, "voice ${o.outcome} ${o.tag}")
             if (voiceFault.shouldRaise(o)) fault(FaultKind.VOICE_UNAVAILABLE, "Voice not ready, using beeps")
