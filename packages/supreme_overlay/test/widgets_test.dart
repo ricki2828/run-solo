@@ -382,9 +382,7 @@ void main() {
             {'key': key, 'years': -0.4, 'status': 'ok'},
           ];
         await pumpOverlay(t, reply: overlayJson(healthAge: health));
-        await t.ensureVisible(
-          find.byKey(const ValueKey('overlay-why-button')),
-        );
+        await t.ensureVisible(find.byKey(const ValueKey('overlay-why-button')));
         await t.tap(find.byKey(const ValueKey('overlay-why-button')));
         await t.pumpAndSettle();
         expect(find.text(label), findsOneWidget);
