@@ -14,6 +14,7 @@ import java.util.Locale
 object DiagnosticsFiles {
     const val DIR = "diagnostics"
     const val CRASH_FILE = "native-crash.log"
+    const val VOICE_FILE = "voice.log"
     const val MAX_BYTES = 128 * 1024L
     private const val RUNS_PREFS = "runsolo.runs"
 
@@ -23,15 +24,31 @@ object DiagnosticsFiles {
     fun appendCrash(context: Context, thread: String, error: Throwable, version: String, wallMs: Long) {
         try {
             val file = crashFile(context)
-            file.parentFile?.mkdirs()
-            if (file.length() > MAX_BYTES) {
-                val keep = file.readLines().let { it.drop(it.size / 2) }
-                file.writeText(keep.joinToString("\n", postfix = "\n"))
-            }
+            makeRoom(file)
             val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date(wallMs))
             file.appendText("--- $stamp native thread=$thread app=$version\n${error.stackTraceToString()}\n")
         } catch (_: Throwable) {
             // Incl. OutOfMemoryError: the chain to the platform handler must still run.
+        }
+    }
+
+    /** Append what became of spoken lines (`<elapsedMs> <tag> <outcome>`). Never throws: it runs on the recording thread. */
+    fun appendVoice(context: Context, runId: String, lines: List<String>) {
+        if (lines.isEmpty()) return
+        try {
+            val file = File(File(context.filesDir, DIR), VOICE_FILE)
+            makeRoom(file)
+            file.appendText(lines.joinToString("") { "${runId.take(8)} $it\n" })
+        } catch (_: Throwable) {
+            // Diagnostics must never stop a run.
+        }
+    }
+
+    private fun makeRoom(file: File) {
+        file.parentFile?.mkdirs()
+        if (file.length() > MAX_BYTES) {
+            val keep = file.readLines().let { it.drop(it.size / 2) }
+            file.writeText(keep.joinToString("\n", postfix = "\n"))
         }
     }
 

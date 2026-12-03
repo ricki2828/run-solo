@@ -48,6 +48,7 @@ class DiagnosticsLog {
   static const previousName = 'dart-errors.1.log';
   static const nativeCrashName = 'native-crash.log';
   static const bleTrailName = 'ble-trail.log';
+  static const voiceName = 'voice.log';
 
   File get _current => File('${dir.path}/$currentName');
   File get _previous => File('${dir.path}/$previousName');
@@ -187,6 +188,12 @@ class DiagnosticsLog {
       out.writeln(redact(await _tail(File('${dir.path}/$nativeCrashName'))));
       out.writeln('== Exit verdicts ==');
       out.writeln(redact(await _nativeExitTail()));
+      out.writeln('== Voice (tail) ==');
+      out.writeln(
+        redact(
+          await _tail(File('${dir.path}/$voiceName'), maxBytes: 48 * 1024),
+        ),
+      );
       out.writeln('== Strap trail (tail) ==');
       out.writeln(redact(await _tail(_bleTrail, maxBytes: 16 * 1024)));
       if (await tempDir.exists()) await tempDir.delete(recursive: true);

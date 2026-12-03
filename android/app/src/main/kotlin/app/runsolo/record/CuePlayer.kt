@@ -133,6 +133,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
             }
         } catch (e: Exception) {
             Log.w(TAG, "tts init failed: $e")
+            queue.note("-", "tts:init_failed ${e.javaClass.simpleName}")
             main.post { onEngineInit(gen, false) }
         }
     }
@@ -150,6 +151,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                 engine.setOnUtteranceProgressListener(listenerFor(gen))
             } catch (e: Exception) {
                 Log.w(TAG, "tts setup failed: $e")
+                queue.note("-", "tts:setup_failed ${e.javaClass.simpleName}")
                 ready = false
             }
         }
@@ -226,6 +228,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                         engine.speak(a.item.text, TextToSpeech.QUEUE_ADD, fullVolume(), a.utteranceId) == TextToSpeech.SUCCESS
                     } catch (e: Exception) {
                         Log.w(TAG, "tts speak failed: $e")
+                        queue.note(a.item.tag, "tts:speak_failed ${e.javaClass.simpleName}")
                         false
                     }
                     work.addAll(queue.speakResult(a.item, ok, mono()))
@@ -239,6 +242,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     // The queue has already finished or re-queued its own lines (engineReplaced); the old engine's quiet
                     // beats will never call back either, so they stop counting in flight here.
                     Log.w(TAG, "re-creating the TTS engine (#${queue.recreateCount})")
+                    queue.note("-", "tts:recreate #${queue.recreateCount}")
                     repeat(quiet.clear()) { done() }
                     // Music is not kept paused while a dead engine is rebuilt.
                     if (focus != null && focusGain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) duckInstead()
@@ -251,6 +255,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     tts?.stop()
                 } catch (e: Exception) {
                     Log.w(TAG, "tts stop failed: $e")
+                    queue.note("-", "tts:stop_failed ${e.javaClass.simpleName}")
                 }
             }
         }

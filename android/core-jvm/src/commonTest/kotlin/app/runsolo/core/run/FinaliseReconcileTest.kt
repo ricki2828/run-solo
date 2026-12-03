@@ -57,6 +57,29 @@ class FinaliseReconcileTest {
         fs.openAppend(RunPaths.journal(id)).use { a -> for (l in lines) a.write((JournalCodec.encode(l) + "\n").encodeToByteArray()) }
     }
 
+    @Test
+    fun voiceOutcomesSurviveFinaliseInTheRunFile() {
+        writeJournal("v1")
+        val outcomes = listOf("spoken|km:1", "toned:stale|rep:2", "cut:step|briefing", "unconfirmed:speaking|rep:3")
+        fs.openAppend(RunPaths.journal("v1")).use { a ->
+            for ((i, key) in outcomes.withIndex()) {
+                val line = JournalLine.CueFired(t0 + 3000, w0 + 3000, JournalLine.FiredKind.voice, key, i, 2000L + i)
+                a.write((JournalCodec.encode(line) + "\n").encodeToByteArray())
+            }
+        }
+        Finaliser(fs).finalise("v1", now, activeRunId = null)
+        val voice = RunFile.readJson(fs.readBytes(RunPaths.runFile("v1")))["voice"] as List<*>
+        assertEquals(
+            listOf(
+                "km:1 spoken",
+                "rep:2 toned:stale",
+                "briefing cut:step",
+                "rep:3 unconfirmed:speaking",
+            ),
+            voice.map { row -> (row as List<*>).let { "${it[1]} ${it[2]}" } },
+        )
+    }
+
     /** What the app does on open: sweep leftovers, finalise every orphan, reconcile, apply. */
     private fun appOpen(index: Index) {
         val rec = Reconciler(fs)

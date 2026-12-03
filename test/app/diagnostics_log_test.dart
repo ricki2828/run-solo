@@ -56,6 +56,16 @@ void main() {
     expect(log.dir.listSync().length, 2);
   });
 
+  test('the bundle carries the voice log', () async {
+    log.dir.createSync(recursive: true);
+    File('${log.dir.path}/${DiagnosticsLog.voiceName}')
+        .writeAsStringSync('ab12cd34 2000 rep:2 toned:stale\n');
+    final file = await log.writeBundle(Directory('${tmp.path}/out'));
+    final text = file!.readAsStringSync();
+    expect(text, contains('== Voice (tail) =='));
+    expect(text, contains('rep:2 toned:stale'));
+  });
+
   test('coordinates and secrets are redacted', () {
     final out = DiagnosticsLog.redact(
       'lat: 51.507412 lng=-0.127812 "longitude":-0.12 pair 51.50741, -0.12781 '

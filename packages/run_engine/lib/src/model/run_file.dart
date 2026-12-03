@@ -461,6 +461,7 @@ class RunFile {
     this.treadmillDistanceM,
     this.treadmillMarks = const [],
     this.treadmillInclinePct,
+    this.voice = const [],
     this.readSchema = schema,
   });
 
@@ -549,6 +550,10 @@ class RunFile {
   double get distanceM =>
       treadmillDistanceM ?? (samples.isEmpty ? 0 : samples.last.distM);
 
+  /// What became of every spoken line, for diagnosing a silent run; written
+  /// by the recorder only. Key `voice`, `[[t, tag, outcome]]`.
+  final List<VoiceNote> voice;
+
   bool get hasHr => samples.any((s) => s.hr != null);
 
   RunFile copyWith({
@@ -568,6 +573,7 @@ class RunFile {
     treadmillDistanceM: treadmillDistanceM,
     treadmillMarks: treadmillMarks,
     treadmillInclinePct: treadmillInclinePct,
+    voice: voice,
     id: id ?? this.id,
     device: device,
     app: app,
@@ -614,6 +620,7 @@ class RunFile {
       'nudges_fired': [for (final n in nudgesFired) n.toJson()],
     if (route != null) 'route': route!.toJson(),
     if (coach != null) 'coach': coach!.toJson(),
+    if (voice.isNotEmpty) 'voice': [for (final v in voice) v.toJson()],
     if (watch != null) 'watch': watch!.toJson(),
   };
 
@@ -644,6 +651,7 @@ class RunFile {
     'treadmillDistanceM',
     'treadmillMarks',
     'treadmillInclinePct',
+    'voice',
   };
 
   factory RunFile.fromJson(Map<String, Object?> json) {
@@ -737,8 +745,15 @@ class RunFile {
       treadmillDistanceM: RunFileCodec._treadmillDistance(json, onBelt),
       treadmillMarks: RunFileCodec._treadmillMarks(json, onBelt),
       treadmillInclinePct: incline,
+      voice: _readVoice(json['voice']),
       readSchema: schemaValue,
     );
+  }
+
+  static List<VoiceNote> _readVoice(Object? raw) {
+    if (raw == null) return const [];
+    if (raw is! List) throw RunFileFormatException('voice must be a list');
+    return [for (final v in raw) VoiceNote.fromJson(v)];
   }
 
   static ElevSource? _readElevSrc(Object? raw) {
@@ -818,6 +833,26 @@ class RunFile {
   static final RegExp uuidPattern = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   );
+}
+
+/// One line of the recorder's voice log: what happened ([outcome]:
+/// `spoken`, `toned:stale`, `cut:step`, `unconfirmed:speaking`, `line:m=1
+/// out=..`) to the line named [tag], [tMs] after Start.
+class VoiceNote {
+  const VoiceNote(this.tMs, this.tag, this.outcome);
+
+  final int tMs;
+  final String tag;
+  final String outcome;
+
+  List<Object?> toJson() => [tMs, tag, outcome];
+
+  factory VoiceNote.fromJson(Object? json) {
+    if (json case [final int t, final String tag, final String outcome]) {
+      return VoiceNote(t, tag, outcome);
+    }
+    throw RunFileFormatException('voice rows are [t, tag, outcome]');
+  }
 }
 
 /// Canonical JSON: fixed key order and number formatting, so a decode → encode
