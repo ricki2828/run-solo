@@ -31,6 +31,7 @@ import 'moment_screen.dart';
 import 'board_detail_screen.dart';
 import 'bronco_result_screen.dart';
 import 'run_detail_screen.dart';
+import 'cooper_suggest_card.dart';
 import 'trail_suggest_card.dart';
 import 'trail_verdict_screen.dart';
 
@@ -1052,6 +1053,17 @@ class _SummaryScreen extends StatelessWidget {
                 initial: detail.sidecar.feel,
               ),
             ),
+            if (justFinished)
+              CooperSuggestCard(
+                detail: detail,
+                onSaved: onChanged,
+                padding: const EdgeInsets.fromLTRB(
+                  Space.screenGutter,
+                  Space.x8,
+                  Space.screenGutter,
+                  0,
+                ),
+              ),
             if (suggestTrail)
               Padding(
                 padding: const EdgeInsets.fromLTRB(

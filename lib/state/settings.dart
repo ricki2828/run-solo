@@ -113,6 +113,7 @@ class AppSettings {
     this.goalCustomSeconds = GoalChoice.defaultCustomSeconds,
     this.profileSex = ProfileSex.notSet,
     this.tryNextDismissed,
+    this.cooperAnswered = const {},
     this.loadDismissedWeek,
     this.cues = true,
     this.kmSplits = true,
@@ -182,6 +183,9 @@ class AppSettings {
 
   /// The run whose Home "try next" card the runner dismissed (A10.4).
   final String? tryNextDismissed;
+
+  /// Runs the runner has answered "was this a 12-minute test?" for.
+  final Set<String> cooperAnswered;
 
   /// The week (its Monday, `2026-10-12`) whose "don't overdo it" warning
   /// the runner dismissed; a new week shows it again.
@@ -481,6 +485,7 @@ class AppSettings {
     int? goalCustomSeconds,
     ProfileSex? profileSex,
     String? tryNextDismissed,
+    Set<String>? cooperAnswered,
     String? loadDismissedWeek,
     bool? cues,
     bool? kmSplits,
@@ -538,6 +543,7 @@ class AppSettings {
     goalCustomSeconds: goalCustomSeconds ?? this.goalCustomSeconds,
     profileSex: profileSex ?? this.profileSex,
     tryNextDismissed: tryNextDismissed ?? this.tryNextDismissed,
+    cooperAnswered: cooperAnswered ?? this.cooperAnswered,
     loadDismissedWeek: loadDismissedWeek ?? this.loadDismissedWeek,
     cues: cues ?? this.cues,
     kmSplits: kmSplits ?? this.kmSplits,
@@ -644,6 +650,8 @@ class AppSettings {
         for (final e in pastRunsSent.entries) e.key: e.value.toJson(),
       },
     'liveMapTypes': liveMapTypes.toList()..sort(),
+    if (cooperAnswered.isNotEmpty)
+      'cooperAnswered': cooperAnswered.toList()..sort(),
     'topoMap': topoMap,
     'liveTopoMap': liveTopoMap,
   };
@@ -755,6 +763,11 @@ class AppSettings {
       },
       customZones: HrZoneRules.parseCustom(j['customZones']),
       birthYear: optInt('birthYear'),
+      cooperAnswered: {
+        if (j['cooperAnswered'] case final List l)
+          for (final id in l)
+            if (id is String) id,
+      },
       observedMaxHr: optInt('observedMaxHr'),
       observedMaxHrAt: observedAtRaw is String
           ? DateTime.tryParse(observedAtRaw)

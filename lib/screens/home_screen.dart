@@ -31,6 +31,7 @@ import '../widgets/recent_activity.dart';
 import '../widgets/section_card.dart';
 import 'companion_screen.dart';
 import 'progress_screen.dart';
+import 'cooper_suggest_card.dart';
 
 /// Direction B Home: the pack hero first, then the next session, the weekly
 /// streak, the four scores as lane blocks, the last-month ghost and the weekly
@@ -737,6 +738,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         children: [
                           PaceNudgeLine(runs: runs, now: _now),
                           ReadinessLine(runs: runs, now: _now),
+                          CooperHomeLine(runs: runs, onOpen: _openRun),
                           FutureBuilder<engine.HomeEstimates?>(
                             future: _estimates,
                             builder: (context, estimateSnap) =>
