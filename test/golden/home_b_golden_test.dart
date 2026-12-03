@@ -233,7 +233,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 720);
     await pumpTimes(tester, 4);
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('last measured'), findsNWidgets(2));
+    expect(find.textContaining('as of'), findsNWidgets(2));
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/home_b_lane_rough_360.png'),

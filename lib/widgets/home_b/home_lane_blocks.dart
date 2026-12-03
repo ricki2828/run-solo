@@ -74,8 +74,8 @@ class HomeLaneBlocks extends StatelessWidget {
       caption: !known
           ? 'Add age and sex'
           : score.stale
-          ? '±${score.uncertaintyPct}% · last measured '
-                '${Fmt.dayMonth(score.date)}'
+          // Short lines: the block is narrow and cuts a longer caption.
+          ? '±${score.uncertaintyPct}%\nas of ${Fmt.dayMonth(score.date)}'
           : 'of your age band',
       onTap: known
           ? onOpen
