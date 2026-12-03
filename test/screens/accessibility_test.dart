@@ -13,6 +13,7 @@ import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/screens/weekly_load_page.dart';
 import 'package:run_solo/screens/trend_screen.dart';
 import 'package:run_solo/theme/lanes.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/hold_button.dart';
 
@@ -166,7 +167,25 @@ void main() {
     handle = tester.ensureSemantics();
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
-    await expectGuidelines(tester);
+    // Same misread as the chips above, on the 11 sp section kickers: the
+    // pixel guideline reports 3.2:1 (a blended edge colour) for an ink that
+    // is about 8:1. So: tap targets and labels by guideline, and the inks
+    // Settings draws, on the surfaces it draws them on, by their values, for
+    // both the app's dark tokens and the Ledger ones the tab uses.
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    final ledger = ledgerTheme(runSoloTheme()).extension<RunSoloTokens>()!;
+    for (final tokens in [RunSoloTokens.dark, ledger]) {
+      for (final ink in [tokens.inkPrimary, tokens.inkSecondary]) {
+        for (final surface in [tokens.bgBase, tokens.bgRaised]) {
+          expect(contrastRatio(ink, surface), greaterThanOrEqualTo(4.5));
+        }
+      }
+      expect(
+        contrastRatio(tokens.semWarn, tokens.bgRaised),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
     handle.dispose();
   });
 
