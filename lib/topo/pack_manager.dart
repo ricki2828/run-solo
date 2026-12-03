@@ -221,16 +221,14 @@ class PackManager extends ChangeNotifier {
     try {
       final req = await client.getUrl(_url('regions.json'));
       final res = await req.close().timeout(idleTimeout);
+      // Status first: an error page's body need not be readable text.
+      if (res.statusCode != 200) {
+        throw _httpError(res.statusCode, 'The map list');
+      }
       final body = await res
           .transform(utf8.decoder)
           .join()
           .timeout(idleTimeout);
-      if (res.statusCode != 200) {
-        throw PackException(
-          PackErrorKind.http,
-          'The map list answered ${res.statusCode}.',
-        );
-      }
       final parsed = _parseIndex(body);
       _regions = parsed;
       await _writeAtomic(_regionsFile, body);
@@ -271,6 +269,17 @@ class PackManager extends ChangeNotifier {
       throw const FormatException('unexpected shape');
     }
   }
+
+  /// 403 and 404 mean the maps are not being served (nothing the runner can
+  /// fix), so say that and keep the status as the detail.
+  static PackException _httpError(int status, String who, [String? file]) {
+    final what = '$who answered $status${file == null ? '' : ' for $file'}.';
+    return status == 403 || status == 404
+        ? PackException(PackErrorKind.http, mapsUnavailable, detail: what)
+        : PackException(PackErrorKind.http, what);
+  }
+
+  static const String mapsUnavailable = 'Maps unavailable right now.';
 
   static PackException _networkError(Object e) => switch (e) {
     TimeoutException() => const PackException(
@@ -465,10 +474,7 @@ class PackManager extends ChangeNotifier {
         offset = 0; // the server ignored Range: it sent the whole file
       } else if (res.statusCode != 206) {
         await res.drain<void>();
-        throw PackException(
-          PackErrorKind.http,
-          'The map server answered ${res.statusCode} for ${spec.name}.',
-        );
+        throw _httpError(res.statusCode, 'The map server', spec.name);
       }
       out = await part.open(
         mode: offset == 0 ? FileMode.write : FileMode.append,
