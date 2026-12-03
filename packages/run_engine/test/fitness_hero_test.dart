@@ -539,8 +539,8 @@ void main() {
     test('the easy line never says 0 weeks or 1 weeks', () {
       String line(int days) =>
           HomeEstimates.easyStaleLine(now.subtract(Duration(days: days)), now);
-      expect(line(0), endsWith('The last one was this week.'));
-      expect(line(6), endsWith('The last one was this week.'));
+      expect(line(0), endsWith('The last one was in the last week.'));
+      expect(line(6), endsWith('The last one was in the last week.'));
       expect(line(7), endsWith('The last one was 1 week ago.'));
       expect(line(13), endsWith('The last one was 1 week ago.'));
       expect(line(14), endsWith('The last one was 2 weeks ago.'));

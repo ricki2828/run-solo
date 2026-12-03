@@ -251,7 +251,7 @@ class HomeEstimates {
   static String easyStaleLine(DateTime asOf, DateTime now) {
     final days = now.difference(asOf).inDays;
     final age = days < 7
-        ? 'this week'
+        ? 'in the last week'
         : days < 14
         ? '1 week ago'
         : FitnessHero.ageText(asOf, now);
