@@ -25,7 +25,7 @@ void main() {
       final r = Vo2Trend.compare(period(0), period(0.15), vo2: 45);
       expect(r.verdict, TrendVerdict.up);
       expect(r.change, closeTo(2.9, 0.3));
-      expect(r.hrOverlap, greaterThan(Vo2Trend.thinOverlapBpm));
+      expect(r.hrOverlap, Vo2Trend.thinOverlapBpm); // not under it
       expect(r.low, greaterThan(0));
       expect(r.high, greaterThanOrEqualTo(r.change! - 0.01));
       expect((r.baseRuns, r.baseKm, r.recentRuns, r.recentKm), (4, 20, 4, 20));
