@@ -241,8 +241,7 @@ class RaceEstimates {
         return RaceEstimateRow._(
           label: row.label,
           metres: row.metres,
-          whyNot:
-              row.whyNot == easyLongWhyNot || row.whyNot == hardLongWhyNot
+          whyNot: row.whyNot == easyLongWhyNot || row.whyNot == hardLongWhyNot
               ? row.whyNot
               : longWhyNot,
         );
