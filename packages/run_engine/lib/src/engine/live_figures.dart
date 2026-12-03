@@ -6,6 +6,7 @@ import 'elevation.dart';
 import 'cooper_projection.dart';
 import 'effort_gate.dart';
 import 'trace.dart';
+import 'vo2_trend.dart';
 
 /// A nudge the recorder spoke, from the journal's `cue_fired` lines (plan
 /// §3.5, WARN-5): the engine blocks the same rule at the same km or rep on
@@ -35,6 +36,7 @@ class LiveFigures {
     this.cooperMinuteM = const [],
     this.kmHr = const [],
     this.wholeHr = const [],
+    this.trendSplits = const [],
   });
 
   static const LiveFigures none = LiveFigures();
@@ -65,6 +67,9 @@ class LiveFigures {
   /// without HR or for any other mode.
   final List<HrSpan> wholeHr;
 
+  /// For the VO2 trend line: [Vo2Trend.keptSplits].
+  final List<TrendSplit> trendSplits;
+
   static LiveFigures of(
     RunFile run,
     RunAnalysis a, {
@@ -92,6 +97,7 @@ class LiveFigures {
                 ),
             ]
           : const [],
+      trendSplits: Vo2Trend.keptSplits(run),
       wholeHr: a.mode == RunMode.trail && run.hasHr
           ? wholeHrOf(run.samples, pauses: run.pauses)
           : const [],
@@ -183,6 +189,8 @@ class LiveFigures {
       'whole_hr': [
         for (final h in wholeHr) [double.parse(h.hr.toStringAsFixed(1)), h.ms],
       ],
+    if (trendSplits.isNotEmpty)
+      'trend_km': [for (final s in trendSplits) s.toJson()],
   };
 
   factory LiveFigures.fromJson(Map<String, Object?> j) => LiveFigures(
@@ -197,6 +205,10 @@ class LiveFigures {
     kmHr: [
       for (final h in (j['km_hr'] as List? ?? const []))
         (h as num?)?.toDouble(),
+    ],
+    trendSplits: [
+      for (final k in (j['trend_km'] as List? ?? const []))
+        TrendSplit.fromJson(k),
     ],
     wholeHr: [
       for (final h in (j['whole_hr'] as List? ?? const []))
@@ -244,7 +256,9 @@ class RunDerived {
   ///   usable base; rebuild old runs.
   /// - 11: a Trail run keeps its HR by km (`LiveFigures.wholeHr`) for the
   ///   VO2 effort gate; rebuild old runs.
-  static const int currentVersion = 11;
+  /// - 12: a road run keeps its km with HR (`LiveFigures.trendSplits`) for
+  ///   the VO2 trend line; rebuild old runs.
+  static const int currentVersion = 12;
 
   /// The version this data was built at; JSON without one is 1.
   final int version;

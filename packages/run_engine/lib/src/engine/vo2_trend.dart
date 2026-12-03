@@ -21,8 +21,35 @@ import 'trail_verdict.dart';
 import 'true_pace.dart';
 
 /// Is VO2 getting better or worse, read from ordinary runs? At the same heart
-/// rate, faster = fitter. Backtest only (3-Dec design): nothing in the app
-/// reads this, and it never changes the VO2 figure.
+/// rate, faster = fitter. A line under the VO2 number (3-Dec design) and the
+/// backtest read it; it never changes the VO2 figure.
+
+/// One whole km as the index keeps it: mean heart rate, time and the hills
+/// factor. The max HR band and the heat are applied when read.
+class TrendSplit {
+  const TrendSplit(this.hr, this.seconds, [this.gradeFactor]);
+
+  final double hr;
+  final double seconds;
+
+  /// Null without barometer elevation.
+  final double? gradeFactor;
+
+  List<num?> toJson() => [
+    double.parse(hr.toStringAsFixed(1)),
+    double.parse(seconds.toStringAsFixed(1)),
+    gradeFactor == null ? null : double.parse(gradeFactor!.toStringAsFixed(4)),
+  ];
+
+  factory TrendSplit.fromJson(Object? j) {
+    final l = j! as List;
+    return TrendSplit(
+      (l[0] as num).toDouble(),
+      (l[1] as num).toDouble(),
+      (l[2] as num?)?.toDouble(),
+    );
+  }
+}
 
 /// One eligible km: mean heart rate and true-pace speed (hills and heat out).
 class TrendKm {
@@ -216,15 +243,10 @@ abstract final class Vo2Trend {
     return (cost(now) / cost(was) - 1, slope);
   }
 
-  /// The run's eligible km: from km 2 (warm-up off), mean heart rate
-  /// [hrFrom] to [hrTo] of [maxHr], no pause or gap, at true pace. [goal] is
-  /// a goal run's one step: km past it are cool-down and left out.
-  static List<TrendKm> eligibleKm(
-    RunFile run, {
-    required double maxHr,
-    double? slowdown,
-    SessionStep? goal,
-  }) {
+  /// The run's whole km from km 2 (warm-up off) with heart rate and no
+  /// pause or gap. [goal] is a goal run's one step: km past it are cool-down
+  /// and left out.
+  static List<TrendSplit> splits(RunFile run, {SessionStep? goal}) {
     final s = run.samples;
     if (s.length < 2) return const [];
     final trace = Trace(s);
@@ -248,7 +270,7 @@ abstract final class Vo2Trend {
     final wholeKm = goal?.target == TargetKind.distance
         ? goal!.value ~/ 1000
         : null;
-    final out = <TrendKm>[];
+    final out = <TrendSplit>[];
     for (var k = 1; k < marks.length; k++) {
       final t0 = marks[k - 1], t1 = marks[k];
       // marks[k] ends km k + 1.
@@ -264,15 +286,144 @@ abstract final class Vo2Trend {
         sum += hr;
       }
       if (n == 0 || withHr * 2 < n) continue;
-      final hr = sum / withHr;
-      if (hr < hrFrom * maxHr || hr > hrTo * maxHr) continue;
-      final factors = TruePace.factors(
-        gradeFactor: elevation?.gradeFactorBetweenMs(t0, t1),
-        slowdown: slowdown,
+      out.add(
+        TrendSplit(
+          sum / withHr,
+          (t1 - t0) / 1000,
+          elevation?.gradeFactorBetweenMs(t0, t1),
+        ),
       );
-      out.add(TrendKm(hr, 1000 / factors.applyForScore((t1 - t0) / 1000)));
     }
     return out;
+  }
+
+  /// The recorded goal's one step, null for any other run. Read from the
+  /// file, so a goal run later re-tagged as Free still stops at its goal.
+  /// (A file cannot hold a session on a run recorded as Free.)
+  static SessionStep? goalStep(RunFile run) {
+    final s = run.session;
+    return s != null && s.isGoal && s.workSteps.length == 1
+        ? s.workSteps.single
+        : null;
+  }
+
+  /// What the index keeps for a run: its [splits] when it is an outdoor run
+  /// of 20 minutes or more with heart rate. Which run types count is decided
+  /// on read, because a run can be re-tagged. The caller leaves out runs with
+  /// weak GPS.
+  static List<TrendSplit> keptSplits(RunFile run) =>
+      run.onTreadmill || !run.hasHr || RunTimes.movingMs(run) < minRunMs
+      ? const []
+      : splits(run, goal: goalStep(run));
+
+  /// The splits at [hrFrom] to [hrTo] of [maxHr], at true pace.
+  static List<TrendKm> band(
+    List<TrendSplit> splits, {
+    required double maxHr,
+    double? slowdown,
+  }) => [
+    for (final s in splits)
+      if (s.hr >= hrFrom * maxHr && s.hr <= hrTo * maxHr)
+        TrendKm(
+          s.hr,
+          1000 /
+              TruePace.factors(
+                gradeFactor: s.gradeFactor,
+                slowdown: slowdown,
+              ).applyForScore(s.seconds),
+        ),
+  ];
+
+  static List<TrendKm> eligibleKm(
+    RunFile run, {
+    required double maxHr,
+    double? slowdown,
+    SessionStep? goal,
+  }) => band(
+    splits(run, goal: goal),
+    maxHr: maxHr,
+    slowdown: slowdown,
+  );
+
+  /// A candidate's eligible km, or null: free and goal road runs only.
+  static TrendRun? runOf(LiveCandidate c, {required double maxHr}) {
+    final i = c.input;
+    final road =
+        i.mode == RunMode.free ||
+        (i.mode == RunMode.intervals &&
+            ComparisonKey.isGoal(i.comparisonKey ?? ''));
+    if (!road || i.onBelt) return null;
+    final kms = band(
+      c.derived.live.trendSplits,
+      maxHr: maxHr,
+      slowdown: i.heatFraction,
+    );
+    return kms.isEmpty
+        ? null
+        : TrendRun(RunIdentity.localStart(i.date, i.utcOffsetMin), kms);
+  }
+
+  /// The last [periodDays] up to and including [date] against the
+  /// [periodDays] before.
+  static TrendResult rolling(
+    List<TrendRun> eligible, {
+    required DateTime date,
+    required double vo2,
+  }) {
+    const period = Duration(days: periodDays);
+    final mid = date.subtract(period);
+    return compare(
+      between(eligible, mid.subtract(period), mid),
+      between(eligible, mid, date.add(const Duration(seconds: 1))),
+      vo2: vo2,
+    );
+  }
+
+  static List<TrendRun> between(
+    List<TrendRun> runs,
+    DateTime from,
+    DateTime to,
+  ) => [
+    for (final r in runs)
+      if (!r.date.isBefore(from) && r.date.isBefore(to)) r,
+  ];
+
+  /// The trend as of [now] from the index, or null: no usable max HR, no
+  /// measured VO2, or a run in the two periods whose derived data is still
+  /// from an older build (a half-rebuilt index would mislead).
+  static TrendResult? latest(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    required EffortHr hr,
+  }) {
+    if (!hr.usable) return null;
+    final from = now.subtract(const Duration(days: 2 * periodDays));
+    if (runs.any((c) => c.input.date.isAfter(from) && !c.derived.isCurrent)) {
+      return null;
+    }
+    final hero = FitnessHero.latest(runs, now: now, hr: hr);
+    if (hero == null) return null;
+    return rolling(
+      [for (final c in runs) ?runOf(c, maxHr: hr.maxHr!)],
+      date: now,
+      vo2: hero.vo2,
+    );
+  }
+
+  /// The line under the VO2 number, or null: too little data, or a reading
+  /// to be wary of (thin heart rate overlap, pace falling as HR rose).
+  static String? line(TrendResult? r) {
+    final change = r?.change;
+    if (r == null || change == null || r.verdict == TrendVerdict.notEnough) {
+      return null;
+    }
+    if (r.slowerWithHr || (r.hrOverlap ?? 0) < thinOverlapBpm) return null;
+    final said = switch (r.verdict) {
+      TrendVerdict.up => 'up about ${change.abs().round()}',
+      TrendVerdict.down => 'down about ${change.abs().round()}',
+      TrendVerdict.steady || TrendVerdict.notEnough => 'no change',
+    };
+    return 'Your steady runs suggest $said in the last 6 weeks.';
   }
 }
 
@@ -379,7 +530,7 @@ class Vo2Backtest {
           run,
           maxHr: maxHr.toDouble(),
           slowdown: a.weather?.heat?.fraction,
-          goal: _goalStep(run),
+          goal: Vo2Trend.goalStep(run),
         );
         if (kms.isEmpty) {
           skip('no km at 65-85% of max HR after the first');
@@ -416,16 +567,6 @@ class Vo2Backtest {
       a.session?.isGoal == true &&
       a.session!.workSteps.length == 1;
 
-  /// The recorded goal's one step. Read from the file, so a goal run later
-  /// re-tagged as Free still stops counting at its goal. (A file cannot hold
-  /// a session on a run recorded as Free.)
-  static SessionStep? _goalStep(RunFile run) {
-    final s = run.session;
-    return s != null && s.isGoal && s.workSteps.length == 1
-        ? s.workSteps.single
-        : null;
-  }
-
   static TrendWeek _week(
     DateTime date,
     List<LiveCandidate> candidates,
@@ -446,20 +587,13 @@ class Vo2Backtest {
     final baseTo = baseFrom.add(period);
     final back = date.subtract(period);
     final recentFrom = back.isAfter(baseTo) ? back : baseTo;
-    List<TrendRun> between(DateTime from, DateTime to) => [
-      for (final r in eligible)
-        if (!r.date.isBefore(from) && r.date.isBefore(to)) r,
-    ];
-    final mid = date.subtract(period);
+    List<TrendRun> between(DateTime from, DateTime to) =>
+        Vo2Trend.between(eligible, from, to);
     // Both modes count a run up to and including [date].
     final end = date.add(const Duration(seconds: 1));
     return TrendWeek(
       date: date,
-      rolling: Vo2Trend.compare(
-        between(mid.subtract(period), mid),
-        between(mid, end),
-        vo2: hero.vo2,
-      ),
+      rolling: Vo2Trend.rolling(eligible, date: date, vo2: hero.vo2),
       vo2: hero.vo2,
       source: hero.sourceLabel,
       baseFrom: baseFrom,
@@ -506,6 +640,7 @@ class Vo2Backtest {
         trailDistanceM: trailMs == null ? null : run.distanceM,
         trailMovingMs: trailMs,
         runDistanceM: run.distanceM,
+        onBelt: run.onTreadmill,
       ),
       derived,
     );

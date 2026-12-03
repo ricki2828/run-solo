@@ -223,7 +223,11 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                   if (race == null) return const SizedBox.shrink();
                   return Padding(
                     padding: const EdgeInsets.only(bottom: Space.x24),
-                    child: RaceEstimatesCard(estimates: race),
+                    child: RaceEstimatesCard(
+                      estimates: race,
+                      // Read after prepare, like [race].
+                      trend: AppServices.of(context).live?.vo2TrendLine(),
+                    ),
                   );
                 },
               ),

@@ -73,6 +73,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<List<RunSummary>>? _runs;
   Future<engine.HomeEstimates?>? _estimates;
   Future<String?>? _raceLine;
+  Future<String?>? _trendLine;
   Future<String?>? _midNote;
   Future<Map<engine.IdentityLane, engine.IdentityScore>?>? _scores;
   Future<_HomeData>? _data;
@@ -211,6 +212,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _raceLine = live
           .prepare()
           .then<String?>((_) => live.raceEstimates()?.homeLine)
+          .catchError((_) => null);
+      _trendLine = live
+          .prepare()
+          .then<String?>((_) => live.vo2TrendLine())
           .catchError((_) => null);
       // A failed read becomes null here, so no error is left unhandled.
       _scores = live
@@ -738,15 +743,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 FutureBuilder<String?>(
                                   future: _raceLine,
                                   builder: (context, raceSnap) =>
-                                      RecentActivity(
-                                        runs: runs,
-                                        units: settings.units,
-                                        now: _now,
-                                        onOpen: _openRun,
-                                        onShowAll: widget.onShowHistory,
-                                        estimates: estimateSnap.data,
-                                        moreLine: raceSnap.data,
-                                        onMore: _openProgress,
+                                      FutureBuilder<String?>(
+                                        future: _trendLine,
+                                        builder: (context, trendSnap) =>
+                                            RecentActivity(
+                                              runs: runs,
+                                              units: settings.units,
+                                              now: _now,
+                                              onOpen: _openRun,
+                                              onShowAll: widget.onShowHistory,
+                                              estimates: estimateSnap.data,
+                                              moreLine: raceSnap.data,
+                                              trendLine: trendSnap.data,
+                                              onMore: _openProgress,
+                                            ),
                                       ),
                                 ),
                           ),

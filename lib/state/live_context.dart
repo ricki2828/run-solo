@@ -313,6 +313,27 @@ class LiveContextSource {
       ? null
       : engine.FitnessHero.latest(_cached, now: now(), names: names, hr: _hr);
 
+  /// The line under the VO2 number ([engine.Vo2Trend.line]), or null. Kept
+  /// until the index, the max HR or the day changes: the reading resamples
+  /// the runs a few thousand times.
+  String? vo2TrendLine() {
+    if (_cachedVersion == null) return null;
+    final hr = _hr, at = now();
+    final key = (_cachedVersion, hr, DateTime(at.year, at.month, at.day));
+    if (_trendKey != key || !identical(_trendFor, _cached)) {
+      _trend = engine.Vo2Trend.line(
+        engine.Vo2Trend.latest(_cached, now: at, hr: hr),
+      );
+      _trendKey = key;
+      _trendFor = _cached;
+    }
+    return _trend;
+  }
+
+  String? _trend;
+  Object? _trendKey;
+  List<engine.LiveCandidate>? _trendFor;
+
   /// Four identity lanes from the same prepared index as the VO2 hero.
   Map<engine.IdentityLane, engine.IdentityScore> identityScores() =>
       _cachedVersion == null
