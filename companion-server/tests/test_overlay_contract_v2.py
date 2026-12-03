@@ -14,6 +14,16 @@ from test_overlay_activities import SLOTS, TUE_SLOT, add, add_run, entry, hub  #
 from test_overlay_measured import night, post
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures", "overlay_v2_reply.json")
+ACTIVITIES_FIX = os.path.join(os.path.dirname(__file__), "fixtures", "overlay_activities_reply.json")
+
+
+def matches(got, path):
+    if os.environ.get("UPDATE_FIXTURE"):
+        with open(path, "w") as f:
+            json.dump(got, f, indent=1)
+            f.write("\n")
+    with open(path) as f:
+        assert got == json.load(f)
 
 
 def test_v2_reply_matches_the_fixture(hub):
@@ -35,9 +45,16 @@ def test_v2_reply_matches_the_fixture(hub):
     factors = {f["key"]: f for f in got["health_age"]["factors"]}
     assert {f["status"] for f in factors.values()} <= {"ok", "estimated", "missing"}
     assert factors["rhr"]["source"] == "measured" and "sleep" not in factors
-    if os.environ.get("UPDATE_FIXTURE"):
-        with open(FIX, "w") as f:
-            json.dump(got, f, indent=1)
-            f.write("\n")
-    with open(FIX) as f:
-        assert got == json.load(f)
+    matches(got, FIX)
+
+
+def test_the_activities_reply_matches_the_fixture(hub):
+    """B6: one of each source the read route returns, with an estimated and a measured strain."""
+    add_run(hub, "r1", 48)
+    for e in (entry("op-fixture1", 3, kind="hockey", source="slot_confirm", slot_id=TUE_SLOT, strain=12.4, avg_hr=128),
+              entry("op-fixture2", 26, minutes=45),
+              entry("op-fixture3", 20, kind="cycle", source="strap_auto", strain=6.2)):
+        assert add(hub, e).json() == {"status": "applied"}
+    got = hub.get("/v1/overlay/activities?from=2026-11-22&to=2026-11-24", headers=auth(hub.hub)).json()
+    assert sorted(x["source"] for x in got["sessions"]) == ["manual", "run", "slot_confirm", "strap_auto"]
+    matches(got, ACTIVITIES_FIX)

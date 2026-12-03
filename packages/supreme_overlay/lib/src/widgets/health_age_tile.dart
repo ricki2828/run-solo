@@ -227,6 +227,12 @@ String _factorName(String key) => switch (key) {
   'alcohol' => 'Alcohol',
   'sleep' => 'Enough sleep',
   'food' => 'Ate healthy',
+  'rhr' => 'Resting HR',
+  'hrv' => 'HRV',
+  'sleep_dur' => 'Sleep',
+  'sleep_reg' => 'Sleep timing',
+  'steps' => 'Steps',
+  'strength' => 'Strength',
   _ => 'Other',
 };
 

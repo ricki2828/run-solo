@@ -217,7 +217,12 @@ def test_another_apps_plan_does_not_decide_week_source(hub):
         {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}]}, headers=auth(hub.token))
     seen = hub.get("/v1/overlay?with=others", headers=auth(hub.hub)).json()
     assert seen["week"]["source"] == "default" and seen["next_week"]["source"] == "none"
-    assert "run:w1s1" in [s["slot_id"] for s in seen["week"]["slots"]]
+    ids = [s["slot_id"] for s in seen["week"]["slots"]]
+    assert "run:w1s1" in ids
+    with db.ro(hub.svc.s.db_path) as con:   # the hub's own default week is still built beside Run's rows
+        zone = con.execute("SELECT zone_id FROM users WHERE id=?", (hub.uid,)).fetchone()[0]
+    alone = hub.get("/v1/overlay", headers=auth(hub.hub)).json()["week"]["slots"]
+    assert [i for i in ids if not i.startswith("run:")] == [s["slot_id"] for s in alone], zone
     assert week_slots(hub, hub.token)["source"] == "app_plan"
 
 
