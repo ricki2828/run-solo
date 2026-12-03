@@ -116,6 +116,7 @@ class AppSettings {
     this.loadDismissedWeek,
     this.cues = true,
     this.kmSplits = true,
+    this.pauseMusicForCoaching = true,
     this.checkInMetrics = CheckInMetric.defaults,
     this.spokenSummary = true,
     this.voiceCoaching = true,
@@ -252,6 +253,10 @@ class AppSettings {
 
   /// Voice → "Km splits": a Free run says each km (Phase 4 LV1). Default on.
   final bool kmSplits;
+
+  /// Voice → "Pause music for spoken coaching": playing music stops for a
+  /// spoken line instead of only getting quieter. Default on.
+  final bool pauseMusicForCoaching;
 
   /// Voice → "Check-in": what each km line says besides the split, for Free
   /// and Trail runs. Order is fixed by importance natively; a metric with no
@@ -479,6 +484,7 @@ class AppSettings {
     String? loadDismissedWeek,
     bool? cues,
     bool? kmSplits,
+    bool? pauseMusicForCoaching,
     List<CheckInMetric>? checkInMetrics,
     bool? spokenSummary,
     bool? voiceCoaching,
@@ -535,6 +541,7 @@ class AppSettings {
     loadDismissedWeek: loadDismissedWeek ?? this.loadDismissedWeek,
     cues: cues ?? this.cues,
     kmSplits: kmSplits ?? this.kmSplits,
+    pauseMusicForCoaching: pauseMusicForCoaching ?? this.pauseMusicForCoaching,
     checkInMetrics: checkInMetrics ?? this.checkInMetrics,
     spokenSummary: spokenSummary ?? this.spokenSummary,
     voiceCoaching: voiceCoaching ?? this.voiceCoaching,
@@ -593,6 +600,7 @@ class AppSettings {
     'loadDismissedWeek': loadDismissedWeek,
     'cues': cues,
     'kmSplits': kmSplits,
+    'pauseMusicForCoaching': pauseMusicForCoaching,
     'checkInMetrics': [for (final m in checkInMetrics) m.name],
     'spokenSummary': spokenSummary,
     'voiceCoaching': voiceCoaching,
@@ -694,6 +702,10 @@ class AppSettings {
           : null,
       cues: pick('cues', d.cues),
       kmSplits: pick('kmSplits', d.kmSplits),
+      pauseMusicForCoaching: pick(
+        'pauseMusicForCoaching',
+        d.pauseMusicForCoaching,
+      ),
       checkInMetrics: j['checkInMetrics'] is List
           ? [
               for (final v in j['checkInMetrics'] as List)

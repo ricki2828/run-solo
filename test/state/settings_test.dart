@@ -57,6 +57,12 @@ void main() {
     expect(back.strap?.label, 'Whoop');
   });
 
+  test('pause music for spoken coaching is on until switched off', () {
+    expect(AppSettings.fromJson({}).pauseMusicForCoaching, isTrue);
+    final off = const AppSettings().copyWith(pauseMusicForCoaching: false);
+    expect(AppSettings.fromJson(off.toJson()).pauseMusicForCoaching, isFalse);
+  });
+
   test('Phase 1 maxHr migrates: 190 → not entered, other → typed (N1)', () {
     expect(AppSettings.fromJson({'maxHr': 190}).typedMaxHr, isNull);
     expect(AppSettings.fromJson({'maxHr': 185}).typedMaxHr, 185);

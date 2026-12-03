@@ -9,6 +9,7 @@ import '../app/format.dart';
 import '../app/perf_diagnostics.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
+import '../app/version.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
 import '../state/max_hr.dart';
@@ -431,6 +432,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                 onChanged: (v) => set((x) => x.copyWith(cues: v)),
               ),
               _Toggle(
+                label: 'Pause music for spoken coaching',
+                value: s.cues && s.pauseMusicForCoaching,
+                onChanged: s.cues
+                    ? (v) {
+                        set((x) => x.copyWith(pauseMusicForCoaching: v));
+                        services.mediaAudio.setPauseMusic(v);
+                      }
+                    : null,
+                reason: s.cues ? null : 'Turn on voice cues first',
+              ),
+              _Toggle(
                 label: 'Km check-in (Free and Trail)',
                 value: s.cues && s.kmSplits,
                 onChanged: s.cues
@@ -743,6 +755,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                   color: t.inkPrimary,
                   letterSpacing: 28 * 0.02,
                 ),
+              ),
+              Text(
+                'Version ${versionLabel(kAppVersion, kBuildSha)}',
+                key: const ValueKey('about-version'),
+                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(height: Space.x12),
               Text(

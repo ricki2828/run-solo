@@ -33,6 +33,7 @@ import '../state/history_store.dart';
 import '../state/trail_facts.dart';
 import '../state/trail_ghost.dart';
 import '../state/trails.dart';
+import '../state/voice_warning.dart';
 import '../state/live_context.dart';
 import '../state/hr_zone_choice.dart';
 import '../state/max_hr.dart';
@@ -89,6 +90,7 @@ class AppServices {
     this.topo,
     this.companion,
     this.overlay,
+    this.mediaAudio = const NoMediaAudio(),
     PlaceGateway? placeGateway,
     List<ExportTarget>? exportTargets,
     Future<Directory> Function()? tempDir,
@@ -339,6 +341,10 @@ class AppServices {
   /// Names a run's start point once it is finished (and lazily for old runs
   /// when their detail opens).
   final PlaceResolver places;
+
+  /// The media volume, for Ready's "you won't hear coaching" warning; a no-op
+  /// in tests and the fake APK.
+  final MediaAudio mediaAudio;
 
   /// Send runs: the Send button and the automatic after-run sends.
   final SendCoordinator sender;
@@ -734,6 +740,7 @@ class AppServices {
       plans: plans,
       targetPaces: targetPaces,
       routes: routes,
+      mediaAudio: const ChannelMediaAudio(),
     );
     services.startWeather();
     services.startPlaces();

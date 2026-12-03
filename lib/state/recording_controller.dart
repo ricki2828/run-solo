@@ -1454,6 +1454,8 @@ class RecordingController extends ChangeNotifier {
       FaultKind.volumeKeyUnavailable => _snap.copyWith(
         notice: kVolumeKeyUnavailableNote,
       ),
+      // Beeps have replaced the voice (native says so once per run).
+      FaultKind.voiceUnavailable => _snap.copyWith(notice: f.message),
       FaultKind.hrDisconnected => _snap.copyWith(clearHr: true),
       FaultKind.journalWriteFailed ||
       FaultKind.lowStorage ||

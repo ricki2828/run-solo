@@ -23,7 +23,7 @@ ENUMS = {
     "source": {"button", "notification", "volumeKey", "auto"},
     "cue": {"halfway", "thirtySeconds", "tenSeconds", "phaseEnd", "start", "stop", "distanceToGo", "lastRep", "minuteMark", "countdown", "projection"},
     "mode": {"intervals", "laps", "free", "cooper", "trail"},
-    "fault": {"gpsLost", "gpsWeak", "hrDisconnected", "journalWriteFailed", "lowStorage", "osKilledMidRun", "startFailed", "lapIgnored", "volumeKeyUnavailable"},
+    "fault": {"gpsLost", "gpsWeak", "hrDisconnected", "journalWriteFailed", "lowStorage", "osKilledMidRun", "startFailed", "lapIgnored", "volumeKeyUnavailable", "voiceUnavailable"},
 }
 # Enums inside status.spec (the Pigeon SessionSpec) and its steps.
 SPEC_ENUMS = {"cueProfile": {"standard", "short", "cooper"}}

@@ -4,9 +4,11 @@ package app.runsolo.record
  * The pure state machine behind [CuePlayer]'s speech (no Android types, so it is JVM-tested). A cue asked for while the
  * TTS engine is still starting is HELD and spoken once it is ready, never turned into a beep and lost; an engine that
  * fails to start, whose `speak` is refused, errors before it said a word, or never starts an utterance (a frozen engine
- * process) is re-created, with the unsaid lines put back at the front in their order. Lines older than [maxAgeMs] are
- * dropped, not said late. Every line ends as exactly one outcome in [drainLog] (`spoken`, `held`, `dropped:<why>`,
- * `toned:<why>`), which the session journals so a silent run can be diagnosed afterwards.
+ * process) is re-created, with the unsaid lines put back at the front in their order. Lines older than [maxAgeMs]
+ * ([boundaryMaxAgeMs] for a step boundary) are not said late: they are toned, or dropped when they have no tone. Every
+ * line ends as one final outcome in [drainLog] (`spoken`, `cut:step`, `dropped:<why>`, `toned:<why>`; `held` on the
+ * way), which the session journals so a silent run can be diagnosed afterwards. `spoken` is therefore logged when the
+ * line ends, not when it starts: a line cut part way is `cut:step` instead.
  *
  * Every line the player counts in flight ends in exactly one [Action.Finish] or [Action.Tone], also across a re-create
  * (started lines are finished, unstarted ones re-queued), so the player's focus is always abandoned.
@@ -23,11 +25,23 @@ class SpeechQueue(
     private val recreateGapMs: Long = 3_000L,
     private val maxAttempts: Int = 3,
     private val minDoneCapMs: Long = 30_000L,
+    private val boundaryMaxAgeMs: Long = 3_000L,
 ) {
     enum class Engine { starting, ready, failed }
 
-    /** [accent]: the tone fallback is the higher double beep (a step start), not the plain one. */
-    class Item(val id: Long, val text: String, val tag: String, val tone: Boolean, val queuedAt: Long, val accent: Boolean = false) {
+    /**
+     * [accent]: the tone fallback is the higher double beep (a step start), not the plain one. [boundary]: a step starts
+     * or ends with this line, so it is only worth saying on time.
+     */
+    class Item(
+        val id: Long,
+        val text: String,
+        val tag: String,
+        val tone: Boolean,
+        val queuedAt: Long,
+        val accent: Boolean = false,
+        val boundary: Boolean = false,
+    ) {
         var attempts = 0
         var speakAt = 0L
         var started = false
@@ -49,11 +63,15 @@ class SpeechQueue(
         /** Shut the engine down and build a new one; report back with [engineInit]. */
         object Recreate : Action()
 
+        /** Stop what the engine is saying and has queued: a line it started too late is not to be heard. */
+        object Silence : Action()
+
         /** [item] is finished without a tone (said, or dropped): the player's in-flight count goes down. */
         data class Finish(val item: Item) : Action()
     }
 
-    data class Outcome(val tag: String, val outcome: String)
+    /** [engineFault]: a line was toned because the engine itself was not usable, not just because it was late. */
+    data class Outcome(val tag: String, val outcome: String, val engineFault: Boolean = false)
 
     var engine = Engine.starting
         private set
@@ -83,9 +101,22 @@ class SpeechQueue(
         engineSince = now
     }
 
-    /** A line to say. [tag] names it in the log (the cue's slot/key). */
-    fun submit(text: String, tag: String, now: Long, tone: Boolean = true, accent: Boolean = false): List<Action> {
-        val item = Item(nextId++, text, tag, tone, now, accent)
+    /** A line to say. [tag] names it in the log (the cue's slot/key); [askedAt] is when its age counts from. */
+    fun submit(
+        text: String,
+        tag: String,
+        now: Long,
+        tone: Boolean = true,
+        accent: Boolean = false,
+        boundary: Boolean = false,
+        askedAt: Long = now,
+    ): List<Action> {
+        val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary)
+        if (stale(item, now)) {
+            val out = ArrayList<Action>()
+            expire(item, out, engineFault = engine != Engine.ready)
+            return out
+        }
         return when (engine) {
             Engine.ready -> speak(item, now)
             Engine.starting -> hold(item, now, "engine_starting")
@@ -109,10 +140,12 @@ class SpeechQueue(
             engine = Engine.ready
             engineSince = now
             recreates = 0
+            note("-", "engine_ready")
             val queued = ArrayList(held)
             held.clear()
             for (item in queued) {
-                if (now - item.queuedAt > maxAgeMs) drop(item, "stale", out) else out.addAll(speak(item, now))
+                // It waited for an engine that was not ready, too long.
+                if (stale(item, now)) expire(item, out, engineFault = true) else out.addAll(speak(item, now))
             }
         } else {
             engine = Engine.failed
@@ -132,26 +165,43 @@ class SpeechQueue(
         return out
     }
 
-    /** The engine started saying a line. [attempt] = the attempt in its utterance id ([ANY] = the current one). */
-    fun utteranceStarted(id: Long, attempt: Int = ANY, now: Long = 0L) {
+    /**
+     * The engine started saying a line. [attempt] = the attempt in its utterance id ([ANY] = the current one). A step
+     * line that starts too late (it waited in the engine behind another) is silenced and toned instead.
+     */
+    fun utteranceStarted(id: Long, attempt: Int = ANY, now: Long = 0L): List<Action> {
         val item = flight[id]
         if (item != null) {
-            if (!matches(item, attempt)) return
-            if (!item.started) {
-                item.started = true
-                item.startedAt = now
-                note(item.tag, "spoken")
-            }
-            return
+            if (!matches(item, attempt) || item.started) return emptyList()
+            if (item.boundary && stale(item, now)) return silence(item, now)
+            item.started = true
+            item.startedAt = now
+            return emptyList()
         }
         // A line re-queued after the watchdog gave up on it, which the old engine starts after all: it is being said now,
         // so it goes back in flight as started and is never said a second time.
-        val late = held.firstOrNull { it.id == id && matches(it, attempt) } ?: return
+        val late = held.firstOrNull { it.id == id && matches(it, attempt) } ?: return emptyList()
         held.remove(late)
+        if (late.boundary && stale(late, now)) {
+            val out = arrayListOf<Action>(Action.Silence)
+            expire(late, out, engineFault = true)
+            return out
+        }
         late.started = true
         late.startedAt = now
         flight[late.id] = late
-        note(late.tag, "spoken")
+        return emptyList()
+    }
+
+    /** The engine stopped the utterance: before it started, it was never said. */
+    fun utteranceStopped(id: Long, now: Long, attempt: Int = ANY): List<Action> {
+        val item = flight[id]
+        if (item == null || item.started || !matches(item, attempt)) return utteranceDone(id, now, attempt)
+        flight.remove(id)
+        lastDoneAt = now
+        val out = ArrayList<Action>()
+        drop(item, "stopped", out)
+        return out
     }
 
     fun utteranceDone(id: Long, now: Long = 0L, attempt: Int = ANY): List<Action> {
@@ -161,6 +211,7 @@ class SpeechQueue(
             flight.remove(id)
             // Done means the engine is free for the next line, whether or not its onStart arrived.
             lastDoneAt = now
+            note(item.tag, "spoken")
             return listOf(Action.Finish(item))
         }
         // Done on the old engine while it waited, re-queued, for a new one: said (it was not marked started), finished once.
@@ -197,6 +248,20 @@ class SpeechQueue(
      */
     fun watchdog(now: Long): List<Action> {
         val out = ArrayList<Action>()
+        // A step line still waiting for an engine is not worth its words any more.
+        for (item in held.filter { it.boundary && stale(it, now) }) {
+            held.remove(item)
+            expire(item, out, engineFault = true)
+        }
+        // A step line waiting in the engine behind another: toned on time, not after the line in front. A step line being
+        // said is never cut for it (it is toned when its turn comes instead).
+        if (flight.values.any { it.started } && flight.values.none { it.started && it.boundary }) {
+            val waiting = flight.values.firstOrNull { !it.started && it.boundary && stale(it, now) }
+            if (waiting != null) {
+                out.addAll(silence(waiting, now))
+                return out
+            }
+        }
         val stuck = flight.values.firstOrNull { it.started && now - it.startedAt >= doneCapMs(it) }
         if (stuck != null) {
             flight.remove(stuck.id)
@@ -243,7 +308,7 @@ class SpeechQueue(
         val out = ArrayList<Action>()
         val items = ArrayList(flight.values)
         flight.clear()
-        for (item in items) if (item.started) out.add(Action.Finish(item)) else drop(item, why, out)
+        for (item in items) if (item.started) said(item, out) else drop(item, why, out)
         if (dropHeld) {
             val queued = ArrayList(held)
             held.clear()
@@ -254,14 +319,53 @@ class SpeechQueue(
 
     /** Held lines and anything in flight are forgotten (the player was released). */
     fun clear() {
+        for (item in held) note(item.tag, "dropped:released")
+        for (item in flight.values) note(item.tag, if (item.started) "spoken" else "dropped:released")
         held.clear()
         flight.clear()
     }
 
     /** How long a started line may take before it counts as stuck: twice its spoken length, at least [minDoneCapMs]. */
-    private fun doneCapMs(item: Item): Long {
-        val words = item.text.split(' ').count { it.isNotBlank() }
-        return maxOf(minDoneCapMs, words * MS_PER_WORD * 2)
+    private fun doneCapMs(item: Item): Long = maxOf(minDoneCapMs, spokenMs(item) * 2)
+
+    private fun spokenMs(item: Item): Long = item.text.split(' ').count { it.isNotBlank() } * MS_PER_WORD
+
+    /** Words of the line being said at the pace the stuck-line cap uses, or null when none is. */
+    fun speakingMs(): Long? = flight.values.firstOrNull { it.started }?.let { spokenMs(it) }
+
+    /** The run is closing: lines still waiting, or handed to the engine with no call back yet, are logged as such. */
+    fun noteUnfinished() {
+        for (item in held) note(item.tag, "unconfirmed:held")
+        for (item in flight.values) note(item.tag, if (item.started) "spoken" else "unconfirmed:sent")
+    }
+
+    private fun stale(item: Item, now: Long) = now - item.queuedAt > if (item.boundary) boundaryMaxAgeMs else maxAgeMs
+
+    private fun expire(item: Item, out: MutableList<Action>, engineFault: Boolean = false) {
+        if (item.tone) toneIt(item, "stale", out, engineFault) else drop(item, "stale", out)
+    }
+
+    /** [late] is being started too late: the engine is stopped, and what it still had queued behind it is handed over again. */
+    private fun silence(late: Item, now: Long): List<Action> {
+        flight.remove(late.id)
+        lastDoneAt = now
+        val out = arrayListOf<Action>(Action.Silence)
+        expire(late, out)
+        for (item in ArrayList(flight.values)) {
+            when {
+                item.started -> {
+                    flight.remove(item.id)
+                    note(item.tag, "cut:step")
+                    out.add(Action.Finish(item))
+                }
+                stale(item, now) -> {
+                    flight.remove(item.id)
+                    expire(item, out)
+                }
+                else -> out.addAll(speak(item, now))
+            }
+        }
+        return out
     }
 
     private fun matches(item: Item, attempt: Int) = attempt == ANY || item.attempts == attempt
@@ -302,7 +406,7 @@ class SpeechQueue(
         val started = flight.values.filter { it.started }
         for (item in started) {
             flight.remove(item.id)
-            out.add(Action.Finish(item))
+            said(item, out)
         }
         requeueUnstarted(now, out, "engine_replaced")
     }
@@ -314,7 +418,7 @@ class SpeechQueue(
         for (item in unstarted) {
             flight.remove(item.id)
             when {
-                now - item.queuedAt > maxAgeMs -> drop(item, "stale", out)
+                stale(item, now) -> expire(item, out, engineFault = true)
                 item.attempts >= maxAttempts -> {
                     if (item.tone) toneIt(item, "retries_exhausted", out) else drop(item, "retries_exhausted", out)
                 }
@@ -345,8 +449,14 @@ class SpeechQueue(
         for (item in queued) if (item.tone) toneIt(item, why, out) else drop(item, why, out)
     }
 
-    private fun toneIt(item: Item, why: String, out: MutableList<Action>) {
-        note(item.tag, "toned:$why")
+    /** [item] was being said and ends here. */
+    private fun said(item: Item, out: MutableList<Action>) {
+        note(item.tag, "spoken")
+        out.add(Action.Finish(item))
+    }
+
+    private fun toneIt(item: Item, why: String, out: MutableList<Action>, engineFault: Boolean = true) {
+        note(item.tag, "toned:$why", engineFault)
         out.add(Action.Tone(item))
     }
 
@@ -356,10 +466,10 @@ class SpeechQueue(
     }
 
     /** Adds an outcome to the log (also used by the player for focus and engine events). */
-    fun note(tag: String, outcome: String) {
+    fun note(tag: String, outcome: String, engineFault: Boolean = false) {
         // Undrained (a Ready screen with no recording to journal it), the log keeps only the newest entries.
         if (log.size >= MAX_LOG) log.removeAt(0)
-        log.add(Outcome(tag, outcome))
+        log.add(Outcome(tag, outcome, engineFault))
     }
 
     companion object {
