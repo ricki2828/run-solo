@@ -108,7 +108,13 @@ void main() {
             names: names,
             hr: hr,
           ),
-          moreLine: 'VO2 40',
+          // The same figure the card shows, from the same runs.
+          moreLine: engine.RaceEstimates.of(
+            runs,
+            now: testNow,
+            names: names,
+            hr: hr,
+          ).homeLine,
           trendLine: trend,
           onMore: () {},
         ),
