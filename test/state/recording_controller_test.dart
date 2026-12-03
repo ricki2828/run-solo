@@ -320,10 +320,7 @@ void main() {
 
   test('voiceUnavailable shows its message as a notice', () async {
     await ctl.start(RecordMode.free, null, Units.km);
-    fake.emitFault(
-      FaultKind.voiceUnavailable,
-      'Voice not ready, using beeps',
-    );
+    fake.emitFault(FaultKind.voiceUnavailable, 'Voice not ready, using beeps');
     await settle();
     expect(ctl.snapshot.fault, isNull);
     expect(ctl.snapshot.notice, 'Voice not ready, using beeps');
