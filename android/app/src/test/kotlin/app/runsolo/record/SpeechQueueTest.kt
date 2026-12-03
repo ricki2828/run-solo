@@ -606,5 +606,15 @@ class SpeechQueueTest {
         q.noteUnfinished()
         assertEquals(listOf("unconfirmed:held|stop"), outcomes(q))
     }
+
+    @Test
+    fun `a step line being said is never cut for a stale one behind it`() {
+        val q = ready()
+        val recover = q.say("Recover", 1_000, boundary = true)
+        q.say("Go", 1_100, boundary = true)
+        q.utteranceStarted(recover.id, now = 1_100)
+        assertTrue(q.watchdog(4_200).none { it == Action.Silence })
+        assertEquals(2, q.inFlightCount)
+    }
 }
 
