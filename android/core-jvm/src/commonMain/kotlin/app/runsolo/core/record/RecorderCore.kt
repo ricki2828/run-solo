@@ -537,7 +537,9 @@ class RecorderCore(
         if (cue.kind == CueKind.minuteMark) return Output.Cue(t, cue.kind, (cue.at / 60_000).toDouble(), (cue.at / 60_000).toInt())
         // A goal's "100 metres to go" carries its projected finish (the pace line, merged, §G).
         val goalToGo = cue.kind == CueKind.distanceToGo && spec?.isGoal == true && (phaseTargetM ?: 0) >= 3_000
-        if (cue.kind != CueKind.projection && !goalToGo) return Output.Cue(t, cue.kind)
+        // A goal's 75% point (a second `halfway`, see [CueScheduler.distance]) is a progress line, said like a km.
+        val quarter = cue.kind == CueKind.halfway && spec?.isGoal == true && CueScheduler.isStandaloneQuarter(phaseTargetM ?: 0L, cue.at)
+        if (cue.kind != CueKind.projection && !goalToGo && !quarter) return Output.Cue(t, cue.kind)
         if (!gpsOk) return if (goalToGo) Output.Cue(t, cue.kind) else null
         val activeMs = activeAt(t) - phaseStartActive
         val covered = lastD - phaseStartD
@@ -552,7 +554,9 @@ class RecorderCore(
                 // (none for the goal's to-go line, which says "100 metres to go" without it).
                 if (covered <= 0 || activeMs <= 0) return if (goalToGo) Output.Cue(t, cue.kind) else null
                 val projected = activeMs / covered * target
-                if (goalToGo) Output.Cue(t, cue.kind, projected) else Output.Cue(t, CueKind.projection, projected, (cue.at / 1_000).toInt())
+                if (goalToGo) Output.Cue(t, cue.kind, projected)
+                else if (quarter) Output.Cue(t, CueKind.projection, projected, CueScheduler.QUARTER_INDEX)
+                else Output.Cue(t, CueKind.projection, projected, (cue.at / 1_000).toInt())
             }
         }
     }

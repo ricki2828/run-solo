@@ -473,7 +473,8 @@ class LiveCoach(
     fun chaseAtCue(kind: CueKind, index: Int?, stepElapsedMs: Long): ChaseCue? {
         val c = chase ?: return null
         val s = spec ?: return null
-        if (!s.isGoal || kind != CueKind.projection || index == null || goalReached || muted || minimalVoice) return null
+        // index < 1: a goal's 75% line (CueScheduler.QUARTER_INDEX), not a km; it must not move the jump guard.
+        if (!s.isGoal || kind != CueKind.projection || index == null || index < 1 || goalReached || muted || minimalVoice) return null
         val step = s.steps.firstOrNull()?.takeIf { it.target == TargetKind.distance } ?: return null
         val key = GoalCoach.boardKey(step)
         val board = context?.boards?.firstOrNull { it.kind == LiveBoardKind.distance && it.key == key }
@@ -553,7 +554,7 @@ class LiveCoach(
      * split, or muted: the cue keeps its own "On pace for …".
      */
     private fun goalKm(kind: CueKind, index: Int?, s: SessionSpec, activeMs: Long): Fire? {
-        if (kind != CueKind.projection || index == null || goalReached || easeMode) return null
+        if (kind != CueKind.projection || index == null || index < 1 || goalReached || easeMode) return null
         val step = s.steps.firstOrNull()?.takeIf { it.target == TargetKind.distance } ?: return null
         val key = GoalCoach.boardKey(step)
         val board = context?.boards?.firstOrNull { it.kind == LiveBoardKind.distance && it.key == key } ?: return null

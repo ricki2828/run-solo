@@ -31,6 +31,7 @@ import app.runsolo.core.model.RecorderState
 import app.runsolo.core.model.RunMode
 import app.runsolo.core.model.Units
 import app.runsolo.core.live.ChaseCue
+import app.runsolo.core.live.ChaseKind
 import app.runsolo.core.live.CheckInPlan
 import app.runsolo.core.live.CoachPrompter
 import app.runsolo.core.live.HeadsetKeys
@@ -41,7 +42,7 @@ import app.runsolo.core.live.PromptChoice
 import app.runsolo.core.live.PromptEffect
 import app.runsolo.core.live.PromptKind
 import app.runsolo.core.live.PromptSource
-import app.runsolo.core.live.CueComposer
+import app.runsolo.core.live.ChaseFit
 import app.runsolo.core.live.CheckInSnapshot
 import app.runsolo.core.live.CheckInTracker
 import app.runsolo.core.live.CooperCurve
@@ -625,6 +626,7 @@ class RecordingSession(
         questTick(t)
         coachPrevT = t
         coachPrevD = ticker.distanceM
+        journalVoice(t)
         // A nudge follows its cue as its own line: done (journaled, never offered again) only once said.
         cues.dueNudge()?.let { n ->
             logSaid(n.text)
@@ -934,6 +936,7 @@ class RecordingSession(
             cues.play(o.kind, words)
             writer.append(JournalLine.Cue(o.t, System.currentTimeMillis(), o.kind))
         }
+        journalVoice(t)
         RecorderEventBus.emit(StateEvent(state = app.runsolo.platform.RecorderState.FINALISING, runId = runId, phase = app.runsolo.platform.Phase.NONE))
         detachSensors()
         writer.close()
@@ -1073,12 +1076,26 @@ class RecordingSession(
         onNotificationChanged?.invoke()
     }
 
+    private var voiceSeq = 0
+
+    /** What became of each line the player was asked to say (spoken, held, dropped, toned), so a silent run can be diagnosed. */
+    private fun journalVoice(t: Long) {
+        if (replay != null) return
+        for (o in cues.drainOutcomes()) {
+            writer.append(JournalLine.CueFired(t, System.currentTimeMillis(), JournalLine.FiredKind.voice, "${o.outcome}|${o.tag}".take(80), voiceSeq++, core.status(t).elapsedMs))
+            if (o.outcome != "spoken") Log.i(TAG, "voice ${o.outcome} ${o.tag}")
+        }
+    }
+
     private fun publishCue(o: RecorderCore.Output.Cue) {
         goal.atCue(o.kind, core.phase, core.finalStepEnd)?.let { publishGoal(it) }
         val st = core.status(o.t)
         val next = if (st.stepRemainingM != null) null else st.phaseRemainingMs
-        val fire = coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next)
-        val chase = coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs)
+        // A goal's 75% line ([CueScheduler.QUARTER_INDEX]) is not a km: no compare, and the chase's jump guard must not
+        // read it as one (it would distrust the next km and silence the chase there).
+        val km = o.index?.let { it >= 1 } ?: true
+        val fire = if (km) coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next) else null
+        val chase = if (km) coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs) else null
         val prompted = promptDecide(o.t)
         speakFire(o.kind, cueText(o), fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
         RecorderEventBus.emit(CueEvent(kind = o.kind.toPigeon(), value = o.value))
@@ -1101,20 +1118,24 @@ class RecordingSession(
         chase: ChaseCue? = null,
     ) {
         // A spoken goal-km compare replaces "On pace for …" with "3 k." (§G); muted, the cue stays.
-        val base = fire?.takeIf { it.speak }?.base ?: cueBase
-        // A chase line (the runner's Start choice) rides the cue in place of the compare, which is silent then.
-        // The last-2-km line falls back to the bare "2 k to go." when the gap would not fit the 16-word cue.
-        val chaseText = chase?.let { c ->
-            if (c.shortText != null && CueComposer.words(base) + CueComposer.words(c.text) > CueComposer.MAX_WORDS) c.shortText else c.text
-        }
-        val extra = chaseText ?: fire?.takeIf { it.speak }?.text
+        val fullBase = fire?.takeIf { it.speak }?.base ?: cueBase
+        // A chase line (the runner's Start choice) rides the cue in place of the compare, which is silent then. To fit
+        // the 16-word cue a goal's progress line gives way first ([ChaseFit]); only then does the last-2-km line fall
+        // back to the bare "2 k to go.".
+        val fitted = chase?.let { ChaseFit.fit(fullBase, it) }
+        val base = fitted?.base ?: fullBase
+        val chaseText = fitted?.chase
+        // The goal progress line ("6 k done, 2 k to go, ...") already says what the bare "2 k to go." says: not twice.
+        val chaseCovered = chase != null && chase.kind == ChaseKind.last2k && chaseText != null && base?.contains(" to go, ") == true &&
+            (!chase.withGap || chaseText == chase.shortText)
+        val extra = (if (chaseCovered) null else chaseText) ?: fire?.takeIf { it.speak }?.text
         // A nudge waits in the player to follow this cue; it is journaled at the tick that says it
         // (the next run's `blocked` list comes from those lines), never when it is dropped.
         val said = if (kind != null || base != null || extra != null) cues.play(kind, base, extra, nudge, tail, slot, key) else null
         said?.text?.let { logSaid(it) }
         val droppedByBudget = cues.consumeDropped()
         // Counted and journaled only once it was really said (the budget or the 16-word cap may drop it).
-        if (chase != null && said?.compareSpoken == true) {
+        if (chase != null && (said?.compareSpoken == true || (chaseCovered && said != null))) {
             coach.chaseSaid(chase)
             writer.append(JournalLine.CueFired(t, System.currentTimeMillis(), JournalLine.FiredKind.chase, chase.kind.name, chase.km, core.status(t).elapsedMs))
             Log.i(TAG, "chase ${chase.kind.name}#${chase.km}")

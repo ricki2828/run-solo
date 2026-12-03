@@ -273,3 +273,30 @@ class ChaseCoach(
         }
     }
 }
+
+/**
+ * Fits a chase line into one 16-word cue ([CueComposer.MAX_WORDS]) with the cue it rides. A distance goal's progress line
+ * ("7 k done, three quarters, 3 k to go, finishing around 49:30", up to 11 words) left no room for a gap line, so on goal
+ * runs the chase was dropped at most km. The runner chose the chase, so the progress line gives way first: its
+ * "finishing around ..." clause goes, then everything after "<n> k done". Only then does a last-2-km line fall back to its
+ * bare [ChaseCue.shortText]. Returns the base to say and the chase text (which may still not fit: the composer drops it).
+ */
+object ChaseFit {
+    data class Fitted(val base: String?, val chase: String)
+
+    private const val FINISHING = ", finishing around "
+
+    fun fit(base: String?, chase: ChaseCue): Fitted {
+        fun fits(b: String?, c: String) = CueComposer.words(b) + CueComposer.words(c) <= CueComposer.MAX_WORDS
+        if (fits(base, chase.text)) return Fitted(base, chase.text)
+        if (base != null && base.contains(FINISHING)) {
+            val noFinish = base.substringBefore(FINISHING)
+            // A last-2-km gap line says "2 k to go" itself: the progress line keeps only what it does not.
+            val shorter = if (chase.kind == ChaseKind.last2k) noFinish.substringBefore(", ") else noFinish
+            if (fits(shorter, chase.text)) return Fitted(shorter, chase.text)
+            val done = noFinish.substringBefore(", ")
+            if (fits(done, chase.text)) return Fitted(done, chase.text)
+        }
+        return Fitted(base, chase.shortText ?: chase.text)
+    }
+}

@@ -15,6 +15,7 @@ Verdict verdict(VerdictHeadline h, {bool best = false}) => Verdict(
 );
 
 void main() {
+  goalTests();
   group('session verdict (4x4): the on-screen headline, said', () {
     test('every headline matches the screen text, sentence case', () {
       for (final h in [
@@ -120,5 +121,77 @@ void main() {
     expect(SpokenVerdict.gapWords(17), '17 seconds');
     expect(SpokenVerdict.gapWords(60), '1 minute');
     expect(SpokenVerdict.gapWords(137), '2 minutes 17');
+  });
+}
+
+GoalResult goal({
+  required bool reached,
+  required double stopped,
+  int target = 8000,
+  GoalKind kind = GoalKind.distance,
+}) => GoalResult(
+  kind: kind,
+  target: target,
+  name: '8K',
+  reached: reached,
+  stoppedAtM: stopped,
+);
+
+void goalTests() {
+  group('goal stopped short', () {
+    test('says how far short and of what', () {
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7107)),
+        '0.9 k short of your 8 k goal.',
+      );
+    });
+
+    test('under 100 m is metres', () {
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7960)),
+        '40 metres short of your 8 k goal.',
+      );
+    });
+
+    test('a whole km short drops the decimal', () {
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 6000)),
+        '2 k short of your 8 k goal.',
+      );
+    });
+
+    test('miles', () {
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7107), miles: true),
+        '0.6 miles short of your goal.',
+      );
+    });
+
+    test('miles: under a tenth of a mile is feet, not metres', () {
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7960), miles: true),
+        '130 feet short of your goal.',
+      );
+      expect(
+        SpokenVerdict.ofGoal(goal(reached: false, stopped: 7999), miles: true),
+        '10 feet short of your goal.',
+      );
+    });
+
+    test('reached, time goal and no goal say nothing', () {
+      expect(SpokenVerdict.ofGoal(goal(reached: true, stopped: 8100)), isNull);
+      expect(
+        SpokenVerdict.ofGoal(
+          goal(
+            reached: false,
+            stopped: 4000,
+            target: 1800,
+            kind: GoalKind.time,
+          ),
+        ),
+        isNull,
+      );
+      expect(SpokenVerdict.ofGoal(null), isNull);
+    });
   });
 }
