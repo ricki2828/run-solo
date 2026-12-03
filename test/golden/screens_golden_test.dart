@@ -1305,6 +1305,19 @@ void main() {
     await golden(tester, 'settings_send_runs');
   });
 
+  // Ledger spec: nothing clips at 360 wide with large text.
+  testWidgets('settings: large text (1.3)', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpApp(
+      tester,
+      fakeServices(settings: const AppSettings(onboardingDone: true)),
+      home: SettingsScreen(now: now),
+    );
+    await pumpTimes(tester, 4);
+    await golden(tester, 'settings_text13');
+  });
+
   testWidgets('run detail: Send sheet', (tester) async {
     final r = fourByFourFile(n: 1, start: d1);
     await pumpApp(

@@ -11,6 +11,7 @@ import 'package:run_solo/state/send_runs.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
+import 'settings_support.dart';
 
 /// Send runs: the Send sheet on run detail and the Settings section.
 void main() {
@@ -45,11 +46,6 @@ void main() {
     });
     await settleAnimations(tester);
   }
-
-  Finder switchFor(String label) => find.descendant(
-    of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
-    matching: find.byType(Switch),
-  );
 
   testWidgets('sheet lists every target and the privacy line', (tester) async {
     await openSheet(tester);
@@ -121,17 +117,19 @@ void main() {
     final services = fakeServices();
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
-    await scrollTo(tester, find.text('SEND RUNS TO'));
+    await openFrom(tester, find.byKey(const ValueKey('send-what-row')));
     expect(find.text(kSendPrivacyLine), findsOneWidget);
-    expect(find.text('Share file'), findsOneWidget);
+    await closeSheet(tester);
+    await openFrom(tester, rowOf('Share file'));
     expect(find.text('Only when you tap Send on a run.'), findsOneWidget);
+    await closeSheet(tester);
+    await scrollTo(tester, rowOf('Intervals.icu'));
     expect(find.text('Health Connect'), findsOneWidget);
-    expect(find.text('Intervals.icu'), findsOneWidget);
     expect(find.text('Coming soon'), findsNothing);
-    // Health starts off; Intervals needs a key before it can be switched on.
-    expect(tester.widget<Switch>(switchFor('Health Connect')).value, isFalse);
-    expect(tester.widget<Switch>(switchFor('Intervals.icu')).value, isFalse);
-    expect(find.text('Not connected'), findsOneWidget);
+    // Health starts off; with no account Intervals has no switch to fake.
+    expect(tester.widget<Switch>(switchOf('Health Connect')).value, isFalse);
+    expect(switchOf('Intervals.icu'), findsNothing);
+    expect(row(tester, 'Intervals.icu').value, 'Not connected');
     expect(services.settings.settings.autoSend, isEmpty);
   });
 
@@ -143,7 +141,7 @@ void main() {
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
     await scrollTo(tester, find.text('SEND RUNS TO'));
-    await tester.tap(switchFor('Health Connect'));
+    await tester.tap(switchOf('Health Connect'));
     await pumpTimes(tester, 4);
     expect(health.requests, [false, true]);
     expect(services.settings.settings.autoSend, {'health'});
@@ -161,7 +159,7 @@ void main() {
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
     await scrollTo(tester, find.text('SEND RUNS TO'));
-    await tester.tap(switchFor('Health Connect'));
+    await tester.tap(switchOf('Health Connect'));
     await pumpTimes(tester, 4);
     expect(services.settings.settings.autoSend, isEmpty);
     expect(find.textContaining('Allow Run Supreme to write'), findsOneWidget);
@@ -178,7 +176,7 @@ void main() {
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
     await scrollTo(tester, find.text('SEND RUNS TO'));
-    await tester.tap(switchFor('Health Connect'));
+    await tester.tap(switchOf('Health Connect'));
     await pumpTimes(tester, 4);
     expect(find.text('Health Connect is not installed.'), findsOneWidget);
     await scrollTo(tester, find.text('Open the Play Store'));
@@ -218,12 +216,13 @@ void main() {
     final services = fakeServices(exportTargets: [live]);
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
-    await scrollTo(tester, find.text('SEND RUNS TO'));
+    await openAbout(tester, 'Live service');
     expect(find.text('Sends each run when it finishes.'), findsOneWidget);
-    await tester.tap(switchFor('Live service'));
+    await closeSheet(tester);
+    await tester.tap(switchOf('Live service'));
     await pumpTimes(tester, 2);
     expect(services.settings.settings.autoSend, {'live'});
-    await tester.tap(switchFor('Live service'));
+    await tester.tap(switchOf('Live service'));
     await pumpTimes(tester, 2);
     expect(services.settings.settings.autoSend, isEmpty);
   });
@@ -235,11 +234,11 @@ void main() {
     final services = fakeServices(exportTargets: [target]);
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
-    await scrollTo(tester, find.text('SEND RUNS TO'));
+    await scrollTo(tester, rowOf('Intervals.icu'));
     expect(find.text('Not connected'), findsOneWidget);
 
-    // Switching on with no key opens the Connect sheet and stays off.
-    await tester.tap(switchFor('Intervals.icu'));
+    // The row opens the Connect sheet; nothing is sent until it is saved.
+    await tester.tap(rowOf('Intervals.icu'));
     await settleAnimations(tester);
     expect(find.text('CONNECT INTERVALS.ICU'), findsOneWidget);
     expect(find.textContaining('Developer settings'), findsOneWidget);

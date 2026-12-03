@@ -8,14 +8,10 @@ import 'package:run_solo/state/settings.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
+import 'settings_support.dart';
 
 /// Settings > Send runs to > Health Connect: "Send all past runs".
 void main() {
-  Finder switchFor(String label) => find.descendant(
-    of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
-    matching: find.byType(Switch),
-  );
-
   late AppServices services;
 
   Future<FakeHealthGateway> open(
@@ -36,9 +32,9 @@ void main() {
     services = fakeServices(health: g, files: files);
     await pumpApp(tester, services, home: SettingsScreen(now: now));
     await pumpTimes(tester, 4);
-    await scrollTo(tester, find.text('SEND RUNS TO'));
+    await scrollTo(tester, switchOf('Health Connect'));
     if (on) {
-      await tester.tap(switchFor('Health Connect'));
+      await tester.tap(switchOf('Health Connect'));
       await pumpTimes(tester, 4);
     }
     return g;

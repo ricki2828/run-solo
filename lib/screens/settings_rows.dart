@@ -78,9 +78,14 @@ class SettingsGroup extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: Space.x24, bottom: Space.x8),
-          child: Text(
-            title.toUpperCase(),
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+          // Its own header node: not merged with the card under it.
+          child: Semantics(
+            container: true,
+            header: true,
+            child: Text(
+              title.toUpperCase(),
+              style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            ),
           ),
         ),
         Material(
@@ -331,6 +336,7 @@ class SettingsToggle extends StatelessWidget {
           Semantics(
             label: label,
             child: Switch(
+              key: ValueKey('switch-$label'),
               value: value,
               onChanged: change,
               activeThumbColor: t.bgBase,

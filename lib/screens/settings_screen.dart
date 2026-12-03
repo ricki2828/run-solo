@@ -696,10 +696,20 @@ class _SettingsScreenState extends State<SettingsScreen>
                             value: target.connected
                                 ? 'Connected'
                                 : 'Not connected',
-                            onTap: () => showIntervalsConnectSheet(
-                              context,
-                              target: target,
-                            ),
+                            // Connecting from here still switches sending
+                            // on, as the old switch did.
+                            onTap: () => target.connected
+                                ? showIntervalsConnectSheet(
+                                    context,
+                                    target: target,
+                                  )
+                                : _toggleIntervals(
+                                    context,
+                                    target,
+                                    true,
+                                    set,
+                                    services.now(),
+                                  ),
                           ),
                         ],
                       ),

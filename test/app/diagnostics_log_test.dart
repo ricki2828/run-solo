@@ -8,6 +8,7 @@ import 'package:run_solo/platform/transfer_gateway.dart';
 import 'package:run_solo/screens/settings_screen.dart';
 
 import '../helpers.dart';
+import '../screens/settings_support.dart';
 
 void main() {
   late Directory tmp;
@@ -196,13 +197,19 @@ void main() {
         home: SettingsScreen(now: now),
       );
       await pumpTimes(tester, 3);
+      // What happens to the errors is said in About.
+      await openFrom(tester, find.byKey(const ValueKey('about-row')));
+      expect(find.byKey(const ValueKey('diagnostics-line')), findsOneWidget);
+      await closeSheet(tester);
       final row = find.text('Share diagnostics');
+      // Back up the list from About.
       await tester.scrollUntilVisible(
         row,
-        300,
+        -300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.byKey(const ValueKey('diagnostics-line')), findsOneWidget);
+      await tester.ensureVisible(row);
+      await tester.pump();
       await tester.tap(row);
       // File I/O completes on the real event loop; keep pumping the fake one.
       for (var i = 0; i < 100 && transfer.shared.isEmpty; i++) {
