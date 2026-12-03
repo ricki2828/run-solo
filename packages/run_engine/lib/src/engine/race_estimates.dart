@@ -86,6 +86,11 @@ class RaceEstimates {
   static const String easyLongWhyNot =
       'Easy runs do not count. Needs a hard effort of 10 km or more.';
 
+  /// The same, when no left-out run can fairly be called easy.
+  static const String hardShortWhyNot =
+      'Needs a hard effort of 3 km or more in the last 6 weeks.';
+  static const String hardLongWhyNot = 'Needs a hard effort of 10 km or more.';
+
   /// The method, shown in the detail view only (research-based wording).
   static const List<String> method = [
     'Times come from your best run in the last 6 weeks (3 km or more), '
@@ -124,6 +129,7 @@ class RaceEstimates {
             !i.date.isAfter(now))
           i,
     ];
+    final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);
     // Runs in the window that only the gate left out.
     bool gated(bool Function(PredictionInput) test) =>
         all.any(
@@ -138,13 +144,19 @@ class RaceEstimates {
               !i.date.isAfter(now),
         ) &&
         !recent.any(test);
+    bool easy(PredictionInput i) => easyIds.contains(i.runId);
+    String shortWhy() => gated(easy)
+        ? easyShortWhyNot
+        : gated((_) => true)
+        ? hardShortWhyNot
+        : shortWhyNot;
     RaceEstimateRow short(PredictionTarget t, String label) {
       final p = predictor.predict(t, inputs, now: now);
       if (p == null) {
         return RaceEstimateRow._(
           label: label,
           metres: t.metres,
-          whyNot: gated((_) => true) ? easyShortWhyNot : shortWhyNot,
+          whyNot: shortWhy(),
         );
       }
       final one =
@@ -165,13 +177,17 @@ class RaceEstimates {
           if (i.distanceM >= longInputM) i,
       ];
       if (pool.isEmpty) {
-        final easy = gated((i) => i.distanceM >= longInputM);
+        bool far(PredictionInput i) => i.distanceM >= longInputM;
         return RaceEstimateRow._(
           label: label,
           metres: metres,
           whyNot: recent.isEmpty
-              ? (gated((_) => true) ? easyShortWhyNot : shortWhyNot)
-              : (easy ? easyLongWhyNot : longWhyNot),
+              ? shortWhy()
+              : gated((i) => far(i) && easy(i))
+              ? easyLongWhyNot
+              : gated(far)
+              ? hardLongWhyNot
+              : longWhyNot,
         );
       }
       final (e, lo, hi) = GoalTarget.exponentsFor(metres);
@@ -225,7 +241,9 @@ class RaceEstimates {
         return RaceEstimateRow._(
           label: row.label,
           metres: row.metres,
-          whyNot: row.whyNot == easyLongWhyNot ? easyLongWhyNot : longWhyNot,
+          whyNot: row.whyNot == easyLongWhyNot || row.whyNot == hardLongWhyNot
+              ? row.whyNot
+              : longWhyNot,
         );
       }
       final seconds = reading.raceSeconds(row.metres);

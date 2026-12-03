@@ -290,11 +290,11 @@ void main() {
         'easy': FitnessHero.easyNote,
         'nohr': FitnessHero.noHrNote,
       });
-      // With a reference, a no-HR run far below it is simply easy.
+      // With a reference, a no-HR run far below it is slower, never "easy".
       final far = fiveK('far', 2, 36 * 60);
       expect(
         FitnessHero.gateNotes([hard, far], hr: hr)['far'],
-        FitnessHero.easyNote,
+        FitnessHero.slowerNote,
       );
     });
 
@@ -309,13 +309,14 @@ void main() {
       // The easy run is faster: a time of 24:30 proves it was gated out.
       final both = RaceEstimates.of([easy, hard], now: now, hr: hr);
       expect(both.row('5K').time, '24:30');
+      // No HR: gated, but never called easy.
       expect(
         RaceEstimates.of(
           [fiveK('x', 3, 1470)],
           now: now,
           hr: hr,
         ).row('5K').whyNot,
-        RaceEstimates.easyShortWhyNot,
+        RaceEstimates.hardShortWhyNot,
       );
     });
 
@@ -515,7 +516,79 @@ void main() {
       );
       expect(h.rows, isNotEmpty);
       expect(h.sourceLines.first, endsWith(', 7 weeks ago'));
-      expect(h.sourceLines, contains(HomeEstimates.easyStaleLine(7)));
+      expect(h.sourceLines.join(' '), endsWith('was 7 weeks ago.'));
+    });
+
+    test('Home: newer runs with no HR are not called easy', () {
+      final older = fiveK('old', 50, 24 * 60 + 30, hr: 172);
+      final noHr = fiveK('nohr', 3, 30 * 60);
+      final h = HomeEstimates.of(
+        [older, noHr],
+        now: now,
+        names: EventNames.generic,
+        hr: hr,
+      );
+      expect(h.sourceLines.join(' '), isNot(contains('Easy runs')));
+      final only = HomeEstimates.of(
+        [noHr],
+        now: now,
+        names: EventNames.generic,
+        hr: hr,
+      );
+      expect(only.message, HomeEstimates.hardEmptyLine);
+      final race = RaceEstimates.of([noHr], now: now, hr: hr);
+      expect(race.row('5K').whyNot, RaceEstimates.hardShortWhyNot);
+    });
+
+    test('the easy line never says 0 weeks or 1 weeks', () {
+      String line(int days) =>
+          HomeEstimates.easyStaleLine(now.subtract(Duration(days: days)), now);
+      expect(line(0), endsWith('The last one was this week.'));
+      expect(line(6), endsWith('The last one was this week.'));
+      expect(line(7), endsWith('The last one was 1 week ago.'));
+      expect(line(13), endsWith('The last one was 1 week ago.'));
+      expect(line(14), endsWith('The last one was 2 weeks ago.'));
+    });
+
+    test('a paused goal run is explained once, never also called easy', () {
+      // An older hard 5K, then a goal 5K broken by a pause: its whole run is
+      // still offered to the gate at an easy HR.
+      final older = fiveK('old', 50, 24 * 60 + 30, hr: 172);
+      const miss = EffortMiss(EffortMissKind.pause, atM: 3200, goalM: 5000);
+      const efforts = RunBestEfforts(
+        efforts: {},
+        fromStartSplitsMs: [300000, 600000, 900000, 1200000, 1500000],
+        wholeRunM: 5015,
+        wholeRunMs: 1800000,
+        miss: miss,
+      );
+      final paused = LiveCandidate(
+        BoardInput(
+          runId: 'paused',
+          date: daysAgo(3).toUtc(),
+          mode: RunMode.free,
+          efforts: const {},
+          runDistanceM: 5015,
+        ),
+        const RunDerived(
+          bestEfforts: efforts,
+          live: LiveFigures(kmHr: [135, 135, 135, 135, 135]),
+        ),
+      );
+      for (final runs in [
+        [paused],
+        [older, paused],
+      ]) {
+        final h = HomeEstimates.of(
+          runs,
+          now: now,
+          names: EventNames.generic,
+          hr: hr,
+        );
+        final text = [h.message ?? '', ...h.sourceLines].join(' ');
+        expect(text, contains("didn't count: paused"));
+        expect(text, isNot(contains('Easy runs do not count')));
+      }
     });
 
     test('a hard 3.9 km run with HR is judged on its HR', () {
