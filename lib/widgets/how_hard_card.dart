@@ -12,6 +12,11 @@ import 'section_card.dart';
 /// The panel's figures for [d] from the runner's own settings, or null when
 /// it is not a test or a hard effort ([engine.HowHard]).
 engine.HowHard? howHardOf(RunDetail d, AppServices services) {
+  // A test with no result (paused, cut short) is not shown as a test.
+  if (d.summary.mode == RecordMode.cooper &&
+      d.analysis.cooper?.invalid != null) {
+    return null;
+  }
   final max = services.maxHr;
   return engine.HowHard.of(
     d.run,
