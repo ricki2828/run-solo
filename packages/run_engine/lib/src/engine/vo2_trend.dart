@@ -103,8 +103,7 @@ abstract final class Vo2Trend {
     required double vo2,
     int seed = 1,
   }) {
-    int count(List<TrendRun> runs) =>
-        runs.fold(0, (n, r) => n + r.kms.length);
+    int count(List<TrendRun> runs) => runs.fold(0, (n, r) => n + r.kms.length);
     final baseKm = count(base), recentKm = count(recent);
     TrendResult none(String reason) => TrendResult(
       baseRuns: base.length,

@@ -120,13 +120,7 @@ void main() {
 
     test('a km with a pause in it is left out', () {
       final kms = Vo2Trend.eligibleKm(
-        road(
-          'a',
-          start,
-          mps: 3,
-          hr: 145,
-          pauses: const [Span(500000, 520000)],
-        ),
+        road('a', start, mps: 3, hr: 145, pauses: const [Span(500000, 520000)]),
         maxHr: 190,
       );
       expect(kms.length, 3);
