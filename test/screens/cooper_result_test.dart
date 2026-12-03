@@ -51,11 +51,22 @@ void main() {
     expect(find.text('First test on your board'), findsOneWidget);
     expect(find.byKey(const ValueKey('pb-chip')), findsNothing);
     expect(find.byKey(const ValueKey('cooper-change')), findsNothing);
+    // The "how hard" panel sits under the number: the rest is a scroll down.
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('pace-strip')),
+      200,
+    );
     expect(find.byKey(const ValueKey('pace-strip')), findsOneWidget);
     expect(find.text('vs typical curve (research-based)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Estimate. Not a medical measurement.'),
+      200,
+    );
     expect(find.text('Estimate. Not a medical measurement.'), findsOneWidget);
     expect(find.textContaining('PEOPLE YOUR AGE'), findsNothing);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('cooper-method')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('cooper-method')));
     await tester.pumpAndSettle();
     expect(find.textContaining("Cooper's 1968 formula"), findsOneWidget);
@@ -93,6 +104,10 @@ void main() {
     );
     // The ghost stays the typical curve until test 3 (curveFor switches
     // after two valid tests).
+    await tester.scrollUntilVisible(
+      find.text('vs typical curve (research-based)'),
+      200,
+    );
     expect(find.text('vs typical curve (research-based)'), findsOneWidget);
     expect(find.text('vs your usual'), findsNothing);
     expect(
