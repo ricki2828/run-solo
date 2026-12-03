@@ -42,7 +42,9 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
           ),
           const SizedBox(height: Space.x4),
           Text(
-            'On a flat, cool day, from your best recent run.',
+            e.vo2Age == null
+                ? 'On a flat, cool day, from your best recent run.'
+                : 'On a flat, cool day.',
             style: RunSoloType.label13.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x12),

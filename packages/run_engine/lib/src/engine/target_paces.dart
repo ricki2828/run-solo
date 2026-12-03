@@ -155,12 +155,12 @@ class TargetPaces {
   }) {
     final hero =
         FitnessHero.of(runs, now: now, names: names, hr: hr) ??
-        FitnessHero.lastKnown(runs, now: now, names: names, hr: hr);
+        FitnessHero.latest(runs, now: now, names: names, hr: hr);
     if (hero == null) return null;
     return fromVdot(
       hero.vo2,
       sourceLine: hero.stale
-          ? '${_sourceLine(hero)} (an older reading)'
+          ? '${_sourceLine(hero)} · ${FitnessHero.ageText(hero.asOf, now)}'
           : _sourceLine(hero),
       adopted: adopted,
       adoptedFrom: adoptedFrom,

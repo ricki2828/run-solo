@@ -84,7 +84,7 @@ void main() {
         hr: const EffortHr(190),
       );
       expect(old, isNotNull);
-      expect(old!.sourceLine, endsWith('(an older reading)'));
+      expect(old!.sourceLine, endsWith(' weeks ago'));
       expect(
         TargetPaces.of(const [], now: now, hr: const EffortHr(190)),
         isNull,
