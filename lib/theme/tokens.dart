@@ -12,7 +12,9 @@ abstract final class NightSession {
   // Ink
   static const Color inkPrimary = Color(0xFFEDEAE3); // Bone
   static const Color inkSecondary = Color(0xFFA5A9B1);
-  static const Color inkMuted = Color(0xFF5F646D); // Concrete
+  // The quiet ink carries real text, so it clears AA (the Ledger spec's
+  // text3). The old Concrete #5F646D was 3.3:1 on the ground.
+  static const Color inkMuted = Color(0xFF8C93A4);
 
   // Accent
   static const Color accentArc = Color(0xFF19E6FF);

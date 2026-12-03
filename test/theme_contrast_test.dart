@@ -152,6 +152,13 @@ void main() {
     }
   });
 
+  test('dark quiet ink is real text: >= 4.5:1 on every dark surface', () {
+    const d = RunSoloTokens.dark;
+    for (final bg in [d.bgBase, d.bgRaised, d.bgSunken]) {
+      expect(_ratio(d.inkMuted, bg), greaterThanOrEqualTo(4.5), reason: '$bg');
+    }
+  });
+
   test('the app theme is dark by default', () {
     expect(runSoloTheme().scaffoldBackgroundColor, RunSoloTokens.dark.bgBase);
     expect(
