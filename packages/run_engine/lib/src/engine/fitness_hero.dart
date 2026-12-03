@@ -136,6 +136,35 @@ class FitnessHero {
     );
   }
 
+  /// The VO2 figure to carry (the race times card, the Home line, the
+  /// server): the most recent qualifying observation, a Cooper test or a hard
+  /// effort, however old; one run's best when it offers several. Not the best
+  /// of a window, so a newer effort always moves it. Null only when none has
+  /// ever qualified.
+  static FitnessHero? latest(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    EventNames names = EventNames.generic,
+    required EffortHr hr,
+  }) {
+    final obs = [
+      for (final o in _observations(runs, names, hr).obs)
+        if (o.date.isBefore(now)) o,
+    ];
+    if (obs.isEmpty) return null;
+    var hero = obs.last;
+    for (final o in obs) {
+      if (o.runId == hero.runId && o.vo2 > hero.vo2) hero = o;
+    }
+    return FitnessHero._(
+      vo2: hero.vo2,
+      asOf: hero.date,
+      sourceLabel: hero.label,
+      runId: hero.runId,
+      stale: now.difference(hero.date).inDays > windowDays,
+    );
+  }
+
   /// "10 weeks ago", "6 months ago": the age label on a [stale] reading.
   static String ageText(DateTime asOf, DateTime now) {
     final days = now.difference(asOf).inDays;

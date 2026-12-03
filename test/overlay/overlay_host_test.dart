@@ -6,6 +6,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/transfer_gateway.dart';
 import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/intervals_icu.dart';
+import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/overlay_flags.dart';
 import 'package:run_solo/state/overlay_host.dart';
 import 'package:run_solo/state/settings.dart';
@@ -293,6 +294,41 @@ void main() {
       await rig.host.syncVo2(null);
       await rig.host.syncVo2(null);
       expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(1));
+    });
+
+    test('a 60-day-old last effort is sent with its own date', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      engine.LiveCandidate cooper(String id, DateTime date, double vo2) =>
+          engine.LiveCandidate(
+            engine.BoardInput(
+              runId: id,
+              date: date,
+              mode: engine.RunMode.cooper,
+              comparisonKey: engine.ComparisonKey.cooper,
+              cooperVo2: vo2,
+            ),
+            engine.RunDerived(
+              bestEfforts: engine.RunBestEfforts(
+                efforts: const {},
+                fromStartSplitsMs: const [],
+                wholeRunM: 2800,
+                wholeRunMs: 720000,
+              ),
+              live: const engine.LiveFigures(kmHr: []),
+            ),
+          );
+      // 26 Jul is 60 days before 24 Sep; the better test five days before
+      // it must not win over the newer one.
+      final live = LiveContextSource.prepared([
+        cooper('best', DateTime(2026, 7, 21, 8), 50),
+        cooper('last', DateTime(2026, 7, 26, 8), 45),
+      ], now: () => DateTime(2026, 9, 24, 10));
+      await rig.host.syncVo2(live.vo2Hero());
+      final put = rig.server.to('PUT', '/v1/overlay/profile').single;
+      expect(jsonDecode(utf8.decode(put.body!)), {
+        'vo2': {'value': 45.0, 'method': 'cooper', 'as_of': '2026-07-26'},
+      });
     });
 
     test('a future date or an impossible value is not sent', () async {

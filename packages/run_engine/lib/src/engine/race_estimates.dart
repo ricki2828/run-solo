@@ -201,9 +201,7 @@ class RaceEstimates {
       );
     }
 
-    final reading =
-        FitnessHero.of(runs, now: now, names: names, hr: hr) ??
-        FitnessHero.lastKnown(runs, now: now, names: names, hr: hr);
+    final reading = FitnessHero.latest(runs, now: now, names: names, hr: hr);
     return RaceEstimates._(
       vo2: reading,
       vo2Age: reading == null || !reading.stale
