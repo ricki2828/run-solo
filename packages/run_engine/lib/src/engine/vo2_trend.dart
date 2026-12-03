@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../import/run_bundle.dart';
 import '../model/run_file.dart';
+import '../model/session_spec.dart';
 import '../model/sidecar.dart';
 import '../run_mode.dart';
 import 'analysis.dart';
@@ -200,11 +201,13 @@ abstract final class Vo2Trend {
   }
 
   /// The run's eligible km: from km 2 (warm-up off), mean heart rate
-  /// [hrFrom] to [hrTo] of [maxHr], no pause or gap, at true pace.
+  /// [hrFrom] to [hrTo] of [maxHr], no pause or gap, at true pace. [goal] is
+  /// a goal run's one step: km past it are cool-down and left out.
   static List<TrendKm> eligibleKm(
     RunFile run, {
     required double maxHr,
     double? slowdown,
+    SessionStep? goal,
   }) {
     final s = run.samples;
     if (s.length < 2) return const [];
@@ -225,9 +228,16 @@ abstract final class Vo2Trend {
       marks.add((a.tMs + (b.tMs - a.tMs) * f).round());
     }
     final stops = [...run.pauses, ...run.gaps];
+    final endMs = goal?.target == TargetKind.time ? goal!.value * 1000 : null;
+    final wholeKm = goal?.target == TargetKind.distance
+        ? goal!.value ~/ 1000
+        : null;
     final out = <TrendKm>[];
     for (var k = 1; k < marks.length; k++) {
       final t0 = marks[k - 1], t1 = marks[k];
+      // marks[k] ends km k + 1.
+      if (wholeKm != null && k + 1 > wholeKm) break;
+      if (endMs != null && t1 > endMs) break;
       if (t1 <= t0 || stops.any((p) => p.t0Ms < t1 && p.t1Ms > t0)) continue;
       var n = 0, withHr = 0, sum = 0;
       for (final x in trace.between(t0, t1)) {
@@ -332,8 +342,9 @@ class Vo2Backtest {
       candidates.add(_candidate(run, a, offset));
       if (run.onTreadmill) {
         skip('treadmill');
-      } else if (a.mode != RunMode.free) {
-        skip('not a free road run (${a.mode.name})');
+      } else if (a.mode != RunMode.free && !_isGoal(a)) {
+        // A goal run is continuous running, stored under the intervals mode.
+        skip('not a free or goal road run (${a.mode.name})');
       } else if (a.indoor || a.noisy) {
         skip('GPS too weak');
       } else if (RunTimes.movingMs(run) < Vo2Trend.minRunMs) {
@@ -345,6 +356,7 @@ class Vo2Backtest {
           run,
           maxHr: maxHr.toDouble(),
           slowdown: a.weather?.heat?.fraction,
+          goal: _isGoal(a) ? a.session!.workSteps.single : null,
         );
         if (kms.isEmpty) {
           skip('no km at 65-85% of max HR after the first');
@@ -375,6 +387,11 @@ class Vo2Backtest {
       maxHr: maxHr.toDouble(),
     );
   }
+
+  static bool _isGoal(RunAnalysis a) =>
+      a.mode == RunMode.intervals &&
+      a.session?.isGoal == true &&
+      a.session!.workSteps.length == 1;
 
   static TrendWeek _week(
     DateTime date,

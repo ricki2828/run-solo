@@ -126,6 +126,15 @@ void main() {
       expect(kms.length, 3);
     });
 
+    test('a goal run stops counting at its goal', () {
+      final run = road('a', start, mps: 3, hr: 145);
+      List<TrendKm> to(SessionStep goal) =>
+          Vo2Trend.eligibleKm(run, maxHr: 190, goal: goal);
+      // 3 km goal: km 2 and 3. 12 minutes at 3 m/s is 2.16 km: km 2 only.
+      expect(to(const SessionStep.workDistance(3000, rep: 1)).length, 2);
+      expect(to(const SessionStep.work(12 * 60, rep: 1)).length, 1);
+    });
+
     test('heat is taken out', () {
       final kms = Vo2Trend.eligibleKm(
         road('a', start, mps: 3, hr: 145),
