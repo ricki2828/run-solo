@@ -68,6 +68,8 @@ class RaceEstimates {
   static const String longWhyNot =
       'Needs a run of 10 km or more in the last 6 weeks.';
 
+  static const String neverLongWhyNot = 'Needs a run of 10 km or more.';
+
   /// The effort gate left out every run that would have given a time.
   static const String easyShortWhyNot =
       'Easy runs do not count. Needs a hard effort of 3 km or more in the '
@@ -209,7 +211,15 @@ class RaceEstimates {
       if (row.hasTime || reading == null) return row;
       if (row.metres > PredictionTarget.k10.metres &&
           !inputs.any((i) => i.distanceM >= longInputM)) {
-        return row;
+        // Short distances carry an old reading, so "3 km in 6 weeks" would
+        // be wrong here: what is missing is a long run, ever.
+        return row.whyNot != shortWhyNot
+            ? row
+            : RaceEstimateRow._(
+                label: row.label,
+                metres: row.metres,
+                whyNot: neverLongWhyNot,
+              );
       }
       final seconds = reading.raceSeconds(row.metres);
       if (seconds == null) return row;

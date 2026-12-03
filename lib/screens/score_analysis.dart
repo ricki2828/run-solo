@@ -233,8 +233,9 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
               ),
               const SizedBox(height: Space.x8),
               Text(
-                'Based on your best qualifying run in the last 42 days. '
-                'Each one compares with a different group.',
+                'Based on your best qualifying run in the last 42 days, or '
+                'an older one marked rough. Each one compares with a '
+                'different group.',
                 style: RunSoloType.body15.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(height: Space.x24),
