@@ -270,6 +270,7 @@ class TrendWeek {
     this.baseTo,
     this.recentFrom,
     this.result,
+    this.rolling,
   });
 
   final DateTime date;
@@ -285,8 +286,14 @@ class TrendWeek {
   /// Never before [baseTo]: a run is in one period only.
   final DateTime? recentFrom;
 
-  /// Null while the recent period has not started.
+  /// Since the last test or hard effort. Null while the recent period has not
+  /// started.
   final TrendResult? result;
+
+  /// The other mode: the last 42 days against the 42 before, whatever the
+  /// hard efforts. Null only before the first test or hard effort (the points
+  /// need a measured VO2).
+  final TrendResult? rolling;
 }
 
 /// The weekly replay over an exported history.
@@ -417,8 +424,15 @@ class Vo2Backtest {
       for (final r in eligible)
         if (!r.date.isBefore(from) && r.date.isBefore(to)) r,
     ];
+    final mid = date.subtract(period);
     return TrendWeek(
       date: date,
+      rolling: Vo2Trend.compare(
+        between(mid.subtract(period), mid),
+        // Up to and including [date].
+        between(mid, date.add(const Duration(seconds: 1))),
+        vo2: hero.vo2,
+      ),
       vo2: hero.vo2,
       source: hero.sourceLabel,
       baseFrom: baseFrom,
@@ -487,14 +501,40 @@ class Vo2Backtest {
     return '$n ${n == 1 ? 'point' : 'points'}';
   }
 
-  /// The plain-text report: whole numbers only.
+  static const int _column = 30;
+
+  static String _row(String label, String since, String rolling) =>
+      '  ${label.padRight(10)}${since.padRight(_column)}| $rolling';
+
+  static String _period(DateTime from, DateTime to, int runs, int km) =>
+      '${_day(from)}-${_day(to)}, ${runs}r ${km}km';
+
+  static String _change(TrendResult? r) {
+    final change = r?.change;
+    return change == null
+        ? '-'
+        : '${_signed(change)} (${_signed(r!.low!)} to ${_signed(r.high!)})';
+  }
+
+  static String _said(TrendResult? r) => switch (r?.verdict) {
+    TrendVerdict.up => 'up about ${_points(r!.change!)}',
+    TrendVerdict.down => 'down about ${_points(r!.change!)}',
+    TrendVerdict.steady => 'holding steady',
+    TrendVerdict.notEnough || null => 'nothing to say',
+  };
+
+  /// The plain-text report, both modes side by side: whole numbers only.
   String report() {
     final out = StringBuffer()
       ..writeln('VO2 trend backtest (max HR ${maxHr.round()})')
-      ..writeln('Runs read: $runs. Runs with eligible km: $used.');
+      ..writeln('Runs read: $runs. Runs with eligible km: $used.')
+      ..writeln('A = since the last test or hard effort.')
+      ..writeln('B = the last 42 days against the 42 before.')
+      ..writeln('Change is VO2 points with its 80% range.');
     for (final e in leftOut.entries) {
       out.writeln('  left out, ${e.key}: ${e.value}');
     }
+    const period = Duration(days: Vo2Trend.periodDays);
     for (final w in weeks) {
       out
         ..writeln()
@@ -508,42 +548,41 @@ class Vo2Backtest {
         '  Last measured: VO2 ${vo2.round()}, ${w.source} on '
         '${_day(w.baseFrom!)}',
       );
-      final r = w.result;
-      if (r == null) {
-        out.writeln(
-          '  Nothing to say: still inside the ${Vo2Trend.periodDays} days '
-          'of that baseline.',
-        );
-        continue;
-      }
+      final a = w.result, b = w.rolling!;
+      final mid = w.date.subtract(period);
       out
+        ..writeln(_row('', 'A', 'B'))
         ..writeln(
-          '  Baseline ${_day(w.baseFrom!)} to ${_day(w.baseTo!)}: '
-          '${r.baseRuns} runs, ${r.baseKm} km',
+          _row(
+            'Baseline',
+            a == null
+                ? '${_day(w.baseFrom!)}-${_day(w.baseTo!)}'
+                : _period(w.baseFrom!, w.baseTo!, a.baseRuns, a.baseKm),
+            _period(mid.subtract(period), mid, b.baseRuns, b.baseKm),
+          ),
         )
         ..writeln(
-          '  Recent ${_day(w.recentFrom!)} to ${_day(w.date)}: '
-          '${r.recentRuns} runs, ${r.recentKm} km',
-        );
-      final change = r.change;
-      if (change == null) {
-        out.writeln('  Nothing to say: ${r.reason}.');
-        continue;
-      }
-      out.writeln(
-        '  Change ${_signed(change)} VO2 points, 80% range '
-        '${_signed(r.low!)} to ${_signed(r.high!)}',
-      );
-      final said = switch (r.verdict) {
-        TrendVerdict.up => 'up about ${_points(change)}',
-        TrendVerdict.down => 'down about ${_points(change)}',
-        _ => 'holding steady',
-      };
-      out.writeln('  Verdict: $said');
-      if (r.slowerWithHr) {
-        out.writeln(
-          '  Caution: pace got slower as heart rate rose in these km.',
-        );
+          _row(
+            'Recent',
+            a == null
+                ? 'not started'
+                : _period(w.recentFrom!, w.date, a.recentRuns, a.recentKm),
+            _period(mid, w.date, b.recentRuns, b.recentKm),
+          ),
+        )
+        ..writeln(_row('Change', _change(a), _change(b)))
+        ..writeln(_row('Verdict', _said(a), _said(b)));
+      final whyA = a == null
+          ? 'still inside the ${Vo2Trend.periodDays} days of that baseline'
+          : a.reason;
+      if (whyA != null) out.writeln('  A: $whyA.');
+      if (b.reason != null) out.writeln('  B: ${b.reason}.');
+      for (final (name, r) in [('A', a), ('B', b)]) {
+        if (r != null && r.slowerWithHr) {
+          out.writeln(
+            '  $name caution: pace got slower as heart rate rose in these km.',
+          );
+        }
       }
     }
     return out.toString();

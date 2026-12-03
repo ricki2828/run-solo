@@ -181,14 +181,24 @@ void main() {
       expect(report.used, 8);
     });
 
+    test('the rolling mode compares the last 42 days with the 42 before', () {
+      final last = report.weeks.last;
+      // Day 80: before = days 0 to 37 (the hard run gives no eligible km),
+      // recent = days 38 to 80.
+      expect(last.rolling!.baseRuns, 4);
+      expect(last.rolling!.recentRuns, 4);
+      expect(last.rolling!.verdict, TrendVerdict.up);
+    });
+
     test('says nothing inside the baseline', () {
       expect(report.weeks.first.result, isNull);
     });
 
     test('reads as plain text with no decimals', () {
       final text = report.report();
-      expect(text, contains('Verdict: up about'));
+      expect(text, contains(RegExp(r'Verdict +up about')));
       expect(text, contains('80% range'));
+      expect(text, contains('| up about'));
       expect(text, contains('still inside the 42 days'));
       expect(text, isNot(matches(RegExp(r'\d\.\d'))));
     });
