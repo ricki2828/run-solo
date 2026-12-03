@@ -395,6 +395,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required engine.HomeEstimates? estimates,
     required AppSettings settings,
     required int? age,
+    engine.IdentityLane? better,
   }) {
     RunSummary? last;
     for (final r in data?.runs ?? const <RunSummary>[]) {
@@ -403,7 +404,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final lanes = data == null || data.failed
         ? null
-        : _lanePage(data.scores, settings.profileSex, age);
+        : _lanePage(data.scores, settings.profileSex, age, better);
     final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
     return [
       HeroPage(
@@ -443,9 +444,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Map<engine.IdentityLane, engine.IdentityScore> scores,
     ProfileSex sex,
     int? age,
+    engine.IdentityLane? better,
   ) {
     final ranked = <(engine.IdentityLane, int)>[];
-    engine.IdentityLane? locked;
+    // The lane "How to get better" is about, when it is still locked: the
+    // two must not name different next unlocks.
+    engine.IdentityLane? locked = better != null && scores[better] == null
+        ? better
+        : null;
     for (final lane in engine.IdentityLane.values) {
       final s = scores[lane];
       if (s == null) {
@@ -639,6 +645,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 estimates: estimates.data,
                                 settings: settings,
                                 age: age,
+                                better: rec?.lane,
                               ),
                               footer: _HeroFooter(
                                 // Why Start says "Easy run", beside it; the
