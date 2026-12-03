@@ -82,8 +82,7 @@ class FreeModeTest {
         assertTrue(path != null)
         val m = app.runsolo.core.run.RunFile.readJson(fs.readBytes(path!!))
         assertEquals("free", m["mode"])
-        assertEquals(10L, m["schema"]) // the audio state noted at Start is a voice row
-        assertTrue((m["voice"] as List<*>).isNotEmpty())
+        assertEquals(7L, m["schema"]) // no sensors or cues attached: no voice rows
         assertEquals(1, (m["laps"] as List<*>).size)
     }
 
