@@ -42,7 +42,9 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
           ),
           const SizedBox(height: Space.x4),
           Text(
-            'On a flat, cool day, from your best recent run.',
+            e.vo2Age == null
+                ? 'On a flat, cool day, from your best recent run.'
+                : 'On a flat, cool day.',
             style: RunSoloType.label13.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x12),
@@ -76,9 +78,15 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
             ),
             Text(
               'From your ${vo2.sourceLabel} on ${vo2.asOf.day} '
-              '${_months[vo2.asOf.month - 1]}',
+              '${_months[vo2.asOf.month - 1]}'
+              '${e.vo2Age == null ? '' : ' · ${e.vo2Age}'}',
               style: RunSoloType.label13.copyWith(color: t.inkSecondary),
             ),
+            if (e.aerobicNote case final note?)
+              Text(
+                note,
+                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+              ),
           ],
           const SizedBox(height: Space.x8),
           InkWell(

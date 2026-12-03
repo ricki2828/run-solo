@@ -10,7 +10,9 @@ import 'trail_verdict.dart';
 /// Stable identity readings built from verified run evidence, never a verdict.
 /// A score is only shown when its lane has an eligible observation. We use
 /// the strongest effort in a rolling six-week window, not the latest run;
-/// ordinary easy days cannot abruptly lower an identity score.
+/// ordinary easy days cannot abruptly lower an identity score. With nothing
+/// in the window the last reading is kept and marked [IdentityScore.stale]:
+/// a lane is empty only when it has never had qualifying evidence.
 enum IdentityLane { aerobic, speed, mid, long }
 
 class IdentityScore {
@@ -25,7 +27,26 @@ class IdentityScore {
     this.changeVs6Weeks,
     this.priorVdot,
     this.priorSource,
+    this.stale = false,
+    this.uncertaintyPct = 0,
   });
+
+  /// How far the true figure may now sit from a [stale] reading, plus or
+  /// minus: [pctPerWeek] for each week (or part) past the six-week window, up
+  /// to [maxPct]. 0 for a fresh reading.
+  final int uncertaintyPct;
+  static const int pctPerWeek = 2;
+  static const int maxPct = 20;
+
+  static int uncertaintyAt(DateTime measured, DateTime now) {
+    final past = now.difference(measured).inDays - IdentityScores.window.inDays;
+    final weeks = past <= 0 ? 1 : (past + 6) ~/ 7;
+    return (weeks * pctPerWeek).clamp(pctPerWeek, maxPct);
+  }
+
+  /// Nothing qualified in the last six weeks: this is an older reading, to be
+  /// shown as rough.
+  final bool stale;
 
   final IdentityLane lane;
   final int score;
@@ -61,7 +82,8 @@ abstract final class IdentityScores {
   }) {
     final out = <IdentityLane, IdentityScore>{};
     final all = runs.toList();
-    final aerobic = hero ?? FitnessHero.of(all, now: now, hr: hr);
+    final fresh = hero ?? FitnessHero.of(all, now: now, hr: hr);
+    final aerobic = fresh ?? FitnessHero.latest(all, now: now, hr: hr);
     if (aerobic != null) {
       out[IdentityLane.aerobic] = IdentityScore(
         lane: IdentityLane.aerobic,
@@ -79,6 +101,10 @@ abstract final class IdentityScores {
         date: aerobic.asOf,
         source: aerobic.sourceLabel,
         boardKey: aerobic.sourceLabel == 'Cooper test' ? 'cooper' : null,
+        stale: fresh == null,
+        uncertaintyPct: fresh == null
+            ? IdentityScore.uncertaintyAt(aerobic.asOf, now)
+            : 0,
       );
     }
     for (final lane in [
@@ -210,9 +236,20 @@ abstract final class IdentityScores {
         return winner;
       }
 
-      final current = best(now.subtract(window), now);
+      var current = best(now.subtract(window), now);
+      final stale = current == null;
+      if (current == null) {
+        DateTime? last;
+        for (final e in obs) {
+          if (!e.date.isBefore(now)) continue;
+          if (last == null || e.date.isAfter(last)) last = e.date;
+        }
+        if (last != null) current = best(last.subtract(window), now);
+      }
       if (current == null) continue;
-      final prior = best(now.subtract(window * 2), now.subtract(window));
+      final prior = stale
+          ? null
+          : best(now.subtract(window * 2), now.subtract(window));
       out[lane] = IdentityScore(
         lane: lane,
         score: displayScore(current.vdot),
@@ -226,6 +263,10 @@ abstract final class IdentityScores {
         date: current.date,
         source: current.source,
         boardKey: current.boardKey,
+        stale: stale,
+        uncertaintyPct: stale
+            ? IdentityScore.uncertaintyAt(current.date, now)
+            : 0,
       );
     }
     return out;

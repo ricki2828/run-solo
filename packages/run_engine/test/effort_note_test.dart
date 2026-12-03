@@ -200,6 +200,11 @@ void main() {
       names: const EventNames(parkrun: 'parkrun'),
       hr: const EffortHr(190),
     );
-    expect(stale.message, startsWith("Your 5K on 20 Oct didn't count: "));
+    // Nothing recent: times from the latest reading, the note under them.
+    expect(stale.rows, isNotEmpty);
+    expect(
+      stale.sourceLines.last,
+      "Your 5K on 20 Oct didn't count: paused at 3.2 km.",
+    );
   });
 }

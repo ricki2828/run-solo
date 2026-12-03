@@ -197,4 +197,46 @@ void main() {
       matchesGoldenFile('goldens/home_b_lane_chips_360.png'),
     );
   });
+
+  // Old readings only: the number stays, with its range and date.
+  testWidgets('Home B rough lanes', (tester) async {
+    engine.IdentityScore old(engine.IdentityLane lane) => engine.IdentityScore(
+      lane: lane,
+      score: 60,
+      vdot: 44,
+      runId: lane.name,
+      date: testNow.subtract(const Duration(days: 67)),
+      source: '4x4',
+      boardKey: null,
+      stale: true,
+      uncertaintyPct: 8,
+    );
+    await pumpApp(
+      tester,
+      fakeServices(),
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: HomeLaneBlocks(
+            scores: {
+              engine.IdentityLane.aerobic: old(engine.IdentityLane.aerobic),
+              engine.IdentityLane.speed: old(engine.IdentityLane.speed),
+            },
+            profileSex: ProfileSex.male,
+            age: 44,
+            onOpen: () {},
+            onUnlock: (_) {},
+          ),
+        ),
+      ),
+    );
+    tester.view.physicalSize = const Size(1080, 720);
+    await pumpTimes(tester, 4);
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('as of'), findsNWidgets(2));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/home_b_lane_rough_360.png'),
+    );
+  });
 }

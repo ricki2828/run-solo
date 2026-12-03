@@ -77,15 +77,14 @@ void main() {
       expect(t.sourceLine, startsWith('From your 5K on '));
     });
 
-    test('no runs in 6 weeks, no targets', () {
-      expect(
-        TargetPaces.of(
-          [road('a', 60, 1500)],
-          now: now,
-          hr: const EffortHr(190),
-        ),
-        isNull,
+    test('an old run keeps targets, said to be older; none ever, none', () {
+      final old = TargetPaces.of(
+        [road('a', 60, 1500)],
+        now: now,
+        hr: const EffortHr(190),
       );
+      expect(old, isNotNull);
+      expect(old!.sourceLine, endsWith(' weeks ago'));
       expect(
         TargetPaces.of(const [], now: now, hr: const EffortHr(190)),
         isNull,

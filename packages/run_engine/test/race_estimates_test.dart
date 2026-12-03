@@ -54,6 +54,74 @@ void main() {
     expect(r.homeLine, isNull);
   });
 
+  test('no effort in 42 days: times and paces come from the latest one', () {
+    LiveCandidate cooper(String id, int days, double vo2) => LiveCandidate(
+      BoardInput(
+        runId: id,
+        date: daysAgo(days).toUtc(),
+        mode: RunMode.cooper,
+        comparisonKey: ComparisonKey.cooper,
+        cooperVo2: vo2,
+      ),
+      const RunDerived(
+        bestEfforts: RunBestEfforts(
+          efforts: {},
+          fromStartSplitsMs: [],
+          wholeRunM: 2800,
+          wholeRunMs: 720000,
+        ),
+        live: LiveFigures(kmHr: []),
+      ),
+    );
+    final history = [cooper('best', 65, 50), cooper('last', 60, 45)];
+    const hr = EffortHr(190);
+    final r = RaceEstimates.of(history, now: now, hr: hr);
+    expect(r.row('5K').time, isNotNull);
+    expect(r.row('5K').source, endsWith(', 8 weeks ago'));
+    expect(r.row('10K').hasTime, isTrue);
+    expect(r.row('Half').hasTime, isFalse, reason: 'never ran 10 km');
+    expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
+    expect(r.vo2?.runId, 'last');
+    final paces = TargetPaces.of(history, now: now, hr: hr)!;
+    expect(paces.vdot, 45);
+    expect(paces.sourceLine, endsWith('8 weeks ago'));
+  });
+
+  test('AEROBIC and the VO2 card: same when old, a line when they differ', () {
+    LiveCandidate cooper(String id, int days, double vo2) => LiveCandidate(
+      BoardInput(
+        runId: id,
+        date: daysAgo(days).toUtc(),
+        mode: RunMode.cooper,
+        comparisonKey: ComparisonKey.cooper,
+        cooperVo2: vo2,
+      ),
+      const RunDerived(
+        bestEfforts: RunBestEfforts(
+          efforts: {},
+          fromStartSplitsMs: [],
+          wholeRunM: 2800,
+          wholeRunMs: 720000,
+        ),
+        live: LiveFigures(kmHr: []),
+      ),
+    );
+    const hr = EffortHr(190);
+    final old = [cooper('best', 65, 50), cooper('last', 60, 45)];
+    final stale = IdentityScores.of(old, now: now, hr: hr);
+    final card = RaceEstimates.of(old, now: now, hr: hr);
+    expect(stale[IdentityLane.aerobic]!.vdot, 45);
+    expect(card.vo2!.vo2, 45);
+    expect(card.aerobicNote, isNull);
+
+    final recent = [cooper('best', 10, 50), cooper('last', 5, 45)];
+    final fresh = IdentityScores.of(recent, now: now, hr: hr);
+    final both = RaceEstimates.of(recent, now: now, hr: hr);
+    expect(fresh[IdentityLane.aerobic]!.vdot, 50);
+    expect(both.vo2!.vo2, 45);
+    expect(both.aerobicNote, RaceEstimates.aerobicBestLine);
+  });
+
   test('a 5K gives 5K and 10K, says why there is no half or marathon', () {
     final r = RaceEstimates.of([fiveK], now: now, hr: const EffortHr(190));
     expect(r.row('5K').time, '24:30');
@@ -81,10 +149,18 @@ void main() {
     expect(r.homeLine, contains('Marathon '));
   });
 
-  test('a stale long run does not count', () {
+  // Replaced on purpose (3-Dec): an old long run used to leave half and
+  // marathon blank. Once earned they now come from the latest reading.
+  test('a stale long run still unlocks half and marathon', () {
     final old = run('o', days: 60, wholeM: 15000, wholeMs: 4500 * 1000);
-    final r = RaceEstimates.of([fiveK, old], now: now, hr: const EffortHr(190));
-    expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
+    const hr = EffortHr(190);
+    final withRecent = RaceEstimates.of([fiveK, old], now: now, hr: hr);
+    expect(withRecent.row('Half').hasTime, isTrue);
+    expect(withRecent.row('Marathon').hasTime, isTrue);
+    expect(withRecent.row('Half').source, startsWith('From your 5K on '));
+    final alone = RaceEstimates.of([old], now: now, hr: hr);
+    expect(alone.row('Half').hasTime, isTrue);
+    expect(alone.row('Half').source, endsWith(', 8 weeks ago'));
   });
 
   test('the method is in the detail view and says it is an estimate', () {

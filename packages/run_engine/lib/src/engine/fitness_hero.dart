@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../model/session_spec.dart';
+import 'block_plan.dart';
 import 'run_identity.dart';
 import 'effort_gate.dart';
 import 'event_names.dart';
@@ -38,7 +39,11 @@ class FitnessHero {
     required this.runId,
     this.deltaVs6wks,
     this.spark = const [],
+    this.stale = false,
   });
+
+  /// From [latest]: older than the window.
+  final bool stale;
 
   /// The headline estimate, ml/kg/min, one decimal when shown.
   final double vo2;
@@ -100,6 +105,61 @@ class FitnessHero {
             o.vo2,
       ],
     );
+  }
+
+  /// The VO2 figure to carry (the race times card, the Home line, the
+  /// server): the most recent qualifying observation, a Cooper test or a hard
+  /// effort, however old; one run's best when it offers several. Not the best
+  /// of a window, so a newer effort always moves it. Null only when none has
+  /// ever qualified.
+  static FitnessHero? latest(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    EventNames names = EventNames.generic,
+    required EffortHr hr,
+  }) {
+    final obs = [
+      for (final o in _observations(runs, names, hr).obs)
+        if (o.date.isBefore(now)) o,
+    ];
+    if (obs.isEmpty) return null;
+    var hero = obs.last;
+    for (final o in obs) {
+      if (o.runId == hero.runId && o.vo2 > hero.vo2) hero = o;
+    }
+    return FitnessHero._(
+      vo2: hero.vo2,
+      asOf: hero.date,
+      sourceLabel: hero.label,
+      runId: hero.runId,
+      // The same edge [of] uses: stale means [of] would not see it.
+      stale: hero.date.isBefore(now.subtract(const Duration(days: windowDays))),
+    );
+  }
+
+  /// Race-equivalent seconds over [metres] for this figure, or null when the
+  /// pace tables cannot place it.
+  double? raceSeconds(double metres) {
+    final pace = BlockPaces.race(vo2, metres);
+    return pace == null ? null : pace * metres / 1000;
+  }
+
+  /// "Cooper test on 27 Sep, 9 weeks ago": where a carried target or time
+  /// comes from. No age while the reading is still fresh.
+  String carriedFrom(DateTime now) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '$sourceLabel on ${asOf.day} ${months[asOf.month - 1]}'
+        '${stale ? ', ${ageText(asOf, now)}' : ''}';
+  }
+
+  /// "10 weeks ago", "6 months ago": the age label on a [stale] reading.
+  static String ageText(DateTime asOf, DateTime now) {
+    final days = now.difference(asOf).inDays;
+    if (days < 182) return '${days ~/ 7} weeks ago';
+    return '${days ~/ 30} months ago';
   }
 
   static _Obs? _best(List<_Obs> obs, DateTime from, DateTime to) {

@@ -318,28 +318,16 @@ class OverlayHost extends ChangeNotifier {
     return s.substring(0, end);
   }
 
-  /// `vo2` from [engine.FitnessHero], when it changed.
+  /// `vo2` from [engine.FitnessHero], when it changed. No figure (none yet,
+  /// or history not read) sends nothing: it must never clear the server's
+  /// copy (see [sendVo2] for the one case that does, to replace it).
   Future<void> syncVo2(engine.FitnessHero? hero) async {
-    if (hero != null) {
-      return sendVo2(
-        vo2: hero.vo2,
-        sourceLabel: hero.sourceLabel,
-        asOf: hero.asOf,
-      );
-    }
-    // No estimate any more: clear the server's copy once (`null` deletes it).
-    if (!on) return;
-    String? sent;
-    try {
-      sent = await companion.store.read(vo2SentName);
-    } catch (_) {}
-    if (sent == null) return;
-    final o = await overlay.client.putProfile({'vo2': null});
-    if (o == OverlayOutcome.ok) {
-      await companion.store.delete(vo2SentName);
-    } else if (o == OverlayOutcome.off) {
-      await overlay.markServerOff();
-    }
+    if (hero == null) return;
+    return sendVo2(
+      vo2: hero.vo2,
+      sourceLabel: hero.sourceLabel,
+      asOf: hero.asOf,
+    );
   }
 
   /// Sends the VO2 estimate when its value, method or date changed. The
@@ -361,6 +349,17 @@ class OverlayHost extends ChangeNotifier {
       sent = await companion.store.read(vo2SentName);
     } catch (_) {}
     if (sent == key) return;
+    // The server ignores an as_of older than the one it holds, so a reading
+    // that moved back (run deleted or re-judged), or with no record of what
+    // it holds (relink, reinstall), clears it first. A null is only ever
+    // sent ahead of a value.
+    final sentDay = sent?.split('|').last;
+    if (sentDay == null || dayKey(day).compareTo(sentDay) < 0) {
+      final cleared = await overlay.client.putProfile({'vo2': null});
+      if (cleared == OverlayOutcome.off) await overlay.markServerOff();
+      if (cleared != OverlayOutcome.ok) return;
+      await companion.store.delete(vo2SentName);
+    }
     final o = await overlay.client.putProfile({
       'vo2': {'value': value, 'method': method, 'as_of': dayKey(day)},
     });

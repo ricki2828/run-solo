@@ -52,7 +52,22 @@ class RaceEstimateRow {
 /// exponents the Goal target uses beyond 10 km ([GoalTarget.exponentsFor]),
 /// so the three screens never disagree. VO2 is the fitness hero's.
 class RaceEstimates {
-  const RaceEstimates._({required this.rows, this.vo2});
+  const RaceEstimates._({
+    required this.rows,
+    this.vo2,
+    this.vo2Age,
+    this.aerobicNote,
+  });
+
+  /// Set when [vo2] is not the figure the AEROBIC score is built on (the
+  /// best of the window against the latest reading).
+  final String? aerobicNote;
+
+  static const String aerobicBestLine =
+      'Aerobic uses your best run in the last 6 weeks.';
+
+  /// The age of a [vo2] older than the window ("10 weeks ago"), else null.
+  final String? vo2Age;
 
   final List<RaceEstimateRow> rows;
   final FitnessHero? vo2;
@@ -62,16 +77,14 @@ class RaceEstimates {
 
   static const String shortWhyNot =
       'Needs a run of 3 km or more in the last 6 weeks.';
-  static const String longWhyNot =
-      'Needs a run of 10 km or more in the last 6 weeks.';
+  static const String longWhyNot = 'Needs a run of 10 km or more.';
 
   /// The effort gate left out every run that would have given a time.
   static const String easyShortWhyNot =
       'Easy runs do not count. Needs a hard effort of 3 km or more in the '
       'last 6 weeks.';
   static const String easyLongWhyNot =
-      'Easy runs do not count. Needs a hard effort of 10 km or more in the '
-      'last 6 weeks.';
+      'Easy runs do not count. Needs a hard effort of 10 km or more.';
 
   /// The method, shown in the detail view only (research-based wording).
   static const List<String> method = [
@@ -79,9 +92,10 @@ class RaceEstimates {
         'taken to true pace: hills and heat out, so they are for a flat, cool '
         'day. The Riegel formula stretches that run to each distance, and the '
         'range covers how differently runners fade.',
-    'Half and marathon need a run of 10 km or more in that window. The '
-        'marathon is the least reliable: most people fade more than the '
-        'formula allows.',
+    'Half and marathon need a run of 10 km or more, at any age. With '
+        'nothing recent, times come from your latest qualifying run and say '
+        'how old it is. The marathon is the least reliable: most people fade '
+        'more than the formula allows.',
     'VO2 max is an estimate from the same runs with the Daniels-Gilbert '
         'formula, and a 12-minute test counts when it is your best. Easy runs '
         'do not count: a run needs a hard heart rate, or a pace close to a '
@@ -198,14 +212,51 @@ class RaceEstimates {
       );
     }
 
+    final reading = FitnessHero.latest(runs, now: now, names: names, hr: hr);
+    // No time from the window: the latest reading still gives one (race
+    // equivalence), labelled with where it came from. Half and marathon only
+    // for a runner who has run long enough at some point.
+    RaceEstimateRow carried(RaceEstimateRow row) {
+      if (row.hasTime || reading == null) return row;
+      if (row.metres > PredictionTarget.k10.metres &&
+          !inputs.any((i) => i.distanceM >= longInputM)) {
+        // A long run unlocks these at any age, so "in the last 6 weeks"
+        // would be wrong: what is missing is a long run, ever.
+        return RaceEstimateRow._(
+          label: row.label,
+          metres: row.metres,
+          whyNot: row.whyNot == easyLongWhyNot ? easyLongWhyNot : longWhyNot,
+        );
+      }
+      final seconds = reading.raceSeconds(row.metres);
+      if (seconds == null) return row;
+      return RaceEstimateRow._(
+        label: row.label,
+        metres: row.metres,
+        seconds: seconds,
+        time: Prediction.clock(seconds),
+        source: 'From your ${reading.carriedFrom(now)}',
+      );
+    }
+
+    final best = FitnessHero.of(runs, now: now, names: names, hr: hr);
     return RaceEstimates._(
+      vo2: reading,
+      aerobicNote:
+          best == null ||
+              reading == null ||
+              (best.vo2 - reading.vo2).abs() < 0.05
+          ? null
+          : aerobicBestLine,
+      vo2Age: reading == null || !reading.stale
+          ? null
+          : FitnessHero.ageText(reading.asOf, now),
       rows: [
-        short(PredictionTarget.k5, '5K'),
-        short(PredictionTarget.k10, '10K'),
-        long('Half', _halfM),
-        long('Marathon', _marathonM),
+        carried(short(PredictionTarget.k5, '5K')),
+        carried(short(PredictionTarget.k10, '10K')),
+        carried(long('Half', _halfM)),
+        carried(long('Marathon', _marathonM)),
       ],
-      vo2: FitnessHero.of(runs, now: now, names: names, hr: hr),
     );
   }
 
@@ -215,8 +266,9 @@ class RaceEstimates {
   RaceEstimateRow row(String label) => rows.firstWhere((r) => r.label == label);
 
   /// "VO2 max 47.3", with how it was set.
-  String? get vo2Text =>
-      vo2 == null ? null : 'VO2 max ${vo2!.vo2.toStringAsFixed(1)}';
+  String? get vo2Text => vo2 == null
+      ? null
+      : 'VO2 max ${vo2!.vo2.toStringAsFixed(1)}${vo2!.stale ? ' (rough)' : ''}';
 
   /// The Home line: only what the Home table does not already show (the
   /// half and marathon when there is a long enough run, and VO2), or null
@@ -226,7 +278,10 @@ class RaceEstimates {
       for (final r in rows)
         if (r.hasTime && (r.label == 'Half' || r.label == 'Marathon'))
           '${r.label} ${r.time}',
-      ?(vo2 == null ? null : 'VO2 ${vo2!.vo2.round()}'),
+      ?(vo2 == null
+          ? null
+          : 'VO2 ${vo2!.vo2.round()}'
+                '${vo2Age == null ? '' : ' (${vo2Age!})'}'),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }

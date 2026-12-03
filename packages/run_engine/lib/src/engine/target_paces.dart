@@ -153,11 +153,15 @@ class TargetPaces {
     Map<PaceIntensity, double> adoptedFrom = const {},
     required EffortHr hr,
   }) {
-    final hero = FitnessHero.of(runs, now: now, names: names, hr: hr);
+    final hero =
+        FitnessHero.of(runs, now: now, names: names, hr: hr) ??
+        FitnessHero.latest(runs, now: now, names: names, hr: hr);
     if (hero == null) return null;
     return fromVdot(
       hero.vo2,
-      sourceLine: _sourceLine(hero),
+      sourceLine: hero.stale
+          ? '${_sourceLine(hero)} · ${FitnessHero.ageText(hero.asOf, now)}'
+          : _sourceLine(hero),
       adopted: adopted,
       adoptedFrom: adoptedFrom,
     );

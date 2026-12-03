@@ -6,6 +6,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/transfer_gateway.dart';
 import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/intervals_icu.dart';
+import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/overlay_flags.dart';
 import 'package:run_solo/state/overlay_host.dart';
 import 'package:run_solo/state/settings.dart';
@@ -265,8 +266,10 @@ void main() {
         asOf: DateTime(2026, 9, 20),
       );
       final puts = rig.server.to('PUT', '/v1/overlay/profile');
-      expect(puts, hasLength(1));
-      final body = jsonDecode(utf8.decode(puts.single.body!)) as Map;
+      // No record yet: a clear, then the value.
+      expect(puts, hasLength(2));
+      expect(jsonDecode(utf8.decode(puts.first.body!)), {'vo2': null});
+      final body = jsonDecode(utf8.decode(puts.last.body!)) as Map;
       expect(body, {
         'vo2': {'value': 48.5, 'method': 'vdot', 'as_of': '2026-09-20'},
       });
@@ -279,6 +282,88 @@ void main() {
         utf8.decode(rig.server.to('PUT', '/v1/overlay/profile').last.body!),
       ) as Map;
       expect((last['vo2'] as Map)['method'], 'cooper');
+    });
+
+    test('no figure never clears the server copy', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      await rig.host.sendVo2(
+        vo2: 48,
+        sourceLabel: 'Cooper test',
+        asOf: DateTime(2026, 9, 20),
+      );
+      // Nothing recent, and history not read yet, both arrive as null.
+      await rig.host.syncVo2(null);
+      await rig.host.syncVo2(null);
+      final bodies = [
+        for (final p in rig.server.to('PUT', '/v1/overlay/profile'))
+          jsonDecode(utf8.decode(p.body!)) as Map,
+      ];
+      final value = bodies.indexWhere((b) => b['vo2'] != null);
+      expect(value, isNonNegative);
+      // Nothing after the value: in particular no clear.
+      expect(bodies.sublist(value + 1), isEmpty);
+    });
+
+    test('a 60-day-old last effort is sent with its own date', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      engine.LiveCandidate cooper(String id, DateTime date, double vo2) =>
+          engine.LiveCandidate(
+            engine.BoardInput(
+              runId: id,
+              date: date,
+              mode: engine.RunMode.cooper,
+              comparisonKey: engine.ComparisonKey.cooper,
+              cooperVo2: vo2,
+            ),
+            engine.RunDerived(
+              bestEfforts: engine.RunBestEfforts(
+                efforts: const {},
+                fromStartSplitsMs: const [],
+                wholeRunM: 2800,
+                wholeRunMs: 720000,
+              ),
+              live: const engine.LiveFigures(kmHr: []),
+            ),
+          );
+      // 26 Jul is 60 days before 24 Sep; the better test five days before
+      // it must not win over the newer one.
+      final live = LiveContextSource.prepared([
+        cooper('best', DateTime(2026, 7, 21, 8), 50),
+        cooper('last', DateTime(2026, 7, 26, 8), 45),
+      ], now: () => DateTime(2026, 9, 24, 10));
+      await rig.host.syncVo2(live.vo2Hero());
+      final put = rig.server.to('PUT', '/v1/overlay/profile').last;
+      expect(jsonDecode(utf8.decode(put.body!)), {
+        'vo2': {'value': 45.0, 'method': 'cooper', 'as_of': '2026-07-26'},
+      });
+    });
+
+    test('no sent record, or an earlier day, clears first', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      Future<void> send(double vo2, int day) => rig.host.sendVo2(
+        vo2: vo2,
+        sourceLabel: '5K',
+        asOf: DateTime(2026, 9, day),
+      );
+      await send(48, 21);
+      await send(46, 19);
+      final bodies = [
+        for (final p in rig.server.to('PUT', '/v1/overlay/profile'))
+          jsonDecode(utf8.decode(p.body!)),
+      ];
+      expect(bodies, [
+        {'vo2': null},
+        {
+          'vo2': {'value': 48.0, 'method': 'vdot', 'as_of': '2026-09-21'},
+        },
+        {'vo2': null},
+        {
+          'vo2': {'value': 46.0, 'method': 'vdot', 'as_of': '2026-09-19'},
+        },
+      ]);
     });
 
     test('a future date or an impossible value is not sent', () async {

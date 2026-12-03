@@ -513,7 +513,9 @@ void main() {
         names: EventNames.generic,
         hr: hr,
       );
-      expect(h.message, HomeEstimates.easyStaleLine(7));
+      expect(h.rows, isNotEmpty);
+      expect(h.sourceLines.first, endsWith(', 7 weeks ago'));
+      expect(h.sourceLines, contains(HomeEstimates.easyStaleLine(7)));
     });
 
     test('a hard 3.9 km run with HR is judged on its HR', () {

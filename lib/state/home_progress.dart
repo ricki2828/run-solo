@@ -468,8 +468,8 @@ class Recommendation {
       engine.IdentityLane.aerobic => (
         engine.SessionCatalogue.norwegian4x4.name,
         _interval(engine.SessionCatalogue.norwegian4x4.id),
-        'Your first Norwegian 4x4 sets AEROBIC.',
-        'a Norwegian 4x4 this week keeps it climbing',
+        'A 12-minute test or a hard 5K sets AEROBIC. A 4x4 builds it.',
+        'a Norwegian 4x4 this week builds it, a 12-minute test shows it',
       ),
       engine.IdentityLane.speed => (
         four,
@@ -496,6 +496,10 @@ class Recommendation {
     final String reason;
     if (missing) {
       reason = why == null ? unlock : '$why. A clean 5K sets MID.';
+    } else if (stalledWeeks != null && lane == engine.IdentityLane.aerobic) {
+      reason =
+          'AEROBIC hasn\'t moved in $stalledWeeks weeks. A 12-minute test '
+          'or a hard 5K updates it.';
     } else if (stalledWeeks != null) {
       reason = why == null
           ? '$name hasn\'t moved in $stalledWeeks weeks. Try '

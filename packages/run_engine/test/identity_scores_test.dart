@@ -179,6 +179,80 @@ void main() {
     expect(score.source, '15K+ run');
   });
 
+  // 3-Dec bug: lanes locked again once their last run left the six-week
+  // window. Synthetic values; dates and run types follow the real history.
+  test('a lane with only old evidence keeps it instead of locking', () {
+    final morning = DateTime(2026, 12, 3, 8);
+    int ago(int month, int day) =>
+        now.difference(DateTime(2026, month, day, 12)).inDays;
+    LiveCandidate fourByFour(String id, int month, int day, double pace) => run(
+      id,
+      mode: RunMode.intervals,
+      key: ComparisonKey.norwegian4x4,
+      clean: true,
+      pace: pace,
+      daysAgo: ago(month, day),
+    );
+    final history = [
+      fourByFour('sep25', 9, 25, 300),
+      run(
+        'cooper',
+        mode: RunMode.cooper,
+        key: ComparisonKey.cooper,
+        vo2: 45,
+        daysAgo: ago(9, 27),
+      ),
+      fourByFour('sep28', 9, 28, 295),
+      fourByFour('sep29', 9, 29, 298),
+      fourByFour('oct17', 10, 17, 290),
+      // A clean 400s session sets no 1K, mile or 4x4 pace.
+      run('nov23', mode: RunMode.intervals, clean: true, daysAgo: ago(11, 23)),
+    ];
+    final scores = IdentityScores.of(
+      history,
+      now: morning,
+      hr: const EffortHr(190),
+    );
+    expect(scores[IdentityLane.speed]?.runId, 'oct17');
+    expect(scores[IdentityLane.aerobic]?.runId, 'cooper');
+    expect(scores[IdentityLane.speed]?.changeVs6Weeks, isNull);
+    expect(scores[IdentityLane.speed]?.stale, isTrue);
+    expect(scores[IdentityLane.aerobic]?.stale, isTrue);
+    expect(scores[IdentityLane.mid], isNull, reason: 'never any 5K');
+    expect(scores[IdentityLane.long], isNull, reason: 'never any 15K');
+    // 47 days old is one week past the window; 67 days is four.
+    expect(scores[IdentityLane.speed]?.uncertaintyPct, 2);
+    expect(scores[IdentityLane.aerobic]?.uncertaintyPct, 8);
+    // Paces and VO2 read the same aged figure.
+    final paces = TargetPaces.of(
+      history,
+      now: morning,
+      hr: const EffortHr(190),
+    );
+    expect(paces?.vdot, scores[IdentityLane.aerobic]!.vdot);
+    final estimates = RaceEstimates.of(
+      history,
+      now: morning,
+      hr: const EffortHr(190),
+    );
+    expect(estimates.vo2?.stale, isTrue);
+    expect(estimates.vo2Text, 'VO2 max 45.0 (rough)');
+    expect(estimates.vo2Age, '9 weeks ago');
+    expect(estimates.homeLine, contains('VO2 45 (9 weeks ago)'));
+  });
+
+  test('uncertainty widens with age and is capped', () {
+    final at = DateTime(2026, 12, 3);
+    int pct(int days) {
+      final measured = at.subtract(Duration(days: days));
+      return IdentityScore.uncertaintyAt(measured, at);
+    }
+
+    expect(pct(43), 2);
+    expect(pct(50), 4);
+    expect(pct(400), 20);
+  });
+
   test('six-week comparison uses prior-window best and ignores stale runs', () {
     final prior = run(
       'prior',
@@ -196,14 +270,14 @@ void main() {
       hr: const EffortHr(190),
     )[IdentityLane.mid]!;
     expect(score.changeVs6Weeks, greaterThan(0));
-    expect(
-      IdentityScores.of(
-        [prior],
-        now: now,
-        hr: const EffortHr(190),
-      )[IdentityLane.mid],
-      isNull,
-    );
+    // Alone, the old run is kept as a rough reading, with no change to show.
+    final old = IdentityScores.of(
+      [prior],
+      now: now,
+      hr: const EffortHr(190),
+    )[IdentityLane.mid]!;
+    expect(old.stale, isTrue);
+    expect(old.changeVs6Weeks, isNull);
   });
 
   group('scores move with true pace, not with flat cool runs', () {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../../app/format.dart';
 import '../../app/routes.dart';
 import '../../state/home_progress.dart';
 import '../../state/settings.dart';
@@ -70,7 +71,12 @@ class HomeLaneBlocks extends StatelessWidget {
       change: known
           ? ScoreNorms.change(score, sex: profileSex, age: age)
           : null,
-      caption: known ? 'of your age band' : 'Add age and sex',
+      caption: !known
+          ? 'Add age and sex'
+          : score.stale
+          // Short lines: the block is narrow and cuts a longer caption.
+          ? '±${score.uncertaintyPct}%\nas of ${Fmt.dayMonth(score.date)}'
+          : 'of your age band',
       onTap: known
           ? onOpen
           : () => Navigator.of(context).pushNamed(Routes.settings),
