@@ -36,15 +36,7 @@ String heroCase(String s) => s
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
 
 class HomeHero extends StatefulWidget {
-  const HomeHero({
-    super.key,
-    required this.pages,
-    required this.footer,
-    this.active = true,
-  });
-
-  /// False while Home is not the tab showing.
-  final bool active;
+  const HomeHero({super.key, required this.pages, required this.footer});
 
   /// Only pages with something real to show; never empty.
   final List<HeroPage> pages;
@@ -68,6 +60,15 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
   Timer? _timer;
   bool _still = false;
 
+  /// A screen reader is on: turning pages would pull its focus away.
+  bool _reading = false;
+
+  /// Off while an ancestor has stopped tickers (the shell's hidden tabs).
+  bool _ticking = true;
+
+  /// Slower than this is a wobble of the finger, not a swipe.
+  static const double _swipeVelocity = 300;
+
   int get _index {
     final i = widget.pages.indexWhere((p) => p.id == _id);
     return i < 0 ? 0 : i;
@@ -75,7 +76,8 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
 
   bool get _rotates =>
       !_still &&
-      widget.active &&
+      !_reading &&
+      _ticking &&
       !_covered &&
       !_background &&
       widget.pages.length > 1;
@@ -98,6 +100,8 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     super.didChangeDependencies();
     // The in-app "Reduced motion" setting arrives here too (main.dart).
     _still = MediaQuery.disableAnimationsOf(context);
+    _reading = MediaQuery.accessibleNavigationOf(context);
+    _ticking = TickerMode.valuesOf(context).enabled;
     _covered = !(ModalRoute.of(context)?.isCurrent ?? true);
     _arm();
   }
@@ -188,7 +192,7 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
                   ? null
                   : (d) {
                       final v = d.primaryVelocity ?? 0;
-                      if (v != 0) _step(v < 0 ? 1 : -1);
+                      if (v.abs() >= _swipeVelocity) _step(v < 0 ? 1 : -1);
                     },
               child: KeyedSubtree(
                 key: ValueKey('hero-page-${page.id}'),

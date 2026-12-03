@@ -49,11 +49,7 @@ class HomeScreen extends StatefulWidget {
     this.onShowProgress,
     this.snapshot,
     this.onOpenStory,
-    this.active = true,
   });
-
-  /// False while the shell shows another tab: the hero stops turning.
-  final bool active;
 
   /// Injected for tests and goldens; defaults to [buildProgressSnapshot] over
   /// the runs Home loaded.
@@ -634,7 +630,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           FutureBuilder<engine.HomeEstimates?>(
                             future: _estimates,
                             builder: (context, estimates) => HomeHero(
-                              active: widget.active,
                               pages: _heroPages(
                                 nextTitle: hardPick
                                     ? 'Easy run'
@@ -646,6 +641,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 age: age,
                               ),
                               footer: _HeroFooter(
+                                // Why Start says "Easy run", beside it; the
+                                // full warning is in the card below.
+                                why: hardPick
+                                    ? 'Easy today: this week is well above '
+                                          'your usual.'
+                                    : null,
                                 startLabel: hardPick
                                     ? 'Easy run ›'
                                     : startLabel,
@@ -993,7 +994,9 @@ class _HeroFooter extends StatelessWidget {
     required this.startLabel,
     required this.onStart,
     required this.onChange,
+    this.why,
   });
+  final String? why;
   final String startLabel;
   final VoidCallback onStart;
   final VoidCallback onChange;
@@ -1003,7 +1006,7 @@ class _HeroFooter extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Ledger.radiusButton),
     );
-    return Row(
+    final buttons = Row(
       children: [
         Expanded(
           child: FilledButton(
@@ -1032,6 +1035,22 @@ class _HeroFooter extends StatelessWidget {
           onPressed: onChange,
           child: const Text('Change'),
         ),
+      ],
+    );
+    if (why == null) return buttons;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          why!,
+          key: const ValueKey('home-hero-why'),
+          style: RunSoloType.body15.copyWith(
+            color: Ledger.heroInk,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: Space.x8),
+        buttons,
       ],
     );
   }

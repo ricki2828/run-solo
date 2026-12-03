@@ -87,15 +87,19 @@ class _ShellScreenState extends State<ShellScreen> {
         body: IndexedStack(
           index: _tab.index,
           children: [
-            HomeScreen(
-              now: widget.now,
-              active: _tab == AppTab.home,
-              onShowHistory: () => setState(() => _tab = AppTab.history),
-              onShowProgress: () => setState(() => _tab = AppTab.trend),
-            ),
-            HistoryScreen(onStart: () => setState(() => _tab = AppTab.home)),
-            const ProgressScreen(),
-            SettingsScreen(now: widget.now),
+            // Hidden tabs stay mounted: stop their tickers (and with them
+            // Home's rotation, also under the recording screen).
+            for (final (i, screen) in [
+              HomeScreen(
+                now: widget.now,
+                onShowHistory: () => setState(() => _tab = AppTab.history),
+                onShowProgress: () => setState(() => _tab = AppTab.trend),
+              ),
+              HistoryScreen(onStart: () => setState(() => _tab = AppTab.home)),
+              const ProgressScreen(),
+              SettingsScreen(now: widget.now),
+            ].indexed)
+              TickerMode(enabled: i == _tab.index, child: screen),
           ],
         ),
         bottomNavigationBar: BottomNav(

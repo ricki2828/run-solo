@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/theme/lanes.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/widgets/home_hero.dart';
 
 import '../helpers.dart';
@@ -143,6 +145,40 @@ void main() {
     )..layout();
     expect(painter.width, lessThanOrEqualTo(box.constraints.maxWidth));
     painter.dispose();
+  });
+
+  test('hero inks read on the tile and on the button', () {
+    for (final (ink, ground) in [
+      (Ledger.heroInk, Ledger.hero),
+      (Ledger.heroInkMuted, Ledger.hero),
+      (Ledger.hero, Ledger.heroInk),
+    ]) {
+      expect(contrastRatio(ink, ground), greaterThanOrEqualTo(4.5));
+    }
+  });
+
+  testWidgets('no auto-rotate with a screen reader; swiping works', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpHome(tester, heroServices());
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('NEXT SESSION'), findsOneWidget);
+    await swipeHero(tester);
+    expect(find.textContaining('LAST RUN'), findsOneWidget);
+  });
+
+  testWidgets('a tiny flick does not turn the page', (tester) async {
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    await tester.fling(
+      find.byKey(const ValueKey('hero-title')),
+      const Offset(-60, 0),
+      120,
+    );
+    await settleAnimations(tester);
+    expect(find.text('NEXT SESSION'), findsOneWidget);
   });
 
   test('hero capitals keep units and 4x4 lower case', () {
