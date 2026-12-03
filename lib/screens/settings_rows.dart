@@ -86,9 +86,16 @@ class SettingsGroup extends StatelessWidget {
             child: Semantics(
               container: true,
               header: true,
+              // The spec's kicker: 12/16, 700, 1.2 tracking, text3.
               child: Text(
                 title.toUpperCase(),
-                style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                style: RunSoloType.micro11.copyWith(
+                  fontSize: 12,
+                  height: 16 / 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  color: t.inkMuted,
+                ),
               ),
             ),
           ),

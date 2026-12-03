@@ -9,16 +9,15 @@ import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/load_trends.dart';
 import 'package:run_solo/screens/permissions_screen.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
-import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/screens/weekly_load_page.dart';
 import 'package:run_solo/screens/trend_screen.dart';
 import 'package:run_solo/theme/lanes.dart';
-import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/hold_button.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
+import 'settings_support.dart';
 
 /// Outdoor rules (design brief §4): 56 dp targets, labelled targets, and
 /// contrast. `textContrastGuideline` is WCAG AA (4.5:1); the 7:1 record
@@ -164,28 +163,11 @@ void main() {
     }
     handle.dispose();
 
+    // Settings as the runner sees it: the shell tab.
+    await pumpSettingsTab(tester, services);
     handle = tester.ensureSemantics();
-    await pumpApp(tester, services, home: SettingsScreen(now: now));
-    await pumpTimes(tester, 4);
-    // Same misread as the chips above, on the 11 sp section kickers: the
-    // pixel guideline reports 3.2:1 (a blended edge colour) for an ink that
-    // is about 8:1. So: tap targets and labels by guideline, and the inks
-    // Settings draws, on the surfaces it draws them on, by their values, for
-    // both the app's dark tokens and the Ledger ones the tab uses.
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    final ledger = ledgerTheme(runSoloTheme()).extension<RunSoloTokens>()!;
-    for (final tokens in [RunSoloTokens.dark, ledger]) {
-      for (final ink in [tokens.inkPrimary, tokens.inkSecondary]) {
-        for (final surface in [tokens.bgBase, tokens.bgRaised]) {
-          expect(contrastRatio(ink, surface), greaterThanOrEqualTo(4.5));
-        }
-      }
-      expect(
-        contrastRatio(tokens.semWarn, tokens.bgRaised),
-        greaterThanOrEqualTo(4.5),
-      );
-    }
+    await tester.pump();
+    await expectGuidelines(tester);
     handle.dispose();
   });
 
