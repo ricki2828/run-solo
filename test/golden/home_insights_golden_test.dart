@@ -1,0 +1,67 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers.dart';
+import '../screens/home_hero_support.dart';
+import '../screens/home_insights_support.dart';
+
+/// The hero's insight pages. PNGs come from CI like every golden.
+void main() {
+  Future<void> golden(WidgetTester tester, String name) async {
+    expect(tester.takeException(), isNull);
+    expect(
+      File('test/golden/goldens/$name.png').existsSync() ||
+          autoUpdateGoldenFiles,
+      isTrue,
+      reason: 'golden $name.png missing: commit it from CI',
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/$name.png'),
+    );
+  }
+
+  Future<void> swipes(WidgetTester tester, int n) async {
+    for (var i = 0; i < n; i++) {
+      await swipeHero(tester);
+    }
+  }
+
+  testWidgets('home insights: each page', (tester) async {
+    await pumpHome(tester, insightServices());
+    await swipes(tester, 2);
+    for (final name in ['week', 'vo2', 'zone2']) {
+      await golden(tester, 'home_insight_$name');
+      await swipes(tester, 1);
+    }
+  });
+
+  testWidgets('home insights: a thin day filled in', (tester) async {
+    await pumpHome(tester, insightServices(trend: false, zones: false));
+    await swipes(tester, 3);
+    await golden(tester, 'home_insight_thin_day');
+  });
+
+  testWidgets('home insights: load warning on', (tester) async {
+    await pumpHome(tester, insightServices(hot: true));
+    await swipes(tester, 2);
+    await golden(tester, 'home_insight_warned');
+  });
+
+  testWidgets('home insights: large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpHome(tester, insightServices());
+    await swipes(tester, 3);
+    await golden(tester, 'home_insight_vo2_text13');
+  });
+
+  testWidgets('home insights: reduced motion stays put', (tester) async {
+    await pumpHome(tester, insightServices());
+    await swipes(tester, 2);
+    await tester.pump(const Duration(seconds: 12));
+    await golden(tester, 'home_insight_reduced_motion');
+  });
+}

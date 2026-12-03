@@ -110,6 +110,7 @@ class LoadCheck {
     this.chronicWeekly = 0,
     this.loadRatio,
     this.distanceRatio,
+    this.acuteKm,
     this.flag,
   });
   final LoadState state;
@@ -121,6 +122,9 @@ class LoadCheck {
   final double chronicWeekly;
   final double? loadRatio;
   final double? distanceRatio;
+
+  /// Kilometres over the last 7 days, whenever [distanceRatio] is known.
+  final double? acuteKm;
   final LoadFlag? flag;
 }
 
@@ -265,6 +269,7 @@ abstract final class LoadGuard {
       chronicWeekly: chronicWeekly,
       loadRatio: lr,
       distanceRatio: dr,
+      acuteKm: acuteKm,
       flag: trigger == null
           ? null
           : LoadFlag(trigger: trigger, loadRatio: lr, distanceRatio: dr),
