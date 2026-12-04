@@ -6,6 +6,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../state/courses.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
@@ -343,7 +344,12 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
     return FutureBuilder<List<RunSummary>>(

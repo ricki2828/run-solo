@@ -24,6 +24,7 @@ import 'package:run_solo/state/send_runs.dart';
 import 'package:run_solo/state/sessions.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/state/weather.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/topo/pack_manager.dart';
 
 /// Fixed test clock so timer interpolation is zero and "3 days ago" is stable.
@@ -141,6 +142,13 @@ void phoneViewport(WidgetTester tester) {
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
 }
+
+/// A tab screen as the shell shows it: pumped alone it would miss the
+/// Ledger theme, and its golden would show the old cards.
+Widget underLedger(Widget child) => Builder(
+  builder: (context) =>
+      Theme(data: ledgerTheme(Theme.of(context)), child: child),
+);
 
 Future<void> pumpApp(
   WidgetTester tester,

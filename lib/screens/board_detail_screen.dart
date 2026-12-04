@@ -8,6 +8,7 @@ import '../platform/gateway.dart';
 import '../state/boards.dart';
 import '../state/courses.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
@@ -115,7 +116,12 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
     return Scaffold(
