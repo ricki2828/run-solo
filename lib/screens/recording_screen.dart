@@ -2833,9 +2833,10 @@ class _TimerBlock extends StatelessWidget {
               track: t.lineHair,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 vertical: 0,
-                horizontal: Space.x24,
+                // Tighter beside its caption, so the digits keep their size.
+                horizontal: captionBeside ? Space.x12 : Space.x24,
               ),
               child: digits,
             ),
@@ -2852,7 +2853,10 @@ class _TimerBlock extends StatelessWidget {
           Flexible(child: figure),
           const SizedBox(width: Space.x8),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 76),
+            // Grows with the text setting, so a word never breaks in two.
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.textScalerOf(context).scale(76),
+            ),
             child: caption,
           ),
         ],

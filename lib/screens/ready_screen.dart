@@ -517,6 +517,37 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
       ],
     ];
     final warning = voiceWarning(cues: s.cues, media: _media);
+    final onChips = [
+      _OnChip(
+        key: const ValueKey('ready-on-voice'),
+        label: 'VOICE CUES ${s.cues ? 'ON' : 'OFF'}',
+        onTap: _openSettings,
+        shrink: compact,
+      ),
+      _OnChip(
+        key: const ValueKey('ready-on-countdown'),
+        label:
+            'COUNTDOWN ${s.countdownSeconds == 0 ? 'OFF' : '${s.countdownSeconds} S'}',
+        onTap: _openSettings,
+        shrink: compact,
+      ),
+      _OnChip(
+        key: const ValueKey('ready-on-autopause'),
+        label: 'AUTO-PAUSE ${s.autoPause ? 'ON' : 'OFF'}',
+        onTap: _openSettings,
+        shrink: compact,
+      ),
+    ];
+    // Where the chips give way ([tight]), one that is not at its default
+    // still shows, in the READY? row's place so the shape keeps its room.
+    final changed = [
+      if (tight) ...[
+        if (!s.cues) onChips[0],
+        if (s.countdownSeconds != AppSettings.defaultCountdownSeconds)
+          onChips[1],
+        if (!s.autoPause) onChips[2],
+      ],
+    ];
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -535,13 +566,19 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(width: Space.x12),
-            Text(
-              'READY?',
-              style: RunSoloType.heading26.copyWith(
-                color: Ledger.text2,
-                letterSpacing: 4,
-              ),
-            ),
+            if (changed.isEmpty)
+              Text(
+                'READY?',
+                style: RunSoloType.heading26.copyWith(
+                  color: Ledger.text2,
+                  letterSpacing: 4,
+                ),
+              )
+            else
+              for (final (i, c) in changed.indexed) ...[
+                if (i > 0) const SizedBox(width: Space.x8),
+                Expanded(child: c),
+              ],
           ],
         ),
         ConstrainedBox(
@@ -589,27 +626,6 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
         ],
       ],
     );
-    final onChips = [
-      _OnChip(
-        key: const ValueKey('ready-on-voice'),
-        label: 'VOICE CUES ${s.cues ? 'ON' : 'OFF'}',
-        onTap: _openSettings,
-        shrink: compact,
-      ),
-      _OnChip(
-        key: const ValueKey('ready-on-countdown'),
-        label:
-            'COUNTDOWN ${s.countdownSeconds == 0 ? 'OFF' : '${s.countdownSeconds} S'}',
-        onTap: _openSettings,
-        shrink: compact,
-      ),
-      _OnChip(
-        key: const ValueKey('ready-on-autopause'),
-        label: 'AUTO-PAUSE ${s.autoPause ? 'ON' : 'OFF'}',
-        onTap: _openSettings,
-        shrink: compact,
-      ),
-    ];
     return [
       Row(
         children: [

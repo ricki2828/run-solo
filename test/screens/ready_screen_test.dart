@@ -505,12 +505,15 @@ void main() {
     WidgetTester tester,
     RecordMode mode, {
     double textScale = 1,
+    bool cues = true,
   }) async {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await openReady(
       tester,
-      fakeServices(settings: AppSettings(onboardingDone: true, lastMode: mode)),
+      fakeServices(
+        settings: AppSettings(onboardingDone: true, lastMode: mode, cues: cues),
+      ),
     );
     tester.view.physicalSize = const Size(1080, 1920);
     await pumpTimes(tester, 4);
@@ -535,6 +538,28 @@ void main() {
       });
     }
   }
+
+  testWidgets('360x640 session: default chips give way, cues off stays', (
+    tester,
+  ) async {
+    final chip = find.byKey(const ValueKey('ready-on-voice'));
+    await openSmall(tester, RecordMode.intervals);
+    expect(chip, findsNothing);
+    expect(find.text('READY?'), findsOneWidget);
+    await openSmall(tester, RecordMode.intervals, cues: false);
+    expect(find.text('VOICE CUES OFF').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('ready-on-countdown')), findsNothing);
+    expect(find.byKey(const ValueKey('ready-on-autopause')), findsNothing);
+    expect(tester.getRect(chip).bottom, lessThanOrEqualTo(640));
+    final glyph = find.byKey(const ValueKey('ready-structure'));
+    final view = find
+        .ancestor(of: glyph, matching: find.byType(SingleChildScrollView))
+        .first;
+    expect(
+      tester.getRect(glyph).bottom,
+      lessThanOrEqualTo(tester.getRect(view).bottom),
+    );
+  });
 
   testWidgets('360x640: the whole session shape is on screen', (tester) async {
     await openSmall(tester, RecordMode.intervals);
