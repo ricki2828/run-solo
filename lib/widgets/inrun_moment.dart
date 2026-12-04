@@ -36,6 +36,12 @@ class InrunMomentOverlay extends StatefulWidget {
   static const double headlineSize = 96;
   static const double labelSize = 28;
 
+  /// How much the run screen recedes under the plate: light, so the zone
+  /// colour still reads. Settable only so the goldens can show both
+  /// candidates; becomes const once one is picked.
+  @visibleForTesting
+  static double scrimAlpha = 0.6;
+
   @override
   State<InrunMomentOverlay> createState() => _InrunMomentOverlayState();
 }
@@ -106,13 +112,15 @@ class _InrunMomentOverlayState extends State<InrunMomentOverlay>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Everything under the moment recedes: nothing peeks out
-                  // from behind the band.
+                  // The screen under the moment recedes; the band itself is
+                  // opaque.
                   Opacity(
                     opacity: fade,
                     child: ColoredBox(
                       key: const ValueKey('inrun-moment-scrim'),
-                      color: deep.withValues(alpha: 0.9),
+                      color: deep.withValues(
+                        alpha: InrunMomentOverlay.scrimAlpha,
+                      ),
                     ),
                   ),
                   Center(

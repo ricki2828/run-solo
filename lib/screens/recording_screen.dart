@@ -883,11 +883,6 @@ class _RecordingScreenState extends State<RecordingScreen>
                 child: _TimerBlock(
                   s: s,
                   ctl: ctl,
-                  hideCaption:
-                      compact &&
-                      coach != null &&
-                      coach.nextLine != null &&
-                      (s.phase == Phase.work || s.phase == Phase.recovery),
                   style: switch (s.phase) {
                     Phase.work => primaryStyle(compact, secondary: true),
                     Phase.recovery => primaryStyle(compact),
@@ -2768,21 +2763,12 @@ class PageDots extends StatelessWidget {
 }
 
 class _TimerBlock extends StatelessWidget {
-  const _TimerBlock({
-    required this.s,
-    required this.ctl,
-    this.style,
-    this.hideCaption = false,
-  });
+  const _TimerBlock({required this.s, required this.ctl, this.style});
   final RecordingSnapshot s;
   final RecordingController ctl;
 
   /// Digits style; timer120 unless a bigger primary number shares the screen.
   final TextStyle? style;
-
-  /// The next-step line already says "... left" (short phones): the caption
-  /// under the countdown gives its room to the coach layer.
-  final bool hideCaption;
 
   @override
   Widget build(BuildContext context) {
@@ -2844,13 +2830,11 @@ class _TimerBlock extends StatelessWidget {
           )
         else
           digits,
-        if (!hideCaption) ...[
-          const SizedBox(height: Space.x4),
-          Text(
-            s.paused ? '' : timerCaption(s),
-            style: RunSoloType.runCaption.copyWith(color: secondary),
-          ),
-        ],
+        const SizedBox(height: Space.x4),
+        Text(
+          s.paused ? '' : timerCaption(s),
+          style: RunSoloType.runCaption.copyWith(color: secondary),
+        ),
       ],
     );
   }
@@ -3472,23 +3456,8 @@ class _CoachLayer extends StatelessWidget {
         ? target
         : null;
     final next = s.isPreset ? nextStepText(s.spec, s.phase, s.stepIndex) : null;
-    String? line;
-    if (next != null) {
-      final String? left;
-      if (s.phase != Phase.work && s.phase != Phase.recovery) {
-        left = null;
-      } else if (s.distanceStep) {
-        final m = s.metresToGo;
-        // The same rounding as the countdown pill (metresText), and "--"
-        // while GPS is lost, so the two never disagree (S7).
-        left = m == null
-            ? null
-            : '${s.gpsLost || s.showEndRep ? '--' : metresText(m)} left';
-      } else {
-        left = '${Fmt.clock(ctl.displayRemainingMs)} left';
-      }
-      line = left == null ? 'then $next' : '$left · then $next';
-    }
+    // Only what comes next: what is left is the countdown's to say, once.
+    final line = next == null ? null : 'then $next';
     if (band == null && line == null) return null;
     return _CoachLayer(
       target: band,
