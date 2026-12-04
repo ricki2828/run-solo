@@ -7,11 +7,11 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/trails.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/feel_row.dart';
 import '../widgets/chrome.dart';
 import '../widgets/rank_chip.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
 import 'run_detail_screen.dart';
@@ -135,7 +135,12 @@ class _TrailVerdictScreenState extends State<TrailVerdictScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
     final units = services.settings.settings.units;
@@ -192,14 +197,13 @@ class _TrailVerdictScreenState extends State<TrailVerdictScreen>
               children: [
                 const SizedBox(height: Space.x8),
                 ResultHeadBlock(
-                  fill: runTypeColor(d.summary, t),
                   builder: (context, ink) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
                         style: RunSoloType.label13.copyWith(
-                          color: ink,
+                          color: Ledger.heroInkMuted,
                           fontWeight: FontWeight.w700,
                         ),
                       ),

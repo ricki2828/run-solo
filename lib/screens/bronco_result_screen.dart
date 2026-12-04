@@ -9,9 +9,9 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/format.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
 
@@ -39,7 +39,12 @@ class BroncoResultScreen extends StatelessWidget {
       sets.fold(0, (a, l) => a + l.durationMs);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final d = detail;
     final sets = setsOf(d.run);
@@ -57,14 +62,13 @@ class BroncoResultScreen extends StatelessWidget {
           children: [
             const SizedBox(height: Space.x8),
             ResultHeadBlock(
-              fill: runTypeColor(d.summary, t),
               builder: (context, ink) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     Fmt.dayDate(d.run.start),
                     style: RunSoloType.label13.copyWith(
-                      color: ink,
+                      color: Ledger.heroInkMuted,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

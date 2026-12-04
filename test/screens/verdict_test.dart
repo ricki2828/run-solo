@@ -6,7 +6,7 @@ import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/rep_bars.dart';
-import 'package:run_solo/theme/theme.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
@@ -55,7 +55,7 @@ void main() {
   });
 
   testWidgets(
-    'run 2 faster: FASTER in mint with the arrow, haptics beat fires',
+    'run 2 faster: FASTER on the hero with the arrow, haptics beat fires',
     (tester) async {
       final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
       final r2 = fourByFourFile(n: 2, start: d2, workSecPerKm: 260);
@@ -67,12 +67,17 @@ void main() {
       expect(word(tester), 'FASTER');
       expect(find.byKey(const ValueKey('verdict-arrow-up')), findsOneWidget);
       final t = tester.widget<Text>(find.byKey(const ValueKey('verdict-word')));
-      expect(t.style?.color, RunSoloTokens.dark.semImproving);
+      // On the pastel hero the word takes the hero ink; the arrow and the
+      // rep bars carry the tone.
+      expect(t.style?.color, Ledger.heroInk);
+      expect(tester.widget<RepBars>(find.byType(RepBars)).tone, RepTone.faster);
       expect(find.textContaining('faster than your first 4x4'), findsOneWidget);
     },
   );
 
-  testWidgets('run 2 slower: SLOWER in vermillion, no cyan', (tester) async {
+  testWidgets('run 2 slower: SLOWER on the hero, bars vermillion', (
+    tester,
+  ) async {
     final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 260);
     final r2 = fourByFourFile(n: 2, start: d2, workSecPerKm: 290);
     await openVerdict(tester, [r1, r2], r2.id);
@@ -80,8 +85,11 @@ void main() {
     expect(word(tester), 'SLOWER');
     expect(find.byKey(const ValueKey('verdict-arrow-down')), findsOneWidget);
     final t = tester.widget<Text>(find.byKey(const ValueKey('verdict-word')));
-    expect(t.style?.color, RunSoloTokens.dark.semSlower);
+    expect(t.style?.color, Ledger.heroInk);
     expect(tester.widget<RepBars>(find.byType(RepBars)).tone, RepTone.slower);
+    final handle = tester.ensureSemantics();
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    handle.dispose();
   });
 
   testWidgets('run 2 within the floor: NO REAL CHANGE', (tester) async {
@@ -95,7 +103,7 @@ void main() {
           .widget<Text>(find.byKey(const ValueKey('verdict-word')))
           .style
           ?.color,
-      RunSoloTokens.dark.inkPrimary,
+      Ledger.heroInk,
     );
     expect(find.byKey(const ValueKey('verdict-arrow-flat')), findsOneWidget);
     expect(

@@ -15,12 +15,12 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/board_chips.dart';
 import 'board_detail_screen.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
 import '../widgets/how_hard_card.dart';
@@ -123,7 +123,12 @@ class _CooperResultScreenState extends State<CooperResultScreen> {
       .then(cooperTests);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final d = widget.detail;
     final c = d.analysis.cooper;
@@ -182,14 +187,13 @@ class _CooperResultScreenState extends State<CooperResultScreen> {
               children: [
                 const SizedBox(height: Space.x8),
                 ResultHeadBlock(
-                  fill: runTypeColor(d.summary, t),
                   builder: (context, ink) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         Fmt.dayDate(d.run.start),
                         style: RunSoloType.label13.copyWith(
-                          color: ink,
+                          color: Ledger.heroInkMuted,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
