@@ -61,7 +61,7 @@ const bool kFakePlatform = bool.fromEnvironment('RUN_SOLO_FAKE');
 /// (empty turns Offline maps off: no PackManager, no Settings row).
 const String kTopoBaseUrl = String.fromEnvironment(
   'TOPO_BASE_URL',
-  defaultValue: 'https://pub-b1d26357d23144f8a9c96f35588be8fe.r2.dev',
+  defaultValue: 'https://maps.taiaroa.xyz',
 );
 
 class AppServices {
