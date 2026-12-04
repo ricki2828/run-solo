@@ -3,6 +3,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/services.dart';
 import '../state/companion.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// After a run: how did it feel? Easy, Right or Hard, one tap, 56 dp targets.
@@ -60,12 +61,18 @@ class _FeelRowState extends State<FeelRow> {
                       height: 56,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: _feel == f ? t.inkPrimary : t.bgRaised,
+                        color: _feel == f
+                            ? t.inkPrimary
+                            : onLedger(t)
+                            ? Ledger.card2
+                            : t.bgRaised,
                         borderRadius: BorderRadius.circular(Radii.button),
-                        border: Border.all(
-                          color: _feel == f ? t.inkPrimary : t.lineHair,
-                          width: 2,
-                        ),
+                        border: onLedger(t)
+                            ? null
+                            : Border.all(
+                                color: _feel == f ? t.inkPrimary : t.lineHair,
+                                width: 2,
+                              ),
                       ),
                       child: Text(
                         _labels[f]!,
