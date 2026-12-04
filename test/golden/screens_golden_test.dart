@@ -1985,6 +1985,12 @@ void main() {
     await tester.drag(find.byType(ListView).first, const Offset(0, -600));
     await pumpTimes(tester, 4);
     await golden(tester, 'start_event_course_end_360x640');
+    // The course picker opens from the row; it takes Start's theme.
+    await tester.tap(find.byKey(const ValueKey('start-course')));
+    await pumpTimes(tester, 4);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('WHICH COURSE?'), findsOneWidget);
+    await golden(tester, 'start_course_sheet_360x640');
   });
 
   // CR2 (A10.8): Home with TRY NEXT and ESTIMATED TIMES, the verdict's

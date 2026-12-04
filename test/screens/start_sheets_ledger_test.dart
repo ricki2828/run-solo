@@ -22,7 +22,8 @@ void main() {
     await tapVisible(tester, find.text('INTERVALS'));
     await pumpTimes(tester, 4);
     await tester.pump(const Duration(milliseconds: 400));
-    final sheet = tester.element(find.byKey(const ValueKey('sheet-build')));
+    // Build your own is at the foot of a lazy list, so look at the header.
+    final sheet = tester.element(find.text('POPULAR'));
     expect(onLedger(Theme.of(sheet).extension<RunSoloTokens>()!), isTrue);
   });
 }
