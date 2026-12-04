@@ -95,6 +95,21 @@ void main() {
     await golden(tester, 'ready_intervals_360x640');
   });
 
+  testWidgets('ready: intervals with cues and auto-pause off', (tester) async {
+    await openReady(
+      tester,
+      fakeServices(
+        settings: const AppSettings(
+          onboardingDone: true,
+          lastMode: RecordMode.intervals,
+          cues: false,
+          autoPause: false,
+        ),
+      ),
+    );
+    await golden(tester, 'ready_intervals_changed_360x640');
+  });
+
   testWidgets('ready: free run with a last run', (tester) async {
     await openReady(
       tester,
