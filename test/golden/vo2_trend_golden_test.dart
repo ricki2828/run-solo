@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
-import 'package:run_solo/platform/gateway.dart';
-import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/widgets/race_estimates_card.dart';
-import 'package:run_solo/widgets/recent_activity.dart';
 
 import '../helpers.dart';
 
-/// The VO2 trend line, on the race card and on Home, with and without it.
+/// The VO2 trend line on the race card, with and without it. On Home it is
+/// the hero's VO2 TREND page (home_insights_test).
 void main() {
   const line = 'Your steady runs suggest up about 2 in the last 6 weeks.';
 
@@ -81,44 +79,6 @@ void main() {
         tester,
         RaceEstimatesCard(estimates: estimates, trend: trend),
         'vo2_trend_card_${suffix}_360',
-        640,
-      );
-      expect(find.text(line), trend == null ? findsNothing : findsOneWidget);
-    });
-
-    testWidgets('Home estimates: $suffix', (tester) async {
-      await shot(
-        tester,
-        RecentActivity(
-          runs: [
-            RunSummary(
-              id: 'r',
-              mode: RecordMode.free,
-              start: testNow.subtract(const Duration(days: 3)),
-              durationMs: 1500000,
-              distanceM: 5015,
-              laps: 0,
-            ),
-          ],
-          units: Units.km,
-          now: testNow,
-          estimates: engine.HomeEstimates.of(
-            runs,
-            now: testNow,
-            names: names,
-            hr: hr,
-          ),
-          // The same figure the card shows, from the same runs.
-          moreLine: engine.RaceEstimates.of(
-            runs,
-            now: testNow,
-            names: names,
-            hr: hr,
-          ).homeLine,
-          trendLine: trend,
-          onMore: () {},
-        ),
-        'vo2_trend_home_${suffix}_360',
         640,
       );
       expect(find.text(line), trend == null ? findsNothing : findsOneWidget);

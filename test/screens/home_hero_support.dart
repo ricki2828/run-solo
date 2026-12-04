@@ -15,6 +15,8 @@ import '../helpers.dart';
 AppServices heroServices({
   bool reducedMotion = false,
   bool lockedLane = false,
+  List<engine.RunFile> files = const [],
+  Duration age = const Duration(days: 1),
 }) {
   final derived = engine.RunBestEfforts(
     efforts: {
@@ -35,7 +37,7 @@ AppServices heroServices({
       engine.LiveCandidate(
         engine.BoardInput(
           runId: id,
-          date: testNow.subtract(const Duration(days: 1)),
+          date: testNow.subtract(age),
           mode: mode,
           verdictGrade: mode == engine.RunMode.intervals,
           comparisonKey: mode == engine.RunMode.intervals
@@ -49,6 +51,7 @@ AppServices heroServices({
         ),
       );
   return fakeServices(
+    files: files,
     runs: [
       RunSummary(
         id: 'interval',

@@ -2,7 +2,7 @@
 
 Version 1, 3 Dec 2026. This file is byte-identical in all three repos. Change it in one place, then copy it to the other two in the same week.
 
-Ledger in one line: a near-black canvas, borderless dark cards, ONE pastel hero tile per screen, condensed display numerals, uppercase kickers, tabular body text, and quick 270 ms motion. Colour carries data (zones, deltas); everything else is greyscale.
+Ledger in one line: a near-black canvas, borderless dark cards, ONE pastel hero tile per screen, condensed display numerals, uppercase kickers, tabular display numerals, and quick 270 ms motion. Colour carries data (zones, deltas); everything else is greyscale.
 
 ## 1. Colour tokens
 
@@ -65,14 +65,14 @@ Gym keeps its workout-type colours, but ONLY on chips, chart bars, body-map fill
 | Pull | `typePull` | `#6FA0FF` | 6.82 | 6.16 | 7.44 |
 | Legs | `typeLegs` | `#8CFF5C` | 13.87 | 12.54 | 15.14 |
 | Core | `typeCore` | `#FFB78F` | 10.39 | 9.40 | 11.35 |
-| Engine | `typeEngine` | `#9A7CFF` | 5.61 | 5.07 | 6.12 |
-Engine changes for dark: today's `#6D3FE0` is 2.88:1 on `card`, which fails even the 3:1 graphics minimum. All five pass AA as text on `card` and `card2`; text on a type-coloured chip uses `bg`.
+| Engine | `typeEngine` | `#B866FF` | 5.34 | 4.83 | 5.83 |
+Engine changes for dark: today's `#6D3FE0` is 2.88:1 on `card`, which fails even the 3:1 graphics minimum. `#B866FF` (not the lighter `#9A7CFF`) because the five types must also stay at least 90 apart in RGB from each other and from PB cyan; `#9A7CFF` was 56 from Pull. All five pass AA as text on `card` and `card2`; text on a type-coloured chip uses `bg`.
 
 ## 2. Type
 
 ### Fonts (bundled; both under the SIL Open Font License 1.1, so they can ship in the APK; keep the OFL text in assets)
 - **Display: Saira Extra Condensed** 500/700/800. Numerals, screen titles, button labels. Tabular figures on (`tnum`), so timers don't jitter.
-- **Body: Schibsted Grotesk** (variable). Everything else. Tabular figures on (`tnum`) for any number in a row, table or list.
+- **Body: Schibsted Grotesk** (variable). Everything else. No `tnum` in body text: Schibsted's tabular set widens `,` `.` `:` ("90 . 4 kg"). Tabular figures are for display numerals only; a number that must align or tick (timer, stat, table value) uses a display style.
 Run and Gym bundle both today. Health switches from Barlow Condensed and Manrope to these two (decided 3 Dec).
 
 ### Scale (logical px, at textScale 1.0)
@@ -158,7 +158,7 @@ Each app maps these names to its own Flutter `ThemeData` / `ThemeExtension`. Nam
     "pull":   { "color": "#6FA0FF", "label": "#0D0F13" },
     "legs":   { "color": "#8CFF5C", "label": "#0D0F13" },
     "core":   { "color": "#FFB78F", "label": "#0D0F13" },
-    "engine": { "color": "#9A7CFF", "label": "#0D0F13" }
+    "engine": { "color": "#B866FF", "label": "#0D0F13" }
   },
   "zone": {
     "z1": { "color": "#2F6DB5", "label": "#FFFFFF" },
@@ -169,7 +169,7 @@ Each app maps these names to its own Flutter `ThemeData` / `ThemeExtension`. Nam
   },
   "font": {
     "display": { "family": "Saira Extra Condensed", "weights": [500, 700, 800], "features": ["tnum"], "licence": "OFL-1.1" },
-    "body":    { "family": "Schibsted Grotesk", "variable": true, "features": ["tnum"], "licence": "OFL-1.1" }
+    "body":    { "family": "Schibsted Grotesk", "variable": true, "features": [], "licence": "OFL-1.1" }
   },
   "type": {
     "displayXL": { "font": "display", "size": 96, "height": 88, "weight": 800 },
@@ -209,7 +209,7 @@ From the 3 Dec design review. One line each; tick them off in the app's redesign
 - R6 The Ledger mock clipped "NORWEGIAN 4x4" in the hero: long session names wrap or scale down (section 2).
 
 ### Gym Supreme
-- G0 Add the bottom tab bar (Today, History, Progress, Settings); Engine type colour to `#9A7CFF`.
+- G0 Add the bottom tab bar (Today, History, Progress, Settings); Engine type colour to `#B866FF`.
 - G1 One style: live set, rest, progress and post-workout move to Ledger (the dark summary screen is closest already).
 - G2 Nothing clipped or colliding: kit pill behind SAVE, reorder row under Finish workout, the right-hand set rail.
 - G3 Cut microcopy ("Buzz and a tone when it ends, even locked", "Starts itself. Buzzes when it ends."); merge START NOW and SKIP REST into one action.
@@ -227,5 +227,5 @@ From the 3 Dec design review. One line each; tick them off in the app's redesign
 
 ## Decided 3 Dec (Ricki)
 1. Fonts: all three apps use Saira Extra Condensed + Schibsted Grotesk. Health switches from Barlow Condensed + Manrope.
-2. Gym keeps its workout-type colours, on chips and charts only (section 1, workout-type table). Engine moves to `#9A7CFF` on dark for contrast.
-3. All three apps get a bottom tab bar (section 3, Navigation). Gym has none today.
+2. Gym keeps its workout-type colours, on chips and charts only (section 1, workout-type table). Engine moves to `#B866FF` on dark for contrast.
+3. All three apps get a bottom tab bar (section 3, Navigation). Gym (4-Dec, Ricki): Today, History, Progress, Settings, the same set as Run; it replaces Gym's old Today/Body/Gyms/Progress bar (body map moves into Progress, Gyms into Settings).

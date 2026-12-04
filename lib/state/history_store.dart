@@ -510,6 +510,10 @@ engine.Verdict? displayVerdict(
 abstract class RunStore implements HistoryStore {
   Future<RunDetail?> load(String id);
 
+  /// Changes when [load] would read something new (the run file or its
+  /// sidecar), without decoding either run; null when the run is gone.
+  Future<String?> changeKey(String id);
+
   /// Every readable run with its sidecar, for "Move runs to another Run
   /// Solo" (plan §4 export; the receiving app dedupes by uuid).
   Future<List<engine.RunBundle>> exportBundles();
@@ -902,6 +906,13 @@ class MemoryRunStore implements RunStore {
     ];
     all.sort((a, b) => b.start.compareTo(a.start));
     return all;
+  }
+
+  @override
+  Future<String?> changeKey(String id) async {
+    final run = files.where((f) => f.id == id).firstOrNull;
+    if (run == null || _deleted.contains(id)) return null;
+    return '${identityHashCode(run)}:${identityHashCode(sidecars[id])}';
   }
 
   @override
@@ -1598,6 +1609,16 @@ class FileRunStore implements RunStore {
     ];
     out.sort((a, b) => b.start.compareTo(a.start));
     return out;
+  }
+
+  @override
+  Future<String?> changeKey(String id) async {
+    final file = await _fileFor(id);
+    if (file == null) return null;
+    final s = await FileStamp.of(file, _sidecarFor(file));
+    return s == null
+        ? null
+        : '${s.runMtimeMs}:${s.runBytes}:${s.sidecarMtimeMs}:${s.sidecarHash}';
   }
 
   /// One run in full: the cache is brought up to date first (so its frozen

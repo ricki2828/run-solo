@@ -289,17 +289,13 @@ class RaceEstimates {
       : 'VO2 max ${vo2!.vo2.toStringAsFixed(1)}${vo2!.stale ? ' (rough)' : ''}';
 
   /// The Home line: only what the Home table does not already show (the
-  /// half and marathon when there is a long enough run, and VO2), or null
-  /// with none of them.
+  /// half and marathon when there is a long enough run), or null with
+  /// neither. VO2 has its own tile on Home.
   String? get homeLine {
     final parts = [
       for (final r in rows)
         if (r.hasTime && (r.label == 'Half' || r.label == 'Marathon'))
           '${r.label} ${r.time}',
-      ?(vo2 == null
-          ? null
-          : 'VO2 ${vo2!.vo2.round()}'
-                '${vo2Age == null ? '' : ' (${vo2Age!})'}'),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }

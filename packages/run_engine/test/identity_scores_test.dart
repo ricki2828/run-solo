@@ -238,7 +238,8 @@ void main() {
     expect(estimates.vo2?.stale, isTrue);
     expect(estimates.vo2Text, 'VO2 max 45.0 (rough)');
     expect(estimates.vo2Age, '9 weeks ago');
-    expect(estimates.homeLine, contains('VO2 45 (9 weeks ago)'));
+    // VO2 is Home's tile now, not part of the times line.
+    expect(estimates.homeLine ?? '', isNot(contains('VO2')));
   });
 
   test('uncertainty widens with age and is capped', () {
