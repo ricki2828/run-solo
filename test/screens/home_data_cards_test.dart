@@ -88,7 +88,8 @@ void main() {
     }
   });
 
-  final nudge = find.byKey(const ValueKey('home-paces-test'));
+  final nudge = find.byKey(const ValueKey('home-vo2-test'));
+  final nudgeText = find.text('Run a test to update ›');
 
   testWidgets('paces from a 10 week old figure: dated, no nudge', (
     tester,
@@ -101,10 +102,10 @@ void main() {
       find.descendant(of: paces, matching: find.textContaining('weeks ago')),
       findsOneWidget,
     );
-    expect(nudge, findsNothing);
+    expect(nudgeText, findsNothing);
   });
 
-  testWidgets('past 12 weeks: a nudge that opens the test picker', (
+  testWidgets('past 12 weeks: one nudge that opens the test picker', (
     tester,
   ) async {
     final services = heroServices(
@@ -112,9 +113,11 @@ void main() {
       age: const Duration(days: 182),
     );
     await pump(tester, services);
-    // On the VO2 tile and under the paces.
-    expect(find.text('Run a test to update ›'), findsNWidgets(2));
-    expect(find.byKey(const ValueKey('home-vo2-test')), findsOneWidget);
+    // Once, on the VO2 tile; the paces card below does not repeat it.
+    expect(nudgeText, findsOneWidget);
+    expect(find.descendant(of: vo2, matching: nudgeText), findsOneWidget);
+    expect(paces, findsOneWidget);
+    expect(find.descendant(of: paces, matching: nudgeText), findsNothing);
     await tester.ensureVisible(nudge);
     await tester.tap(nudge);
     await pumpTimes(tester, 6);
@@ -141,7 +144,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('home-vo2-test')), findsNothing);
+    expect(nudge, findsNothing);
   });
 
   testWidgets('a 5K best from another year says which', (tester) async {

@@ -137,7 +137,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       final cards = <Widget>[
         ?_splits(context, f.last),
         ?_tiles(context, f),
-        ?_paces(context, f.paces, f.vo2),
+        ?_paces(context, f.paces),
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,15 +179,14 @@ class _HomeDataCardsState extends State<HomeDataCards> {
   }
 
   /// The figure is too old to lean on: ask for a new test.
-  bool _wantsTest(engine.FitnessHero? v) =>
+  bool _wantsTest(engine.FitnessHero v) =>
       widget.onTest != null &&
-      v != null &&
       widget.now.difference(v.asOf).inDays > HomeDataCards.staleTestDays;
 
-  Widget _testNudge(BuildContext context, String key) {
+  Widget _testNudge(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return InkWell(
-      key: ValueKey(key),
+      key: const ValueKey('home-vo2-test'),
       onTap: widget.onTest,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
@@ -218,7 +217,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
             '${v.stale ? 'Rough, from' : 'From'} your '
                 '${v.carriedFrom(widget.now)}',
           ],
-          action: _wantsTest(v) ? _testNudge(context, 'home-vo2-test') : null,
+          action: _wantsTest(v) ? _testNudge(context) : null,
           onTap: widget.onOpenProgress,
         ),
       ?_best5k(f.best5k),
@@ -265,11 +264,9 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     );
   }
 
-  Widget? _paces(
-    BuildContext context,
-    engine.TargetPaces? paces,
-    engine.FitnessHero? from,
-  ) {
+  /// No test nudge here: paces come from the same figure as the VO2 tile,
+  /// so the tile is there whenever this card is, and asks once.
+  Widget? _paces(BuildContext context, engine.TargetPaces? paces) {
     if (paces == null) return null;
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
@@ -319,7 +316,6 @@ class _HomeDataCardsState extends State<HomeDataCards> {
             '${paces.sourceLine}. Flat, cool day; easy can be slower.',
             style: RunSoloType.label13.copyWith(color: t.inkMuted),
           ),
-          if (_wantsTest(from)) _testNudge(context, 'home-paces-test'),
         ],
       ),
     );
