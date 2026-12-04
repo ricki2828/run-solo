@@ -37,10 +37,8 @@ class InrunMomentOverlay extends StatefulWidget {
   static const double labelSize = 28;
 
   /// How much the run screen recedes under the plate: light, so the zone
-  /// colour still reads. Settable only so the goldens can show both
-  /// candidates; becomes const once one is picked.
-  @visibleForTesting
-  static double scrimAlpha = 0.6;
+  /// colour still reads.
+  static const double scrimAlpha = 0.35;
 
   @override
   State<InrunMomentOverlay> createState() => _InrunMomentOverlayState();

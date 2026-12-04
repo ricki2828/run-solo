@@ -501,6 +501,56 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
+  Future<void> openSmall(
+    WidgetTester tester,
+    RecordMode mode, {
+    double textScale = 1,
+  }) async {
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openReady(
+      tester,
+      fakeServices(settings: AppSettings(onboardingDone: true, lastMode: mode)),
+    );
+    tester.view.physicalSize = const Size(1080, 1920);
+    await pumpTimes(tester, 4);
+  }
+
+  for (final mode in [RecordMode.free, RecordMode.intervals]) {
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('360x640 at $scale: START is whole: ${mode.name}', (
+        tester,
+      ) async {
+        await openSmall(tester, mode, textScale: scale);
+        final start = find.byKey(const ValueKey('ready-start'));
+        final r = tester.getRect(start);
+        expect(r.top, greaterThanOrEqualTo(0));
+        expect(r.bottom, lessThanOrEqualTo(640));
+        // Pinned: not inside anything that could scroll it away.
+        expect(
+          find.ancestor(of: start, matching: find.byType(Scrollable)),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('360x640: the whole session shape is on screen', (tester) async {
+    await openSmall(tester, RecordMode.intervals);
+    final glyph = find.byKey(const ValueKey('ready-structure'));
+    final view = tester.getRect(
+      find
+          .ancestor(of: glyph, matching: find.byType(SingleChildScrollView))
+          .first,
+    );
+    final line = find.byKey(const ValueKey('ready-structure-line'));
+    for (final f in [glyph, if (line.evaluate().isNotEmpty) line]) {
+      expect(tester.getRect(f).top, greaterThanOrEqualTo(view.top));
+      expect(tester.getRect(f).bottom, lessThanOrEqualTo(view.bottom));
+    }
+  });
+
   for (final mode in [RecordMode.free, RecordMode.intervals]) {
     testWidgets('Ready is Ledger dark and readable as drawn: ${mode.name}', (
       tester,

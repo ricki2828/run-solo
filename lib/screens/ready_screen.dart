@@ -383,14 +383,24 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
   }
 
   Widget _ready(AppSettings s) {
-    // At large text nothing fits one screen: the whole page scrolls (START
-    // included) rather than clip. Otherwise the run's words scroll alone.
+    // At large text nothing fits one screen: everything above START scrolls,
+    // START stays put. Otherwise the run's words scroll alone.
     final big = MediaQuery.textScalerOf(context).scale(10) > 12;
     final compact = widget.asksCoachChoice || widget.beltChoice != null;
-    final page = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _readyChildren(s, big: big, compact: compact),
+    // A session on a short phone: the shape is drawn smaller and the chips
+    // give way (Settings has them), so the shape is never cut off.
+    final tight =
+        !big &&
+        compact &&
+        widget.structure != null &&
+        MediaQuery.sizeOf(context).height < 720;
+    final children = _readyChildren(
+      s,
+      big: big,
+      compact: compact,
+      tight: tight,
     );
+    final start = _startBlock(big: big, compact: compact);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -399,15 +409,86 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
           Space.screenGutter,
           Space.x24,
         ),
-        child: big ? SingleChildScrollView(child: page) : page,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (big)
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+              )
+            else
+              ...children,
+            start,
+          ],
+        ),
       ),
     );
   }
+
+  /// The GPS warning and START, always on screen.
+  Widget _startBlock({required bool big, required bool compact}) =>
+      ValueListenableBuilder<GpsProbeEvent?>(
+        valueListenable: widget.probe,
+        builder: (context, probe, _) {
+          final gps = _gpsOf(probe);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: Space.x12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 20),
+                child: _indoor || gps == _Gps.good
+                    ? null
+                    : Text(
+                        widget.requiresGps
+                            ? 'Waiting for a good GPS fix'
+                            : 'Starting without a good GPS fix',
+                        key: const ValueKey('ready-gps-warning'),
+                        style: RunSoloType.body15.copyWith(
+                          color: _ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+              const SizedBox(height: Space.x8),
+              FilledButton(
+                key: const ValueKey('ready-start'),
+                onPressed: widget.requiresGps && gps != _Gps.good
+                    ? null
+                    : _tapStart,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _ink,
+                  foregroundColor: _onInk,
+                  disabledBackgroundColor: Ledger.card2,
+                  disabledForegroundColor: Ledger.text3,
+                  minimumSize: Size.fromHeight(compact ? (big ? 72 : 88) : 104),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Radii.card),
+                  ),
+                  textStyle: RunSoloType.display96,
+                ),
+                // Already 96 sp: growing it with the text setting would only
+                // take room from what is above.
+                child: MediaQuery.withNoTextScaling(
+                  child: const CapsText('START'),
+                ),
+              ),
+            ],
+          );
+        },
+      );
 
   List<Widget> _readyChildren(
     AppSettings s, {
     required bool big,
     required bool compact,
+    required bool tight,
   }) {
     // Compact (the choice row is shown): the plan and target lines stay
     // outside the scroll area so they are never pushed off a 640 dp screen.
@@ -480,7 +561,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
         ),
         if (!pinned) ...planLines,
         const SizedBox(height: Space.x12),
-        if (widget.structure != null) _structureBlock(),
+        if (widget.structure != null) _structureBlock(tight: tight),
         if (widget.lastRun != null)
           Text(
             widget.lastRun!,
@@ -577,22 +658,22 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
         ),
         const SizedBox(height: Space.x12),
       ],
-      // At large text on a small phone the chips give way so START stays on
-      // the first screen; the same settings sit one tap away in Settings.
-      if (big && compact)
-        const SizedBox.shrink()
-      else if (compact)
-        Row(
-          children: [
-            for (final (i, c) in onChips.indexed) ...[
-              if (i > 0) const SizedBox(width: Space.x8),
-              Expanded(child: c),
+      // On a small phone, at large text or under a session's shape, the chips
+      // give way; the same settings sit one tap away in Settings.
+      if (!(big && compact) && !tight) ...[
+        if (compact)
+          Row(
+            children: [
+              for (final (i, c) in onChips.indexed) ...[
+                if (i > 0) const SizedBox(width: Space.x8),
+                Expanded(child: c),
+              ],
             ],
-          ],
-        )
-      else
-        Wrap(spacing: Space.x8, runSpacing: Space.x8, children: onChips),
-      const SizedBox(height: Space.x12),
+          )
+        else
+          Wrap(spacing: Space.x8, runSpacing: Space.x8, children: onChips),
+        const SizedBox(height: Space.x12),
+      ],
       ValueListenableBuilder<GpsProbeEvent?>(
         valueListenable: widget.probe,
         builder: (context, probe, _) {
@@ -618,41 +699,6 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
                 const SizedBox(height: Space.x8),
                 _strapChip(s),
               ],
-              const SizedBox(height: Space.x12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 20),
-                child: _indoor || gps == _Gps.good
-                    ? null
-                    : Text(
-                        widget.requiresGps
-                            ? 'Waiting for a good GPS fix'
-                            : 'Starting without a good GPS fix',
-                        key: const ValueKey('ready-gps-warning'),
-                        style: RunSoloType.body15.copyWith(
-                          color: _ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-              ),
-              const SizedBox(height: Space.x8),
-              FilledButton(
-                key: const ValueKey('ready-start'),
-                onPressed: widget.requiresGps && gps != _Gps.good
-                    ? null
-                    : _tapStart,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _ink,
-                  foregroundColor: _onInk,
-                  disabledBackgroundColor: Ledger.card2,
-                  disabledForegroundColor: Ledger.text3,
-                  minimumSize: Size.fromHeight(compact ? (big ? 72 : 88) : 104),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Radii.card),
-                  ),
-                  textStyle: RunSoloType.display96,
-                ),
-                child: const CapsText('START'),
-              ),
             ],
           );
         },
@@ -667,11 +713,11 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
   void _openSettings() => Navigator.of(context).pushNamed(Routes.settings);
 
   /// The session's shape as big blocks, and its words under it.
-  Widget _structureBlock() => Column(
+  Widget _structureBlock({required bool tight}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Container(
-        padding: const EdgeInsets.all(Space.x12),
+        padding: EdgeInsets.all(tight ? Space.x8 : Space.x12),
         decoration: BoxDecoration(
           color: Ledger.card,
           borderRadius: BorderRadius.circular(Radii.card),
@@ -679,7 +725,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
         child: StructureGlyph(
           key: const ValueKey('ready-structure'),
           spec: widget.structure!,
-          height: 48,
+          height: tight ? 28 : 48,
         ),
       ),
       if (widget.structureLine != null) ...[

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/inrun_moments.dart';
-import 'package:run_solo/widgets/inrun_moment.dart';
 
 import '../helpers.dart' show fourByFourSpec;
 import '../screens/inrun_moment_test.dart'
@@ -53,23 +52,17 @@ void main() {
     );
   });
 
-  // The two scrim candidates over a Z4 (orange) and a Z2 (green) flood.
+  // The zone still reads through the scrim: Z4 (orange) and Z2 (green).
   for (final (zone, bpm, word) in [(4, 162, 'HARD'), (2, 125, 'STEADY')]) {
-    for (final alpha in [0.6, 0.35]) {
-      final pct = (alpha * 100).round();
-      testWidgets('moment scrim $pct% over Z$zone', (tester) async {
-        final was = InrunMomentOverlay.scrimAlpha;
-        InrunMomentOverlay.scrimAlpha = alpha;
-        addTearDown(() => InrunMomentOverlay.scrimAlpha = was);
-        final fake = await openRun(tester);
-        fake.scriptedHr = bpm;
-        await step(tester, fake, 340);
-        expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
-        expect(find.text('ZONE $zone · $word'), findsOneWidget);
-        await shot(tester, 'inrun_scrim${pct}_z${zone}_360x800');
-        await gone(tester);
-      });
-    }
+    testWidgets('moment over Z$zone', (tester) async {
+      final fake = await openRun(tester);
+      fake.scriptedHr = bpm;
+      await step(tester, fake, 340);
+      expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+      expect(find.text('ZONE $zone · $word'), findsOneWidget);
+      await shot(tester, 'inrun_moment_z${zone}_360x800');
+      await gone(tester);
+    });
   }
 
   testWidgets('moment: km', (tester) async {
