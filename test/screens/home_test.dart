@@ -41,7 +41,8 @@ void main() {
     expect(find.text('BEAT 4:22'), findsNothing);
     expect(find.text('LOCKED'), findsNothing);
     expect(find.text('NEW RUN'), findsNothing);
-    expect(find.text('Norwegian 4x4 ›'), findsOneWidget);
+    expect(heroTitle(tester), 'NORWEGIAN 4x4');
+    expect(find.text('Start ›'), findsOneWidget);
     expect(find.byType(FilledButton), findsOneWidget);
   });
 
@@ -124,7 +125,7 @@ void main() {
     );
     await pumpApp(tester, services, home: HomeScreen(now: now));
     expect(find.text('Your scores are loading.'), findsOneWidget);
-    expect(find.text('Free run ›'), findsOneWidget);
+    expect(heroTitle(tester), 'FREE RUN');
     await tester.tap(find.byType(FilledButton));
     await pumpTimes(tester, 4);
     expect(find.byType(ReadyScreen), findsOneWidget);
@@ -141,7 +142,7 @@ void main() {
     );
     await pumpApp(tester, services, home: HomeScreen(now: now));
     expect(find.text("Couldn't load your scores."), findsOneWidget);
-    expect(find.text('Laps run ›'), findsOneWidget);
+    expect(heroTitle(tester), 'LAPS RUN');
     await tester.tap(find.byType(FilledButton));
     await pumpTimes(tester, 4);
     expect(find.byType(ReadyScreen), findsOneWidget);
@@ -175,7 +176,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('home-recommendation')), findsOneWidget);
-    expect(find.text('Norwegian 4x4 ›'), findsOneWidget);
+    expect(heroTitle(tester), 'NORWEGIAN 4x4');
     await tester.tap(find.byType(FilledButton));
     await pumpTimes(tester, 4);
     expect(find.byType(ReadyScreen), findsOneWidget);

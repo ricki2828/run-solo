@@ -24,6 +24,47 @@ void main() {
     expect(find.text('NEXT SESSION'), findsOneWidget);
   });
 
+  testWidgets('the next page says the voice, the shape and the length', (
+    tester,
+  ) async {
+    await pumpHome(tester, fakeServices());
+    expect(find.text('VOICE: COACH'), findsOneWidget);
+    expect(find.textContaining(' jog'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^About \d+ min in total$')),
+      findsOneWidget,
+    );
+    // The name is the title; Start does not repeat it.
+    expect(find.text('Start ›'), findsOneWidget);
+  });
+
+  testWidgets('off the next page, Start names what it will begin', (
+    tester,
+  ) async {
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    final session = heroTitle(tester)!;
+    expect(find.text('Start ›'), findsOneWidget);
+    await swipeHero(tester);
+    expect(find.text('Start ›'), findsNothing);
+    final label = tester
+        .widgetList<Text>(
+          find.descendant(of: start, matching: find.byType(Text)),
+        )
+        .map((w) => w.data)
+        .join();
+    expect(heroCase(label.replaceAll(' ›', '')), session);
+  });
+
+  testWidgets('voice off says so', (tester) async {
+    await pumpHome(
+      tester,
+      fakeServices(
+        settings: const AppSettings(onboardingDone: true, cues: false),
+      ),
+    );
+    expect(find.text('VOICE: OFF'), findsOneWidget);
+  });
+
   testWidgets('swiping visits every page and Start stays', (tester) async {
     await pumpHome(tester, heroServices());
     for (final kicker in [

@@ -186,16 +186,16 @@ class PackHero extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: RunSoloType.micro11.copyWith(
-                      color: PackLook.onVioletSoft,
+                      color: t.inkSecondary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 if (level.calibrating && runCount > 0)
-                  const BlockChip(
+                  BlockChip(
                     label: 'CALIBRATING',
-                    fill: PackLook.violetPanel,
-                    ink: PackLook.onViolet,
+                    fill: t.bgSunken,
+                    ink: t.inkPrimary,
                   ),
               ],
             ),
@@ -204,13 +204,13 @@ class PackHero extends StatelessWidget {
               big,
               key: const ValueKey('pack-hero-big'),
               style: (compact ? RunSoloType.title28 : RunSoloType.display44)
-                  .copyWith(color: PackLook.onViolet),
+                  .copyWith(color: t.inkPrimary),
             ),
             if (showSub) ...[
               const SizedBox(height: Space.x8),
               Text(
                 sub,
-                style: RunSoloType.body15.copyWith(color: PackLook.onViolet),
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
               ),
             ],
             if (moved != null) ...[
@@ -230,13 +230,13 @@ class PackHero extends StatelessWidget {
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: Space.x16),
                     decoration: BoxDecoration(
-                      color: PackLook.onViolet,
+                      color: t.inkPrimary,
                       borderRadius: BorderRadius.circular(Radii.pill),
                     ),
                     child: Text(
                       noNorms ? 'Add your birth year' : 'Add your age band',
                       style: RunSoloType.body15.copyWith(
-                        color: PackLook.violet,
+                        color: t.bgBase,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -248,7 +248,7 @@ class PackHero extends StatelessWidget {
             Container(
               padding: EdgeInsets.all(compact ? Space.x8 : Space.x12),
               decoration: BoxDecoration(
-                color: PackLook.violetPanel,
+                color: t.bgSunken,
                 borderRadius: BorderRadius.circular(Radii.card),
               ),
               child: Column(
@@ -257,6 +257,7 @@ class PackHero extends StatelessWidget {
                   PackHistogram(
                     bins: p?.histogram ?? PackHistogram.placeholder,
                     youBin: p?.youBin,
+                    crowd: t.inkMuted.withValues(alpha: 0.45),
                     you: Ledger.hero,
                     height: compact ? 56 : 64,
                   ),
@@ -268,7 +269,7 @@ class PackHero extends StatelessWidget {
                         Text(
                           s,
                           style: RunSoloType.label13.copyWith(
-                            color: PackLook.onViolet,
+                            color: t.inkSecondary,
                           ),
                         ),
                     ],
@@ -284,11 +285,7 @@ class PackHero extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (final s in stats)
-                    BlockChip(
-                      label: s,
-                      fill: PackLook.onViolet,
-                      ink: PackLook.violet,
-                    ),
+                    BlockChip(label: s, fill: t.bgSunken, ink: t.inkPrimary),
                 ],
               ),
               if (level.calibrating && runCount > 0 && !compact) ...[
@@ -299,9 +296,7 @@ class PackHero extends StatelessWidget {
                             '${level.runsToSettle == 1 ? 'run' : 'runs'} or one '
                             'hard effort locks it in.'
                       : 'Still settling. One hard effort locks it in.',
-                  style: RunSoloType.label13.copyWith(
-                    color: PackLook.onVioletSoft,
-                  ),
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                 ),
               ],
             ],
@@ -328,8 +323,8 @@ class _Delta extends StatelessWidget {
         ? t.laneFill(engine.IdentityLane.aerobic)
         : moved == 0
         ? Colors.transparent
-        : PackLook.violetPanel;
-    final ink = up ? readableOn(fill) : PackLook.onViolet;
+        : t.bgSunken;
+    final ink = up ? readableOn(fill) : t.inkPrimary;
     final String label;
     if (up) {
       label = 'UP $moved ${moved == 1 ? 'LEVEL' : 'LEVELS'} IN 4 WEEKS';
@@ -347,9 +342,7 @@ class _Delta extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(Radii.pill),
-        border: moved == 0
-            ? Border.all(color: PackLook.onVioletSoft, width: 2)
-            : null,
+        border: moved == 0 ? Border.all(color: t.inkMuted, width: 2) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -379,7 +372,7 @@ class _Delta extends StatelessWidget {
         const SizedBox(height: Space.x4),
         Text(
           'Faster recent runs raise it.',
-          style: RunSoloType.label13.copyWith(color: PackLook.onVioletSoft),
+          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
         ),
       ],
     );
