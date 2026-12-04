@@ -57,6 +57,8 @@ void main() {
       }
       await pumpTimes(tester, 5);
       await settleAnimations(tester);
+      // No countdown on the map page, so its line says what is left.
+      expect(find.textContaining('left · then'), findsOneWidget);
       await golden(tester, 'record_map_rep_360x$h');
       // Into the recovery: the countdown is the hero over the same strip.
       for (var i = 0; i < 160; i++) {

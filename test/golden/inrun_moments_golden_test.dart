@@ -52,6 +52,19 @@ void main() {
     );
   });
 
+  // The zone still reads through the scrim: Z4 (orange) and Z2 (green).
+  for (final (zone, bpm, word) in [(4, 162, 'HARD'), (2, 125, 'STEADY')]) {
+    testWidgets('moment over Z$zone', (tester) async {
+      final fake = await openRun(tester);
+      fake.scriptedHr = bpm;
+      await step(tester, fake, 340);
+      expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+      expect(find.text('ZONE $zone · $word'), findsOneWidget);
+      await shot(tester, 'inrun_moment_z${zone}_360x800');
+      await gone(tester);
+    });
+  }
+
   testWidgets('moment: km', (tester) async {
     final fake = await openRun(tester);
     await step(tester, fake, 340);

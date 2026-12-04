@@ -813,7 +813,7 @@ class _RecordingScreenState extends State<RecordingScreen>
               ],
               if (coach != null && !freeBlock) ...[
                 const SizedBox(height: Space.x8),
-                coach,
+                coach.onMapPage(),
               ],
               if (!s.showEndRep) ...[
                 const SizedBox(height: Space.x8),
@@ -883,7 +883,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                 child: _TimerBlock(
                   s: s,
                   ctl: ctl,
-                  hideCaption:
+                  captionBeside:
                       compact &&
                       coach != null &&
                       coach.nextLine != null &&
@@ -2772,7 +2772,7 @@ class _TimerBlock extends StatelessWidget {
     required this.s,
     required this.ctl,
     this.style,
-    this.hideCaption = false,
+    this.captionBeside = false,
   });
   final RecordingSnapshot s;
   final RecordingController ctl;
@@ -2780,9 +2780,9 @@ class _TimerBlock extends StatelessWidget {
   /// Digits style; timer120 unless a bigger primary number shares the screen.
   final TextStyle? style;
 
-  /// The next-step line already says "... left" (short phones): the caption
-  /// under the countdown gives its room to the coach layer.
-  final bool hideCaption;
+  /// Short phones with a next-step line: the caption sits beside the
+  /// countdown, so it costs no height the line needs.
+  final bool captionBeside;
 
   @override
   Widget build(BuildContext context) {
@@ -2824,33 +2824,49 @@ class _TimerBlock extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
     );
-    return Column(
-      children: [
-        // Founder 30-Sep: rep and recovery share one outlined countdown.
-        if (recovery || s.phase == Phase.work)
-          CustomPaint(
+    // Founder 30-Sep: rep and recovery share one outlined countdown.
+    final figure = recovery || s.phase == Phase.work
+        ? CustomPaint(
             painter: _RecoveryRingPainter(
               progress: progress,
               color: secondary,
               track: t.lineHair,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 vertical: 0,
-                horizontal: Space.x24,
+                // Tighter beside its caption, so the digits keep their size.
+                horizontal: captionBeside ? Space.x12 : Space.x24,
               ),
               child: digits,
             ),
           )
-        else
-          digits,
-        if (!hideCaption) ...[
-          const SizedBox(height: Space.x4),
-          Text(
-            s.paused ? '' : timerCaption(s),
-            style: RunSoloType.runCaption.copyWith(color: secondary),
+        : digits;
+    final caption = Text(
+      s.paused ? '' : timerCaption(s),
+      style: RunSoloType.runCaption.copyWith(color: secondary),
+    );
+    if (captionBeside) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(child: figure),
+          const SizedBox(width: Space.x8),
+          ConstrainedBox(
+            // Grows with the text setting, so a word never breaks in two.
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.textScalerOf(context).scale(76),
+            ),
+            child: caption,
           ),
         ],
+      );
+    }
+    return Column(
+      children: [
+        figure,
+        const SizedBox(height: Space.x4),
+        caption,
       ],
     );
   }
@@ -3441,6 +3457,7 @@ class _CoachLayer extends StatelessWidget {
     required this.textColor,
     required this.nextLine,
     required this.labelSize,
+    this.lineWithLeft,
   });
   final CoachTarget? target;
   final double labelSize;
@@ -3449,6 +3466,21 @@ class _CoachLayer extends StatelessWidget {
   final Color labelColor;
   final Color textColor;
   final String? nextLine;
+
+  /// [nextLine] led by what is left, for a page with no countdown.
+  final String? lineWithLeft;
+
+  /// The layer for the map page, which has no countdown of its own, so its
+  /// line says what is left too.
+  _CoachLayer onMapPage() => _CoachLayer(
+    target: target,
+    smoothed: smoothed,
+    units: units,
+    labelColor: labelColor,
+    textColor: textColor,
+    nextLine: lineWithLeft,
+    labelSize: labelSize,
+  );
 
   /// Room the layer needs, for [_CoachSlot] to decide whether it fits.
   double get height =>
@@ -3472,22 +3504,17 @@ class _CoachLayer extends StatelessWidget {
         ? target
         : null;
     final next = s.isPreset ? nextStepText(s.spec, s.phase, s.stepIndex) : null;
-    String? line;
-    if (next != null) {
-      final String? left;
-      if (s.phase != Phase.work && s.phase != Phase.recovery) {
-        left = null;
-      } else if (s.distanceStep) {
-        final m = s.metresToGo;
+    // Only what comes next: what is left is the countdown's to say, once.
+    final line = next == null ? null : 'then $next';
+    String? left;
+    if (next != null && (s.phase == Phase.work || s.phase == Phase.recovery)) {
+      if (!s.distanceStep) {
+        left = '${Fmt.clock(ctl.displayRemainingMs)} left';
+      } else if (s.metresToGo case final m?) {
         // The same rounding as the countdown pill (metresText), and "--"
         // while GPS is lost, so the two never disagree (S7).
-        left = m == null
-            ? null
-            : '${s.gpsLost || s.showEndRep ? '--' : metresText(m)} left';
-      } else {
-        left = '${Fmt.clock(ctl.displayRemainingMs)} left';
+        left = '${s.gpsLost || s.showEndRep ? '--' : metresText(m)} left';
       }
-      line = left == null ? 'then $next' : '$left · then $next';
     }
     if (band == null && line == null) return null;
     return _CoachLayer(
@@ -3497,6 +3524,7 @@ class _CoachLayer extends StatelessWidget {
       labelColor: labelColor,
       textColor: textColor,
       nextLine: line,
+      lineWithLeft: left == null ? line : '$left · $line',
       labelSize: labelSize,
     );
   }

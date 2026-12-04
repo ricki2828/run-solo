@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/app/routes.dart';
@@ -229,5 +230,40 @@ void main() {
       expect(find.byKey(const ValueKey('undo-rep-done')), findsOne);
       await golden(tester, 'record_treadmill_repundo_360x$h');
     });
+
+    // The narrowest case: the caption sits beside the countdown, and a
+    // FittedBox would shrink the digits without complaint.
+    if (h == 640) {
+      testWidgets('320 x 640 at 1.3: recovery digits big, label whole', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final (fake, services) = await inRep(tester, 640);
+        tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+        fake.advance(const Duration(seconds: 92));
+        await services.recording.repDone();
+        fake.advance(const Duration(seconds: 3));
+        await services.recording.refreshStatus();
+        await pumpTimes(tester, 6);
+        await tester.pump(const Duration(seconds: 1));
+        await settleAnimations(tester);
+        expect(
+          tester.getRect(find.byKey(const ValueKey('timer'))).height,
+          greaterThanOrEqualTo(56),
+        );
+        final label = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text('recovery time'),
+            matching: find.byType(RichText),
+          ),
+        );
+        final boxes = label.getBoxesForSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 8),
+        );
+        expect(boxes.map((b) => b.top).toSet(), hasLength(1));
+        await golden(tester, 'record_treadmill_repundo_320x640_13');
+      });
+    }
   }
 }

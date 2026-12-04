@@ -1,4 +1,4 @@
-/// The next-step line on the run screen ("212 m left · then 200 m jog"). A
+/// The next-step line on the run screen ("then 200 m jog"). A
 /// Dart port of Kotlin `CueWords.nextStep` (what the voice says at ten
 /// seconds to go): same rules on the same spec, written instead of spoken
 /// ("200 m jog" for "200 metres jog", "1:30 jog" for "1 minute 30 jog").

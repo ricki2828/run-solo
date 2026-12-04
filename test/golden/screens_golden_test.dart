@@ -482,6 +482,9 @@ void main() {
       await stepSeconds(tester, fake, 55);
       await settleAnimations(tester);
       expect(find.byKey(const ValueKey('next-step')), findsOneWidget);
+      // The countdown keeps its label on short phones too.
+      expect(find.text('to go'), findsOneWidget);
+      expect(find.textContaining('left ·'), findsNothing);
       await golden(tester, 'record_rep_z4_target_dist_360x$h');
     });
   }

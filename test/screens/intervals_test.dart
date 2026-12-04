@@ -284,6 +284,10 @@ void main() {
         await pumpTimes(tester, 4);
         expect(find.text('180 m'), findsOneWidget);
         expect(find.text('to go'), findsOneWidget);
+        // What is left is said once: the coach line only says what's next.
+        expect(find.textContaining('left ·'), findsNothing);
+        expect(find.textContaining('180 m'), findsOneWidget);
+        expect(find.text('then 200 m jog'), findsOneWidget);
         // The rest of the 400 m (114 s in all), then ~26 s into the 200 m
         // recovery (57 s at this pace).
         for (var i = 0; i < 80; i++) {
