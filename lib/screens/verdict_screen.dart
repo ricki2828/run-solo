@@ -502,57 +502,48 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                 const SizedBox(height: Space.x16),
                 // The hero: the run line, then the verdict word, which wipes
                 // upward into it.
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: ResultHeadBlock(
-                        builder: (context, ink) => Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '${runHeaderTitle(d.summary)} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(durationMs)}',
-                              style: RunSoloType.label13.copyWith(
-                                color: Ledger.heroInkMuted,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: Space.x8),
-                            ClipRect(
-                              child: AnimatedBuilder(
-                                animation: _word,
-                                builder: (context, child) =>
-                                    Transform.translate(
-                                      offset: Offset(0, 96 * (1 - _word.value)),
-                                      child: Opacity(
-                                        opacity: _word.value.clamp(0, 1),
-                                        child: child,
-                                      ),
-                                    ),
-                                child: VerdictWord(
-                                  text: v?.headline.text ?? 'NO VERDICT',
-                                  state: state,
-                                  // On the pastel, only the hero inks.
-                                  ink: flagged ? Ledger.heroInkMuted : ink,
-                                ),
-                              ),
-                            ),
-                          ],
+                ResultHeadBlock(
+                  onClose: widget.justFinished
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  builder: (context, ink) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(
+                          right: widget.justFinished
+                              ? 0
+                              : ResultHeadBlock.closeInset,
+                        ),
+                        child: Text(
+                          '${runHeaderTitle(d.summary)} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(durationMs)}',
+                          style: RunSoloType.label13.copyWith(
+                            color: Ledger.heroInkMuted,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    if (!widget.justFinished)
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                        tooltip: 'Close',
-                        iconSize: 24,
-                        constraints: const BoxConstraints(
-                          minWidth: 56,
-                          minHeight: 56,
+                      const SizedBox(height: Space.x8),
+                      ClipRect(
+                        child: AnimatedBuilder(
+                          animation: _word,
+                          builder: (context, child) => Transform.translate(
+                            offset: Offset(0, 96 * (1 - _word.value)),
+                            child: Opacity(
+                              opacity: _word.value.clamp(0, 1),
+                              child: child,
+                            ),
+                          ),
+                          child: VerdictWord(
+                            text: v?.headline.text ?? 'NO VERDICT',
+                            state: state,
+                            // On the pastel, only the hero inks.
+                            ink: flagged ? Ledger.heroInkMuted : ink,
+                          ),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: Space.x16),
                 if (reps.isNotEmpty)
@@ -753,56 +744,44 @@ class _GoalResultScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
           children: [
             const SizedBox(height: Space.x16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ResultHeadBlock(
-                    builder: (context, ink) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          '${eased ? 'EASY RUN' : 'GOAL'} · ${name.toUpperCase()} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
-                          style: RunSoloType.label13.copyWith(
-                            color: Ledger.heroInkMuted,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: Space.x8),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            figure,
-                            key: const ValueKey('goal-result-figure'),
-                            softWrap: false,
-                            style: RunSoloType.display96.copyWith(color: ink),
-                          ),
-                        ),
-                        Text(
-                          g != null && !g.reached && !eased
-                              ? '$figureLabel - NOT REACHED'
-                              : figureLabel,
-                          style: RunSoloType.label13.copyWith(
-                            color: Ledger.heroInkMuted,
-                          ),
-                        ),
-                      ],
+            ResultHeadBlock(
+              onClose: justFinished ? null : () => Navigator.of(context).pop(),
+              builder: (context, ink) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(
+                      right: justFinished ? 0 : ResultHeadBlock.closeInset,
+                    ),
+                    child: Text(
+                      '${eased ? 'EASY RUN' : 'GOAL'} · ${name.toUpperCase()} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
+                      style: RunSoloType.label13.copyWith(
+                        color: Ledger.heroInkMuted,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-                if (!justFinished)
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Close',
-                    iconSize: 24,
-                    constraints: const BoxConstraints(
-                      minWidth: 56,
-                      minHeight: 56,
+                  const SizedBox(height: Space.x8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      figure,
+                      key: const ValueKey('goal-result-figure'),
+                      softWrap: false,
+                      style: RunSoloType.display96.copyWith(color: ink),
                     ),
                   ),
-              ],
+                  Text(
+                    g != null && !g.reached && !eased
+                        ? '$figureLabel - NOT REACHED'
+                        : figureLabel,
+                    style: RunSoloType.label13.copyWith(
+                      color: Ledger.heroInkMuted,
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: Space.x16),
             SectionCard(

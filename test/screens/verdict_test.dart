@@ -6,6 +6,7 @@ import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/rep_bars.dart';
+import 'package:run_solo/widgets/section_card.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 
 import '../helpers.dart';
@@ -87,6 +88,12 @@ void main() {
     final t = tester.widget<Text>(find.byKey(const ValueKey('verdict-word')));
     expect(t.style?.color, Ledger.heroInk);
     expect(tester.widget<RepBars>(find.byType(RepBars)).tone, RepTone.slower);
+    // The hero runs the full content width, the close button inside it.
+    final hero = tester.getRect(find.byKey(const ValueKey('result-hero')));
+    final card = tester.getRect(find.byType(SectionCard).first);
+    expect((hero.left, hero.right), (card.left, card.right));
+    final close = tester.getRect(find.byTooltip('Close'));
+    expect(hero.expandToInclude(close), hero);
     final handle = tester.ensureSemantics();
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();
