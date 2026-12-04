@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/app/services.dart';
-import 'package:run_solo/theme/theme.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/ready_screen.dart';
@@ -501,48 +501,96 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
-  test('Ready text keeps 4.5:1 on every run type colour', () {
-    double lum(Color c) {
-      double ch(double v) => v <= 0.03928
-          ? v / 12.92
-          : math.pow((v + 0.055) / 1.055, 2.4) as double;
-      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
-    }
+  for (final mode in [RecordMode.free, RecordMode.intervals]) {
+    testWidgets('Ready is Ledger dark and readable as drawn: ${mode.name}', (
+      tester,
+    ) async {
+      final services = fakeServices(
+        settings: AppSettings(onboardingDone: true, lastMode: mode),
+      );
+      await openReady(tester, services);
+      final scaffold = tester.widget<Scaffold>(
+        find.descendant(
+          of: find.byType(ReadyScreen),
+          matching: find.byType(Scaffold),
+        ),
+      );
+      expect(scaffold.backgroundColor, Ledger.bg);
+      expect(find.byKey(const ValueKey('ready-type-dot')), findsOneWidget);
+      _expectReadable(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('ready-start')));
+      await tester.tap(find.byKey(const ValueKey('ready-start')));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
+      _expectReadable(tester);
+      await tester.tap(find.byKey(const ValueKey('countdown')));
+      await pumpTimes(tester, 3);
+    });
+  }
+}
 
-    double ratio(Color a, Color b) {
-      final la = lum(a), lb = lum(b);
-      return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
-    }
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance() + 0.05, lb = b.computeLuminance() + 0.05;
+  return math.max(la, lb) / math.min(la, lb);
+}
 
-    final grounds = {
-      'free': AuroraRunType.free,
-      'trail': AuroraRunType.trail,
-      'laps': AuroraRunType.laps,
-      'goal': AuroraRunType.goal,
-      'intervals': AuroraRunType.intervals,
-      'tests': AuroraRunType.tests,
-    };
-    for (final e in grounds.entries) {
-      expect(
-        ratio(ReadyScreen.ink, e.value),
-        greaterThanOrEqualTo(4.5),
-        reason: '${e.key}: ink on ground',
-      );
-      // The READY? label is ink at 70 % over the ground.
-      final soft = Color.alphaBlend(
-        ReadyScreen.ink.withValues(alpha: 0.7),
-        e.value,
-      );
-      expect(
-        ratio(soft, e.value),
-        greaterThanOrEqualTo(4.5),
-        reason: '${e.key}: READY? label',
-      );
+/// The colour painted behind [e]: the nearest opaque fill above it, with
+/// translucent fills blended over what lies further up.
+Color _backgroundBehind(Element e) {
+  final fills = <Color>[];
+  e.visitAncestorElements((a) {
+    final w = a.widget;
+    Color? c;
+    if (w is Material && w.type != MaterialType.transparency) c = w.color;
+    if (w is ColoredBox) c = w.color;
+    if (w is DecoratedBox) {
+      final d = w.decoration;
+      if (d is BoxDecoration) c = d.color;
     }
-    // The chips and START: Bone on Night ink.
-    expect(
-      ratio(NightSession.inkPrimary, ReadyScreen.ink),
-      greaterThanOrEqualTo(4.5),
-    );
+    if (c != null && c.a > 0) {
+      fills.add(c);
+      if (c.a >= 1) return false;
+    }
+    return true;
   });
+  var bg = Ledger.bg;
+  for (final c in fills.reversed) {
+    bg = Color.alphaBlend(c, bg);
+  }
+  return bg;
+}
+
+/// Ready's own text >= 4.5:1 and icons >= 3:1 against the fill behind each.
+/// A disabled START is dimmed on purpose and left out.
+void _expectReadable(WidgetTester tester) {
+  final start = find.byKey(const ValueKey('ready-start'));
+  final startOff =
+      start.evaluate().isNotEmpty &&
+      tester.widget<FilledButton>(start).onPressed == null;
+  final skip = startOff
+      ? find
+            .descendant(of: start, matching: find.byType(RichText))
+            .evaluate()
+            .toSet()
+      : <Element>{};
+  var checked = 0;
+  final bad = <String>[];
+  final screen = find.byType(ReadyScreen);
+  for (final el
+      in find
+          .descendant(of: screen, matching: find.byType(RichText))
+          .evaluate()) {
+    final rt = el.widget as RichText;
+    final c = rt.text.style?.color;
+    final text = rt.text.toPlainText().trim();
+    if (c == null || text.isEmpty || skip.contains(el)) continue;
+    checked++;
+    final bg = _backgroundBehind(el);
+    final r = _contrast(Color.alphaBlend(c, bg), bg);
+    // Icons are glyphs in a RichText too: graphics need 3:1.
+    final floor = rt.text.style?.fontFamily == 'MaterialIcons' ? 3.0 : 4.5;
+    if (r < floor) bad.add('"$text" ${r.toStringAsFixed(2)}:1');
+  }
+  expect(checked, greaterThan(0));
+  expect(bad, isEmpty);
 }

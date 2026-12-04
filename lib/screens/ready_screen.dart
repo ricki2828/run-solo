@@ -12,6 +12,7 @@ import '../platform/host_caps.dart';
 import '../state/settings.dart';
 import '../state/voice_warning.dart';
 import '../theme/caps_text.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/coach_choice_row.dart';
 import '../widgets/surface_choice_row.dart';
@@ -21,8 +22,9 @@ import 'follow_route_sheet.dart' show routeSubtitle;
 
 /// The Ready screen: the start line. The one place a run says START.
 ///
-/// The Start screen picks the run; this screen is full-bleed in the run
-/// type's colour, names the run in display type, says what is planned, shows
+/// The Start screen picks the run; this Ledger dark screen (it is not a live
+/// screen: the run type's colour is only a dot) names the run in display
+/// type, says what is planned, shows
 /// live checks (GPS, heart-rate strap) and has one huge START. Tapping START
 /// runs a full-screen 3-2-1-GO ([AppSettings.countdownSeconds]; 0 = none) with
 /// a haptic on each beat, and the recorder starts exactly at GO. Tapping the
@@ -40,7 +42,7 @@ class ReadyScreen extends StatefulWidget {
   const ReadyScreen({
     super.key,
     required this.runType,
-    required this.ground,
+    required this.typeColour,
     required this.plan,
     required this.probe,
     required this.onGo,
@@ -60,8 +62,8 @@ class ReadyScreen extends StatefulWidget {
   final String runType;
   final bool indoor;
 
-  /// The run type's colour; the whole screen is flooded with it.
-  final Color ground;
+  /// The run type's colour, shown as the dot beside READY?.
+  final Color typeColour;
 
   /// One line: the session, the goal, or "Just run".
   final String plan;
@@ -76,10 +78,6 @@ class ReadyScreen extends StatefulWidget {
 
   /// Free and Trail: the last run of this type, "Last free run: 7.2 km ...".
   final String? lastRun;
-
-  /// Text colour on every run type's ground: Night ink, 4.5:1 or better on
-  /// each (tested).
-  static const Color ink = NightSession.bgBase;
 
   /// The pre-start GPS probe the Start screen keeps running while this
   /// screen is up (the warm-up: a fix is ready by GO).
@@ -133,8 +131,11 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
   BleStatus? _ble;
   MediaVolume? _media;
 
-  static const Color _ink = ReadyScreen.ink;
-  static const Color _chipInk = NightSession.inkPrimary;
+  /// Text on the ground, and the fill of what is pressed or chosen.
+  static const Color _ink = Ledger.text;
+
+  /// Labels on an [_ink] fill.
+  static const Color _onInk = Ledger.bg;
 
   @override
   void initState() {
@@ -323,14 +324,18 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
 
   Widget _scaffold(AppSettings s) {
     final reduced = s.reducedMotion || MediaQuery.of(context).disableAnimations;
-    return PopScope(
-      canPop: !_counting || _going,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _cancel();
-      },
-      child: Scaffold(
-        backgroundColor: widget.ground,
-        body: _counting ? _countdown(reduced) : _ready(s),
+    // A pushed route, so it asks for the Ledger theme itself.
+    return Theme(
+      data: ledgerTheme(Theme.of(context)),
+      child: PopScope(
+        canPop: !_counting || _going,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _cancel();
+        },
+        child: Scaffold(
+          backgroundColor: Ledger.bg,
+          body: _counting ? _countdown(reduced) : _ready(s),
+        ),
       ),
     );
   }
@@ -437,12 +442,26 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
         // Inside the scrolling words, so it never pushes START off screen.
         if (warning != null) _voiceWarningRow(warning),
         const SizedBox(height: Space.x8),
-        Text(
-          'READY?',
-          style: RunSoloType.heading26.copyWith(
-            color: _ink.withValues(alpha: 0.7),
-            letterSpacing: 4,
-          ),
+        Row(
+          children: [
+            Container(
+              key: const ValueKey('ready-type-dot'),
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: widget.typeColour,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: Space.x12),
+            Text(
+              'READY?',
+              style: RunSoloType.heading26.copyWith(
+                color: Ledger.text2,
+                letterSpacing: 4,
+              ),
+            ),
+          ],
         ),
         ConstrainedBox(
           constraints: BoxConstraints(
@@ -474,8 +493,8 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
             key: const ValueKey('ready-route-preview'),
             route: widget.route!,
             height: 80,
-            ground: NightSession.bgBase,
-            line: NightSession.inkPrimary,
+            ground: Ledger.card,
+            line: Ledger.text,
             start: NightSession.semImproving,
           ),
           const SizedBox(height: Space.x8),
@@ -542,7 +561,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
           compact: widget.structure != null,
           onTreadmill: belt.value,
           incline: s.treadmillIncline,
-          onGround: (ink: _ink, onInk: _chipInk),
+          onGround: (ink: _ink, onInk: _onInk),
           onSurface: (v) => belt.value = v,
           onIncline: (pct) =>
               AppServices.of(context).settings
@@ -553,7 +572,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
       if (widget.asksCoachChoice) ...[
         CoachChoiceRow(
           selected: s.coachChoice,
-          onGround: (ink: _ink, onInk: _chipInk),
+          onGround: (ink: _ink, onInk: _onInk),
           onSelect: _pickChoice,
         ),
         const SizedBox(height: Space.x12),
@@ -623,9 +642,9 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
                     : _tapStart,
                 style: FilledButton.styleFrom(
                   backgroundColor: _ink,
-                  foregroundColor: _chipInk,
-                  disabledBackgroundColor: _ink.withValues(alpha: 0.4),
-                  disabledForegroundColor: _chipInk.withValues(alpha: 0.6),
+                  foregroundColor: _onInk,
+                  disabledBackgroundColor: Ledger.card2,
+                  disabledForegroundColor: Ledger.text3,
                   minimumSize: Size.fromHeight(compact ? (big ? 72 : 88) : 104),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(Radii.card),
@@ -654,7 +673,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
       Container(
         padding: const EdgeInsets.all(Space.x12),
         decoration: BoxDecoration(
-          color: NightSession.bgBase.withValues(alpha: 0.12),
+          color: Ledger.card,
           borderRadius: BorderRadius.circular(Radii.card),
         ),
         child: StructureGlyph(
@@ -700,7 +719,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
   Widget _countdown(bool reduced) {
     final n = _count!;
     final word = n == 0 ? 'GO' : '$n';
-    // One huge word, dark on the run type's colour. The size is a fraction
+    // One huge word on the dark ground. The size is a fraction
     // of the screen so 10 and GO fit as well as 3.
     final numeral = FittedBox(
       fit: BoxFit.scaleDown,
@@ -789,7 +808,7 @@ class _Chip extends StatelessWidget {
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: Space.x16),
         decoration: BoxDecoration(
-          color: NightSession.bgBase,
+          color: Ledger.card,
           borderRadius: BorderRadius.circular(Radii.button),
         ),
         child: Row(
@@ -802,9 +821,7 @@ class _Chip extends StatelessWidget {
             const SizedBox(width: Space.x12),
             Text(
               label,
-              style: RunSoloType.runLabel.copyWith(
-                color: NightSession.inkSecondary,
-              ),
+              style: RunSoloType.runLabel.copyWith(color: Ledger.text2),
             ),
             const Spacer(),
             Flexible(
@@ -814,9 +831,7 @@ class _Chip extends StatelessWidget {
                 child: Text(
                   value,
                   maxLines: 1,
-                  style: RunSoloType.title28.copyWith(
-                    color: NightSession.inkPrimary,
-                  ),
+                  style: RunSoloType.title28.copyWith(color: Ledger.text),
                 ),
               ),
             ),
@@ -847,7 +862,7 @@ class _OnChip extends StatelessWidget {
       maxLines: 1,
       style: RunSoloType.label13.copyWith(
         fontSize: 13,
-        color: ReadyScreen.ink,
+        color: Ledger.text,
         fontWeight: FontWeight.w700,
       ),
     );
@@ -867,7 +882,7 @@ class _OnChip extends StatelessWidget {
             vertical: 12,
           ),
           decoration: BoxDecoration(
-            border: Border.all(color: ReadyScreen.ink, width: 2),
+            color: Ledger.card2,
             borderRadius: BorderRadius.circular(Radii.pill),
           ),
           // 12 sp at least, never scaled down: a chip that does not fit

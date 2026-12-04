@@ -924,7 +924,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => ReadyScreen(
           runType: summary.runType,
-          ground: summary.ground,
+          typeColour: summary.ground,
           plan: summary.plan,
           target: summary.target,
           structure: summary.structure,
