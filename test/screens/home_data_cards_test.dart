@@ -14,7 +14,7 @@ import '../run_fixtures.dart';
 import 'home_hero_support.dart';
 
 class _TrendLive extends LiveContextSource {
-  _TrendLive(List<engine.LiveCandidate> runs) : super.prepared(runs, now: now);
+  _TrendLive(super.candidates) : super.prepared(now: now);
 
   static const line = 'Your steady runs suggest up about 2 in 6 weeks.';
 
