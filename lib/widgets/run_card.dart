@@ -23,7 +23,11 @@ class RunCard extends StatelessWidget {
     this.margin = EdgeInsets.zero,
     this.wash = PackLook.laneTint,
     this.onSheet = false,
+    this.best = false,
   });
+
+  /// A PB or board best. Said, not read off [accent]: Laps is cyan too.
+  final bool best;
 
   /// On a sheet, whose fill is the card colour: Ledger steps one down.
   final bool onSheet;
@@ -45,7 +49,7 @@ class RunCard extends StatelessWidget {
     // data. The bar stays only for the best (cyan means PB), and a selected
     // row (a stronger wash) is lifted towards the ink.
     final ledger = onLedger(t);
-    final bar = !ledger || accent == t.accentArc;
+    final bar = !ledger || best;
     final plain = wash > PackLook.laneTint
         ? Color.alphaBlend(t.inkPrimary.withValues(alpha: 0.14), t.bgRaised)
         : onSheet

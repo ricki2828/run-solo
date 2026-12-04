@@ -274,6 +274,7 @@ class _RunRow extends StatelessWidget {
     if (margin == null) {
       return RunCard(
         accent: accent,
+        best: off <= 0 && uniqueBest,
         onTap: onTap,
         margin: const EdgeInsets.only(bottom: Space.x8),
         padding: const EdgeInsets.symmetric(
@@ -285,6 +286,7 @@ class _RunRow extends StatelessWidget {
     }
     return RunCard(
       accent: accent,
+      best: off <= 0 && uniqueBest,
       onTap: onTap,
       margin: const EdgeInsets.only(bottom: Space.x8),
       padding: const EdgeInsets.fromLTRB(

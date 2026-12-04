@@ -576,6 +576,7 @@ class _BoardRow extends StatelessWidget {
     final truth = entry.trueSeconds;
     return RunCard(
       accent: rank == 1 && uniqueBest ? t.accentArc : t.typeGoal,
+      best: rank == 1 && uniqueBest,
       margin: const EdgeInsets.only(bottom: Space.x8),
       padding: const EdgeInsets.symmetric(
         horizontal: Space.x12,

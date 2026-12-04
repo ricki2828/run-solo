@@ -331,6 +331,7 @@ class _LatestBestStrip extends StatelessWidget {
     return RunCard(
       key: const ValueKey('boards-latest-best'),
       accent: t.accentArc,
+      best: true,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

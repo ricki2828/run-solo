@@ -981,6 +981,7 @@ class _AllTable extends StatelessWidget {
       accent: rank == 1 && !_BoardChart._tiedBest(view.board)
           ? t.accentArc
           : boardAccent(t, view.board.kind),
+      best: rank == 1 && !_BoardChart._tiedBest(view.board),
       wash: selected ? 0.32 : PackLook.laneTint,
       margin: const EdgeInsets.only(bottom: Space.x8),
       padding: const EdgeInsets.symmetric(
