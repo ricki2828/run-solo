@@ -371,7 +371,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   minTileHeight: 56,
                   contentPadding: EdgeInsets.zero,
                   title: Text(labels.labelOf(c)),
+                  // Selected colour is the text colour on Ledger: the check
+                  // is what marks the pick.
                   selected: c == _course,
+                  trailing: c == _course ? const Icon(Icons.check) : null,
                   onTap: () => Navigator.of(context).pop((c,)),
                 ),
               ListTile(
@@ -384,6 +387,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   'run.',
                   style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                 ),
+                selected: _course == null,
+                trailing: _course == null ? const Icon(Icons.check) : null,
                 onTap: () => Navigator.of(context).pop((null,)),
               ),
             ],

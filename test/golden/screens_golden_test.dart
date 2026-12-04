@@ -1990,6 +1990,15 @@ void main() {
     await pumpTimes(tester, 4);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('WHICH COURSE?'), findsOneWidget);
+    // The picked course carries a check and says "selected"; no other row.
+    final row = find.byKey(ValueKey('start-course-$course'));
+    expect(tester.widget<ListTile>(row).selected, isTrue);
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
+    final none = find.byKey(const ValueKey('start-course-none'));
+    expect(tester.widget<ListTile>(none).selected, isFalse);
     await golden(tester, 'start_course_sheet_360x640');
   });
 
