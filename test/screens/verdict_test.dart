@@ -68,8 +68,8 @@ void main() {
       expect(word(tester), 'FASTER');
       expect(find.byKey(const ValueKey('verdict-arrow-up')), findsOneWidget);
       final t = tester.widget<Text>(find.byKey(const ValueKey('verdict-word')));
-      // On the pastel hero the word takes the hero ink; the arrow and the
-      // rep bars carry the tone.
+      // On the pastel hero the word and its arrow take the hero ink; the
+      // rep bars (and the faster bloom) carry the tone.
       expect(t.style?.color, Ledger.heroInk);
       expect(tester.widget<RepBars>(find.byType(RepBars)).tone, RepTone.faster);
       expect(find.textContaining('faster than your first 4x4'), findsOneWidget);

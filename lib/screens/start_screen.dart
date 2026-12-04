@@ -2207,7 +2207,9 @@ class _TestChoiceCard extends StatelessWidget {
                   : onLedger(t)
                   ? Colors.transparent
                   : t.inkSecondary,
-              width: selected ? 2 : 1,
+              // Same width either way on Ledger, so picking does not shift
+              // the text.
+              width: selected || onLedger(t) ? 2 : 1,
             ),
           ),
           child: Column(
