@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
@@ -68,6 +69,26 @@ void main() {
       expect(find.text('A lot'), findsOneWidget);
       // No Save button anywhere.
       expect(find.textContaining('Save'), findsNothing);
+    });
+
+    testWidgets('narrow phone, large text: no word split across lines', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(360, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      t.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpOverlay(t, body: (c) => CheckinCard(controller: c));
+      expect(t.takeException(), isNull);
+      final p = t.renderObject<RenderParagraph>(find.text('Alcohol'));
+      final boxes = p.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 7),
+      );
+      expect(boxes.map((b) => b.top).toSet(), hasLength(1));
+      // Chips hug their text; they don't stretch to the card.
+      final chip = find.byKey(const ValueKey('overlay-chip-alcohol-none'));
+      expect(t.getSize(chip).width, lessThan(160));
     });
 
     testWidgets('a tap saves that row at once and shows it chosen', (t) async {
