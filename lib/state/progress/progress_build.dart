@@ -456,7 +456,11 @@ engine.IdentityLane laneOf(ProgressRun r) {
   return engine.IdentityLane.aerobic;
 }
 
-WeeklyStory? buildStory(List<ProgressRun> runs, DateTime now) {
+WeeklyStory? buildStory(
+  List<ProgressRun> runs,
+  DateTime now, {
+  Set<int> paused = const {},
+}) {
   final last = engine.ProgressMath.weekIndex(now) - 1;
   final inWeek = [
     for (final r in runs)
@@ -479,10 +483,15 @@ WeeklyStory? buildStory(List<ProgressRun> runs, DateTime now) {
   final longestEver =
       earlier.isNotEmpty &&
       earlier.every((r) => longestKm * 1000 > r.distanceM);
-  final streakWeeks = engine.ProgressMath.streak({
-    for (final r in runs)
-      if (r.week <= last) r.week,
-  }, last).weeks;
+  // The same pauses as the streak chip, or the two would disagree.
+  final streakWeeks = engine.ProgressMath.streak(
+    {
+      for (final r in runs)
+        if (r.week <= last) r.week,
+    },
+    last,
+    paused: paused,
+  ).weeks;
 
   final n = inWeek.length;
   final tally = '$n ${n == 1 ? 'run' : 'runs'}, ${_fmtKm(km)} km';
@@ -686,7 +695,7 @@ ProgressSnapshot buildSnapshot(
     hr: hr,
   );
   final firsts = buildFirsts(runs, clock);
-  final story = buildStory(runs, clock);
+  final story = buildStory(runs, clock, paused: pausedWeeks);
   return ProgressSnapshot(
     runCount: runs.length,
     level: level,
