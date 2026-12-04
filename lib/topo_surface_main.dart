@@ -28,7 +28,7 @@ import 'topo/topo_files.dart';
 import 'widgets/activity_map.dart';
 import 'widgets/run_card.dart';
 
-const String _r2 = 'https://pub-b1d26357d23144f8a9c96f35588be8fe.r2.dev';
+const String _r2 = 'https://maps.taiaroa.xyz';
 
 void log(String m) => debugPrint('TOPO_SURFACE $m');
 
