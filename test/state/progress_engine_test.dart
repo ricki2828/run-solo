@@ -521,6 +521,26 @@ void main() {
       ]);
       expect(s.story!.headline, '1 run, 5.0 km.');
     });
+
+    test('a paused week does not break the headline streak', () {
+      // Weeks of 14 and 21 Sep run, 28 Sep paused, 5 Oct run. Equal runs, so
+      // neither "biggest" nor "longest" takes the headline.
+      final runs = [
+        run(DateTime(2026, 9, 15, 7), km: 5, minutes: 30),
+        run(DateTime(2026, 9, 22, 7), km: 5, minutes: 30),
+        run(DateTime(2026, 10, 6, 7), km: 5, minutes: 30),
+      ];
+      final paused = {engine.ProgressMath.weekIndex(DateTime(2026, 9, 28))};
+      final s = buildProgressSnapshot(
+        runs,
+        now: now,
+        sex: ProfileSex.male,
+        birthYear: 1980,
+        pausedWeeks: paused,
+      );
+      expect(s.story!.headline, 'Week 3 in a row. 1 run, 5.0 km.');
+      expect(build(runs).story!.headline, '1 run, 5.0 km.');
+    });
   });
 
   group('moments', () {
