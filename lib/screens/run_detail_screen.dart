@@ -1571,60 +1571,19 @@ class _RepVerdict extends StatelessWidget {
                       (v.headline == engine.VerdictHeadline.baselineSet
                               ? RunSoloType.heading19
                               : RunSoloType.display44)
-                          .copyWith(color: Ledger.heroInk),
-                ),
-              ),
-              if (onVerdict != null)
-                const Icon(Icons.chevron_right, color: Ledger.heroInkMuted),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// verdict screen when the caller has one.
-class _RepVerdict extends StatelessWidget {
-  const _RepVerdict({required this.verdict, this.onVerdict});
-  final engine.Verdict verdict;
-  final VoidCallback? onVerdict;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final v = verdict;
-    return Semantics(
-      button: onVerdict != null,
-      child: InkWell(
-        onTap: onVerdict,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: Space.x16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  v.headline.text,
-                  // BASELINE SET is not a result: section-title size, so it
-                  // does not out-shout the page.
-                  style:
-                      (v.headline == engine.VerdictHeadline.baselineSet
-                              ? RunSoloType.heading19
-                              : RunSoloType.display44)
+                          // No verdict reads quieter than a result.
                           .copyWith(
                             color: switch (v.headline) {
-                              engine.VerdictHeadline.faster => t.accentArc,
-                              engine.VerdictHeadline.slower => t.inkPrimary,
                               engine.VerdictHeadline.noVerdict ||
                               engine.VerdictHeadline.indoorRun =>
-                                t.inkSecondary,
-                              _ => t.inkPrimary,
+                                Ledger.heroInkMuted,
+                              _ => Ledger.heroInk,
                             },
                           ),
                 ),
               ),
               if (onVerdict != null)
-                Icon(Icons.chevron_right, color: t.inkSecondary),
+                const Icon(Icons.chevron_right, color: Ledger.heroInkMuted),
             ],
           ),
         ),
