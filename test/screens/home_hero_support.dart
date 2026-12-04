@@ -16,6 +16,8 @@ AppServices heroServices({
   bool reducedMotion = false,
   bool lockedLane = false,
   List<engine.RunFile> files = const [],
+  Duration age = const Duration(days: 1),
+  LiveContextSource Function(List<engine.LiveCandidate>)? liveOf,
 }) {
   final derived = engine.RunBestEfforts(
     efforts: {
@@ -36,7 +38,7 @@ AppServices heroServices({
       engine.LiveCandidate(
         engine.BoardInput(
           runId: id,
-          date: testNow.subtract(const Duration(days: 1)),
+          date: testNow.subtract(age),
           mode: mode,
           verdictGrade: mode == engine.RunMode.intervals,
           comparisonKey: mode == engine.RunMode.intervals
@@ -66,10 +68,10 @@ AppServices heroServices({
         ),
       ),
     ],
-    live: LiveContextSource.prepared([
+    live: (liveOf ?? (c) => LiveContextSource.prepared(c, now: now))([
       candidate('interval', engine.RunMode.intervals),
       if (!lockedLane) candidate('long', engine.RunMode.free),
-    ], now: now),
+    ]),
     settings: AppSettings(
       onboardingDone: true,
       profileSex: ProfileSex.male,

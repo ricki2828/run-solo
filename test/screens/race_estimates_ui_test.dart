@@ -99,7 +99,7 @@ void main() {
     expect(find.textContaining('Research-based'), findsOneWidget);
   });
 
-  testWidgets('Home line shows half, marathon and VO2 and opens Progress', (
+  testWidgets('Home line shows half and marathon; VO2 is its own tile', (
     tester,
   ) async {
     await pumpApp(
@@ -122,8 +122,11 @@ void main() {
     final text = tester.widget<Text>(
       find.descendant(of: line, matching: find.byType(Text)),
     );
-    expect(text.data, matches(RegExp(r'^Half .+ · Marathon .+ · VO2 \d+ ›$')));
-    await tester.tap(line);
+    expect(text.data, matches(RegExp(r'^Half .+ · Marathon .+ ›$')));
+    expect(text.data, isNot(contains('VO2')));
+    final tile = find.byKey(const ValueKey('home-vo2-tile'));
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
     await pumpTimes(tester, 4);
     expect(find.byType(ProgressScreen), findsOneWidget);
   });

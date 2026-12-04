@@ -129,8 +129,7 @@ void main() {
     expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
     expect(r.row('Marathon').whyNot, RaceEstimates.longWhyNot);
     expect(r.vo2, isNotNull);
-    expect(r.homeLine, startsWith('VO2 '));
-    expect(r.homeLine, isNot(contains('Half')));
+    expect(r.homeLine, isNull);
   });
 
   test('a 12 km run unlocks half and marathon, on the goal exponents', () {

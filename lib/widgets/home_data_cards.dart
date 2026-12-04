@@ -26,7 +26,11 @@ class HomeDataCards extends StatefulWidget {
     required this.now,
     required this.onOpenRun,
     this.onOpenProgress,
+    this.onTest,
   });
+
+  /// A fitness figure older than this asks for a new test.
+  static const int staleTestDays = 84;
 
   /// Home's current load: a new one means read again.
   final Object load;
@@ -36,21 +40,45 @@ class HomeDataCards extends StatefulWidget {
   final void Function(RunSummary run) onOpenRun;
   final VoidCallback? onOpenProgress;
 
+  /// Opens the test picker.
+  final VoidCallback? onTest;
+
   @override
   State<HomeDataCards> createState() => _HomeDataCardsState();
 }
 
 /// What the cards show; a null part has no card.
 class _Figures {
-  const _Figures({this.last, this.vo2, this.best5k, this.paces});
+  const _Figures({this.last, this.vo2, this.trend, this.best5k, this.paces});
   final RunDetail? last;
   final engine.FitnessHero? vo2;
+
+  /// The line under the VO2 number.
+  final String? trend;
   final engine.Leaderboard? best5k;
   final engine.TargetPaces? paces;
 }
 
 class _HomeDataCardsState extends State<HomeDataCards> {
   Future<_Figures>? _figures;
+
+  // The last run as read, kept while its file and sidecar are unchanged.
+  String? _detailKey;
+  Future<RunDetail?>? _detail;
+
+  Future<RunDetail?> _load(RunStore history, String id) async {
+    final key = '$id:${await history.changeKey(id)}';
+    if (key != _detailKey) {
+      _detailKey = key;
+      _detail = history.load(id);
+    }
+    try {
+      return await _detail;
+    } catch (_) {
+      _detailKey = null; // Read again next time.
+      rethrow;
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -86,12 +114,16 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           (latest.mode != RecordMode.free && latest.mode != RecordMode.trail)) {
         return null;
       }
-      return services.history.load(latest.id);
+      return _load(services.history, latest.id);
     });
     final live = services.live;
     final vo2 = await part(() async {
       await live?.prepare();
       return live?.vo2Hero();
+    });
+    final trend = await part(() async {
+      await live?.prepare();
+      return live?.vo2TrendLine();
     });
     final paces = await part(() async {
       await live?.prepare();
@@ -100,7 +132,13 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     final best5k = await part(
       () async => (await services.history.boards()).byKey['be:5000'],
     );
-    return _Figures(last: last, vo2: vo2, best5k: best5k, paces: paces);
+    return _Figures(
+      last: last,
+      vo2: vo2,
+      trend: trend,
+      best5k: best5k,
+      paces: paces,
+    );
   }
 
   @override
@@ -112,7 +150,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       final cards = <Widget>[
         ?_splits(context, f.last),
         ?_tiles(context, f),
-        ?_paces(context, f.paces),
+        ?_paces(context, f.paces, f.vo2),
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -161,7 +199,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           kicker: 'VO2 EST.',
           // Whole numbers, as everywhere else the estimate shows.
           value: '${v.vo2.round()}',
-          lines: ['From your ${v.carriedFrom(widget.now)}'],
+          lines: ['From your ${v.carriedFrom(widget.now)}', ?f.trend],
           onTap: widget.onOpenProgress,
         ),
       ?_best5k(f.best5k),
@@ -206,8 +244,15 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     );
   }
 
-  Widget? _paces(BuildContext context, engine.TargetPaces? paces) {
+  Widget? _paces(
+    BuildContext context,
+    engine.TargetPaces? paces,
+    engine.FitnessHero? from,
+  ) {
     if (paces == null) return null;
+    final old =
+        from != null &&
+        widget.now.difference(from.asOf).inDays > HomeDataCards.staleTestDays;
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
     final zones = services.maxHr.source == MaxHrSource.fallback
@@ -256,6 +301,24 @@ class _HomeDataCardsState extends State<HomeDataCards> {
             '${paces.sourceLine}. Flat, cool day; easy can be slower.',
             style: RunSoloType.label13.copyWith(color: t.inkMuted),
           ),
+          if (old && widget.onTest != null)
+            InkWell(
+              key: const ValueKey('home-paces-test'),
+              onTap: widget.onTest,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Run a test to update ›',
+                    style: RunSoloType.body15.copyWith(
+                      color: t.inkPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

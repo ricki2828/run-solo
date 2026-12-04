@@ -21,6 +21,7 @@ import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
 import '../widgets/home_data_cards.dart';
 import '../widgets/home_hero.dart';
+import '../widgets/home_scores.dart' show laneUnlockApply;
 import 'start_screen.dart' show StartArgs;
 import '../widgets/week_strip.dart';
 import '../widgets/chrome.dart';
@@ -1001,6 +1002,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   // training paces: each only when it has something real.
                   if ((_data, _runs) case (final load?, final runs?))
                     HomeDataCards(
+                      // Keyed: a line appearing above must not drop its cache.
+                      key: const ValueKey('home-data-cards'),
+                      onTest: () =>
+                          _start(laneUnlockApply(engine.IdentityLane.aerobic)),
                       load: load,
                       runs: runs,
                       units: settings.units,
@@ -1028,20 +1033,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 FutureBuilder<String?>(
                                   future: _raceLine,
                                   builder: (context, raceSnap) =>
-                                      FutureBuilder<String?>(
-                                        future: _trendLine,
-                                        builder: (context, trendSnap) =>
-                                            RecentActivity(
-                                              runs: runs,
-                                              units: settings.units,
-                                              now: _now,
-                                              onOpen: _openRun,
-                                              onShowAll: widget.onShowHistory,
-                                              estimates: estimateSnap.data,
-                                              moreLine: raceSnap.data,
-                                              trendLine: trendSnap.data,
-                                              onMore: _openProgress,
-                                            ),
+                                      RecentActivity(
+                                        runs: runs,
+                                        units: settings.units,
+                                        now: _now,
+                                        onOpen: _openRun,
+                                        onShowAll: widget.onShowHistory,
+                                        estimates: estimateSnap.data,
+                                        moreLine: raceSnap.data,
+                                        onMore: _openProgress,
                                       ),
                                 ),
                           ),

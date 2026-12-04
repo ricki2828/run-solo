@@ -1,11 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/app/services.dart';
+import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/screens/start_screen.dart';
+import 'package:run_solo/state/history_store.dart';
+import 'package:run_solo/state/live_context.dart';
+import 'package:run_solo/widgets/home_data_cards.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
 import 'home_hero_support.dart';
+
+class _TrendLive extends LiveContextSource {
+  _TrendLive(List<engine.LiveCandidate> runs) : super.prepared(runs, now: now);
+
+  static const line = 'Your steady runs suggest up about 2 in 6 weeks.';
+
+  @override
+  String? vo2TrendLine() => line;
+}
+
+class _CountingStore extends MemoryRunStore {
+  _CountingStore({super.files});
+  int loads = 0;
+
+  @override
+  Future<RunDetail?> load(String id) {
+    loads++;
+    return super.load(id);
+  }
+}
 
 void main() {
   final splits = find.byKey(const ValueKey('home-last-splits'));
@@ -70,6 +96,90 @@ void main() {
         findsOneWidget,
       );
     }
+  });
+
+  final nudge = find.byKey(const ValueKey('home-paces-test'));
+
+  testWidgets('paces from a 10 week old figure: dated, no nudge', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      heroServices(reducedMotion: true, age: const Duration(days: 70)),
+    );
+    expect(
+      find.descendant(of: paces, matching: find.textContaining('weeks ago')),
+      findsOneWidget,
+    );
+    expect(nudge, findsNothing);
+  });
+
+  testWidgets('past 12 weeks: a nudge that opens the test picker', (
+    tester,
+  ) async {
+    final services = heroServices(
+      reducedMotion: true,
+      age: const Duration(days: 182),
+    );
+    await pump(tester, services);
+    expect(find.text('Run a test to update ›'), findsOneWidget);
+    await tester.ensureVisible(nudge);
+    await tester.tap(nudge);
+    await pumpTimes(tester, 6);
+    expect(find.byType(StartScreen), findsOneWidget);
+    expect(services.settings.settings.lastMode, RecordMode.cooper);
+    expect(services.settings.settings.goalRun, isFalse);
+  });
+
+  testWidgets('the trend line sits under the VO2 number', (tester) async {
+    await pump(
+      tester,
+      heroServices(reducedMotion: true, liveOf: _TrendLive.new),
+    );
+    expect(
+      find.descendant(of: vo2, matching: find.text(_TrendLive.line)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('two refreshes read the last run file once', (tester) async {
+    final run = freeRunFile(
+      n: 1,
+      start: testNow.subtract(const Duration(days: 1)),
+    );
+    final store = _CountingStore(files: [run]);
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    await pumpApp(
+      tester,
+      fakeServices(history: store),
+      home: Scaffold(
+        body: ValueListenableBuilder<int>(
+          valueListenable: refresh,
+          builder: (context, n, _) => SingleChildScrollView(
+            child: HomeDataCards(
+              load: n,
+              runs: store.list(),
+              units: Units.km,
+              now: testNow,
+              onOpenRun: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await pumpTimes(tester, 6);
+    expect(splits, findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      refresh.value++;
+      await pumpTimes(tester, 6);
+    }
+    expect(store.loads, 1);
+    // The runner edits the run: read again.
+    store.sidecars[run.id] = engine.RunSidecar(runId: run.id);
+    refresh.value++;
+    await pumpTimes(tester, 6);
+    expect(store.loads, 2);
   });
 
   testWidgets('large text on 360: the cards do not overflow', (tester) async {

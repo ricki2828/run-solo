@@ -27,7 +27,6 @@ class RecentActivity extends StatefulWidget {
     this.onShowAll,
     this.estimates,
     this.moreLine,
-    this.trendLine,
     this.onMore,
   });
 
@@ -39,11 +38,8 @@ class RecentActivity extends StatefulWidget {
   final VoidCallback? onShowAll;
   final engine.HomeEstimates? estimates;
 
-  /// "Half 1:52:10 · VO2 47": what the table lacks, opening Progress.
+  /// "Half 1:52:10": what the table lacks, opening Progress.
   final String? moreLine;
-
-  /// The VO2 trend line, under [moreLine]'s VO2 figure; null for none.
-  final String? trendLine;
   final VoidCallback? onMore;
 
   @override
@@ -106,7 +102,6 @@ class _RecentActivityState extends State<RecentActivity> {
               _EstimatesTable(
                 estimates: e,
                 moreLine: widget.moreLine,
-                trendLine: widget.trendLine,
                 onMore: widget.onMore,
               ),
             ],
@@ -144,7 +139,6 @@ class _RecentActivityState extends State<RecentActivity> {
               child: _EstimatesTable(
                 estimates: e,
                 moreLine: widget.moreLine,
-                trendLine: widget.trendLine,
                 onMore: widget.onMore,
               ),
             ),
@@ -454,15 +448,9 @@ class _ActivityMap extends StatelessWidget {
 }
 
 class _EstimatesTable extends StatefulWidget {
-  const _EstimatesTable({
-    required this.estimates,
-    this.moreLine,
-    this.trendLine,
-    this.onMore,
-  });
+  const _EstimatesTable({required this.estimates, this.moreLine, this.onMore});
   final engine.HomeEstimates estimates;
   final String? moreLine;
-  final String? trendLine;
   final VoidCallback? onMore;
 
   @override
@@ -607,14 +595,6 @@ class _EstimatesTableState extends State<_EstimatesTable> {
                         ),
                       ),
                     ),
-                  ),
-                // Only under a VO2 figure.
-                if (widget.trendLine case final trend?
-                    when widget.moreLine?.contains('VO2') ?? false)
-                  Text(
-                    trend,
-                    key: const ValueKey('home-vo2-trend'),
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                   ),
               ],
             ],
