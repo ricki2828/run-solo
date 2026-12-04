@@ -118,6 +118,19 @@ void main() {
     await check(tester, 'overlay_home_card_unanswered_360x800');
   });
 
+  testWidgets('Home: check-in card at large text keeps words whole', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpHome(tester, server: FakeOverlayServer());
+    final card = find.byKey(const ValueKey('overlay-checkin-card'));
+    await tester.ensureVisible(card);
+    await pumpTimes(tester, 4);
+    expect(tester.takeException(), isNull);
+    await check(tester, 'overlay_home_card_text13_360x800');
+  });
+
   testWidgets('Home: check-in answered, three dots on yesterday', (
     tester,
   ) async {

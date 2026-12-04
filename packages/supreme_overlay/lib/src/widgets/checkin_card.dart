@@ -116,35 +116,44 @@ class _Row extends StatelessWidget {
     final failed = controller.notSaved(day, r.row);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
+      // Label left, chips right. When both don't fit (narrow phone, large
+      // text) the chips take their own line: a word is never split.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        runSpacing: 4,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(r.label, style: th.body),
-                if (failed)
-                  Text(
-                    'Not saved',
-                    key: ValueKey('overlay-not-saved-${r.row.wire}'),
-                    style: th.label.copyWith(color: th.habitBad),
-                  ),
-              ],
-            ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(r.label, style: th.body),
+              if (failed)
+                Text(
+                  'Not saved',
+                  key: ValueKey('overlay-not-saved-${r.row.wire}'),
+                  style: th.label.copyWith(color: th.habitBad),
+                ),
+            ],
           ),
-          for (final (value, text) in r.chips) ...[
-            const SizedBox(width: 6),
-            _Chip(
-              key: ValueKey('overlay-chip-${r.row.wire}-$value'),
-              text: text,
-              selected: current == value,
-              onTap: () => controller.setHabit(
-                day,
-                r.row,
-                current == value ? null : value,
-              ),
-            ),
-          ],
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (value, text) in r.chips)
+                _Chip(
+                  key: ValueKey('overlay-chip-${r.row.wire}-$value'),
+                  text: text,
+                  selected: current == value,
+                  onTap: () => controller.setHabit(
+                    day,
+                    r.row,
+                    current == value ? null : value,
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -177,17 +186,20 @@ class _Chip extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? th.accent : th.surfaceSunken,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: selected ? th.accent : th.hair),
           ),
-          child: Text(
-            text,
-            style: th.label.copyWith(
-              color: selected ? th.onAccent : th.ink,
-              fontWeight: FontWeight.w700,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              text,
+              style: th.label.copyWith(
+                color: selected ? th.onAccent : th.ink,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
