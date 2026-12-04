@@ -321,7 +321,7 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await pumpTimes(tester, 4);
     await settleAnimations(tester);
-    expect(services.settings.settings.introsShown, {'FIRST TRAIL RUN'});
+    expect(services.settings.settings.introsShown, {'trail'});
     await pumpApp(tester, services, pushRoute: Routes.start);
     await pumpTimes(tester, 4);
     expect(card, findsNothing);

@@ -1042,7 +1042,7 @@ class _SummaryScreen extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(child: RunDetailBody(detail: detail, showHeader: true)),
+            Expanded(child: RunDetailBody(detail: detail)),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 Space.screenGutter,

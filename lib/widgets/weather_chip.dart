@@ -30,7 +30,6 @@ class WeatherChipView {
     this.adjustedLabel,
     this.adjusted,
     this.note,
-    this.short,
     this.sheet = const [],
   });
 
@@ -49,9 +48,6 @@ class WeatherChipView {
   /// "+4.7% for heat, a rough estimate", …
   final String? note;
 
-  /// [note] cut down to sit after a true pace line: "+4.7%, rough".
-  final String? short;
-
   /// The ⓘ sheet's paragraphs; empty = no ⓘ.
   final List<String> sheet;
 
@@ -63,7 +59,6 @@ class WeatherChipView {
     ?adjustedLabel,
     ?adjusted,
     ?note,
-    ?short,
     ...sheet,
   ];
 }
@@ -195,14 +190,21 @@ WeatherChipView? weatherChipView({
     adjustedLabel: kHeatAdjLabel,
     adjusted: adjusted,
     note: '+${(fraction * 100).toStringAsFixed(1)}% for heat, a rough estimate',
-    short: '+${(fraction * 100).toStringAsFixed(1)}%, rough',
     sheet: sheet,
   );
 }
 
 class WeatherChip extends StatelessWidget {
-  const WeatherChip({super.key, required this.view, this.truePace});
+  const WeatherChip({
+    super.key,
+    required this.view,
+    this.truePace,
+    this.trueHeat,
+  });
   final WeatherChipView view;
+
+  /// The heat factor [truePace]'s "heat 13 s faster" was worked out with.
+  final double? trueHeat;
 
   /// Run detail's true pace line. It says both paces, so the chip's own
   /// RAW / HEAT-ADJ pair gives way to it.
@@ -222,7 +224,14 @@ class WeatherChip extends StatelessWidget {
     );
     // A true pace line that already says the heat takes the percentage and
     // the (i) with it, so heat is said once.
-    final merged = v.short != null && (truePace?.contains(', heat ') ?? false);
+    final heat = trueHeat;
+    final percent =
+        v.state == WeatherChipState.adjusted &&
+            heat != null &&
+            (truePace?.contains(', heat ') ?? false)
+        ? '+${((1 - heat) * 100).toStringAsFixed(1)}%, rough'
+        : null;
+    final merged = percent != null;
     final info = IconButton(
       key: const ValueKey('weather-info'),
       onPressed: () => _showSheet(context, v.sheet),
@@ -276,7 +285,7 @@ class WeatherChip extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: Space.x12),
                     child: TruePaceBreakdown(
-                      line: '$truePace (${v.short})',
+                      line: '$truePace ($percent)',
                       // "rough" covers the heat; hills still need saying.
                       caveat:
                           truePace!.contains(', hills ') ||

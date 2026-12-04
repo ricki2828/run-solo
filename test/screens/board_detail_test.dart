@@ -185,12 +185,36 @@ void main() {
     expect(find.text('Not enough sessions yet for a trend'), findsOneWidget);
   });
 
+  testWidgets('no legend when no bar has a tick', (tester) async {
+    // No weather or hills: true pace is the actual pace on every run.
+    await pumpDetail(tester, fiveParkruns());
+    expect(find.byKey(const ValueKey('board-chart')), findsOneWidget);
+    expect(find.byKey(const ValueKey('board-legend')), findsNothing);
+  });
+
   testWidgets('a row opens its run; the legend names the actual tick', (
     tester,
   ) async {
     final files = fiveParkruns();
-    await pumpDetail(tester, files);
-    // True pace is the bars; the actual value is a tick, always listed.
+    final hot = engine.WeatherRecord(
+      status: engine.WeatherStatus.ok,
+      fetchedAt: july,
+      latR: -33.9,
+      lonR: 151.2,
+      tempC: 30,
+      rh: 65,
+      dewPointC: 22,
+      adj: engine.HeatModel.of(tempC: 30, dewPointC: 22).fraction,
+    ).toJson();
+    await pumpDetail(
+      tester,
+      files,
+      sidecars: {
+        for (final f in files)
+          f.id: engine.RunSidecar(runId: f.id, weather: hot),
+      },
+    );
+    // True pace is the bars; the actual value is a tick.
     expect(find.byKey(const ValueKey('board-legend')), findsOneWidget);
     expect(find.text('actual'), findsOneWidget);
     expect(find.text('heat-adjusted estimate'), findsNothing);

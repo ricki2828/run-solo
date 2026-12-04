@@ -371,11 +371,16 @@ class _DetailBody extends StatelessWidget {
               onSelect: onSelect,
             ),
           ),
-          const SizedBox(height: Space.x8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
-            child: const _Legend(),
-          ),
+          // The key explains the tick, so only where a shown run has one.
+          if (_BoardChart.shownRuns(board).any(_BoardChart.hasTwin)) ...[
+            const SizedBox(height: Space.x8),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.screenGutter,
+              ),
+              child: const _Legend(),
+            ),
+          ],
         ],
         const SizedBox(height: Space.x24),
         Padding(
@@ -776,6 +781,10 @@ class _BoardChart extends StatelessWidget {
 
   static const _maxBars = 8;
 
+  /// Hills or heat moved it, so the actual value gets its own tick.
+  static bool hasTwin(engine.BoardRun e) =>
+      e.adjMetric != null && e.adjMetric != e.metric;
+
   /// Two runs level on the best: neither is the PB.
   static bool _tiedBest(engine.Leaderboard b) =>
       b.ranked.length > 1 &&
@@ -808,9 +817,7 @@ class _BoardChart extends StatelessWidget {
           BarPoint(
             date: e.date,
             value: board.rankValue(e),
-            twin: e.adjMetric == null || e.adjMetric == e.metric
-                ? null
-                : e.metric,
+            twin: hasTwin(e) ? e.metric : null,
           ),
       ],
       lowerIsBetter: view.lower,

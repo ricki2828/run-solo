@@ -146,6 +146,43 @@ void main() {
       expect(find.textContaining('estimate'), findsNothing);
     });
 
+    testWidgets('too hot to compare: no true pace inside the weather card', (
+      tester,
+    ) async {
+      final r = withElevation(freeRunFile(n: 85, start: d1, seconds: 1800));
+      await pumpApp(
+        tester,
+        fakeServices(
+          files: [r],
+          sidecars: {
+            r.id: engine.RunSidecar(
+              runId: r.id,
+              weather: engine.WeatherRecord(
+                status: engine.WeatherStatus.ok,
+                fetchedAt: d1,
+                latR: -33.9,
+                lonR: 151.2,
+                tempC: 40,
+                rh: 55,
+                dewPointC: 29,
+              ).toJson(),
+            ),
+          },
+        ),
+        home: RunDetailScreen(runId: r.id),
+      );
+      await pumpTimes(tester, 6);
+      final breakdownCard = find.byKey(const ValueKey('true-pace-breakdown'));
+      expect(breakdownCard, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('weather-chip')),
+          matching: breakdownCard,
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('a session reads on its work pace', (tester) async {
       final r = fourByFourFile(n: 84, start: d1);
       await pumpApp(

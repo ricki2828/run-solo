@@ -99,7 +99,6 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
           body: SafeArea(
             child: RunDetailBody(
               detail: d,
-              showHeader: true,
               suggest: CooperSuggestCard(
                 detail: d,
                 padding: const EdgeInsets.only(bottom: Space.x16),
@@ -138,7 +137,6 @@ class RunDetailBody extends StatelessWidget {
   const RunDetailBody({
     super.key,
     required this.detail,
-    this.showHeader = true,
     this.onFixLaps,
     this.onDelete,
     this.onVerdict,
@@ -148,7 +146,6 @@ class RunDetailBody extends StatelessWidget {
   /// A question about this run, shown above its figures.
   final Widget? suggest;
   final RunDetail detail;
-  final bool showHeader;
   final VoidCallback? onFixLaps;
   final VoidCallback? onDelete;
   final VoidCallback? onVerdict;
@@ -181,11 +178,14 @@ class RunDetailBody extends StatelessWidget {
     final elev = engine.RunElevation.of(d.run);
     final breakdown = truePaceBreakdownOf(a, units);
     // The heat pace is said once: the weather card carries the breakdown.
-    // A test's chip compares distances, so it stays whole.
+    // Only where the card has a pace to stand by: "too hot, raw only" and
+    // "fetching" must not sit under a true pace. A test's chip compares
+    // distances, so it stays whole.
     final hostsTruePace =
-        weather != null &&
         breakdown != null &&
-        d.summary.mode != RecordMode.cooper;
+        d.summary.mode != RecordMode.cooper &&
+        (weather?.state == WeatherChipState.adjusted ||
+            weather?.state == WeatherChipState.cool);
     // The default max HR is a link to Settings, not a caveat line (#16).
     final defaultMaxHr =
         services.settings.settings.hrZoneMethod ==
@@ -194,19 +194,18 @@ class RunDetailBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
       children: [
-        if (showHeader) ...[
-          const SizedBox(height: Space.x8),
-          _Header(detail: d, units: units, onVerdict: onVerdict),
-          const SizedBox(height: Space.x16),
-          // A10.6: on run detail the coaching follows the header.
-          CoachingSection(runId: d.run.id),
-        ],
+        const SizedBox(height: Space.x8),
+        _Header(detail: d, units: units, onVerdict: onVerdict),
+        const SizedBox(height: Space.x16),
+        // A10.6: on run detail the coaching follows the header.
+        CoachingSection(runId: d.run.id),
         ?suggest,
         // A6: the weather chip sits under the header, before the map.
         if (weather != null) ...[
           WeatherChip(
             view: weather,
             truePace: hostsTruePace ? breakdown : null,
+            trueHeat: truePaceFactorsOf(a)?.heat,
           ),
           const SizedBox(height: Space.x16),
         ],
@@ -241,14 +240,7 @@ class RunDetailBody extends StatelessWidget {
           FollowedRouteLine(route: d.run.route!),
           const SizedBox(height: Space.x24),
         ],
-        ..._splitsChart(
-          d,
-          units,
-          elev,
-          services.hrZones,
-          onVerdict,
-          headed: showHeader,
-        ),
+        ..._splitsChart(d, units, elev, services.hrZones),
         if (elev != null) ...[
           SectionCard(
             child: ElevationProfile(
@@ -391,6 +383,7 @@ class RunDetailBody extends StatelessWidget {
 /// is the actual pace) and for one with nothing to compare. A session reads
 /// on its work pace, every other run on its moving pace.
 String? truePaceBreakdownOf(engine.RunAnalysis a, Units units) {
+  // The same factors as [truePaceFactorsOf].
   final eu = units == Units.mi ? engine.Units.mi : engine.Units.km;
   final work = a.intervals?.avgWorkPaceSecPerKm;
   if (work != null) {
@@ -406,6 +399,13 @@ String? truePaceBreakdownOf(engine.RunAnalysis a, Units units) {
       ? null
       : engine.TruePaceText.breakdown(tp.rawSecPerKm, tp.factors, eu);
 }
+
+/// The factors behind [truePaceBreakdownOf]'s line, so a percentage beside
+/// it comes from the same numbers as its seconds.
+engine.TruePaceFactors? truePaceFactorsOf(engine.RunAnalysis a) =>
+    a.intervals?.avgWorkPaceSecPerKm != null
+    ? a.workFactors
+    : a.truePace?.factors;
 
 /// How long after a run's end "Weather: fetching when online" can still be
 /// true: the queue tries on the run finishing and on each app open, and
@@ -1745,20 +1745,16 @@ List<SplitBar> lapBarsOf(
   ];
 }
 
-/// The pace chart for the run's mode, led by the verdict line when no hero
-/// above carries it. Empty when there is nothing to chart.
+/// The pace chart for the run's mode. Empty when there is nothing to chart.
 List<Widget> _splitsChart(
   RunDetail d,
   Units units,
   engine.RunElevation? elev,
   engine.HrZones zones,
-  VoidCallback? onVerdict, {
-  required bool headed,
-}) {
+) {
   final a = d.analysis;
   final mode = d.summary.mode;
   final truePace = _chartUsesTruePace(mode, a);
-  final v = headed ? null : d.summary.verdict;
   final Widget? chart;
   if (mode == RecordMode.intervals) {
     final m = a.intervals;
@@ -1792,8 +1788,6 @@ List<Widget> _splitsChart(
     chart = _kmChart(d, units, elev, zones, mode, truePace);
   }
   return [
-    if (mode == RecordMode.intervals && v != null)
-      _RepVerdict(verdict: v, onVerdict: onVerdict),
     if (chart != null) ...[
       SectionCard(child: chart),
       const SizedBox(height: Space.x16),

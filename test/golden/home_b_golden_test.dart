@@ -12,6 +12,7 @@ import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 
 import '../helpers.dart';
 
@@ -142,6 +143,45 @@ void main() {
       );
     });
   }
+
+  // The streak card as the shell shows it: under the Ledger theme.
+  testWidgets('Home streak card on Ledger', (tester) async {
+    await pumpApp(
+      tester,
+      fakeServices(
+        runs: [run],
+        settings: const AppSettings(
+          onboardingDone: true,
+          profileSex: ProfileSex.male,
+          birthYear: 1982,
+        ),
+      ),
+      home: Builder(
+        builder: (context) => Theme(
+          data: ledgerTheme(Theme.of(context)),
+          child: HomeScreen(
+            now: now,
+            snapshot: ProgressSnapshot.sample('week2'),
+          ),
+        ),
+      ),
+    );
+    tester.view.physicalSize = const Size(1080, 800 * 3);
+    await pumpTimes(tester, 8);
+    final card = find.byKey(const ValueKey('home-streak'));
+    await Scrollable.ensureVisible(tester.element(card), alignment: 0.4);
+    await pumpTimes(tester, 4);
+    expect(tester.takeException(), isNull);
+    expect(
+      File('test/golden/goldens/home_streak_ledger_360x800.png').existsSync() ||
+          autoUpdateGoldenFiles,
+      isTrue,
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/home_streak_ledger_360x800.png'),
+    );
+  });
 
   // One lane up, one down, one flat, one not set: the change chips.
   testWidgets('Home B lane change chips', (tester) async {

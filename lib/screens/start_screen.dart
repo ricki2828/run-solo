@@ -1241,11 +1241,14 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           r.spec?.isGoal == true ||
           r.spec?.templateId == engine.SessionSpec.parkrunId,
     );
-    final (String, Color, List<String>)? spec;
+    // The first field is the stored "seen" key: it stays put when the title
+    // is reworded.
+    final (String, String, Color, List<String>)? spec;
     if (goal) {
       spec = isGoalRun
           ? null
           : (
+              'goal',
               'FIRST GOAL RUN',
               t.typeGoal,
               const [
@@ -1265,6 +1268,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'intervals',
                   'FIRST INTERVALS RUN',
                   t.typeIntervals,
                   const [
@@ -1283,6 +1287,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'laps',
                   'FIRST LAPS RUN',
                   t.typeLaps,
                   const [
@@ -1303,6 +1308,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
               ? null
               : bronco
               ? (
+                  'bronco',
                   'FIRST BRONCO',
                   t.typeTests,
                   const [
@@ -1313,6 +1319,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   ],
                 )
               : (
+                  'cooper',
                   'FIRST 12-MINUTE TEST',
                   t.typeTests,
                   const [
@@ -1328,6 +1335,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'trail',
                   'FIRST TRAIL RUN',
                   t.typeTrail,
                   const [
@@ -1345,6 +1353,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'free',
                   'FIRST FREE RUN',
                   t.typeFree,
                   const [
@@ -1356,10 +1365,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       }
     }
     if (spec == null) return null;
-    final (title, color, steps) = spec;
+    final (key, title, color, steps) = spec;
     final seen = AppServices.of(context).settings.settings.introsShown;
-    if (seen.contains(title) && !_introsUp.contains(title)) return null;
-    _introsUp.add(title);
+    if (seen.contains(key) && !_introsUp.contains(key)) return null;
+    _introsUp.add(key);
     return _FirstRunCard(title: title, color: color, steps: steps);
   }
 
