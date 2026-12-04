@@ -35,7 +35,9 @@ void main() {
   }
 
   AppServices freeRuns() => fakeServices(
-    // A birth year, so the bars wear heart-rate zones.
+    // A birth year, so the bars wear heart-rate zones. Every km of this
+    // fixture sits in zone 4, hence all orange (a free run's own colour is
+    // ice, not orange).
     settings: const AppSettings(onboardingDone: true, birthYear: 1982),
     files: [
       freeRunFile(
