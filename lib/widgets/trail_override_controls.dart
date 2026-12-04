@@ -164,6 +164,7 @@ class _CandidateTile extends StatelessWidget {
       child: RunCard(
         key: ValueKey('trail-candidate-${g.key}'),
         accent: t.typeTrail,
+        onSheet: true,
         onTap: onTap,
         margin: const EdgeInsets.only(bottom: Space.x8),
         padding: const EdgeInsets.symmetric(

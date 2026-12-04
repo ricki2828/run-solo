@@ -22,7 +22,11 @@ class RunCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(Space.x16),
     this.margin = EdgeInsets.zero,
     this.wash = PackLook.laneTint,
+    this.onSheet = false,
   });
+
+  /// On a sheet, whose fill is the card colour: Ledger steps one down.
+  final bool onSheet;
 
   final Color accent;
   final Widget child;
@@ -39,14 +43,19 @@ class RunCard extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     // Ledger: a plain dark card, the type colour left to the pill and the
     // data. The bar stays only for the best (cyan means PB), and a selected
-    // row (a stronger wash) reads one step down.
+    // row (a stronger wash) is lifted towards the ink.
     final ledger = onLedger(t);
     final bar = !ledger || accent == t.accentArc;
+    final plain = wash > PackLook.laneTint
+        ? Color.alphaBlend(t.inkPrimary.withValues(alpha: 0.14), t.bgRaised)
+        : onSheet
+        ? t.bgSunken
+        : t.bgRaised;
     return Padding(
       padding: margin,
       child: Material(
         color: ledger
-            ? (wash > PackLook.laneTint ? t.bgSunken : t.bgRaised)
+            ? plain
             : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
         borderRadius: BorderRadius.circular(
           ledger ? Ledger.radiusCard : Radii.card,
