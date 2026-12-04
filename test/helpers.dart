@@ -270,6 +270,10 @@ Future<void> useTallPhoneView(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// What Home's hero names on the page showing: what Start sets up.
+String? heroTitle(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey('hero-title'))).data;
+
 /// Settle without `pumpAndSettle` (the record screen keeps a periodic timer).
 Future<void> pumpTimes(WidgetTester tester, [int n = 3]) async {
   for (var i = 0; i < n; i++) {

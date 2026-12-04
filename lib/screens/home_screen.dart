@@ -15,6 +15,7 @@ import '../state/history_weeks.dart' show groupByWeek;
 import '../state/live_context.dart';
 import '../state/load_guard.dart';
 import '../state/max_hr.dart';
+import '../state/sessions.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
@@ -401,6 +402,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<HeroPage> _heroPages({
     required String nextTitle,
     required bool planned,
+    required engine.SessionSpec? nextSpec,
     required _HomeData? data,
     required engine.HomeEstimates? estimates,
     required AppSettings settings,
@@ -427,6 +429,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         id: 'next',
         kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
         title: _capitalised(nextTitle),
+        chip: _voiceChip(settings),
+        lines: _sessionLines(_capitalised(nextTitle), nextSpec),
       ),
       if (last case final run?)
         HeroPage(
@@ -465,6 +469,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       fill: [lanes, race],
       held: trendPending ? 1 : 0,
     );
+  }
+
+  /// What the voice will do on the next run, from Settings → Voice.
+  static String _voiceChip(AppSettings s) => !s.cues
+      ? 'VOICE: OFF'
+      : s.voiceCoaching
+      ? 'VOICE: COACH'
+      : 'VOICE: CUES';
+
+  /// The next session's shape and rough length, for a session with work reps
+  /// only: a free or goal run has neither. The picker's own words and
+  /// estimate, so the two never disagree.
+  static List<String> _sessionLines(String title, engine.SessionSpec? spec) {
+    if (spec == null || spec.workSteps.isEmpty) return const [];
+    var shape = SessionText.structure(spec);
+    // The title often is the first half already ("8 × 400 m").
+    if (shape.startsWith('$title · ')) {
+      shape = shape.substring(title.length + 3);
+    }
+    return [
+      if (shape != title) shape,
+      'About ${SessionText.estimateMinutes(spec)} min in total',
+    ];
   }
 
   /// Distance in the last 7 days against the usual week: the load check's own
@@ -670,18 +697,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       final warned =
                           planCtx?.loadCheck.flag != null &&
                           !LoadDismissal.dismissed(settings, _now);
-                      // Start and Change never wait on the scores: until
-                      // they load (or if they fail) Start keeps the last
-                      // run type.
-                      final String startLabel;
-                      if (next != null) {
-                        startLabel = '${next.session.name} ›';
-                      } else if (rec != null) {
-                        startLabel = rec.startLabel;
-                      } else {
-                        startLabel =
-                            '${_capitalised(_lastUsedName(settings, services.pickedSession))} ›';
-                      }
                       // While the warning says an easy run is the safer
                       // choice, Start is the easy run; the planned hard
                       // session stays one tap away. A plan already eases its
@@ -699,6 +714,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       final plannedName =
                           rec?.sessionName ??
                           _lastUsedName(settings, services.pickedSession);
+                      // What Start would set up, for the hero's description.
+                      // Start and Change never wait on the scores: until they
+                      // load (or if they fail) it is the last run type.
+                      final startApply = hardPick
+                          ? PlanStart.easyRun
+                          : plannedApply;
+                      final startSettings =
+                          startApply?.call(settings) ?? settings;
+                      final nextSpec =
+                          startSettings.recordMode == RecordMode.intervals &&
+                              !startSettings.goalRun
+                          ? startSettings.session(services.sessions.sessions)
+                          : null;
                       final snap0 =
                           widget.snapshot ??
                           data?.snapshot ??
@@ -741,6 +769,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           ? 'Easy run'
                                           : next?.session.name ?? plannedName,
                                       planned: next != null,
+                                      nextSpec: nextSpec,
                                       data: data,
                                       estimates: estimates.data,
                                       settings: settings,
@@ -748,21 +777,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       better: rec?.lane,
                                     ),
                                     footer: _HeroFooter(
-                                      // Why Start says "Easy run", beside it; the
-                                      // full warning is in the card below.
+                                      // Why the next session is an easy run,
+                                      // beside Start; the full warning is in
+                                      // the card below.
                                       why: hardPick
                                           ? 'Easy today: this week is well above '
                                                 'your usual.'
                                           : null,
-                                      startLabel: hardPick
-                                          ? 'Easy run ›'
-                                          : startLabel,
-                                      onStart: () => _start(
-                                        hardPick
-                                            ? PlanStart.easyRun
-                                            : plannedApply,
-                                        ready: true,
-                                      ),
+                                      onStart: () =>
+                                          _start(startApply, ready: true),
                                       onChange: () => _start(null),
                                     ),
                                   ),
@@ -798,7 +821,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           const SizedBox(height: Space.x16),
                           _GetBetter(
-                            lane: rec?.lane ?? engine.IdentityLane.aerobic,
                             warning: warned
                                 ? LoadWarning(
                                     flag: planCtx!.loadCheck.flag!,
@@ -1100,14 +1122,8 @@ class _CoachSlot extends StatelessWidget {
 
 /// Start and Change, fixed under the hero's pages.
 class _HeroFooter extends StatelessWidget {
-  const _HeroFooter({
-    required this.startLabel,
-    required this.onStart,
-    required this.onChange,
-    this.why,
-  });
+  const _HeroFooter({required this.onStart, required this.onChange, this.why});
   final String? why;
-  final String startLabel;
   final VoidCallback onStart;
   final VoidCallback onChange;
 
@@ -1128,9 +1144,10 @@ class _HeroFooter extends StatelessWidget {
               shape: shape,
             ),
             onPressed: onStart,
-            child: FittedBox(
+            // The session's name is the title above: not said twice.
+            child: const FittedBox(
               fit: BoxFit.scaleDown,
-              child: CapsText(startLabel),
+              child: CapsText('Start ›'),
             ),
           ),
         ),
@@ -1168,7 +1185,6 @@ class _HeroFooter extends StatelessWidget {
 
 class _GetBetter extends StatelessWidget {
   const _GetBetter({
-    required this.lane,
     required this.reason,
     this.summary,
     this.target,
@@ -1178,7 +1194,6 @@ class _GetBetter extends StatelessWidget {
     this.anywayLabel,
     this.onAnyway,
   });
-  final engine.IdentityLane lane;
   final String? reason;
 
   /// The plan's "This week: 2 of 3 done · Next: ..." line, when one runs.
@@ -1210,8 +1225,15 @@ class _GetBetter extends StatelessWidget {
         planLabel == null) {
       return const SizedBox.shrink();
     }
-    return LaneTintCard(
-      lane: lane,
+    // A plain Ledger card: the hero is the screen's one block of colour.
+    return Container(
+      key: const ValueKey('home-get-better'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(Ledger.cardPad),
+      decoration: BoxDecoration(
+        color: t.bgRaised,
+        borderRadius: BorderRadius.circular(Ledger.radiusCard),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

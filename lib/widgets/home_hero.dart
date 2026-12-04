@@ -16,8 +16,12 @@ class HeroPage {
     required this.kicker,
     required this.title,
     this.lines = const [],
+    this.chip,
     this.onTap,
   });
+
+  /// A short state word beside the kicker ("VOICE: COACH").
+  final String? chip;
   final String id;
   final String kicker;
   final String title;
@@ -254,20 +258,47 @@ class _PageBody extends StatelessWidget {
   const _PageBody(this.page);
   final HeroPage page;
 
+  static final TextStyle _kicker = RunSoloType.micro11.copyWith(
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.2,
+    color: Ledger.heroInkMuted,
+  );
+
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        page.kicker,
-        key: const ValueKey('hero-kicker'),
-        style: RunSoloType.micro11.copyWith(
-          fontSize: 12,
-          height: 16 / 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-          color: Ledger.heroInkMuted,
+      // The chip drops under the kicker when both don't fit on one line.
+      SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.x8,
+          runSpacing: Space.x4,
+          children: [
+            Text(
+              page.kicker,
+              key: const ValueKey('hero-kicker'),
+              style: _kicker,
+            ),
+            if (page.chip case final chip?)
+              Container(
+                key: const ValueKey('hero-chip'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.x8,
+                  vertical: Space.x4,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Ledger.heroInkMuted),
+                  borderRadius: BorderRadius.circular(Ledger.radiusChip),
+                ),
+                child: Text(chip, style: _kicker),
+              ),
+          ],
         ),
       ),
       const SizedBox(height: Space.x8),

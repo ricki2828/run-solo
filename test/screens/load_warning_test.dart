@@ -68,10 +68,9 @@ void main() {
         home: HomeScreen(now: now),
       );
       await pumpTimes(tester, 6);
-      expect(find.text('Easy run ›'), findsOneWidget);
+      expect(heroTitle(tester), 'EASY RUN');
       // The reason sits beside Start.
       expect(find.byKey(const ValueKey('home-hero-why')), findsOneWidget);
-      expect(find.text('Norwegian 4x4 ›'), findsNothing);
       final anyway = find.byKey(const ValueKey('home-do-anyway'));
       expect(anyway, findsOneWidget);
       expect(tester.getSize(anyway).height, greaterThanOrEqualTo(48));
@@ -80,8 +79,7 @@ void main() {
       await pumpTimes(tester, 2);
       await tester.tap(find.byKey(const ValueKey('load-dismiss')));
       await pumpTimes(tester, 6);
-      expect(find.text('Norwegian 4x4 ›'), findsOneWidget);
-      expect(find.text('Easy run ›'), findsNothing);
+      expect(heroTitle(tester), 'NORWEGIAN 4x4');
       expect(anyway, findsNothing);
     },
   );
@@ -194,7 +192,7 @@ void main() {
     );
     await pumpApp(tester, services, home: HomeScreen(now: now));
     await pumpTimes(tester, 6);
-    expect(find.text('Easy run ›'), findsOneWidget);
+    expect(heroTitle(tester), 'EASY RUN');
     expect(find.textContaining(', so this one is easy.'), findsOneWidget);
   });
 
@@ -212,15 +210,14 @@ void main() {
     );
     await pumpApp(tester, services, home: HomeScreen(now: now));
     await pumpTimes(tester, 6);
-    expect(find.text('Easy run ›'), findsOneWidget);
+    expect(heroTitle(tester), 'EASY RUN');
     await tester.ensureVisible(find.byKey(const ValueKey('load-dismiss')));
     await pumpTimes(tester, 2);
     await tester.tap(find.byKey(const ValueKey('load-dismiss')));
     await pumpTimes(tester, 6);
     expect(find.byKey(const ValueKey('load-warning')), findsNothing);
-    expect(find.text('Easy run ›'), findsNothing);
     expect(find.textContaining(', so this one is easy.'), findsNothing);
-    expect(find.text('Norwegian 4x4 ›'), findsOneWidget);
+    expect(heroTitle(tester), 'NORWEGIAN 4x4');
   });
 
   testWidgets('Why? and Dismiss are at least 48 dp', (tester) async {

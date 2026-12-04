@@ -356,13 +356,11 @@ class Recommendation {
   final engine.IdentityLane lane;
   final String reason;
 
-  /// What the Start button names, e.g. "8 × 400 m".
+  /// The session Home's hero names, e.g. "8 × 400 m".
   final String sessionName;
 
   /// Presets the Start screen's picked run type.
   final AppSettings Function(AppSettings) apply;
-
-  String get startLabel => '$sessionName ›';
 
   /// How long a lane's best can sit before Home calls it stalled.
   static const stalledDays = 14;
