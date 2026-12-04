@@ -524,7 +524,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       id: 'zone2',
       kicker: 'THIS WEEK',
       title: '${(zone2 / 60).round()} min',
-      lines: ['In heart-rate zone 2.', if (streak >= 2) '$streak week streak.'],
+      // The streak is on the chip above the hero.
+      lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
     );
   }

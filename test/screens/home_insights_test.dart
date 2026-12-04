@@ -96,7 +96,9 @@ void main() {
     await swipeHero(tester);
     expect(find.text('38 min'), findsOneWidget);
     expect(find.text('In heart-rate zone 2.'), findsOneWidget);
-    expect(find.textContaining('week streak.'), findsOneWidget);
+    // The streak is said once, on the chip.
+    expect(find.textContaining('week streak.'), findsNothing);
+    expect(find.textContaining('WK STREAK'), findsOneWidget);
   });
 
   testWidgets('a thin day: lanes and race fill the spare slots', (

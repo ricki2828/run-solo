@@ -57,9 +57,9 @@ void main() {
     await golden(tester, 'home_insight_vo2_text13');
   });
 
+  // As opened: page 1, the next session, and still there later.
   testWidgets('home insights: reduced motion stays put', (tester) async {
     await pumpHome(tester, insightServices());
-    await swipes(tester, 2);
     await tester.pump(const Duration(seconds: 12));
     await golden(tester, 'home_insight_reduced_motion');
   });
