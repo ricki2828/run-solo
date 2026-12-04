@@ -813,7 +813,7 @@ class _RecordingScreenState extends State<RecordingScreen>
               ],
               if (coach != null && !freeBlock) ...[
                 const SizedBox(height: Space.x8),
-                coach,
+                coach.onMapPage(),
               ],
               if (!s.showEndRep) ...[
                 const SizedBox(height: Space.x8),
@@ -3453,6 +3453,7 @@ class _CoachLayer extends StatelessWidget {
     required this.textColor,
     required this.nextLine,
     required this.labelSize,
+    this.lineWithLeft,
   });
   final CoachTarget? target;
   final double labelSize;
@@ -3461,6 +3462,21 @@ class _CoachLayer extends StatelessWidget {
   final Color labelColor;
   final Color textColor;
   final String? nextLine;
+
+  /// [nextLine] led by what is left, for a page with no countdown.
+  final String? lineWithLeft;
+
+  /// The layer for the map page, which has no countdown of its own, so its
+  /// line says what is left too.
+  _CoachLayer onMapPage() => _CoachLayer(
+    target: target,
+    smoothed: smoothed,
+    units: units,
+    labelColor: labelColor,
+    textColor: textColor,
+    nextLine: lineWithLeft,
+    labelSize: labelSize,
+  );
 
   /// Room the layer needs, for [_CoachSlot] to decide whether it fits.
   double get height =>
@@ -3486,6 +3502,16 @@ class _CoachLayer extends StatelessWidget {
     final next = s.isPreset ? nextStepText(s.spec, s.phase, s.stepIndex) : null;
     // Only what comes next: what is left is the countdown's to say, once.
     final line = next == null ? null : 'then $next';
+    String? left;
+    if (next != null && (s.phase == Phase.work || s.phase == Phase.recovery)) {
+      if (!s.distanceStep) {
+        left = '${Fmt.clock(ctl.displayRemainingMs)} left';
+      } else if (s.metresToGo case final m?) {
+        // The same rounding as the countdown pill (metresText), and "--"
+        // while GPS is lost, so the two never disagree (S7).
+        left = '${s.gpsLost || s.showEndRep ? '--' : metresText(m)} left';
+      }
+    }
     if (band == null && line == null) return null;
     return _CoachLayer(
       target: band,
@@ -3494,6 +3520,7 @@ class _CoachLayer extends StatelessWidget {
       labelColor: labelColor,
       textColor: textColor,
       nextLine: line,
+      lineWithLeft: left == null ? line : '$left · $line',
       labelSize: labelSize,
     );
   }
