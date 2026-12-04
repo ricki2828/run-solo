@@ -5,8 +5,8 @@ import 'package:run_solo/widgets/race_estimates_card.dart';
 
 import '../helpers.dart';
 
-/// The VO2 trend line on the race card, with and without it. On Home it sits
-/// under the VO2 tile (home_data_cards_test).
+/// The VO2 trend line on the race card, with and without it. On Home it is
+/// the hero's VO2 TREND page (home_insights_test).
 void main() {
   const line = 'Your steady runs suggest up about 2 in the last 6 weeks.';
 

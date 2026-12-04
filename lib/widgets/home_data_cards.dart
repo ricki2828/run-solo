@@ -49,12 +49,9 @@ class HomeDataCards extends StatefulWidget {
 
 /// What the cards show; a null part has no card.
 class _Figures {
-  const _Figures({this.last, this.vo2, this.trend, this.best5k, this.paces});
+  const _Figures({this.last, this.vo2, this.best5k, this.paces});
   final RunDetail? last;
   final engine.FitnessHero? vo2;
-
-  /// The line under the VO2 number.
-  final String? trend;
   final engine.Leaderboard? best5k;
   final engine.TargetPaces? paces;
 }
@@ -121,10 +118,6 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       await live?.prepare();
       return live?.vo2Hero();
     });
-    final trend = await part(() async {
-      await live?.prepare();
-      return live?.vo2TrendLine();
-    });
     final paces = await part(() async {
       await live?.prepare();
       return services.currentTargetPaces();
@@ -132,13 +125,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     final best5k = await part(
       () async => (await services.history.boards()).byKey['be:5000'],
     );
-    return _Figures(
-      last: last,
-      vo2: vo2,
-      trend: trend,
-      best5k: best5k,
-      paces: paces,
-    );
+    return _Figures(last: last, vo2: vo2, best5k: best5k, paces: paces);
   }
 
   @override
@@ -191,15 +178,47 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     );
   }
 
+  /// The figure is too old to lean on: ask for a new test.
+  bool _wantsTest(engine.FitnessHero? v) =>
+      widget.onTest != null &&
+      v != null &&
+      widget.now.difference(v.asOf).inDays > HomeDataCards.staleTestDays;
+
+  Widget _testNudge(BuildContext context, String key) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return InkWell(
+      key: ValueKey(key),
+      onTap: widget.onTest,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Run a test to update ›',
+            style: RunSoloType.body15.copyWith(
+              color: t.inkPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget? _tiles(BuildContext context, _Figures f) {
     final tiles = <Widget>[
       if (f.vo2 case final v?)
         _Tile(
           key: const ValueKey('home-vo2-tile'),
           kicker: 'VO2 EST.',
-          // Whole numbers, as everywhere else the estimate shows.
-          value: '${v.vo2.round()}',
-          lines: ['From your ${v.carriedFrom(widget.now)}', ?f.trend],
+          // Whole numbers, as everywhere else the estimate shows; a stale
+          // one says it is rough, as the race card does.
+          value: '${v.stale ? '~' : ''}${v.vo2.round()}',
+          lines: [
+            '${v.stale ? 'Rough, from' : 'From'} your '
+                '${v.carriedFrom(widget.now)}',
+          ],
+          action: _wantsTest(v) ? _testNudge(context, 'home-vo2-test') : null,
           onTap: widget.onOpenProgress,
         ),
       ?_best5k(f.best5k),
@@ -231,12 +250,14 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       if (before == null || v < before) before = v;
     }
     final gain = before == null ? 0 : (before - best).round();
+    final day = pb.date.toLocal();
+    final year = day.year == widget.now.year ? '' : ' ${day.year}';
     return _Tile(
       key: const ValueKey('home-5k-tile'),
       kicker: '5K BEST',
       value: Fmt.clock((best * 1000).round()),
       lines: [
-        '${best == pb.metric ? '' : 'True time, '}${Fmt.dayMonth(pb.date.toLocal())}',
+        '${best == pb.metric ? '' : 'True time, '}${Fmt.dayMonth(day)}$year',
         if (gain > 0)
           '${gain < 60 ? '$gain s' : Fmt.clock(gain * 1000)} quicker than before',
       ],
@@ -250,9 +271,6 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     engine.FitnessHero? from,
   ) {
     if (paces == null) return null;
-    final old =
-        from != null &&
-        widget.now.difference(from.asOf).inDays > HomeDataCards.staleTestDays;
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
     final zones = services.maxHr.source == MaxHrSource.fallback
@@ -301,24 +319,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
             '${paces.sourceLine}. Flat, cool day; easy can be slower.',
             style: RunSoloType.label13.copyWith(color: t.inkMuted),
           ),
-          if (old && widget.onTest != null)
-            InkWell(
-              key: const ValueKey('home-paces-test'),
-              onTap: widget.onTest,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Run a test to update ›',
-                    style: RunSoloType.body15.copyWith(
-                      color: t.inkPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          if (_wantsTest(from)) _testNudge(context, 'home-paces-test'),
         ],
       ),
     );
@@ -355,11 +356,15 @@ class _Tile extends StatelessWidget {
     required this.kicker,
     required this.value,
     required this.lines,
+    this.action,
     this.onTap,
   });
   final String kicker;
   final String value;
   final List<String> lines;
+
+  /// A tappable row of its own under the lines.
+  final Widget? action;
   final VoidCallback? onTap;
 
   @override
@@ -383,6 +388,7 @@ class _Tile extends StatelessWidget {
               style: RunSoloType.label13.copyWith(color: t.inkSecondary),
             ),
           ],
+          ?action,
         ],
       ),
     );

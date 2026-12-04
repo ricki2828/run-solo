@@ -6,21 +6,11 @@ import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/start_screen.dart';
 import 'package:run_solo/state/history_store.dart';
-import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/widgets/home_data_cards.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
 import 'home_hero_support.dart';
-
-class _TrendLive extends LiveContextSource {
-  _TrendLive(super.candidates) : super.prepared(now: now);
-
-  static const line = 'Your steady runs suggest up about 2 in 6 weeks.';
-
-  @override
-  String? vo2TrendLine() => line;
-}
 
 class _CountingStore extends MemoryRunStore {
   _CountingStore({super.files});
@@ -122,7 +112,9 @@ void main() {
       age: const Duration(days: 182),
     );
     await pump(tester, services);
-    expect(find.text('Run a test to update ›'), findsOneWidget);
+    // On the VO2 tile and under the paces.
+    expect(find.text('Run a test to update ›'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('home-vo2-test')), findsOneWidget);
     await tester.ensureVisible(nudge);
     await tester.tap(nudge);
     await pumpTimes(tester, 6);
@@ -131,13 +123,43 @@ void main() {
     expect(services.settings.settings.goalRun, isFalse);
   });
 
-  testWidgets('the trend line sits under the VO2 number', (tester) async {
+  testWidgets('a fresh figure is plain; over 6 weeks it reads rough', (
+    tester,
+  ) async {
+    final rough = find.descendant(of: vo2, matching: find.textContaining('~'));
+    await pump(tester, heroServices(reducedMotion: true));
+    expect(rough, findsNothing);
     await pump(
       tester,
-      heroServices(reducedMotion: true, liveOf: _TrendLive.new),
+      heroServices(reducedMotion: true, age: const Duration(days: 70)),
+    );
+    expect(rough, findsOneWidget);
+    expect(
+      find.descendant(
+        of: vo2,
+        matching: find.textContaining('Rough, from your'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('home-vo2-test')), findsNothing);
+  });
+
+  testWidgets('a 5K best from another year says which', (tester) async {
+    await pump(
+      tester,
+      fakeServices(
+        files: [
+          freeRunFile(
+            n: 1,
+            start: testNow.subtract(const Duration(days: 400)),
+            seconds: 2100,
+            secPerKm: 330,
+          ),
+        ],
+      ),
     );
     expect(
-      find.descendant(of: vo2, matching: find.text(_TrendLive.line)),
+      find.descendant(of: best, matching: find.textContaining(' 2025')),
       findsOneWidget,
     );
   });
