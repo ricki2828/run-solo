@@ -8,6 +8,7 @@ import '../map/route_builder.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'activity_map.dart';
 import 'run_card.dart';
@@ -471,15 +472,19 @@ class _EstimatesTableState extends State<_EstimatesTable> {
         onTap: estimates.message == null
             ? () => setState(() => _open = !_open)
             : null,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: BorderRadius.circular(
+          onLedger(t) ? Ledger.radiusCard : Radii.card,
+        ),
         child: Container(
           key: const ValueKey('recent-estimates-table'),
           width: double.infinity,
           padding: const EdgeInsets.all(Space.x16),
           decoration: BoxDecoration(
-            color: t.bgBase,
-            border: Border.all(color: t.lineHair),
-            borderRadius: BorderRadius.circular(Radii.card),
+            color: onLedger(t) ? t.bgRaised : t.bgBase,
+            border: onLedger(t) ? null : Border.all(color: t.lineHair),
+            borderRadius: BorderRadius.circular(
+              onLedger(t) ? Ledger.radiusCard : Radii.card,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
