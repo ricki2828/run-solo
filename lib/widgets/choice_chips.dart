@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// The one filter control for History and Trends: chips in a wrap. Selected
@@ -41,7 +42,12 @@ class ChoiceChips extends StatelessWidget {
                   color: i == selected ? t.inkPrimary : t.bgRaised,
                   borderRadius: BorderRadius.circular(Radii.chip),
                   border: Border.all(
-                    color: i == selected ? t.inkPrimary : t.lineHair,
+                    // Ledger: no outlines (the width stays, so no reflow).
+                    color: i == selected
+                        ? t.inkPrimary
+                        : onLedger(t)
+                        ? t.bgRaised
+                        : t.lineHair,
                     width: 2,
                   ),
                 ),
