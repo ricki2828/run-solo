@@ -555,10 +555,14 @@ void main() {
     final view = find
         .ancestor(of: glyph, matching: find.byType(SingleChildScrollView))
         .first;
-    expect(
-      tester.getRect(glyph).bottom,
-      lessThanOrEqualTo(tester.getRect(view).bottom),
-    );
+    // The shape and the line under it: the taller chips must not cut either.
+    final line = find.byKey(const ValueKey('ready-structure-line'));
+    for (final f in [glyph, line]) {
+      expect(
+        tester.getRect(f).bottom,
+        lessThanOrEqualTo(tester.getRect(view).bottom),
+      );
+    }
   });
 
   testWidgets('360x640: the whole session shape is on screen', (tester) async {

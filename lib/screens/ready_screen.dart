@@ -553,7 +553,9 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
       children: [
         // Inside the scrolling words, so it never pushes START off screen.
         if (warning != null) _voiceWarningRow(warning),
-        const SizedBox(height: Space.x8),
+        // The chips are taller than the READY? row they stand in for: the
+        // gaps around it close up so the shape and its line stay put.
+        if (changed.isEmpty) const SizedBox(height: Space.x8),
         Row(
           children: [
             Container(
@@ -597,7 +599,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
           ),
         ),
         if (!pinned) ...planLines,
-        const SizedBox(height: Space.x12),
+        SizedBox(height: changed.isEmpty ? Space.x12 : Space.x4),
         if (widget.structure != null) _structureBlock(tight: tight),
         if (widget.lastRun != null)
           Text(
