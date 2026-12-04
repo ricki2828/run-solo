@@ -999,7 +999,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   // The last run by km, the VO2 and 5K figures, and the
                   // training paces: each only when it has something real.
-                  if ((_data, _runs) case (final load?, final runs?)) ...[
+                  if ((_data, _runs) case (final load?, final runs?))
                     HomeDataCards(
                       load: load,
                       runs: runs,
@@ -1008,8 +1008,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onOpenRun: _openRun,
                       onOpenProgress: _openProgress,
                     ),
-                    const SizedBox(height: Space.x16),
-                  ],
                   FutureBuilder<List<RunSummary>>(
                     future: _runs,
                     builder: (context, snap) {

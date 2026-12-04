@@ -15,6 +15,7 @@ import '../helpers.dart';
 AppServices heroServices({
   bool reducedMotion = false,
   bool lockedLane = false,
+  List<engine.RunFile> files = const [],
 }) {
   final derived = engine.RunBestEfforts(
     efforts: {
@@ -49,6 +50,7 @@ AppServices heroServices({
         ),
       );
   return fakeServices(
+    files: files,
     runs: [
       RunSummary(
         id: 'interval',

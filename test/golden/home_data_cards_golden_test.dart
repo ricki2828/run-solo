@@ -57,6 +57,41 @@ void main() {
     await golden(tester, freeRuns(), 'home-last-splits', 'home_data_splits');
   });
 
+  // Both tiles side by side: VO2 from the live context, the 5K from files.
+  AppServices bothTiles() => heroServices(
+    reducedMotion: true,
+    files: [
+      freeRunFile(
+        n: 1,
+        start: testNow.subtract(const Duration(days: 8)),
+        seconds: 2100,
+        secPerKm: 360,
+      ),
+      freeRunFile(
+        n: 2,
+        start: testNow.subtract(const Duration(days: 1)),
+        seconds: 2100,
+        secPerKm: 330,
+      ),
+    ],
+  );
+
+  testWidgets('home data: VO2 and 5K tiles', (tester) async {
+    await golden(tester, bothTiles(), 'home-vo2-tile', 'home_data_tiles');
+    expect(find.byKey(const ValueKey('home-5k-tile')), findsOneWidget);
+  });
+
+  testWidgets('home data: tiles at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await golden(
+      tester,
+      bothTiles(),
+      'home-vo2-tile',
+      'home_data_tiles_text13',
+    );
+  });
+
   testWidgets('home data: training paces', (tester) async {
     await golden(
       tester,

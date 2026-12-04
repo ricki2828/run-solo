@@ -116,8 +116,9 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        // Spacing goes after each card, so no cards means no gap at all.
         children: [
-          for (final c in cards) ...[const SizedBox(height: Space.x16), c],
+          for (final c in cards) ...[c, const SizedBox(height: Space.x16)],
         ],
       );
     },
@@ -158,7 +159,8 @@ class _HomeDataCardsState extends State<HomeDataCards> {
         _Tile(
           key: const ValueKey('home-vo2-tile'),
           kicker: 'VO2 EST.',
-          value: v.vo2.toStringAsFixed(1),
+          // Whole numbers, as everywhere else the estimate shows.
+          value: '${v.vo2.round()}',
           lines: ['From your ${v.carriedFrom(widget.now)}'],
           onTap: widget.onOpenProgress,
         ),
@@ -197,7 +199,8 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       value: Fmt.clock((best * 1000).round()),
       lines: [
         '${best == pb.metric ? '' : 'True time, '}${Fmt.dayMonth(pb.date.toLocal())}',
-        if (gain > 0) '$gain s quicker than before',
+        if (gain > 0)
+          '${gain < 60 ? '$gain s' : Fmt.clock(gain * 1000)} quicker than before',
       ],
       onTap: widget.onOpenProgress,
     );
