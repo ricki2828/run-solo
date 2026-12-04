@@ -16,6 +16,7 @@ AppServices insightServices({
   bool weeks = true,
   bool trend = true,
   bool zones = true,
+  int zoneBpm = 125,
   bool hot = false,
   bool knownMaxHr = true,
   bool reducedMotion = true,
@@ -29,7 +30,7 @@ AppServices insightServices({
     laps: 0,
     row: IndexRow(lapCount: 0, movingMs: min * 60000),
     // 38 minutes at 125 bpm: zone 2 of a 190 max.
-    hrHist: zones && daysAgo == 2 ? const HrHist(125, [2280]) : null,
+    hrHist: zones && daysAgo == 2 ? HrHist(zoneBpm, const [2280]) : null,
   );
   final runs = [
     if (!weeks)

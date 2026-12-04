@@ -518,7 +518,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         all += day[z];
       }
     }
-    if (all <= 0) return null;
+    // "0 min" is no insight: the slot goes to a page that says something.
+    if (all <= 0 || (zone2 / 60).round() == 0) return null;
     final streak = (widget.snapshot ?? data.snapshot).streak.weeks;
     return HeroPage(
       id: 'zone2',

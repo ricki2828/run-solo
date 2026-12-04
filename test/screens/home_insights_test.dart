@@ -121,6 +121,11 @@ void main() {
     expect(shown, contains('VO2 TREND'));
   });
 
+  testWidgets('no zone 2 time this week: no zone page', (tester) async {
+    await pumpHome(tester, insightServices(zoneBpm: 175));
+    expect(await kickers(tester), isNot(contains('THIS WEEK')));
+  });
+
   testWidgets('no known max HR: no zone page', (tester) async {
     await pumpHome(tester, insightServices(knownMaxHr: false));
     expect(await kickers(tester), isNot(contains('THIS WEEK')));
