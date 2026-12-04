@@ -883,6 +883,11 @@ class _RecordingScreenState extends State<RecordingScreen>
                 child: _TimerBlock(
                   s: s,
                   ctl: ctl,
+                  captionBeside:
+                      compact &&
+                      coach != null &&
+                      coach.nextLine != null &&
+                      (s.phase == Phase.work || s.phase == Phase.recovery),
                   style: switch (s.phase) {
                     Phase.work => primaryStyle(compact, secondary: true),
                     Phase.recovery => primaryStyle(compact),
@@ -2763,12 +2768,21 @@ class PageDots extends StatelessWidget {
 }
 
 class _TimerBlock extends StatelessWidget {
-  const _TimerBlock({required this.s, required this.ctl, this.style});
+  const _TimerBlock({
+    required this.s,
+    required this.ctl,
+    this.style,
+    this.captionBeside = false,
+  });
   final RecordingSnapshot s;
   final RecordingController ctl;
 
   /// Digits style; timer120 unless a bigger primary number shares the screen.
   final TextStyle? style;
+
+  /// Short phones with a next-step line: the caption sits beside the
+  /// countdown, so it costs no height the line needs.
+  final bool captionBeside;
 
   @override
   Widget build(BuildContext context) {
@@ -2810,11 +2824,9 @@ class _TimerBlock extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
     );
-    return Column(
-      children: [
-        // Founder 30-Sep: rep and recovery share one outlined countdown.
-        if (recovery || s.phase == Phase.work)
-          CustomPaint(
+    // Founder 30-Sep: rep and recovery share one outlined countdown.
+    final figure = recovery || s.phase == Phase.work
+        ? CustomPaint(
             painter: _RecoveryRingPainter(
               progress: progress,
               color: secondary,
@@ -2828,13 +2840,29 @@ class _TimerBlock extends StatelessWidget {
               child: digits,
             ),
           )
-        else
-          digits,
+        : digits;
+    final caption = Text(
+      s.paused ? '' : timerCaption(s),
+      style: RunSoloType.runCaption.copyWith(color: secondary),
+    );
+    if (captionBeside) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(child: figure),
+          const SizedBox(width: Space.x8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 76),
+            child: caption,
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        figure,
         const SizedBox(height: Space.x4),
-        Text(
-          s.paused ? '' : timerCaption(s),
-          style: RunSoloType.runCaption.copyWith(color: secondary),
-        ),
+        caption,
       ],
     );
   }
