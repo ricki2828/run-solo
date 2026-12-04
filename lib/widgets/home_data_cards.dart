@@ -162,7 +162,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           lines: ['From your ${v.carriedFrom(widget.now)}'],
           onTap: widget.onOpenProgress,
         ),
-      if (_best5k(f.best5k) case final tile?) tile,
+      ?_best5k(f.best5k),
     ];
     if (tiles.isEmpty) return null;
     return IntrinsicHeight(
