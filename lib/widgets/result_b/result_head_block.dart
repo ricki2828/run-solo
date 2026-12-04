@@ -18,8 +18,8 @@ class ResultHeadBlock extends StatelessWidget {
   /// Shows a close button inside the card, top right.
   final VoidCallback? onClose;
 
-  /// Room the run line leaves on the right so it clears the close button.
-  static const double closeInset = 40;
+  /// The close button's tap target.
+  static const double closeSize = 56;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -43,10 +43,34 @@ class ResultHeadBlock extends StatelessWidget {
               color: Ledger.heroInk,
               tooltip: 'Close',
               iconSize: 24,
-              constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+              constraints: const BoxConstraints(
+                minWidth: closeSize,
+                minHeight: closeSize,
+              ),
             ),
           ),
       ],
     ),
   );
+}
+
+/// The hero's first line. With a close button it keeps clear of it: inset on
+/// the right, and tall enough that what follows starts below the tap target.
+class ResultRunLine extends StatelessWidget {
+  const ResultRunLine({super.key, required this.close, required this.child});
+  final bool close;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => close
+      ? Container(
+          constraints: const BoxConstraints(
+            minHeight: ResultHeadBlock.closeSize - Ledger.cardPad,
+          ),
+          padding: const EdgeInsets.only(
+            right: ResultHeadBlock.closeSize - Ledger.cardPad + 2,
+          ),
+          child: child,
+        )
+      : child;
 }

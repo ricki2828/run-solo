@@ -509,12 +509,8 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                   builder: (context, ink) => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right: widget.justFinished
-                              ? 0
-                              : ResultHeadBlock.closeInset,
-                        ),
+                      ResultRunLine(
+                        close: !widget.justFinished,
                         child: Text(
                           '${runHeaderTitle(d.summary)} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(durationMs)}',
                           style: RunSoloType.label13.copyWith(
@@ -749,10 +745,8 @@ class _GoalResultScreen extends StatelessWidget {
               builder: (context, ink) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: EdgeInsets.only(
-                      right: justFinished ? 0 : ResultHeadBlock.closeInset,
-                    ),
+                  ResultRunLine(
+                    close: !justFinished,
                     child: Text(
                       '${eased ? 'EASY RUN' : 'GOAL'} · ${name.toUpperCase()} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
                       style: RunSoloType.label13.copyWith(
