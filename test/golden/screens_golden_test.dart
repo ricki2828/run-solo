@@ -659,6 +659,26 @@ void main() {
     await golden(tester, 'verdict_reveal_mid');
   });
 
+  // The state most runs are in: a result in the hero, not BASELINE SET.
+  testWidgets('run detail: a faster 4x4 verdict in the hero', (tester) async {
+    final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
+    final faster = fourByFourFile(n: 2, start: d2, workSecPerKm: 262);
+    await pumpApp(
+      tester,
+      fakeServices(files: [r1, faster]),
+      home: RunDetailScreen(runId: faster.id),
+    );
+    await pumpTimes(tester, 6);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('detail-hero')),
+        matching: find.textContaining('FASTER'),
+      ),
+      findsOneWidget,
+    );
+    await golden(tester, 'detail_4x4_faster');
+  });
+
   testWidgets('run detail: 4x4 with map, laps run, free run', (tester) async {
     final r1 = fourByFourFile(n: 1, start: d1);
     await pumpApp(
