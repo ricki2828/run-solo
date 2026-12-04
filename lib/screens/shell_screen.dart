@@ -161,7 +161,12 @@ class _OnboardingIntro extends StatelessWidget {
   final VoidCallback onContinue;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final services = AppServices.of(context);
@@ -240,7 +245,11 @@ class _UnitChip extends StatelessWidget {
             color: t.bgRaised,
             borderRadius: BorderRadius.circular(Radii.button),
             border: Border.all(
-              color: selected ? t.inkPrimary : t.lineHair,
+              color: selected
+                  ? t.inkPrimary
+                  : onLedger(t)
+                  ? Colors.transparent
+                  : t.lineHair,
               width: 2,
             ),
           ),
@@ -276,7 +285,12 @@ class _BirthYearStepState extends State<_BirthYearStep> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final services = AppServices.of(context);
@@ -315,13 +329,14 @@ class _BirthYearStepState extends State<_BirthYearStep> {
                 horizontal: Space.x16,
                 vertical: Space.x12,
               ),
+              // Ledger: a filled field; focus and error keep their rings.
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(Radii.button),
-                borderSide: BorderSide(color: t.inkPrimary, width: 2),
+                borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(Radii.button),
-                borderSide: BorderSide(color: t.inkPrimary, width: 2),
+                borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(Radii.button),

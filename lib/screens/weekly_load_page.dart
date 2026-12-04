@@ -3,6 +3,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/format.dart';
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/load_bars.dart';
 
@@ -302,15 +303,20 @@ class _WeeklyLoadPageState extends State<WeeklyLoadPage>
                           ),
                           onPressed: () => showDialog<void>(
                             context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('Why this number?'),
-                              content: Text(engine.LoadWords.why(week)),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(ctx).pop(),
-                                  child: const Text('Got it'),
-                                ),
-                              ],
+                            // The page is a full-colour poster; its dialog
+                            // is an ordinary one, so Ledger.
+                            builder: (ctx) => Theme(
+                              data: ledgerTheme(Theme.of(ctx)),
+                              child: AlertDialog(
+                                title: const Text('Why this number?'),
+                                content: Text(engine.LoadWords.why(week)),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(ctx).pop(),
+                                    child: const Text('Got it'),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           child: const Text('Why this number?'),

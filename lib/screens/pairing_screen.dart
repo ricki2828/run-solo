@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/settings.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 
@@ -105,7 +106,12 @@ class _PairingScreenState extends State<PairingScreen>
       _isWhoop(d) ? 'Whoop (broadcast on in Whoop app)' : (d.name ?? 'Strap');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final saved = AppServices.of(context).settings.settings.strap;
