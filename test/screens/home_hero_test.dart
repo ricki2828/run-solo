@@ -38,6 +38,23 @@ void main() {
     expect(find.text('Start ›'), findsOneWidget);
   });
 
+  testWidgets('off the next page, Start names what it will begin', (
+    tester,
+  ) async {
+    await pumpHome(tester, heroServices(reducedMotion: true));
+    final session = heroTitle(tester)!;
+    expect(find.text('Start ›'), findsOneWidget);
+    await swipeHero(tester);
+    expect(find.text('Start ›'), findsNothing);
+    final label = tester
+        .widgetList<Text>(
+          find.descendant(of: start, matching: find.byType(Text)),
+        )
+        .map((w) => w.data)
+        .join();
+    expect(heroCase(label.replaceAll(' ›', '')), session);
+  });
+
   testWidgets('voice off says so', (tester) async {
     await pumpHome(
       tester,

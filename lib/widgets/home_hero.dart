@@ -62,8 +62,8 @@ class HomeHero extends StatefulWidget {
   /// Only pages with something real to show; never empty.
   final List<HeroPage> pages;
 
-  /// Start and Change: the same on every page.
-  final Widget footer;
+  /// Start and Change under every page; told which page is showing.
+  final Widget Function(HeroPage page) footer;
 
   @override
   State<HomeHero> createState() => _HomeHeroState();
@@ -221,7 +221,7 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(height: Space.x16),
-            widget.footer,
+            widget.footer(page),
             if (pages.length > 1) ...[
               const SizedBox(height: Space.x16),
               Semantics(

@@ -727,6 +727,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               !startSettings.goalRun
                           ? startSettings.session(services.sessions.sessions)
                           : null;
+                      // What the next session is called.
+                      final nextName = hardPick
+                          ? 'Easy run'
+                          : next?.session.name ?? plannedName;
                       final snap0 =
                           widget.snapshot ??
                           data?.snapshot ??
@@ -765,9 +769,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       load: planCtx?.loadCheck,
                                       warned: warned,
                                       trendLine: trend.data,
-                                      nextTitle: hardPick
-                                          ? 'Easy run'
-                                          : next?.session.name ?? plannedName,
+                                      nextTitle: nextName,
                                       planned: next != null,
                                       nextSpec: nextSpec,
                                       data: data,
@@ -776,7 +778,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       age: age,
                                       better: rec?.lane,
                                     ),
-                                    footer: _HeroFooter(
+                                    footer: (page) => _HeroFooter(
                                       // Why the next session is an easy run,
                                       // beside Start; the full warning is in
                                       // the card below.
@@ -784,6 +786,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           ? 'Easy today: this week is well above '
                                                 'your usual.'
                                           : null,
+                                      // The next page's title names the
+                                      // session; elsewhere only Start can.
+                                      startLabel: page.id == 'next'
+                                          ? 'Start ›'
+                                          : '${_capitalised(nextName)} ›',
                                       onStart: () =>
                                           _start(startApply, ready: true),
                                       onChange: () => _start(null),
@@ -1122,8 +1129,14 @@ class _CoachSlot extends StatelessWidget {
 
 /// Start and Change, fixed under the hero's pages.
 class _HeroFooter extends StatelessWidget {
-  const _HeroFooter({required this.onStart, required this.onChange, this.why});
+  const _HeroFooter({
+    required this.startLabel,
+    required this.onStart,
+    required this.onChange,
+    this.why,
+  });
   final String? why;
+  final String startLabel;
   final VoidCallback onStart;
   final VoidCallback onChange;
 
@@ -1144,10 +1157,9 @@ class _HeroFooter extends StatelessWidget {
               shape: shape,
             ),
             onPressed: onStart,
-            // The session's name is the title above: not said twice.
-            child: const FittedBox(
+            child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: CapsText('Start ›'),
+              child: CapsText(startLabel),
             ),
           ),
         ),
