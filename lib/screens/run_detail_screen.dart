@@ -12,6 +12,7 @@ import '../state/history_store.dart';
 import '../state/max_hr.dart' show MaxHrSource;
 import '../state/send_runs.dart';
 import '../state/zone_histogram.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/activity_map.dart' show routeHasShape;
 import '../widgets/chrome.dart';
@@ -23,10 +24,10 @@ import '../widgets/hold_button.dart';
 import '../widgets/rep_bars.dart';
 import '../widgets/splits_bars.dart';
 import '../widgets/time_in_zone.dart';
-import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
 import '../widgets/recent_activity.dart' show runTypeColor;
 import '../widgets/trail_runs_section.dart';
+import '../widgets/true_pace_breakdown.dart';
 import '../widgets/weather_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../share/share_card.dart';
@@ -64,6 +65,14 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // A pushed route sits outside the tab shell's Ledger theme.
+    return Theme(
+      data: ledgerTheme(Theme.of(context)),
+      child: Builder(builder: _screen),
+    );
+  }
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return FutureBuilder<RunDetail?>(
       future: _load,
@@ -171,6 +180,12 @@ class RunDetailBody extends StatelessWidget {
     // before the phone fused its barometer).
     final elev = engine.RunElevation.of(d.run);
     final breakdown = truePaceBreakdownOf(a, units);
+    // The heat pace is said once: the weather card carries the breakdown.
+    // A test's chip compares distances, so it stays whole.
+    final hostsTruePace =
+        weather != null &&
+        breakdown != null &&
+        d.summary.mode != RecordMode.cooper;
     // The default max HR is a link to Settings, not a caveat line (#16).
     final defaultMaxHr =
         services.settings.settings.hrZoneMethod ==
@@ -181,7 +196,7 @@ class RunDetailBody extends StatelessWidget {
       children: [
         if (showHeader) ...[
           const SizedBox(height: Space.x8),
-          _Header(detail: d, units: units),
+          _Header(detail: d, units: units, onVerdict: onVerdict),
           const SizedBox(height: Space.x16),
           // A10.6: on run detail the coaching follows the header.
           CoachingSection(runId: d.run.id),
@@ -189,7 +204,10 @@ class RunDetailBody extends StatelessWidget {
         ?suggest,
         // A6: the weather chip sits under the header, before the map.
         if (weather != null) ...[
-          WeatherChip(view: weather),
+          WeatherChip(
+            view: weather,
+            truePace: hostsTruePace ? breakdown : null,
+          ),
           const SizedBox(height: Space.x16),
         ],
         // Effort gate: an easy run does not set VO2.
@@ -203,7 +221,7 @@ class RunDetailBody extends StatelessWidget {
           ),
           const SizedBox(height: Space.x16),
         ],
-        if (breakdown != null) ...[
+        if (breakdown != null && !hostsTruePace) ...[
           SectionCard(child: TruePaceBreakdown(line: breakdown)),
           const SizedBox(height: Space.x16),
         ],
@@ -223,7 +241,14 @@ class RunDetailBody extends StatelessWidget {
           FollowedRouteLine(route: d.run.route!),
           const SizedBox(height: Space.x24),
         ],
-        ..._splitsChart(d, units, elev, services.hrZones, onVerdict),
+        ..._splitsChart(
+          d,
+          units,
+          elev,
+          services.hrZones,
+          onVerdict,
+          headed: showHeader,
+        ),
         if (elev != null) ...[
           SectionCard(
             child: ElevationProfile(
@@ -382,30 +407,6 @@ String? truePaceBreakdownOf(engine.RunAnalysis a, Units units) {
       : engine.TruePaceText.breakdown(tp.rawSecPerKm, tp.factors, eu);
 }
 
-/// The breakdown line on run detail, with the honest caveat: hills and heat
-/// are estimates.
-class TruePaceBreakdown extends StatelessWidget {
-  const TruePaceBreakdown({super.key, required this.line});
-  final String line;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Column(
-      key: const ValueKey('true-pace-breakdown'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(line, style: RunSoloType.body15.copyWith(color: t.inkPrimary)),
-        const SizedBox(height: Space.x4),
-        Text(
-          'Hills and heat are estimates.',
-          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-        ),
-      ],
-    );
-  }
-}
-
 /// How long after a run's end "Weather: fetching when online" can still be
 /// true: the queue tries on the run finishing and on each app open, and
 /// nothing is fetching for a run from last week.
@@ -427,9 +428,10 @@ WeatherChipView? detailWeatherChip(
 }
 
 class _Header extends StatefulWidget {
-  const _Header({required this.detail, required this.units});
+  const _Header({required this.detail, required this.units, this.onVerdict});
   final RunDetail detail;
   final Units units;
+  final VoidCallback? onVerdict;
 
   @override
   State<_Header> createState() => _HeaderState();
@@ -518,7 +520,6 @@ class _HeaderState extends State<_Header> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final d = widget.detail;
     final units = widget.units;
     final summary = d.summary;
@@ -528,126 +529,138 @@ class _HeaderState extends State<_Header> {
     final avgHr = free.avgHr;
     // The test's figures, when this is one (C1 via the index row).
     final cooper = d.summary.cooper;
-    final fill = runTypeColor(summary, t);
-    return ResultHeadBlock(
-      fill: fill,
-      builder: (context, ink) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      if (custom == null) TextSpan(text: '$timeWord '),
-                      TextSpan(text: custom ?? runSessionName(summary)),
-                    ],
+    // The screen's one pastel (Ledger): the run, and its verdict when a
+    // session has one.
+    const ink = Ledger.heroInk;
+    final verdict = summary.mode == RecordMode.intervals
+        ? summary.verdict
+        : null;
+    return Material(
+      key: const ValueKey('detail-hero'),
+      color: Ledger.hero,
+      borderRadius: BorderRadius.circular(Ledger.radiusHero),
+      child: Padding(
+        padding: const EdgeInsets.all(Ledger.cardPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (custom == null) TextSpan(text: '$timeWord '),
+                        TextSpan(text: custom ?? runSessionName(summary)),
+                      ],
+                    ),
+                    key: const ValueKey('detail-title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: RunSoloType.heading26.copyWith(color: ink),
                   ),
-                  key: const ValueKey('detail-title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: RunSoloType.heading26.copyWith(color: ink),
                 ),
-              ),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: IconButton(
-                  key: const ValueKey('rename-run'),
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Rename run',
-                  icon: Icon(Icons.edit_outlined, size: 20, color: ink),
-                  onPressed: _rename,
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    key: const ValueKey('rename-run'),
+                    padding: EdgeInsets.zero,
+                    tooltip: 'Rename run',
+                    icon: const Icon(Icons.edit_outlined, size: 20, color: ink),
+                    onPressed: _rename,
+                  ),
                 ),
+              ],
+            ),
+            WhereWhenLine(
+              key: const ValueKey('detail-where-when'),
+              place: _place,
+              street: _street,
+              start: summary.start,
+              utcOffsetMin: summary.utcOffsetMin,
+              style: RunSoloType.label13.copyWith(color: Ledger.heroInkMuted),
+            ),
+            if (verdict != null)
+              _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
+            const SizedBox(height: Space.x12),
+            // Labels share one bottom edge; the numbers scale down to fit.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: StatTile(
+                    label: 'time',
+                    // A test's own window (27-Sep field test: total time
+                    // counted the cool-down).
+                    value: cooper == null
+                        ? Fmt.clock(d.summary.durationMs)
+                        : cooper.valid
+                        ? '12:00'
+                        : Fmt.clock(
+                            d.summary.durationMs <
+                                    engine.CooperProjection.testSeconds * 1000
+                                ? d.summary.durationMs
+                                : engine.CooperProjection.testSeconds * 1000,
+                          ),
+                    size: 36,
+                    valueColor: ink,
+                    labelColor: Ledger.heroInkMuted,
+                  ),
+                ),
+                const SizedBox(width: Space.x16),
+                Expanded(
+                  child: StatTile(
+                    label: 'distance',
+                    value: Fmt.distance(
+                      cooper?.testDistanceM ?? free.distanceM,
+                      units,
+                    ),
+                    size: 36,
+                    valueColor: ink,
+                    labelColor: Ledger.heroInkMuted,
+                  ),
+                ),
+                const SizedBox(width: Space.x16),
+                Expanded(
+                  child: StatTile(
+                    label: cooper?.primeVo2 != null
+                        ? 'VO2 est.'
+                        : avgHr == null
+                        ? 'pace'
+                        : 'avg hr',
+                    value: cooper?.primeVo2 != null
+                        ? '${cooper!.primeVo2!.round()}'
+                        : avgHr == null
+                        ? Fmt.pace(free.avgPaceSecPerKm, units)
+                        : '${avgHr.round()}',
+                    size: 36,
+                    valueColor: ink,
+                    labelColor: Ledger.heroInkMuted,
+                  ),
+                ),
+              ],
+            ),
+            if (d.summary.treadmillTag case final tag?) ...[
+              const SizedBox(height: Space.x8),
+              Text(
+                tag,
+                key: const ValueKey('detail-treadmill-tag'),
+                style: RunSoloType.body15.copyWith(color: ink),
               ),
             ],
-          ),
-          WhereWhenLine(
-            key: const ValueKey('detail-where-when'),
-            place: _place,
-            street: _street,
-            start: summary.start,
-            utcOffsetMin: summary.utcOffsetMin,
-            style: RunSoloType.label13.copyWith(color: ink),
-          ),
-          const SizedBox(height: Space.x12),
-          // Labels share one bottom edge; the numbers scale down to fit.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: StatTile(
-                  label: 'time',
-                  // A test's own window (27-Sep field test: total time
-                  // counted the cool-down).
-                  value: cooper == null
-                      ? Fmt.clock(d.summary.durationMs)
-                      : cooper.valid
-                      ? '12:00'
-                      : Fmt.clock(
-                          d.summary.durationMs <
-                                  engine.CooperProjection.testSeconds * 1000
-                              ? d.summary.durationMs
-                              : engine.CooperProjection.testSeconds * 1000,
-                        ),
-                  size: 36,
-                  valueColor: ink,
-                  labelColor: ink,
-                ),
-              ),
-              const SizedBox(width: Space.x16),
-              Expanded(
-                child: StatTile(
-                  label: 'distance',
-                  value: Fmt.distance(
-                    cooper?.testDistanceM ?? free.distanceM,
-                    units,
-                  ),
-                  size: 36,
-                  valueColor: ink,
-                  labelColor: ink,
-                ),
-              ),
-              const SizedBox(width: Space.x16),
-              Expanded(
-                child: StatTile(
-                  label: cooper?.primeVo2 != null
-                      ? 'VO2 est.'
-                      : avgHr == null
-                      ? 'pace'
-                      : 'avg hr',
-                  value: cooper?.primeVo2 != null
-                      ? '${cooper!.primeVo2!.round()}'
-                      : avgHr == null
-                      ? Fmt.pace(free.avgPaceSecPerKm, units)
-                      : '${avgHr.round()}',
-                  size: 36,
-                  valueColor: ink,
-                  labelColor: ink,
-                ),
+            if (movingGapMs(free, d.summary.durationMs, isTest: cooper != null)
+                case final gapMs?) ...[
+              const SizedBox(height: Space.x8),
+              Text(
+                'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
+                'paused ${Fmt.clock(gapMs)}',
+                key: const ValueKey('detail-moving'),
+                style: RunSoloType.body15.copyWith(color: ink),
               ),
             ],
-          ),
-          if (d.summary.treadmillTag case final tag?) ...[
-            const SizedBox(height: Space.x8),
-            Text(
-              tag,
-              key: const ValueKey('detail-treadmill-tag'),
-              style: RunSoloType.body15.copyWith(color: ink),
-            ),
           ],
-          if (movingGapMs(free, d.summary.durationMs, isTest: cooper != null)
-              case final gapMs?) ...[
-            const SizedBox(height: Space.x8),
-            Text(
-              'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
-              'paused ${Fmt.clock(gapMs)}',
-              key: const ValueKey('detail-moving'),
-              style: RunSoloType.body15.copyWith(color: ink),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -1530,7 +1543,47 @@ class _AllSplitsState extends State<_AllSplits> {
   }
 }
 
-/// The verdict headline of a session, above its chart. Taps through to the
+/// The verdict headline of a session, in the hero. Taps through to the
+/// verdict screen when the caller has one.
+class _RepVerdict extends StatelessWidget {
+  const _RepVerdict({required this.verdict, this.onVerdict});
+  final engine.Verdict verdict;
+  final VoidCallback? onVerdict;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = verdict;
+    return Semantics(
+      button: onVerdict != null,
+      child: InkWell(
+        key: const ValueKey('detail-verdict'),
+        onTap: onVerdict,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  v.headline.text,
+                  // BASELINE SET is not a result: section-title size, so it
+                  // does not out-shout the page.
+                  style:
+                      (v.headline == engine.VerdictHeadline.baselineSet
+                              ? RunSoloType.heading19
+                              : RunSoloType.display44)
+                          .copyWith(color: Ledger.heroInk),
+                ),
+              ),
+              if (onVerdict != null)
+                const Icon(Icons.chevron_right, color: Ledger.heroInkMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// verdict screen when the caller has one.
 class _RepVerdict extends StatelessWidget {
   const _RepVerdict({required this.verdict, this.onVerdict});
@@ -1733,19 +1786,20 @@ List<SplitBar> lapBarsOf(
   ];
 }
 
-/// What leads run detail after the map: the verdict line (a session), then
-/// the pace chart for the run's mode. Empty when there is nothing to chart.
+/// The pace chart for the run's mode, led by the verdict line when no hero
+/// above carries it. Empty when there is nothing to chart.
 List<Widget> _splitsChart(
   RunDetail d,
   Units units,
   engine.RunElevation? elev,
   engine.HrZones zones,
-  VoidCallback? onVerdict,
-) {
+  VoidCallback? onVerdict, {
+  required bool headed,
+}) {
   final a = d.analysis;
   final mode = d.summary.mode;
   final truePace = _chartUsesTruePace(mode, a);
-  final v = d.summary.verdict;
+  final v = headed ? null : d.summary.verdict;
   final Widget? chart;
   if (mode == RecordMode.intervals) {
     final m = a.intervals;

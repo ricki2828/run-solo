@@ -860,8 +860,8 @@ class _BoardChart extends StatelessWidget {
   }
 }
 
-/// The chart legend: your best / best, plus the actual-value tick (the bars
-/// are true pace; the tick shows what the run really was).
+/// The chart's one key: the tick for the actual value (the bars are true
+/// pace). The PB and the best line are labelled on the chart itself.
 class _Legend extends StatelessWidget {
   const _Legend();
 
@@ -871,89 +871,22 @@ class _Legend extends StatelessWidget {
     return Padding(
       key: const ValueKey('board-legend'),
       padding: const EdgeInsets.symmetric(vertical: Space.x4),
-      child: Wrap(
-        spacing: Space.x16,
-        runSpacing: Space.x4,
+      child: Row(
         children: [
-          _item(_Swatch(fill: t.accentArc), 'your best', t),
-          _item(_Swatch(dashed: t.inkSecondary), 'best', t),
-          _item(_Swatch(tick: t.inkSecondary), 'actual', t),
+          SizedBox(
+            width: 16,
+            height: 2,
+            child: ColoredBox(color: t.inkSecondary),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'actual',
+            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          ),
         ],
       ),
     );
   }
-
-  Widget _item(Widget swatch, String label, RunSoloTokens t) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      swatch,
-      const SizedBox(width: 6),
-      Text(label, style: RunSoloType.label13.copyWith(color: t.inkSecondary)),
-    ],
-  );
-}
-
-class _Swatch extends StatelessWidget {
-  const _Swatch({this.fill, this.dashed, this.tick});
-  final Color? fill;
-  final Color? dashed;
-  final Color? tick;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 16,
-      height: 12,
-      child: CustomPaint(
-        painter: _SwatchPainter(fill: fill, dashed: dashed, tick: tick),
-      ),
-    );
-  }
-}
-
-class _SwatchPainter extends CustomPainter {
-  _SwatchPainter({this.fill, this.dashed, this.tick});
-  final Color? fill;
-  final Color? dashed;
-  final Color? tick;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (fill != null) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(1, 1, 8, 11),
-          const Radius.circular(1.5),
-        ),
-        Paint()..color = fill!,
-      );
-    }
-    if (dashed != null) {
-      final p = Paint()
-        ..color = dashed!
-        ..strokeWidth = 1;
-      for (var x = 0.0; x < size.width; x += 6) {
-        canvas.drawLine(
-          Offset(x, size.height / 2),
-          Offset((x + 3).clamp(0, size.width), size.height / 2),
-          p,
-        );
-      }
-    }
-    if (tick != null) {
-      canvas.drawLine(
-        Offset(0, size.height / 2),
-        Offset(14, size.height / 2),
-        Paint()
-          ..color = tick!
-          ..strokeWidth = 2,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SwatchPainter old) =>
-      old.fill != fill || old.dashed != dashed || old.tick != tick;
 }
 
 /// The ALL table (A11.3.7): # · true value · gap · date · actual, tabular.

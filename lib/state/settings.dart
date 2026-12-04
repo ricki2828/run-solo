@@ -114,6 +114,7 @@ class AppSettings {
     this.profileSex = ProfileSex.notSet,
     this.tryNextDismissed,
     this.cooperAnswered = const {},
+    this.introsShown = const {},
     this.restingFromStore = false,
     this.loadDismissedWeek,
     this.cues = true,
@@ -187,6 +188,10 @@ class AppSettings {
 
   /// Runs the runner has answered "was this a 12-minute test?" for.
   final Set<String> cooperAnswered;
+
+  /// First-run cards already seen on the setup screen, by title: each shows
+  /// once (spec R2).
+  final Set<String> introsShown;
 
   /// The runner tapped "Use resting HR from Health Connect". Without this
   /// the store is never read, even if the permission was granted elsewhere.
@@ -536,6 +541,7 @@ class AppSettings {
     Map<String, DateTime>? autoSendSince,
     Map<String, PastRunsSent>? pastRunsSent,
     Set<String>? liveMapTypes,
+    Set<String>? introsShown,
     bool? topoMap,
     bool? liveTopoMap,
   }) => AppSettings(
@@ -595,6 +601,7 @@ class AppSettings {
     autoSendSince: autoSendSince ?? this.autoSendSince,
     pastRunsSent: pastRunsSent ?? this.pastRunsSent,
     liveMapTypes: liveMapTypes ?? this.liveMapTypes,
+    introsShown: introsShown ?? this.introsShown,
     topoMap: topoMap ?? this.topoMap,
     liveTopoMap: liveTopoMap ?? this.liveTopoMap,
   );
@@ -657,6 +664,7 @@ class AppSettings {
         for (final e in pastRunsSent.entries) e.key: e.value.toJson(),
       },
     'liveMapTypes': liveMapTypes.toList()..sort(),
+    if (introsShown.isNotEmpty) 'introsShown': introsShown.toList()..sort(),
     if (cooperAnswered.isNotEmpty)
       'cooperAnswered': cooperAnswered.toList()..sort(),
     if (restingFromStore) 'restingFromStore': true,
@@ -777,6 +785,11 @@ class AppSettings {
             if (id is String) id,
       },
       restingFromStore: j['restingFromStore'] == true,
+      introsShown: {
+        if (j['introsShown'] case final List l)
+          for (final id in l)
+            if (id is String) id,
+      },
       observedMaxHr: optInt('observedMaxHr'),
       observedMaxHrAt: observedAtRaw is String
           ? DateTime.tryParse(observedAtRaw)

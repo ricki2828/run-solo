@@ -95,3 +95,7 @@ ThemeData ledgerTheme(ThemeData base) {
     ],
   );
 }
+
+/// True under [ledgerTheme]: shared widgets drop their outline there (spec:
+/// borderless cards).
+bool onLedger(RunSoloTokens t) => t.bgRaised == Ledger.card;

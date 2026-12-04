@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// The one container for a screen section: white surface, a hairline border,
@@ -25,14 +26,16 @@ class SectionCard extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final a = accent;
     final body = Padding(padding: padding, child: child);
+    final ledger = onLedger(t);
+    final r = ledger ? Ledger.radiusCard : radius;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: a == null
             ? t.bgRaised
             : Color.alphaBlend(a.withValues(alpha: 0.07), t.bgRaised),
-        border: Border.all(color: t.lineHair),
-        borderRadius: BorderRadius.circular(radius),
+        border: ledger ? null : Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(r),
         // 6% of the ink, light theme only.
         boxShadow: Theme.of(context).brightness == Brightness.light
             ? [
@@ -47,7 +50,7 @@ class SectionCard extends StatelessWidget {
       child: a == null
           ? body
           : ClipRRect(
-              borderRadius: BorderRadius.circular(radius - 1),
+              borderRadius: BorderRadius.circular(r - 1),
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -12,7 +12,9 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/format.dart';
 import '../platform/gateway.dart';
 import '../screens/settings_screen.dart' show kOpenMeteoAttribution;
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'true_pace_breakdown.dart';
 
 enum WeatherChipState { pending, unavailable, cool, tooHot, adjusted }
 
@@ -193,8 +195,12 @@ WeatherChipView? weatherChipView({
 }
 
 class WeatherChip extends StatelessWidget {
-  const WeatherChip({super.key, required this.view});
+  const WeatherChip({super.key, required this.view, this.truePace});
   final WeatherChipView view;
+
+  /// Run detail's true pace line. It says both paces, so the chip's own
+  /// RAW / HEAT-ADJ pair gives way to it.
+  final String? truePace;
 
   @override
   Widget build(BuildContext context) {
@@ -230,8 +236,10 @@ class WeatherChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.button),
-        border: Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(
+          onLedger(t) ? Ledger.radiusCard : Radii.button,
+        ),
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,7 +252,10 @@ class WeatherChip extends StatelessWidget {
             ),
             const SizedBox(height: Space.x8),
           ],
-          if (v.raw != null)
+          if (truePace case final line?) ...[
+            TruePaceBreakdown(line: line),
+            if (v.sheet.isEmpty) const SizedBox(height: Space.x8),
+          ] else if (v.raw != null)
             Padding(
               padding: EdgeInsets.only(bottom: v.sheet.isEmpty ? Space.x8 : 0),
               child: Row(

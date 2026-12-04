@@ -7,8 +7,10 @@ import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
+import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/widgets/chrome.dart';
 import 'package:run_solo/widgets/hold_button.dart';
 
@@ -596,6 +598,92 @@ void main() {
     testWidgets('a hard run has no line', (tester) async {
       await open(tester, 175);
       expect(find.byKey(const ValueKey('easy-effort-vo2')), findsNothing);
+    });
+  });
+
+  group('Ledger hero (PR-D)', () {
+    Future<void> openHot(WidgetTester tester, {double textScale = 1}) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final r = fourByFourFile(n: 1, start: d1);
+      await pumpApp(
+        tester,
+        fakeServices(
+          files: [r],
+          sidecars: {
+            r.id: engine.RunSidecar(
+              runId: r.id,
+              weather: engine.WeatherRecord(
+                status: engine.WeatherStatus.ok,
+                fetchedAt: d1,
+                latR: -33.9,
+                lonR: 151.2,
+                tempC: 28,
+                rh: 62,
+                dewPointC: 21,
+                adj: engine.HeatModel.of(tempC: 28, dewPointC: 21).fraction,
+              ).toJson(),
+            ),
+          },
+        ),
+        home: RunDetailScreen(runId: r.id),
+      );
+      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3;
+      await pumpTimes(tester, 6);
+    }
+
+    testWidgets('one hero holds the verdict, said once, and it opens', (
+      tester,
+    ) async {
+      await openHot(tester);
+      final hero = find.byKey(const ValueKey('detail-hero'));
+      expect(hero, findsOneWidget);
+      expect(
+        find.descendant(of: hero, matching: find.text('BASELINE SET')),
+        findsOneWidget,
+      );
+      expect(find.text('BASELINE SET'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('detail-verdict')));
+      await pumpTimes(tester, 6);
+      expect(find.byType(VerdictScreen), findsOneWidget);
+    });
+
+    testWidgets('the heat pace is said once, in the weather card', (
+      tester,
+    ) async {
+      await openHot(tester);
+      final chip = find.byKey(const ValueKey('weather-chip'));
+      expect(
+        find.descendant(
+          of: chip,
+          matching: find.byKey(const ValueKey('true-pace-breakdown')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('HEAT-ADJ EST.'), findsNothing);
+      expect(find.byKey(const ValueKey('weather-note')), findsOneWidget);
+      expect(find.byKey(const ValueKey('weather-info')), findsOneWidget);
+    });
+
+    testWidgets('360 wide at 1.3: the hero figures stay big', (tester) async {
+      await openHot(tester, textScale: 1.3);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.text('41:00')).height,
+        greaterThanOrEqualTo(30),
+      );
+      // Nothing in the hero keeps a dark-ground ink.
+      final hero = find.byKey(const ValueKey('detail-hero'));
+      for (final text in tester.widgetList<RichText>(
+        find.descendant(of: hero, matching: find.byType(RichText)),
+      )) {
+        expect(
+          text.text.style?.color,
+          isIn([Ledger.heroInk, Ledger.heroInkMuted]),
+          reason: text.text.toPlainText(),
+        );
+      }
     });
   });
 }
