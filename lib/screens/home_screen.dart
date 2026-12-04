@@ -223,7 +223,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _trendLine = live
           .prepare()
           .then<String?>((_) => live.vo2TrendLine())
-          .catchError((_) => null);
+          .catchError((_) => null)
+          // Runs before any builder sees the result.
+          .then<String?>((line) {
+            _trendSeen = true;
+            return line;
+          });
       // A failed read becomes null here, so no error is left unhandled.
       _scores = live
           .prepare()
@@ -403,7 +408,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     engine.IdentityLane? better,
     required engine.LoadCheck? load,
     required bool warned,
-    required AsyncSnapshot<String?> trend,
+    required String? trendLine,
   }) {
     RunSummary? last;
     for (final r in data?.runs ?? const <RunSummary>[]) {
@@ -416,11 +421,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
     final ready = data != null && !data.failed;
     // The VO2 line lands after the first frame: hold its slot until then.
-    if (trend.connectionState == ConnectionState.done) _trendSeen = true;
-    final trendPending =
-        _trendLine != null &&
-        !_trendSeen &&
-        trend.connectionState != ConnectionState.done;
+    final trendPending = _trendLine != null && !_trendSeen;
     final lead = [
       HeroPage(
         id: 'next',
@@ -458,7 +459,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       insights: [
         // The warning card already says it, and louder.
         if (ready && !warned) _weekPage(load, settings.units),
-        _trendPage(trend.data),
+        _trendPage(trendLine),
         if (ready) _zonePage(data),
       ],
       fill: [lanes, race],
@@ -494,13 +495,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   HeroPage? _trendPage(String? line) {
-    final vo2 = AppServices.of(context).live?.vo2Hero()?.vo2;
-    if (line == null || vo2 == null) return null;
+    final hero = AppServices.of(context).live?.vo2Hero();
+    if (line == null || hero == null) return null;
     return HeroPage(
       id: 'vo2',
       kicker: 'VO2 TREND',
-      title: 'VO2 ${vo2.toStringAsFixed(1)}',
-      lines: [line],
+      title: 'VO2 ${hero.vo2.toStringAsFixed(1)}',
+      // The figure may be months old: say where it came from.
+      lines: [line, 'From your ${hero.carriedFrom(_now)}.'],
       onTap: _openProgress,
     );
   }
@@ -734,7 +736,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     pages: _heroPages(
                                       load: planCtx?.loadCheck,
                                       warned: warned,
-                                      trend: trend,
+                                      trendLine: trend.data,
                                       nextTitle: hardPick
                                           ? 'Easy run'
                                           : next?.session.name ?? plannedName,

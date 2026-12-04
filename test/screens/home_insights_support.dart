@@ -17,6 +17,7 @@ AppServices insightServices({
   bool trend = true,
   bool zones = true,
   int zoneBpm = 125,
+  int effortDaysAgo = 1,
   bool hot = false,
   bool knownMaxHr = true,
   bool reducedMotion = true,
@@ -46,7 +47,7 @@ AppServices insightServices({
   return fakeServices(
     runs: runs,
     live: LiveContextSource.prepared([
-      _effort('best', daysAgo: 1, ms: 1500000, hr: 170),
+      _effort('best', daysAgo: effortDaysAgo, ms: 1500000, hr: 170),
       if (trend) ..._steadyRuns(),
     ], now: now),
     settings: AppSettings(

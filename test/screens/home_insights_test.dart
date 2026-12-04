@@ -101,6 +101,29 @@ void main() {
     expect(find.textContaining('WK STREAK'), findsOneWidget);
   });
 
+  Finder inHero(String text) => find.descendant(
+    of: find.byKey(const ValueKey('home-hero')),
+    matching: find.textContaining(text),
+  );
+
+  testWidgets('reduced motion opens on the next session and stays', (
+    tester,
+  ) async {
+    await pumpHome(tester, insightServices());
+    expect(inHero('NEXT SESSION'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 12));
+    expect(inHero('NEXT SESSION'), findsOneWidget);
+  });
+
+  testWidgets('an old VO2 reading says its age', (tester) async {
+    await pumpHome(tester, insightServices(effortDaysAgo: 100));
+    await swipeHero(tester);
+    await swipeHero(tester);
+    await swipeHero(tester);
+    expect(inHero('From your '), findsOneWidget);
+    expect(inHero('weeks ago.'), findsOneWidget);
+  });
+
   testWidgets('a thin day: lanes and race fill the spare slots', (
     tester,
   ) async {
