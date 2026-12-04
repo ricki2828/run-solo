@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// Start's planned session: "Today: Norwegian 4x4 · 4 reps" and the plan's
@@ -42,7 +43,11 @@ class StartTodayCard extends StatelessWidget {
             color: t.bgRaised,
             borderRadius: BorderRadius.circular(Radii.card),
             border: Border.all(
-              color: selected ? t.inkPrimary : t.lineHair,
+              color: selected
+                  ? t.inkPrimary
+                  : onLedger(t)
+                  ? Colors.transparent
+                  : t.lineHair,
               width: 2,
             ),
           ),
