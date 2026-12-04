@@ -13,6 +13,7 @@ import '../platform/gateway.dart' show Units;
 import '../platform/transfer_gateway.dart' show RouteFileTooBig;
 import '../state/history_store.dart';
 import '../state/route_library.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/route_preview.dart';
@@ -522,7 +523,9 @@ class FollowRouteRow extends StatelessWidget {
       color: t.bgRaised,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.card),
-        side: BorderSide(color: edge, width: accent == null ? 1 : 2),
+        side: onLedger(t)
+            ? BorderSide.none
+            : BorderSide(color: edge, width: accent == null ? 1 : 2),
       ),
       child: InkWell(
         key: const ValueKey('follow-route-row'),
@@ -582,7 +585,7 @@ class FollowRouteRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.bgRaised,
         borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: t.lineHair),
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
