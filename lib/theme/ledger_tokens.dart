@@ -79,18 +79,6 @@ ThemeData ledgerTheme(ThemeData base) {
       foregroundColor: Ledger.text,
     ),
     cardTheme: base.cardTheme.copyWith(color: Ledger.card),
-    // Secondary button (spec): card2 fill, no outline. A button that sets its
-    // own side keeps it.
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        backgroundColor: Ledger.card2,
-        foregroundColor: Ledger.text,
-        disabledForegroundColor: Ledger.text3,
-        side: BorderSide.none,
-        minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ).merge(base.outlinedButtonTheme.style),
-    ),
     // Pickers and dialogs match the Ledger sheets.
     dialogTheme: base.dialogTheme.copyWith(backgroundColor: Ledger.card),
     bottomSheetTheme: base.bottomSheetTheme.copyWith(
@@ -111,3 +99,16 @@ ThemeData ledgerTheme(ThemeData base) {
 /// True under [ledgerTheme]: shared widgets drop their outline there (spec:
 /// borderless cards).
 bool onLedger(RunSoloTokens t) => t.bgRaised == Ledger.card;
+
+/// The spec's secondary button (card2, no outline) for an [OutlinedButton] on
+/// a Ledger page; null elsewhere. Per button, not a theme entry: the hero's
+/// own outlined buttons sit on pastel and would take the dark fill.
+ButtonStyle? ledgerSecondary(RunSoloTokens t) => onLedger(t)
+    ? OutlinedButton.styleFrom(
+        backgroundColor: Ledger.card2,
+        foregroundColor: Ledger.text,
+        side: BorderSide.none,
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      )
+    : null;

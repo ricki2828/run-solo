@@ -274,6 +274,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                 const SizedBox(height: Space.x16),
                 OutlinedButton(
                   key: const ValueKey('share-scores'),
+                  style: ledgerSecondary(t),
                   onPressed: () => showShareCardSheet(
                     context,
                     data: scoresCardData(

@@ -90,6 +90,7 @@ class _PackPanelState extends State<PackPanel> {
             const SizedBox(height: Space.x12),
             OutlinedButton(
               key: const ValueKey('share-pack'),
+              style: ledgerSecondary(t),
               onPressed: widget.onShare,
               child: const Text('SHARE MY PACK'),
             ),
