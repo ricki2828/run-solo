@@ -5,8 +5,9 @@ import '../theme/theme.dart';
 /// The breakdown line on run detail, with the honest caveat: hills and heat
 /// are estimates.
 class TruePaceBreakdown extends StatelessWidget {
-  const TruePaceBreakdown({super.key, required this.line});
+  const TruePaceBreakdown({super.key, required this.line, this.caveat = true});
   final String line;
+  final bool caveat;
 
   @override
   Widget build(BuildContext context) {
@@ -16,11 +17,13 @@ class TruePaceBreakdown extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(line, style: RunSoloType.body15.copyWith(color: t.inkPrimary)),
-        const SizedBox(height: Space.x4),
-        Text(
-          'Hills and heat are estimates.',
-          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-        ),
+        if (caveat) ...[
+          const SizedBox(height: Space.x4),
+          Text(
+            'Hills and heat are estimates.',
+            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          ),
+        ],
       ],
     );
   }

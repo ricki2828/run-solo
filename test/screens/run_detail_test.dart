@@ -85,7 +85,7 @@ void main() {
     );
     final breakdown = RegExp(
       r'^True pace \d+:\d\d/km = actual \d+:\d\d(, (hills|downhill) (\d+ s|\d+:\d\d) (faster|slower))?'
-      r'(, heat (\d+ s|\d+:\d\d) (faster|slower))?$',
+      r'(, heat (\d+ s|\d+:\d\d) (faster|slower))?( \(\+\d+\.\d%, rough\))?$',
     );
 
     Text line(WidgetTester tester) => tester.widget<Text>(
@@ -662,7 +662,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('HEAT-ADJ EST.'), findsNothing);
-      expect(find.byKey(const ValueKey('weather-note')), findsOneWidget);
+      // One line: the percentage rides on it, with the (i).
+      expect(find.byKey(const ValueKey('weather-note')), findsNothing);
+      expect(find.textContaining('a rough estimate'), findsNothing);
+      expect(find.textContaining('%, rough)'), findsOneWidget);
       expect(find.byKey(const ValueKey('weather-info')), findsOneWidget);
     });
 
