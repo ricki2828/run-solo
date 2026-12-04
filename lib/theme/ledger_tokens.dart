@@ -79,6 +79,18 @@ ThemeData ledgerTheme(ThemeData base) {
       foregroundColor: Ledger.text,
     ),
     cardTheme: base.cardTheme.copyWith(color: Ledger.card),
+    // Secondary button (spec): card2 fill, no outline. A button that sets its
+    // own side keeps it.
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Ledger.card2,
+        foregroundColor: Ledger.text,
+        disabledForegroundColor: Ledger.text3,
+        side: BorderSide.none,
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ).merge(base.outlinedButtonTheme.style),
+    ),
     // Pickers and dialogs match the Ledger sheets.
     dialogTheme: base.dialogTheme.copyWith(backgroundColor: Ledger.card),
     bottomSheetTheme: base.bottomSheetTheme.copyWith(

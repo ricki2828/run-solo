@@ -95,9 +95,13 @@ void main() {
         await pumpApp(
           tester,
           fakeServices(),
-          home: ProgressScreen(
-            snapshot: ProgressSnapshot.sample(stage),
-            questBoard: variant == 'none' ? QuestBoard.empty : _board(variant),
+          home: underLedger(
+            ProgressScreen(
+              snapshot: ProgressSnapshot.sample(stage),
+              questBoard: variant == 'none'
+                  ? QuestBoard.empty
+                  : _board(variant),
+            ),
           ),
         );
         tester.view.physicalSize = const Size(1080, 800 * 3);
