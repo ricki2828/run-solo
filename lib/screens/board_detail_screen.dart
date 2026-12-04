@@ -1079,7 +1079,8 @@ class _Tag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: t.lineHair),
+        color: onLedger(t) ? t.bgSunken : null,
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
         borderRadius: BorderRadius.circular(Radii.chip),
       ),
       child: Text(

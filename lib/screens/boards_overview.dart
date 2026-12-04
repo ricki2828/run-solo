@@ -10,6 +10,7 @@ import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../state/settings.dart';
 import '../state/trails.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/board_spark.dart';
 import '../widgets/run_card.dart';
@@ -519,7 +520,8 @@ class _Tag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: t.lineHair),
+        color: onLedger(t) ? t.bgSunken : null,
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
         borderRadius: BorderRadius.circular(Radii.chip),
       ),
       child: Text(

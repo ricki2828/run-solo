@@ -5,6 +5,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart' show Units;
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// One past run in the Counted runs list: whether its 5K/10K window fed MID
@@ -198,7 +199,12 @@ class _CountedRunsScreenState extends State<CountedRunsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final units =
         widget.units ?? AppServices.of(context).settings.settings.units;
