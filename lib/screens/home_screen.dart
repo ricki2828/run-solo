@@ -19,6 +19,7 @@ import '../state/sessions.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
+import '../widgets/home_data_cards.dart';
 import '../widgets/home_hero.dart';
 import 'start_screen.dart' show StartArgs;
 import '../widgets/week_strip.dart';
@@ -996,6 +997,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                  // The last run by km, the VO2 and 5K figures, and the
+                  // training paces: each only when it has something real.
+                  if ((_data, _runs) case (final load?, final runs?)) ...[
+                    HomeDataCards(
+                      load: load,
+                      runs: runs,
+                      units: settings.units,
+                      now: _now,
+                      onOpenRun: _openRun,
+                      onOpenProgress: _openProgress,
+                    ),
+                    const SizedBox(height: Space.x16),
+                  ],
                   FutureBuilder<List<RunSummary>>(
                     future: _runs,
                     builder: (context, snap) {

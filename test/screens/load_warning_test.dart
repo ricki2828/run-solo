@@ -5,6 +5,7 @@ import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/plan_screen.dart';
+import 'package:run_solo/screens/ready_screen.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/state/settings.dart';
@@ -83,6 +84,22 @@ void main() {
       expect(anyway, findsNothing);
     },
   );
+
+  testWidgets('while warned, tapping Start sets up the easy run', (
+    tester,
+  ) async {
+    final services = fakeServices(runs: hotWeek());
+    expect(services.settings.settings.lastMode, RecordMode.intervals);
+    await pumpApp(tester, services, home: HomeScreen(now: now));
+    await pumpTimes(tester, 6);
+    await tester.tap(find.byKey(const ValueKey('home-start')));
+    await pumpTimes(tester, 4);
+    final ready = tester.widget<ReadyScreen>(find.byType(ReadyScreen));
+    expect(ready.runType, 'FREE RUN');
+    expect(ready.structure, isNull);
+    expect(services.settings.settings.lastMode, RecordMode.free);
+    expect(services.settings.settings.goalRun, isFalse);
+  });
 
   testWidgets('a usual week shows nothing', (tester) async {
     await pumpApp(
