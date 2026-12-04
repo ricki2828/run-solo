@@ -186,6 +186,7 @@ void main() {
     expect(heroCase('8 × 400 m'), '8 × 400 m');
     expect(heroCase('6.00 km'), '6.00 km');
     expect(heroCase('Mid 85'), 'MID 85');
+    expect(heroCase('38 min'), '38 min');
   });
 
   testWidgets('every hero page passes the contrast rule', (tester) async {

@@ -30,7 +30,7 @@ class HeroPage {
 String heroCase(String s) => s
     .toUpperCase()
     .replaceAllMapped(
-      RegExp(r'(\d ?)(KM|MI|M)\b'),
+      RegExp(r'(\d ?)(KM|MIN|MI|M)\b'),
       (m) => '${m[1]}${m[2]!.toLowerCase()}',
     )
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');

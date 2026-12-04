@@ -94,7 +94,7 @@ void main() {
     expect(find.textContaining('VO2 '), findsWidgets);
     expect(find.textContaining('Your steady runs suggest'), findsWidgets);
     await swipeHero(tester);
-    expect(find.text('38 MIN'), findsOneWidget);
+    expect(find.text('38 min'), findsOneWidget);
     expect(find.text('In heart-rate zone 2.'), findsOneWidget);
     expect(find.textContaining('week streak.'), findsOneWidget);
   });
