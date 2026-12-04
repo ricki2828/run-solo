@@ -5,6 +5,7 @@ import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// Outcome of the recovery dialog.
@@ -94,8 +95,14 @@ class RecoveryDialog extends StatelessWidget {
       'Could not resume right now. The run is kept; try again.',
   };
 
+  // Presentation only: Ledger colours whoever opens it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _dialog),
+  );
+
+  Widget _dialog(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final lastLine = now.subtract(Duration(milliseconds: orphan.lastLineAgeMs));
     // A journal from a newer app reports a placeholder mode: name no type.
