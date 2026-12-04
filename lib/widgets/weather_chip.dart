@@ -253,7 +253,11 @@ class WeatherChip extends StatelessWidget {
             const SizedBox(height: Space.x8),
           ],
           if (truePace case final line?) ...[
-            TruePaceBreakdown(line: line),
+            // The chip drops its right padding for the (i) button's target.
+            Padding(
+              padding: EdgeInsets.only(right: v.sheet.isEmpty ? 0 : Space.x12),
+              child: TruePaceBreakdown(line: line),
+            ),
             if (v.sheet.isEmpty) const SizedBox(height: Space.x8),
           ] else if (v.raw != null)
             Padding(
