@@ -14,6 +14,7 @@ import '../state/max_hr.dart';
 import '../state/progress_snapshot.dart';
 import '../state/spoken_summary.dart';
 import '../state/zone_histogram.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
@@ -1035,12 +1036,13 @@ class _SummaryScreen extends StatelessWidget {
     };
     final suggestTrail =
         justFinished && trailSuggested(detail.run, detail.summary.mode);
-    return Scaffold(
+    // The same Ledger ground as run detail, whose body it shows.
+    final page = Scaffold(
       appBar: RunAppBar(title: title, showBack: justFinished ? false : null),
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(child: RunDetailBody(detail: detail, showHeader: true)),
+            Expanded(child: RunDetailBody(detail: detail)),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 Space.screenGutter,
@@ -1116,5 +1118,6 @@ class _SummaryScreen extends StatelessWidget {
         ),
       ),
     );
+    return Theme(data: ledgerTheme(Theme.of(context)), child: page);
   }
 }

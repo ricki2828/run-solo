@@ -301,4 +301,29 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('a first-run card shows on one visit only (spec R2)', (
+    tester,
+  ) async {
+    final services = fakeServices(
+      settings: const AppSettings(
+        onboardingDone: true,
+        lastMode: RecordMode.trail,
+      ),
+    );
+    final card = find.byKey(const ValueKey('first-run-intro'));
+    await pumpApp(tester, services, pushRoute: Routes.start);
+    await pumpTimes(tester, 4);
+    expect(card, findsOneWidget);
+    // Still up for the rest of this visit.
+    await pumpTimes(tester, 4);
+    expect(card, findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await pumpTimes(tester, 4);
+    await settleAnimations(tester);
+    expect(services.settings.settings.introsShown, {'trail'});
+    await pumpApp(tester, services, pushRoute: Routes.start);
+    await pumpTimes(tester, 4);
+    expect(card, findsNothing);
+  });
 }

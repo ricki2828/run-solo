@@ -4,7 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
 import '../../theme/theme.dart';
-import 'lane_block.dart';
+import '../section_card.dart';
 
 /// The weekly streak with its freeze, on one line (title, freeze count,
 /// eight week dots). The pause button shows only when it applies. One run in a
@@ -32,7 +32,7 @@ class StreakCard extends StatelessWidget {
   final int firstsDone;
   final int firstsTotal;
 
-  /// The lane the card is tinted with; aerobic (green) on Home.
+  /// The lane of the weeks run (the dots); aerobic (green) on Home.
   final engine.IdentityLane lane;
 
   /// Today, to know when "Pause this week" may show (Thursday on).
@@ -101,9 +101,9 @@ class StreakCard extends StatelessWidget {
         : streak.freezesReady == 1
         ? '1 freeze ready'
         : '${streak.freezesReady} freezes ready';
-    return LaneTintCard(
+    // A plain card (Ledger): the lane colour is only on the weeks run.
+    return SectionCard(
       key: const ValueKey('home-streak'),
-      lane: lane,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -148,7 +148,7 @@ class StreakCard extends StatelessWidget {
                   const SizedBox(width: Space.x8),
                   for (var i = 0; i < streak.recent.length; i++) ...[
                     if (i > 0) const SizedBox(width: 3),
-                    _WeekDot(state: streak.recent[i]),
+                    _WeekDot(state: streak.recent[i], lane: lane),
                   ],
                 ],
               ),
@@ -188,9 +188,10 @@ class StreakCard extends StatelessWidget {
 }
 
 class _WeekDot extends StatelessWidget {
-  const _WeekDot({required this.state});
+  const _WeekDot({required this.state, required this.lane});
 
   final engine.StreakWeek state;
+  final engine.IdentityLane lane;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +199,11 @@ class _WeekDot extends StatelessWidget {
     final ran = state == engine.StreakWeek.ran;
     final frozen = state == engine.StreakWeek.frozen;
     final paused = state == engine.StreakWeek.paused;
-    final colour = frozen ? t.laneFill(engine.IdentityLane.long) : t.inkPrimary;
+    final colour = frozen
+        ? t.laneFill(engine.IdentityLane.long)
+        : ran
+        ? t.laneFill(lane)
+        : t.inkPrimary;
     return Container(
       width: 10,
       height: 10,

@@ -54,6 +54,26 @@ String gpxText({String name = 'Hill loop', double lengthM = 3000}) {
   return b.toString();
 }
 
+/// [run] with its samples bent round an uneven loop as long as the run, so
+/// a map shows a real shape and not the generator's straight line.
+engine.RunFile onLoop(engine.RunFile run) {
+  final length = run.samples.last.distM;
+  final r = length / (2 * math.pi);
+  final lonScale = 111320 * math.cos(routeLat0 * math.pi / 180);
+  engine.Sample bend(engine.Sample s) {
+    final a = s.distM / length * 2 * math.pi;
+    final wobble = 1 + 0.18 * math.sin(3 * a);
+    return s.copyWith(
+      lat: routeLat0 + r * wobble * math.sin(a) / 111320,
+      lon: routeLon0 + r * (1 - wobble * math.cos(a)) / lonScale,
+    );
+  }
+
+  return run.copyWith(
+    samples: [for (final s in run.samples) s.hasFix ? bend(s) : s],
+  );
+}
+
 /// A followed route for a run file (schema 7): the planned line arcs away
 /// from the line the run actually took, so the two read apart on a map, and the run was off it for [off] (run-time spans, ms).
 engine.RunFile withFollowedRoute(

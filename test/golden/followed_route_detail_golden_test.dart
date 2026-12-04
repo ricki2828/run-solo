@@ -27,6 +27,24 @@ Future<void> golden(WidgetTester tester, String name) async {
 }
 
 void main() {
+  // The map box with a real-shaped route in it: about 5 km, curved.
+  testWidgets('run detail: a 5 km loop fills the map box', (tester) async {
+    final run = onLoop(freeRunFile(n: 8, start: DateTime.utc(2026, 9, 24, 6)));
+    await pumpApp(
+      tester,
+      fakeServices(
+        files: [run],
+        maps: const FakeMapSurfaceFactory(available: true),
+      ),
+      home: RunDetailScreen(runId: run.id),
+    );
+    tester.view.physicalSize = const Size(1080, 800 * 3.0);
+    await pumpTimes(tester, 8);
+    await settleAnimations(tester);
+    expect(find.byKey(const ValueKey('fake-map')), findsOneWidget);
+    await golden(tester, 'run_detail_loop_360x800');
+  });
+
   for (final h in [800, 640]) {
     testWidgets('run detail: planned vs actual at 360 x $h', (tester) async {
       final run = withFollowedRoute(

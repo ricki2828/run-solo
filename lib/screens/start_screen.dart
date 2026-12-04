@@ -89,6 +89,20 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   bool _starting = false;
   String? _error;
 
+  /// First-run cards shown on this visit: they stay up until the runner
+  /// leaves the setup screen, then never again.
+  final Set<String> _introsUp = {};
+
+  void _keepIntrosSeen() {
+    final c = _services?.settings;
+    if (c == null || _introsUp.every(c.settings.introsShown.contains)) return;
+    final seen = Set.of(_introsUp);
+    scheduleMicrotask(
+      () =>
+          c.update((s) => s.copyWith(introsShown: {...s.introsShown, ...seen})),
+    );
+  }
+
   /// Ready's "On a treadmill" choice for this visit (intervals and the
   /// 12-minute test). Not remembered; the incline is (settings).
   final ValueNotifier<bool> _onBelt = ValueNotifier<bool>(false);
@@ -186,6 +200,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _keepIntrosSeen();
     final c = _presetController, before = _presetBefore;
     if (c != null &&
         before != null &&
@@ -918,6 +933,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       if (!mounted) return;
     }
     final summary = _readySummary(s, testMode: testMode);
+    _keepIntrosSeen();
     _readyOpen = true;
     _syncProbe(); // the GPS warm-up, so the fix is ready by GO
     await Navigator.of(context).push<void>(
@@ -1213,8 +1229,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// The first-run card for the picked type, or null once History holds a
-  /// run of it (29-Sep field test: "as you do a run type for the first
+  /// The first-run card for the picked type, or null once it has been seen
+  /// or History holds a run of it (29-Sep field test: "as you do a run type for the first
   /// time there should be a quick splash that says how you do that run").
   Widget? _firstRunIntro({required bool goal, required RecordMode mode}) {
     final runs = _runs;
@@ -1225,11 +1241,14 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           r.spec?.isGoal == true ||
           r.spec?.templateId == engine.SessionSpec.parkrunId,
     );
-    final (String, Color, List<String>)? spec;
+    // The first field is the stored "seen" key: it stays put when the title
+    // is reworded.
+    final (String, String, Color, List<String>)? spec;
     if (goal) {
       spec = isGoalRun
           ? null
           : (
+              'goal',
               'FIRST GOAL RUN',
               t.typeGoal,
               const [
@@ -1249,6 +1268,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'intervals',
                   'FIRST INTERVALS RUN',
                   t.typeIntervals,
                   const [
@@ -1267,6 +1287,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'laps',
                   'FIRST LAPS RUN',
                   t.typeLaps,
                   const [
@@ -1287,6 +1308,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
               ? null
               : bronco
               ? (
+                  'bronco',
                   'FIRST BRONCO',
                   t.typeTests,
                   const [
@@ -1297,6 +1319,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   ],
                 )
               : (
+                  'cooper',
                   'FIRST 12-MINUTE TEST',
                   t.typeTests,
                   const [
@@ -1312,6 +1335,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'trail',
                   'FIRST TRAIL RUN',
                   t.typeTrail,
                   const [
@@ -1329,6 +1353,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           spec = has
               ? null
               : (
+                  'free',
                   'FIRST FREE RUN',
                   t.typeFree,
                   const [
@@ -1340,7 +1365,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       }
     }
     if (spec == null) return null;
-    final (title, color, steps) = spec;
+    final (key, title, color, steps) = spec;
+    final seen = AppServices.of(context).settings.settings.introsShown;
+    if (seen.contains(key) && !_introsUp.contains(key)) return null;
+    _introsUp.add(key);
     return _FirstRunCard(title: title, color: color, steps: steps);
   }
 
@@ -2193,8 +2221,8 @@ class _TestChoiceCard extends StatelessWidget {
 }
 
 /// The first-run instructions card (29-Sep): the type's colour, its name,
-/// and numbered how-it-runs steps. Shows only until History holds a run of
-/// the type.
+/// and numbered how-it-runs steps. Shows on one visit to the setup screen,
+/// and never once History holds a run of the type.
 class _FirstRunCard extends StatelessWidget {
   const _FirstRunCard({
     required this.title,

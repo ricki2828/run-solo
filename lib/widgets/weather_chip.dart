@@ -12,7 +12,9 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/format.dart';
 import '../platform/gateway.dart';
 import '../screens/settings_screen.dart' show kOpenMeteoAttribution;
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'true_pace_breakdown.dart';
 
 enum WeatherChipState { pending, unavailable, cool, tooHot, adjusted }
 
@@ -193,8 +195,20 @@ WeatherChipView? weatherChipView({
 }
 
 class WeatherChip extends StatelessWidget {
-  const WeatherChip({super.key, required this.view});
+  const WeatherChip({
+    super.key,
+    required this.view,
+    this.truePace,
+    this.trueHeat,
+  });
   final WeatherChipView view;
+
+  /// The heat factor [truePace]'s "heat 13 s faster" was worked out with.
+  final double? trueHeat;
+
+  /// Run detail's true pace line. It says both paces, so the chip's own
+  /// RAW / HEAT-ADJ pair gives way to it.
+  final String? truePace;
 
   @override
   Widget build(BuildContext context) {
@@ -207,6 +221,24 @@ class WeatherChip extends StatelessWidget {
       color: t.inkPrimary,
       fontWeight: FontWeight.w500,
       fontFeatures: RunSoloType.tabular,
+    );
+    // A true pace line that already says the heat takes the percentage and
+    // the (i) with it, so heat is said once.
+    final heat = trueHeat;
+    final percent =
+        v.state == WeatherChipState.adjusted &&
+            heat != null &&
+            (truePace?.contains(', heat ') ?? false)
+        ? '+${((1 - heat) * 100).toStringAsFixed(1)}%, rough'
+        : null;
+    final merged = percent != null;
+    final info = IconButton(
+      key: const ValueKey('weather-info'),
+      onPressed: () => _showSheet(context, v.sheet),
+      icon: Icon(Icons.info_outline, color: t.inkSecondary),
+      iconSize: 18,
+      tooltip: 'About the heat adjustment',
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     );
     Widget column(String label, String value) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,8 +262,10 @@ class WeatherChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.button),
-        border: Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(
+          onLedger(t) ? Ledger.radiusCard : Radii.button,
+        ),
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,7 +278,32 @@ class WeatherChip extends StatelessWidget {
             ),
             const SizedBox(height: Space.x8),
           ],
-          if (v.raw != null)
+          if (merged)
+            Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: Space.x12),
+                    child: TruePaceBreakdown(
+                      line: '$truePace ($percent)',
+                      // "rough" covers the heat; hills still need saying.
+                      caveat:
+                          truePace!.contains(', hills ') ||
+                          truePace!.contains(', downhill '),
+                    ),
+                  ),
+                ),
+                info,
+              ],
+            )
+          else if (truePace case final line?) ...[
+            // The chip drops its right padding for the (i) button's target.
+            Padding(
+              padding: EdgeInsets.only(right: v.sheet.isEmpty ? 0 : Space.x12),
+              child: TruePaceBreakdown(line: line),
+            ),
+            if (v.sheet.isEmpty) const SizedBox(height: Space.x8),
+          ] else if (v.raw != null)
             Padding(
               padding: EdgeInsets.only(bottom: v.sheet.isEmpty ? Space.x8 : 0),
               child: Row(
@@ -257,35 +316,25 @@ class WeatherChip extends StatelessWidget {
                 ],
               ),
             ),
-          Row(
-            children: [
-              if (v.state == WeatherChipState.pending) ...[
-                // Static, not a spinner: a fetch can wait for hours offline,
-                // and nothing on a result screen should animate forever.
-                Icon(Icons.cloud_queue, size: 16, color: t.inkSecondary),
-                const SizedBox(width: Space.x8),
-              ],
-              Flexible(
-                child: Text(
-                  v.note!,
-                  key: const ValueKey('weather-note'),
-                  style: RunSoloType.label13.copyWith(color: noteColor),
-                ),
-              ),
-              if (v.sheet.isNotEmpty)
-                IconButton(
-                  key: const ValueKey('weather-info'),
-                  onPressed: () => _showSheet(context, v.sheet),
-                  icon: Icon(Icons.info_outline, color: t.inkSecondary),
-                  iconSize: 18,
-                  tooltip: 'About the heat adjustment',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
+          if (!merged)
+            Row(
+              children: [
+                if (v.state == WeatherChipState.pending) ...[
+                  // Static, not a spinner: a fetch can wait for hours offline,
+                  // and nothing on a result screen should animate forever.
+                  Icon(Icons.cloud_queue, size: 16, color: t.inkSecondary),
+                  const SizedBox(width: Space.x8),
+                ],
+                Flexible(
+                  child: Text(
+                    v.note!,
+                    key: const ValueKey('weather-note'),
+                    style: RunSoloType.label13.copyWith(color: noteColor),
                   ),
                 ),
-            ],
-          ),
+                if (v.sheet.isNotEmpty) info,
+              ],
+            ),
         ],
       ),
     );

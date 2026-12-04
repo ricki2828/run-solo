@@ -659,6 +659,33 @@ void main() {
     await golden(tester, 'verdict_reveal_mid');
   });
 
+  // The state most runs are in: a result in the hero, not BASELINE SET.
+  // Narrow, with large text: the display headline and its chevron must fit.
+  testWidgets('run detail: a faster 4x4 verdict in the hero', (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
+    final faster = fourByFourFile(n: 2, start: d2, workSecPerKm: 262);
+    await pumpApp(
+      tester,
+      fakeServices(files: [r1, faster]),
+      home: RunDetailScreen(runId: faster.id),
+    );
+    await pumpTimes(tester, 6);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('detail-hero')),
+        matching: find.textContaining('FASTER'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await golden(tester, 'detail_4x4_faster_360x640_13');
+  });
+
   testWidgets('run detail: 4x4 with map, laps run, free run', (tester) async {
     final r1 = fourByFourFile(n: 1, start: d1);
     await pumpApp(

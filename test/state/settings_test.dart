@@ -177,4 +177,10 @@ void main() {
     expect(asked(const AppSettings(goalRun: true, goalId: 'tcustom')), isFalse);
     expect(asked(const AppSettings(goalRun: true)), isFalse, reason: 'event');
   });
+
+  test('seen first-run cards persist; old settings have none', () {
+    expect(AppSettings.fromJson(const {}).introsShown, isEmpty);
+    const a = AppSettings(introsShown: {'FIRST TRAIL RUN'});
+    expect(AppSettings.fromJson(a.toJson()).introsShown, a.introsShown);
+  });
 }
