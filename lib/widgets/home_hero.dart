@@ -30,10 +30,27 @@ class HeroPage {
 String heroCase(String s) => s
     .toUpperCase()
     .replaceAllMapped(
-      RegExp(r'(\d ?)(KM|MI|M)\b'),
+      RegExp(r'(\d ?)(KM|MIN|MI|M)\b'),
       (m) => '${m[1]}${m[2]!.toLowerCase()}',
     )
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
+
+/// Which pages the hero shows: [lead] (next, last), then up to
+/// [heroExtraPages] insights that have data, then [fill] (lanes, race) in any
+/// spare slots. A null insight has no data. [held] slots are kept empty for
+/// insights still being worked out, so a page being read is never bumped.
+List<HeroPage> heroSlots({
+  required List<HeroPage> lead,
+  required List<HeroPage?> insights,
+  required List<HeroPage?> fill,
+  int held = 0,
+}) {
+  final shown = insights.nonNulls.take(heroExtraPages).toList();
+  final spare = heroExtraPages - shown.length - held;
+  return [...lead, ...shown, ...fill.nonNulls.take(spare < 0 ? 0 : spare)];
+}
+
+const int heroExtraPages = 3;
 
 class HomeHero extends StatefulWidget {
   const HomeHero({super.key, required this.pages, required this.footer});
@@ -244,6 +261,7 @@ class _PageBody extends StatelessWidget {
     children: [
       Text(
         page.kicker,
+        key: const ValueKey('hero-kicker'),
         style: RunSoloType.micro11.copyWith(
           fontSize: 12,
           height: 16 / 12,

@@ -134,6 +134,21 @@ void main() {
       expect(c.state, LoadState.ok);
       expect(c.flag, isNull);
       expect(c.loadRatio, inInclusiveRange(0.9, 1.2));
+      // The distance the ratio was worked from.
+      expect(
+        c.acuteKm,
+        closeTo(
+          runs
+                  .where(
+                    (r) => !r.start.isBefore(
+                      DateTime(now.year, now.month, now.day - 6),
+                    ),
+                  )
+                  .fold(0.0, (t, r) => t + r.distanceM) /
+              1000,
+          0.001,
+        ),
+      );
     });
 
     test('load more than 30% above usual flags, with the plain message', () {

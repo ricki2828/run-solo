@@ -14,6 +14,7 @@ import '../state/history_store.dart';
 import '../state/history_weeks.dart' show groupByWeek;
 import '../state/live_context.dart';
 import '../state/load_guard.dart';
+import '../state/max_hr.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
@@ -77,6 +78,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<engine.HomeEstimates?>? _estimates;
   Future<String?>? _raceLine;
   Future<String?>? _trendLine;
+
+  /// The trend line has landed once: later re-reads keep the old one shown.
+  bool _trendSeen = false;
   Future<String?>? _midNote;
   Future<Map<engine.IdentityLane, engine.IdentityScore>?>? _scores;
   Future<_HomeData>? _data;
@@ -219,7 +223,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _trendLine = live
           .prepare()
           .then<String?>((_) => live.vo2TrendLine())
-          .catchError((_) => null);
+          .catchError((_) => null)
+          // Runs before any builder sees the result.
+          .then<String?>((line) {
+            _trendSeen = true;
+            return line;
+          });
       // A failed read becomes null here, so no error is left unhandled.
       _scores = live
           .prepare()
@@ -386,8 +395,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
 
   /// The hero's pages, each only when it has something real: the next
-  /// session (always), the last run, a summary of the lanes, the race
-  /// estimates.
+  /// session (always) and the last run, then up to three of: the last 7
+  /// days, the VO2 trend, this week's zone 2, with the lanes summary and the
+  /// race estimates filling spare slots ([heroSlots]).
   List<HeroPage> _heroPages({
     required String nextTitle,
     required bool planned,
@@ -396,6 +406,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required AppSettings settings,
     required int? age,
     engine.IdentityLane? better,
+    required engine.LoadCheck? load,
+    required bool warned,
+    required String? trendLine,
   }) {
     RunSummary? last;
     for (final r in data?.runs ?? const <RunSummary>[]) {
@@ -406,7 +419,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? null
         : _lanePage(data.scores, settings.profileSex, age, better);
     final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
-    return [
+    final ready = data != null && !data.failed;
+    // The VO2 line lands after the first frame: hold its slot until then.
+    final trendPending = _trendLine != null && !_trendSeen;
+    final lead = [
       HeroPage(
         id: 'next',
         kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
@@ -423,19 +439,97 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           lines: [if (run.distanceM > 0) Fmt.clock(run.durationMs)],
           onTap: () => _openRun(run),
         ),
-      ?lanes,
-      if (times.isNotEmpty)
-        HeroPage(
-          id: 'race',
-          kicker: 'RACE ESTIMATE',
-          title: '${times.first.label} ${times.first.time}',
-          lines: [
-            for (final r in times.skip(1).take(2)) '${r.label} ${r.time}',
-            ...?estimates?.sourceLines.take(1),
-          ],
-          onTap: _openProgress,
-        ),
     ];
+    final race = times.isEmpty
+        ? null
+        : HeroPage(
+            id: 'race',
+            kicker: 'RACE ESTIMATE',
+            title: '${times.first.label} ${times.first.time}',
+            lines: [
+              for (final r in times.skip(1).take(2)) '${r.label} ${r.time}',
+              ...?estimates?.sourceLines.take(1),
+            ],
+            onTap: _openProgress,
+          );
+    // Until the runs are read nobody knows which slots are spare.
+    if (data == null) return lead;
+    return heroSlots(
+      lead: lead,
+      insights: [
+        // The warning card already says it, and louder.
+        if (ready && !warned) _weekPage(load, settings.units),
+        _trendPage(trendLine),
+        if (ready) _zonePage(data),
+      ],
+      fill: [lanes, race],
+      held: trendPending ? 1 : 0,
+    );
+  }
+
+  /// Distance in the last 7 days against the usual week: the load check's own
+  /// figures, so it needs the same history.
+  HeroPage? _weekPage(engine.LoadCheck? load, Units units) {
+    final km = load?.acuteKm;
+    final ratio = load?.distanceRatio;
+    if (km == null || ratio == null || km <= 0) return null;
+    return HeroPage(
+      id: 'week',
+      kicker: 'LAST 7 DAYS',
+      title: Fmt.distance1(km * 1000, units),
+      lines: [_vsUsual(ratio)],
+      onTap: widget.onShowHistory,
+    );
+  }
+
+  static String _vsUsual(double ratio) {
+    final percent = ((ratio - 1) * 100).round();
+    if (percent == 0) return 'About your usual week.';
+    if (percent < 0) return '${-percent}% less than your usual week.';
+    final more = engine.loadVsUsualPhrase(
+      ratio,
+      'your usual week',
+      'your usual week',
+    );
+    return '${_capitalised(more)}.';
+  }
+
+  HeroPage? _trendPage(String? line) {
+    final hero = AppServices.of(context).live?.vo2Hero();
+    if (line == null || hero == null) return null;
+    return HeroPage(
+      id: 'vo2',
+      kicker: 'VO2 TREND',
+      title: 'VO2 ${hero.vo2.toStringAsFixed(1)}',
+      // The figure may be months old: say where it came from.
+      lines: [line, 'From your ${hero.carriedFrom(_now)}.'],
+      onTap: _openProgress,
+    );
+  }
+
+  /// This calendar week's heart-rate samples, as the week strip counts them.
+  /// Zones from a made-up max HR are not the runner's, so no page then.
+  HeroPage? _zonePage(_HomeData data) {
+    final services = AppServices.of(context);
+    if (services.maxHr.source == MaxHrSource.fallback) return null;
+    final days = WeekStrip.daysOf(data.runs, services.hrZones, _now);
+    var zone2 = 0.0, all = 0.0;
+    for (final day in days) {
+      zone2 += day[2];
+      for (var z = 1; z <= 5; z++) {
+        all += day[z];
+      }
+    }
+    // "0 min" is no insight: the slot goes to a page that says something.
+    if (all <= 0 || (zone2 / 60).round() == 0) return null;
+    return HeroPage(
+      id: 'zone2',
+      kicker: 'THIS WEEK',
+      title: '${(zone2 / 60).round()} min',
+      // The streak is on the chip above the hero.
+      lines: const ['In heart-rate zone 2.'],
+      onTap: _openProgress,
+    );
   }
 
   /// Strongest, weakest and what unlocks next; the four blocks stay below.
@@ -635,35 +729,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           const SizedBox(height: Space.x8),
                           FutureBuilder<engine.HomeEstimates?>(
                             future: _estimates,
-                            builder: (context, estimates) => HomeHero(
-                              pages: _heroPages(
-                                nextTitle: hardPick
-                                    ? 'Easy run'
-                                    : next?.session.name ?? plannedName,
-                                planned: next != null,
-                                data: data,
-                                estimates: estimates.data,
-                                settings: settings,
-                                age: age,
-                                better: rec?.lane,
-                              ),
-                              footer: _HeroFooter(
-                                // Why Start says "Easy run", beside it; the
-                                // full warning is in the card below.
-                                why: hardPick
-                                    ? 'Easy today: this week is well above '
-                                          'your usual.'
-                                    : null,
-                                startLabel: hardPick
-                                    ? 'Easy run ›'
-                                    : startLabel,
-                                onStart: () => _start(
-                                  hardPick ? PlanStart.easyRun : plannedApply,
-                                  ready: true,
+                            builder: (context, estimates) =>
+                                FutureBuilder<String?>(
+                                  future: _trendLine,
+                                  builder: (context, trend) => HomeHero(
+                                    pages: _heroPages(
+                                      load: planCtx?.loadCheck,
+                                      warned: warned,
+                                      trendLine: trend.data,
+                                      nextTitle: hardPick
+                                          ? 'Easy run'
+                                          : next?.session.name ?? plannedName,
+                                      planned: next != null,
+                                      data: data,
+                                      estimates: estimates.data,
+                                      settings: settings,
+                                      age: age,
+                                      better: rec?.lane,
+                                    ),
+                                    footer: _HeroFooter(
+                                      // Why Start says "Easy run", beside it; the
+                                      // full warning is in the card below.
+                                      why: hardPick
+                                          ? 'Easy today: this week is well above '
+                                                'your usual.'
+                                          : null,
+                                      startLabel: hardPick
+                                          ? 'Easy run ›'
+                                          : startLabel,
+                                      onStart: () => _start(
+                                        hardPick
+                                            ? PlanStart.easyRun
+                                            : plannedApply,
+                                        ready: true,
+                                      ),
+                                      onChange: () => _start(null),
+                                    ),
+                                  ),
                                 ),
-                                onChange: () => _start(null),
-                              ),
-                            ),
                           ),
                           // The daily check-in (about yesterday) and the week
                           // strip sit above the coach's card; nothing at all
