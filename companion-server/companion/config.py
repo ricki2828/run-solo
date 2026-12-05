@@ -44,6 +44,9 @@ def _url_index(v: str | None) -> int:
 
 DEFAULT_TEST_END = "2026-12-15"
 LLM_BACKENDS = ("openrouter", "claude-cli")
+# Who the non-operators go to when the primary backend is claude-cli (Ricki's Max, operators only): "none" = no model at all
+# (the default, so deploying routing changes nothing), "openrouter" = OpenRouter with zero data retention (open-mode PR2).
+LLM_OTHERS = ("none", "openrouter")
 DEFAULT_LLM_BACKEND = "claude-cli"   # matches the published privacy page; see Settings.llm_backend
 CLI_TIMEOUTS = {"llm_timeout_s": 30.0, "coach_screen_timeout_s": 20.0, "coach_turn_timeout_s": 60.0,
                 "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
@@ -131,6 +134,10 @@ class Settings:
     # Max is for Ricki's own use: before other runners join, set openrouter AND re-publish the page and app copy first.
     # The field default below stays "openrouter" only for directly built Settings (tests); from_env is the deployed path.
     llm_backend: str = "openrouter"
+    # COMPANION_LLM_OTHERS (LLM_OTHERS): on the claude-cli primary, where everyone who is not an operator goes. Default "none".
+    # Flipping it to "openrouter" before the PR3 wording and privacy page are live moves every enrolled runner's cards to
+    # OpenRouter against the published page (open-mode eng-review B3).
+    llm_others: str = "none"
     llm_socket: str = "~/companion-data/llm/llm.sock"
     model: str = "anthropic/claude-haiku-4.5"
     monthly_cap_usd: float = 20.0  # OpenRouter key limit on the dashboard is the hard backstop (DEPLOY.md, kill switches)
@@ -277,11 +284,19 @@ class Settings:
         backend = (e.get("COMPANION_LLM_BACKEND") or DEFAULT_LLM_BACKEND).strip().lower()
         if backend not in LLM_BACKENDS:
             raise RuntimeError(f"COMPANION_LLM_BACKEND must be one of {', '.join(LLM_BACKENDS)}")
+        others = (e.get("COMPANION_LLM_OTHERS") or "none").strip().lower()
+        if others not in LLM_OTHERS:
+            raise RuntimeError(f"COMPANION_LLM_OTHERS must be one of {', '.join(LLM_OTHERS)}")
+        if backend == "claude-cli" and others == "openrouter" and not key:
+            # Not fatal: Ricki's own coach (the sidecar) must keep working. Non-operators fail closed (llm.route) and the
+            # service raises one alert at start (open-mode W5).
+            logging.getLogger("companion").error("COMPANION_LLM_OTHERS=openrouter but no OpenRouter key: non-operators get no model")
         # A cold `claude -p` takes 3-8 s (measured 23-Nov), so the OpenRouter timeouts (screen 5 s, cards 8 s) would fail
         # every call. These are the claude-cli defaults; the OpenRouter ones are unchanged.
         slow = CLI_TIMEOUTS if backend == "claude-cli" else {}
         return cls(
             llm_backend=backend,
+            llm_others=others,
             llm_socket=os.path.expanduser(e.get("COMPANION_LLM_SOCKET") or "~/companion-data/llm/llm.sock"),
             **slow,
             db_path=e.get("COMPANION_DB", os.path.expanduser("~/companion-data/companion.db")),

@@ -47,6 +47,9 @@ ADVICE_RE = re.compile(
     r"make sure|focus on|remember to|don't forget|ease (?:back|into|off)|take it easy|rest up|going forward)\b", re.I)
 PHONE_RE = re.compile(r"\+?\d[\d\s-]{7,}\d")
 
+# Cards routed to OpenRouter (open-mode PR2): the Haiku with checked zero-data-retention endpoints (Opus P3-2 on #490).
+ZDR_CARD_MODEL = "anthropic/claude-haiku-5.5"
+
 SYSTEM_PROMPT = """You write one short running recap card for a runner, in plain, calm, direct English.
 Rules:
 - Use ONLY the facts in the JSON the user sends. Copy every number exactly as written there. Never invent or round numbers.
@@ -219,6 +222,12 @@ class Writer:
             return c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM llm_calls WHERE user_id=? AND ts >= ?",
                              (user_id, start)).fetchone()[0]
 
+    def card_model(self, user_id: str | None) -> str:
+        """The card model for this runner's route. OpenRouter: ZDR_CARD_MODEL, the Haiku whose zero-data-retention endpoints
+        were checked (19-Oct: the 5.5 models on Google and Bedrock), never COMPANION_MODEL's haiku-4.5 default. The claude-cli
+        sidecar keeps COMPANION_MODEL (it maps the name to its own model; Opus P3-2 on #490)."""
+        return ZDR_CARD_MODEL if llm.route(self.s, user_id) == "openrouter" else self.s.model
+
     def _cli_scope(self, user_id: str, u) -> bool:
         """claude-cli runs on Ricki's personal Max plan (his own use only, not zero data retention): only operators get
         model-written cards on it; every other runner, allowlisted testers included, gets the template (review P1-1, 23-Nov;
@@ -307,13 +316,14 @@ class Writer:
             payload["style"] = list(style)
         allowed_text = " ".join(f.text for f in facts)  # memory numbers do not count as grounded
         body = {
-            "model": self.s.model,
+            "model": self.card_model(user_id),
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": json.dumps(payload)},
             ],
             "response_format": {"type": "json_schema", "json_schema": SCHEMA},
-            "provider": {"data_collection": "deny", "zdr": True, "require_parameters": True},
+            # No silent hop to another provider (Opus P3-2 on #490), as the chat body already does.
+            "provider": {"data_collection": "deny", "zdr": True, "require_parameters": True, "allow_fallbacks": False},
             "temperature": 0.4,
             "max_tokens": 200,
             "usage": {"include": True},
@@ -329,7 +339,7 @@ class Writer:
 
     def _safe_log(self, outcome: str, provider: str | None = None, cost: float = 0.0, user_id: str | None = None) -> None:
         try:
-            self._log(self.s.model, provider, cost, outcome, user_id)
+            self._log(self.card_model(user_id), provider, cost, outcome, user_id)
         except Exception:
             pass
 
@@ -341,7 +351,7 @@ class Writer:
         cost = self._cost(data)
 
         def reject(outcome: str, note: str) -> Written:
-            self._log(self.s.model, provider, cost, outcome, user_id)
+            self._log(self.card_model(user_id), provider, cost, outcome, user_id)
             return Written(fallback.headline, fallback.body, "template", note)
 
         try:
@@ -355,7 +365,7 @@ class Writer:
             return reject("ungrounded", "ungrounded_number")
         if not numbers_in(out.headline + " " + out.body):
             return reject("no_number", "no_number")
-        self._log(self.s.model, provider, cost, "ok", user_id)
+        self._log(self.card_model(user_id), provider, cost, "ok", user_id)
         return Written(with_verdict(out.headline, facts), out.body, "llm", provider or "")
 
     def _post(self, body: dict, user_id: str | None = None) -> tuple[dict | None, str]:
@@ -363,12 +373,12 @@ class Writer:
         last = "error"
         for attempt in (0, 1):
             try:
-                r = llm.post(self.s, self.http, body, self.s.llm_timeout_s, "Run Supreme companion", uid=user_id)
+                r = llm.post(self.s, self.http, body, llm.timeout(self.s, "llm_timeout_s", user_id), "Run Supreme companion", uid=user_id)
                 if r.status_code == 429 or r.status_code >= 500:
                     last = f"http_{r.status_code}"
                     continue
                 if r.status_code != 200:
-                    self._log(self.s.model, None, 0.0, f"http_{r.status_code}", user_id)
+                    self._log(self.card_model(user_id), None, 0.0, f"http_{r.status_code}", user_id)
                     return None, f"http_{r.status_code}"
                 return r.json(), ""  # may be any JSON shape; _accept checks it
             except llm.Refused:
@@ -381,7 +391,7 @@ class Writer:
                 last = "timeout"
             except (httpx.HTTPError, ValueError):
                 last = "transport"
-        self._log(self.s.model, None, 0.0, last, user_id)
+        self._log(self.card_model(user_id), None, 0.0, last, user_id)
         return None, last
 
     def _cost(self, data: dict) -> float:

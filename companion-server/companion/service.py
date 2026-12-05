@@ -479,6 +479,11 @@ class Service(CheckinMixin, MeasureMixin):
         db.init(settings.db_path)
         self.coach = CoachChat(self)   # inert unless COMPANION_COACH_CHAT, an allowlist and a compiled skill
         self.overlay = Overlay(self)   # fitness overlay; inert unless COMPANION_OVERLAY and the overlay allowlist
+        if llm.others_without_key(settings):   # W5: Ricki's coach keeps working; non-operators get no model, said once a day
+            with db.tx(settings.db_path) as c:
+                add_alert(c, f"llm-others-nokey:{now_utc().strftime('%Y-%m-%d')}", "Run Supreme coach: no OpenRouter key for runners",
+                          "COMPANION_LLM_OTHERS=openrouter but COMPANION_OPENROUTER_KEY is empty, so runners who are not operators "
+                          "get no model (templates, no chat). Add the key or set COMPANION_LLM_OTHERS=none.", now_utc())
         self.purge_health_when_off()   # one-off clean-up of notes saved before the health tick existed (idempotent)
 
     def coach_available_for(self, u: dict) -> bool:
@@ -1188,16 +1193,21 @@ class Service(CheckinMixin, MeasureMixin):
             "messages_sent_30d": msgs, "areas": areas, "conversation_log": convo, "checkins": checkins, "quests": quests, "ops_messages": ops_msgs,
             "coach_chat_30d": coach_chat, "health_flags": flags, "coach_memory": coach_mem, "coach_proposals": coach_props,
             **overlay_rows,
-            "goes_to": [*self._model_recipients(coach_on, overlay_on),
+            "goes_to": [*self._model_recipients(coach_on, overlay_on, uid=uid),
                         "Telegram" if u["channel"] == "telegram" else "Meta (WhatsApp Cloud API, keeps messages up to 30 days)",
                         *(["Open-Meteo (a location rounded to about 11 km and a timezone, no identifier)"]
                           if self.s.weather_enabled else [])],
         }
 
-    def _model_recipients(self, coach_on: bool, overlay_on: bool = False) -> list[str]:
+    def _model_recipients(self, coach_on: bool, overlay_on: bool = False, uid: str | None = None) -> list[str]:
+        """Who gets this runner's data for model calls: by the runner's own route when `uid` is given (open-mode W9), else by
+        the primary backend. A runner routed to no model is told no model sees anything."""
+        where = llm.route(self.s, uid) if uid is not None else ("claude-cli" if self.s.llm_backend == "claude-cli" else "openrouter")
+        if where is None:
+            return []
         # The habits line is separate and only there while the overlay is on (the testers' 14-day check-in copy is untouched).
         habits = ([HABITS_TO_COACH] if coach_on and overlay_on else [])
-        if self.s.llm_backend == "claude-cli":
+        if where == "claude-cli":
             # The claude-cli backend (Ricki's own use only): Anthropic's Claude on his Max plan, which is not zero data retention.
             return ["Anthropic (Claude, on the operator's Claude subscription, not zero-data-retention): facts and enumerated "
                     "memory only for cards, no phone number or chat id",

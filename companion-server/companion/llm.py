@@ -37,13 +37,45 @@ class Refused(Unavailable):
 BACKEND_SCOPE = "backend_scope"
 
 
-def cli_allowed(s, uid: str | None) -> bool:
-    """May a model call for this runner go out on this backend? Always on OpenRouter; on claude-cli only for a runner in the
-    EXPLICIT operator list (COMPANION_COACH_OPERATORS). Not Settings.is_operator: that falls back to COACH_MEMORY_OVERRIDE
-    when the list is unset, which is right for cap exemptions and wrong here (Opus gate on #489, P1)."""
+def route(s, uid: str | None) -> str | None:
+    """Where a model call for this runner goes: "claude-cli", "openrouter", or None (no model at all).
+
+    Primary openrouter: everyone to OpenRouter, exactly as before (replay and the simulator force this with no key to mean "no
+    model"; llm_ready stays false for them). Primary claude-cli: a runner in the EXPLICIT operator list
+    (COMPANION_COACH_OPERATORS; not Settings.is_operator, whose MEMORY_OVERRIDE fallback is for caps only, #489 P1) goes to
+    the sidecar; everyone else follows COMPANION_LLM_OTHERS, and "openrouter" with no key is None (fail closed, W5).
+    No runner (uid None) is None on claude-cli. A runner is never moved to the other backend when theirs fails."""
     if getattr(s, "llm_backend", "openrouter") != "claude-cli":
-        return True
-    return bool(uid) and uid in (getattr(s, "coach_operators", None) or frozenset())
+        return "openrouter"
+    if not uid:
+        return None
+    if uid in (getattr(s, "coach_operators", None) or frozenset()):
+        return "claude-cli"
+    if getattr(s, "llm_others", "none") == "openrouter" and getattr(s, "openrouter_key", None):
+        return "openrouter"
+    return None
+
+
+def cli_allowed(s, uid: str | None) -> bool:
+    """May any model call for this runner go out at all (PR1's name, kept): route() is not None."""
+    return route(s, uid) is not None
+
+
+def others_without_key(s) -> bool:
+    """Misconfiguration W5: non-operators are meant to use OpenRouter on the claude-cli primary, but there is no key."""
+    return (getattr(s, "llm_backend", "openrouter") == "claude-cli" and getattr(s, "llm_others", "none") == "openrouter"
+            and not getattr(s, "openrouter_key", None))
+
+
+def timeout(s, name: str, uid: str | None) -> float:
+    """A per-call timeout for this runner's route (W1). The Settings fields hold the primary backend's values (from_env puts
+    the slow claude-cli ones there); a runner routed to OpenRouter on the claude-cli primary gets the OpenRouter defaults."""
+    if getattr(s, "llm_backend", "openrouter") == "claude-cli" and route(s, uid) == "openrouter":
+        import dataclasses
+        f = {x.name: x for x in dataclasses.fields(type(s))}.get(name)
+        if f is not None and f.default is not dataclasses.MISSING:
+            return f.default
+    return getattr(s, name)
 
 
 _lock = threading.Lock()
@@ -72,9 +104,10 @@ def post(s, http: httpx.Client, body: dict, timeout: float, title: str, *, uid: 
     """One call for runner `uid` (None: no runner). Raises httpx exceptions like a plain post (TimeoutException, Unavailable,
     HTTPError), and Refused, before connecting, for a claude-cli call that is not for an operator. `uid` has no default on
     purpose: every call site must say who the call is for."""
-    if not cli_allowed(s, uid):
-        raise Refused("claude-cli is for operators only")
-    if s.llm_backend != "claude-cli":
+    where = route(s, uid)
+    if where is None:
+        raise Refused("no model for this runner on this backend")
+    if where == "openrouter":
         return http.post(f"{s.openrouter_url}/chat/completions", json=body, timeout=timeout,
                          headers={"Authorization": f"Bearer {s.openrouter_key}", "X-Title": title})
     sock = s.llm_socket

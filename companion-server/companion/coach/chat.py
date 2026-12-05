@@ -677,7 +677,7 @@ class CoachChat:
         if ledger_id is None:
             return "error", why
         body = screen.request_body(self.s.coach_screen_model, job.message, self.s.coach_screen_max_tokens)
-        data, why = screen.call(self.s, self.svc.http, body, self.s.coach_screen_timeout_s, uid=job.user_id)
+        data, why = screen.call(self.s, self.svc.http, body, llm.timeout(self.s, "coach_screen_timeout_s", job.user_id), uid=job.user_id)
         if data is None:
             self._settle(ledger_id, now, None, why, None)
             return "error", why
@@ -769,14 +769,14 @@ class CoachChat:
             return None
         return self.svc.channels[u["channel"]], u["chat_ref"]
 
-    def request_body(self, messages: list[dict], final: bool) -> dict:
+    def request_body(self, messages: list[dict], final: bool, uid: str | None = None) -> dict:
         assert self.prompt is not None
         body: dict[str, Any] = {
             "model": self.s.coach_model,
             "messages": messages,
             "tools": [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                         "parameters": t["input_schema"]}} for t in self.prompt.tools
-                      if not (t["name"] == "web_search" and self.s.llm_backend != "openrouter")],   # research is OpenRouter-only
+                      if not (t["name"] == "web_search" and llm.route(self.s, uid) != "openrouter")],   # research: OpenRouter runners only
             "tool_choice": "none" if final else "auto",
             # Zero data retention, no training, and no silent hop to another provider (W4). No `order`: the ZDR endpoints
             # for Sonnet 5.5 are Google and Bedrock, not Anthropic first-party.
@@ -839,7 +839,7 @@ class CoachChat:
         messages: list[dict] = [self.system_message(), *history, {"role": "user", "content": turn_text}]
         base = len(messages)
         started = time.monotonic()
-        deadline = started + self.s.coach_job_deadline_s
+        deadline = started + llm.timeout(self.s, "coach_job_deadline_s", job.user_id)
         ledger_id: int | None = job.ledger_id
         tool_turn, repairs = 0, 0
         for _ in range(self.s.coach_max_tool_turns + 1 + self.s.coach_repair_turns):
@@ -858,7 +858,7 @@ class CoachChat:
                 self._settle(ledger_id, now, None, "deadline", None)
                 res.outcome = "deadline"
                 return res
-            data, why = self._post(self.request_body(messages, final), min(self.s.coach_turn_timeout_s, remaining), job.user_id)
+            data, why = self._post(self.request_body(messages, final, job.user_id), min(llm.timeout(self.s, "coach_turn_timeout_s", job.user_id), remaining), job.user_id)
             if data is None:
                 self._settle(ledger_id, now, None, why, None)
                 res.outcome = why
@@ -898,7 +898,7 @@ class CoachChat:
                     if registry.has(name):
                         coach_actions.after_tool(self.svc, job.job_id, job.user_id, name, result, now)   # PR4 bookkeeping
                     if registry.has(name) and ctx.calls:   # a tool that called a model is slow: the job gets the longer deadline
-                        deadline = max(deadline, started + self.s.coach_job_deadline_tool_s)
+                        deadline = max(deadline, started + llm.timeout(self.s, "coach_job_deadline_tool_s", job.user_id))
                     res.cost_usd, res.calls, ctx.cost_usd, ctx.calls = res.cost_usd + ctx.cost_usd, res.calls + ctx.calls, 0.0, 0
                     enc = tools.encode(result)
                     sources.append(enc)
@@ -954,7 +954,7 @@ class CoachChat:
                 last = f"http_{r.status_code}"
                 continue
             if r.status_code != 200:
-                log.warning("coach %s http_%s: %s", self.s.llm_backend, r.status_code, error_reason(r))
+                log.warning("coach %s http_%s: %s", llm.route(self.s, uid), r.status_code, error_reason(r))
                 return None, f"http_{r.status_code}"
             try:
                 data = r.json()
