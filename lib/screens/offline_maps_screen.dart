@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/services.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../topo/pack_manager.dart';
 import '../topo/pack_models.dart';
@@ -62,98 +63,116 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
   }
 
   Future<void> _confirmDelete(PackManager m, PackRegion r) async {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    // The State's context is above the screen's wrap: theme the dialog here.
+    final ledger = ledgerTheme(Theme.of(context));
+    final t = ledger.extension<RunSoloTokens>()!;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: t.bgRaised,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.sheet),
-        ),
-        title: Text(
-          'DELETE ${r.name.toUpperCase()}?',
-          style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-        ),
-        content: Text(
-          'This frees ${formatPackBytes(r.totalBytes)}. You can download it '
-          'again any time.',
-          style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'KEEP',
-              style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-            ),
+      builder: (context) => Theme(
+        data: ledger,
+        child: AlertDialog(
+          backgroundColor: t.bgRaised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.sheet),
           ),
-          TextButton(
-            key: const ValueKey('confirm-delete'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              'DELETE',
-              style: RunSoloType.body15.copyWith(color: t.semDanger),
-            ),
+          title: Text(
+            'DELETE ${r.name.toUpperCase()}?',
+            style: RunSoloType.title28.copyWith(color: t.inkPrimary),
           ),
-        ],
+          content: Text(
+            'This frees ${formatPackBytes(r.totalBytes)}. You can download '
+            'it again any time.',
+            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(
+                'KEEP',
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('confirm-delete'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(
+                'DELETE',
+                style: RunSoloType.body15.copyWith(color: t.semDanger),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     if (ok == true) await m.delete(r.id);
   }
 
   void _credits(PackRegion r) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final ledger = ledgerTheme(Theme.of(context));
+    final t = ledger.extension<RunSoloTokens>()!;
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: t.bgRaised,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.sheet),
-        ),
-        title: Text(
-          'MAP DATA',
-          style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final c in r.credits) ...[
-                Text(
-                  c.text,
-                  style: RunSoloType.body15.copyWith(color: t.inkPrimary),
-                ),
-                if (c.license != null)
-                  Text(
-                    'Licence: ${c.license}',
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-                if (c.url != null)
-                  Text(
-                    c.url!,
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-                const SizedBox(height: Space.x12),
-              ],
-            ],
+      builder: (context) => Theme(
+        data: ledger,
+        child: AlertDialog(
+          backgroundColor: t.bgRaised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.sheet),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(
-              'CLOSE',
-              style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+          title: Text(
+            'MAP DATA',
+            style: RunSoloType.title28.copyWith(color: t.inkPrimary),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final c in r.credits) ...[
+                  Text(
+                    c.text,
+                    style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+                  ),
+                  if (c.license != null)
+                    Text(
+                      'Licence: ${c.license}',
+                      style: RunSoloType.label13.copyWith(
+                        color: t.inkSecondary,
+                      ),
+                    ),
+                  if (c.url != null)
+                    Text(
+                      c.url!,
+                      style: RunSoloType.label13.copyWith(
+                        color: t.inkSecondary,
+                      ),
+                    ),
+                  const SizedBox(height: Space.x12),
+                ],
+              ],
             ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'CLOSE',
+                style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final m = AppServices.of(context).topo;
     return Scaffold(

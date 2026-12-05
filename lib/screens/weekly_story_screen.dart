@@ -382,7 +382,6 @@ class _Body extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: t.laneFill(lane),
                     borderRadius: BorderRadius.circular(Radii.pill),
-                    border: Border.all(color: ink, width: 1.5),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
