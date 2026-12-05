@@ -40,6 +40,12 @@ BACKEND_SCOPE = "backend_scope"
 # this, so a new sheet (say "or2") is one edit here (Opus P3-2 on #492). The app echoes coach_offer.wording.
 WORDING = {"openrouter": "or1", "claude-cli": "max1"}
 
+# The only OpenRouter hosts any call may use: the two the consent copy names ("hosted by Google Cloud or Amazon Web
+# Services"). Live check 5-Dec (openrouter.ai/api/v1/endpoints/zdr): the ZDR endpoints for claude-sonnet-5.5 and
+# claude-haiku-5.5 are exactly these, safety_retention false. post() sets them on every OpenRouter body, with zdr, no data
+# collection and no fallbacks, so the copy is true by construction (t88 5-Dec, copy-trace.md F3).
+ZDR_HOSTS = ("google-vertex", "amazon-bedrock")
+
 
 def route(s, uid: str | None) -> str | None:
     """Where a model call for this runner goes: "claude-cli", "openrouter", or None (no model at all).
@@ -112,6 +118,8 @@ def post(s, http: httpx.Client, body: dict, timeout: float, title: str, *, uid: 
     if where is None:
         raise Refused("no model for this runner on this backend")
     if where == "openrouter":
+        body = {**body, "provider": {**(body.get("provider") or {}), "only": list(ZDR_HOSTS), "zdr": True,
+                                     "data_collection": "deny", "allow_fallbacks": False}}
         return http.post(f"{s.openrouter_url}/chat/completions", json=body, timeout=timeout,
                          headers={"Authorization": f"Bearer {s.openrouter_key}", "X-Title": title})
     sock = s.llm_socket

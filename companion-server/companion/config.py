@@ -234,6 +234,10 @@ class Settings:
     coach_briefing_sweep_s: float = 900.0   # every runner's next session is checked this often, so a briefing exists before the run
     coach_repair_turns: int = 1    # extra model turns after a validator miss, with the reason, before the template
     coach_show_cost: frozenset[str] = frozenset()   # runners (same forms as the allowlist) who see a cost/latency footer on replies
+    # COMPANION_COACH_WEB_SEARCH: the coach's web_search for runners on OpenRouter. Off by default: OpenRouter's zero data
+    # retention does not cover the web plugin (https://openrouter.ai/docs/guides/features/zdr), so it stays off until Ricki
+    # signs a consent sentence that says so (t88 5-Dec). The claude-cli route never has it.
+    coach_web_search: bool = False
     coach_proactive: bool = False     # COMPANION_COACH_PROACTIVE: the proactive coach (niggle check-back, heat heads-up, race debrief), off by default; needs the chat gates too
     coach_proactive_tick_s: float = 60.0
     coach_proactive_allowlist: frozenset[str] = frozenset()   # COMPANION_COACH_PROACTIVE_ALLOWLIST: proactive needs this AND the chat allowlist; empty = nothing sent
@@ -356,6 +360,7 @@ class Settings:
             coach_show_cost=_csv(e.get("COMPANION_COACH_SHOW_COST")),
             coach_briefing=_flag(e.get("COMPANION_COACH_BRIEFING")),
             coach_proactive=_flag(e.get("COMPANION_COACH_PROACTIVE")),
+            coach_web_search=_flag(e.get("COMPANION_COACH_WEB_SEARCH")),
             coach_proactive_allowlist=_csv(e.get("COMPANION_COACH_PROACTIVE_ALLOWLIST")),
             coach_briefing_daily=_posint(e.get("COMPANION_COACH_BRIEFING_DAILY"), 8),
             coach_briefing_sweep_s=_posfloat(e.get("COMPANION_COACH_BRIEFING_SWEEP_S"), 900.0),

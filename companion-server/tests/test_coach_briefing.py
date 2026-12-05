@@ -394,7 +394,8 @@ def test_worker_stores_a_template_through_the_chat_request_helper_and_the_ledger
     assert b["fingerprint"] == bf.fingerprint("quality", 30, None, 4, 288.0, 292.0)
     assert b["prompt_hash"] == cc.svc.coach.prompt.prompt_hash and b["generated_at"].startswith("2026-10-21")
     [call] = fakes.coach_calls
-    assert call["provider"] == {"zdr": True, "data_collection": "deny", "allow_fallbacks": False, "require_parameters": True}
+    assert call["provider"] == {"zdr": True, "data_collection": "deny", "allow_fallbacks": False, "require_parameters": True,
+                                "only": ["google-vertex", "amazon-bedrock"]}   # llm.post pins the hosts (open-mode PR3a2)
     assert call["reasoning"] == {"effort": "low", "exclude": True} and call["usage"] == {"include": True}
     assert "temperature" not in call and call["tool_choice"] == "none" and call["model"] == cc.svc.s.coach_model
     system = call["messages"][0]["content"][0]["text"]

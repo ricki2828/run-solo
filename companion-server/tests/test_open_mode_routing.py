@@ -141,7 +141,8 @@ def test_cards_follow_the_runner(tmp_path, sidecar):
 
 # ------------------------------------------------------------------------------------------------- web search (W4)
 def test_web_search_is_offered_only_on_openrouter_and_goes_through_the_choke_point(tmp_path, fakes, monkeypatch):
-    tc, app = routed(tmp_path, fakes, coach_operators=frozenset({"u_ricki"}))
+    # COMPANION_COACH_WEB_SEARCH on: this test is about the route (off by default since PR3a2, test_open_mode_pin.py)
+    tc, app = routed(tmp_path, fakes, coach_operators=frozenset({"u_ricki"}), coach_web_search=True)
     with tc as c:
         start(c, app)
         coach = c.svc.coach
@@ -156,7 +157,7 @@ def test_web_search_is_offered_only_on_openrouter_and_goes_through_the_choke_poi
         seen.append(uid)
         return real(s, http, body, timeout, title, uid=uid)
     monkeypatch.setattr(llm, "post", spy)
-    s = s_with(tmp_path, llm_others="openrouter", openrouter_key="k")
+    s = s_with(tmp_path, llm_others="openrouter", openrouter_key="k", coach_web_search=True)
     db.init(s.db_path)
     answer = httpx.MockTransport(lambda r: httpx.Response(200, json={"choices": [{"message": {"content": "Shoes."}}]}))
     ctx = type("Ctx", (), dict(settings=s, user_id="u_ricki", job_id=None, now=T0, http=httpx.Client(transport=answer),

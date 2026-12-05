@@ -21,6 +21,16 @@ from conftest import OWNER, auth, coach_text, coach_tools, enrol
 from test_coach_chat import T0, cc, coach_settings, rows, run_worker, say, uid_of  # noqa: F401  (cc is a fixture)
 
 REG = ext.load_registry(default_coach_dir(), frozenset())
+
+
+@pytest.fixture(autouse=True)
+def _web_search_on(request):
+    """These tests are about web_search itself, so COMPANION_COACH_WEB_SEARCH is on here (it is off by default since
+    open-mode PR3a2; tests/test_open_mode_pin.py pins the default)."""
+    if "cc" in request.fixturenames:
+        c = request.getfixturevalue("cc")
+        c.svc.s = dataclasses.replace(c.svc.s, coach_web_search=True)
+        c.svc.coach.s = c.svc.s
 CARBON = "https://www.nhs.uk/conditions/shin-splints/"
 BLOG = "https://runblog.example.net/carbon"
 
@@ -209,7 +219,7 @@ def test_the_daily_budget_stops_research(cc):
 
 def test_a_job_that_searched_gets_the_longer_deadline(tmp_path, fakes):
     import time
-    s = dataclasses.replace(coach_settings(tmp_path), coach_job_deadline_s=2.0, coach_job_deadline_tool_s=60.0)
+    s = dataclasses.replace(coach_settings(tmp_path), coach_web_search=True, coach_job_deadline_s=2.0, coach_job_deadline_tool_s=60.0)
     app = create_app(s, httpx.Client(transport=httpx.MockTransport(fakes.handler)), run_worker=False)
     with TestClient(app) as c:
         c.svc = app.state.svc
@@ -238,7 +248,7 @@ def test_the_placeholder_is_posted_before_the_call(cc):
 
 # --------------------------------------------------------------------------------------------- through the chat loop
 def test_end_to_end_a_cited_link_is_sent_a_made_up_link_is_repaired_and_the_footer_adds_the_search(tmp_path, fakes):
-    s = dataclasses.replace(coach_settings(tmp_path), coach_show_cost=frozenset({f"telegram:{OWNER}"}))
+    s = dataclasses.replace(coach_settings(tmp_path), coach_web_search=True, coach_show_cost=frozenset({f"telegram:{OWNER}"}))
     app = create_app(s, httpx.Client(transport=httpx.MockTransport(fakes.handler)), run_worker=False)
     with TestClient(app) as c:
         c.svc = app.state.svc
