@@ -664,6 +664,8 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
           key: const ValueKey('companion-overlay-off-dialog'),
           title: const Text(kOverlayOffTitle),
           content: const Text(kOverlayOffBody),
+          // The long labels stack: keep the two filled steps apart.
+          actionsOverflowButtonSpacing: Space.x8,
           actions: [
             TextButton(
               key: const ValueKey('companion-overlay-off-cancel'),
