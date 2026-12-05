@@ -212,7 +212,7 @@ class CoachChat:
             # (chat, briefing, proactive, memory, screen) on it. After consent, so only coach-consented runners see this
             # reason, and after ops_paused, so an ops pause keeps its silence; the red-flag rail still answers it (B1, B2).
             return llm.BACKEND_SCOPE
-        if self.s.coach_wording_gate and llm.route(self.s, u["id"]) == "openrouter" and u["coach_wording"] != "or1":
+        if self.s.coach_wording_gate and llm.route(self.s, u["id"]) == "openrouter" and u["coach_wording"] != llm.WORDING["openrouter"]:
             # agreed on a sheet that did not name OpenRouter (old builds, the Max wording): no model call until the new app's
             # sheet is agreed. The sidecar route needs no new wording (open-mode PR3a, B4). The red-flag rail answers it.
             return "wording"

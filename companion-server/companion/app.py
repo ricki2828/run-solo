@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Reques
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from . import logs
+from . import llm, logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
@@ -120,9 +120,17 @@ class ConsentIn(BaseModel):
     training_sync: StrictBool | None = None  # training-numbers sync (default on)
     coach_chat: StrictBool | None = None     # False = turn the coach chat off: delete chats and memory, drop to check-ins only
     coach_memory: StrictBool | None = None   # False = turn coach memory off: delete it, drop to v3, keep check-ins and the coach
-    # Open-mode PR3a (B4): the coach sheet's wording the runner just agreed to. Only the current OpenRouter sheet ("or1") can be
-    # agreed from the app; omitted (every old build) = leave as stored, never set and never cleared.
-    coach_wording: Literal["or1"] | None = None
+    # Open-mode PR3a (B4): the coach sheet's wording the runner just agreed to, echoed from coach_offer.wording. A value that
+    # is not a current wording (llm.WORDING) is a 422; one that is not the wording for this runner's route is not stored
+    # (service). Omitted (every old build) = leave as stored, never set and never cleared.
+    coach_wording: str | None = Field(default=None, max_length=16)
+
+    @field_validator("coach_wording")
+    @classmethod
+    def _known_wording(cls, v):
+        if v is not None and v not in llm.WORDING.values():
+            raise ValueError("unknown coach wording")
+        return v
 
 
 class SettingsIn(BaseModel):
