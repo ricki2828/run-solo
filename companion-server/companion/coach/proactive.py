@@ -336,7 +336,7 @@ class Proactive:
         The forecast (a network call) is fetched between two transactions, never inside one: the first only reads, the second
         decides again on fresh data and enqueues."""
         with db.ro(self.s.db_path) as c:
-            if llmhealth.background_blocked(c, now, self.s):
+            if llmhealth.background_blocked(c, now, self.s, uid):
                 return False   # the backend refused (credit, quota or login): nothing proactive until it is fixed
         wx: dict = {}
         for _ in range(2):
