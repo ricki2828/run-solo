@@ -71,6 +71,10 @@ const int kCompanionBaseConsent = 2;
 /// 3: the coach (chat); what the server drops a runner to when memory is turned off.
 const int kCompanionCoachConsent = 3;
 
+/// The coach-sheet wordings this build has a sheet for (open-mode PR3b):
+/// or1 (OpenRouter) and max1 (the app owner's plan).
+const Set<String> kCompanionKnownWordings = {'or1', 'max1'};
+
 /// 4: coach memory (the memory sheet: notes, training numbers, optional
 /// health notes). Asked as its own step on top of version 2, never silently:
 /// a runner who says "Not now" keeps everything they had, minus memory.
@@ -1158,7 +1162,7 @@ class CompanionController extends ChangeNotifier {
       (_serverConsent ?? 0) >= kCompanionCoachConsent;
 
   /// The server says it has a coach for this runner. False until it says so.
-  bool get coachAvailable => _coachAvailable == true;
+  bool get coachAvailable => _coachAvailable == true && !_wordingUnknown;
   bool? _coachAvailable;
 
   /// Which coach sheet the server offers this runner (`or1` OpenRouter, `max1`
@@ -1170,10 +1174,20 @@ class CompanionController extends ChangeNotifier {
   /// The OpenRouter sheet is shown (and its wording sent on Agree).
   bool get coachOnOpenRouter => _coachWording == 'or1';
 
+  /// The wording of the sheet this build renders for this runner, the only one
+  /// it may echo: or1 or max1. A wording this build has no sheet for (a later
+  /// server's "or2") is never shown as another sheet and never sent; the coach
+  /// is not offered until the app is updated (Opus P1-1 on #493).
+  String? get _renderedWording =>
+      kCompanionKnownWordings.contains(_coachWording) ? _coachWording : null;
+
+  /// The server offers a wording this build cannot show.
+  bool get _wordingUnknown => _coachWording != null && _renderedWording == null;
+
   /// The "coach has moved" card: the runner agreed to the coach on an older
   /// wording and the server asks again. Their chat is paused until they agree.
   bool get coachReaskOffered =>
-      enrolled && coachOn && coachAvailable && _coachReask;
+      enrolled && coachOn && coachAvailable && _coachReask && coachOnOpenRouter;
   bool _coachReask = false;
 
   /// The Telegram link that opens the coach, when the server gave one.
@@ -1216,7 +1230,7 @@ class CompanionController extends ChangeNotifier {
       final r = await client.putConsent(
         t,
         kCompanionCoachConsent,
-        coachWording: _coachWording,
+        coachWording: _renderedWording,
       );
       final j = r.ok ? r.json : null;
       if (!r.ok || (j != null && j['status'] == 'ignored')) {
@@ -1248,13 +1262,15 @@ class CompanionController extends ChangeNotifier {
   /// holds, with the new wording. Nothing else changes. True when it took it.
   Future<bool> acceptReask() async {
     final t = await token();
-    final w = _coachWording;
-    if (t == null || w == null) return false;
+    // Only the or1 card exists; the version is the coach's (3), never a stale
+    // higher one, which could grant memory without its sheet (Opus P3-1 on
+    // #493). The server keeps a runner it holds at 4 at 4.
+    if (t == null || !coachOnOpenRouter) return false;
     try {
       final r = await client.putConsent(
         t,
-        _serverConsent ?? kCompanionCoachConsent,
-        coachWording: w,
+        kCompanionCoachConsent,
+        coachWording: 'or1',
       );
       final j = r.ok ? r.json : null;
       if (!r.ok || (j != null && j['status'] == 'ignored')) {
