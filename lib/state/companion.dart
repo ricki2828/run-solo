@@ -1181,6 +1181,11 @@ class CompanionController extends ChangeNotifier {
   String? get _renderedWording =>
       kCompanionKnownWordings.contains(_coachWording) ? _coachWording : null;
 
+  /// Settings: the server has a coach agreement this build cannot show, so
+  /// the runner is told to update the app (Opus P3 on #493).
+  bool get coachNeedsUpdate =>
+      enrolled && _coachAvailable == true && _wordingUnknown;
+
   /// The server offers a wording this build cannot show.
   bool get _wordingUnknown => _coachWording != null && _renderedWording == null;
 

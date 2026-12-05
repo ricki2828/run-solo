@@ -250,4 +250,20 @@ void main() {
       'coach_wording': 'or1',
     });
   });
+
+  testWidgets('an unknown wording: Settings says to update the app', (
+    tester,
+  ) async {
+    serverHolds(3, offer: '{"available":true,"wording":"or2","reask":true}');
+    await tester.runAsync(() => enrolNow(ctl));
+    await tester.runAsync(ctl.fetchMe);
+    expect(ctl.coachNeedsUpdate, isTrue);
+    await pumpApp(
+      tester,
+      fakeServices(companion: ctl, transfer: transfer),
+      home: Scaffold(body: CompanionCoachSettings(controller: ctl)),
+    );
+    await pumpTimes(tester, 4);
+    expect(find.text(kCompanionCoachUpdate), findsOneWidget);
+  });
 }

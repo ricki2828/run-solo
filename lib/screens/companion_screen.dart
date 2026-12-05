@@ -173,6 +173,12 @@ const String kCompanionMemoryWhoOr =
 /// the coach on the max1 wording and is now routed to OpenRouter.
 const String kCompanionReaskTitle = 'The coach has moved';
 
+/// Settings, when the server offers a coach agreement this build has no sheet
+/// for (a newer wording). Not D5 copy: a status line (Opus P3 on #493).
+const String kCompanionCoachUpdate =
+    'The coach has a new agreement for you to read. Update Run Supreme to see '
+    'it. Your run cards and check-ins carry on.';
+
 const String kCompanionReaskLead =
     'You agreed when the coach ran on the app owner\'s own Claude plan. It now '
     'runs through OpenRouter, with zero data retention.';
@@ -1349,6 +1355,19 @@ class _CompanionCoachSettingsState extends State<CompanionCoachSettings> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    if (c.coachNeedsUpdate) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Heading('Coach chat'),
+          Text(
+            kCompanionCoachUpdate,
+            key: const ValueKey('companion-coach-update'),
+            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+          ),
+        ],
+      );
+    }
     if (c.coachOn) {
       final open = c.coachAvailable;
       return Column(
