@@ -38,10 +38,12 @@ BACKEND_SCOPE = "backend_scope"
 
 
 def cli_allowed(s, uid: str | None) -> bool:
-    """May a model call for this runner go out on this backend? Always on OpenRouter; on claude-cli only for an operator."""
+    """May a model call for this runner go out on this backend? Always on OpenRouter; on claude-cli only for a runner in the
+    EXPLICIT operator list (COMPANION_COACH_OPERATORS). Not Settings.is_operator: that falls back to COACH_MEMORY_OVERRIDE
+    when the list is unset, which is right for cap exemptions and wrong here (Opus gate on #489, P1)."""
     if getattr(s, "llm_backend", "openrouter") != "claude-cli":
         return True
-    return bool(uid) and s.is_operator(uid)
+    return bool(uid) and uid in (getattr(s, "coach_operators", None) or frozenset())
 
 
 _lock = threading.Lock()

@@ -205,13 +205,13 @@ class CoachChat:
             return "allowlist"
         if u["checkin_consent"] is None or u["checkin_consent"] < self.s.coach_consent_required:
             return "consent"
-        if not llm.cli_allowed(self.s, u["id"]):
-            # claude-cli is Ricki's own Max plan: a consented runner who is not an operator gets no model call of any kind
-            # (chat, briefing, proactive, memory, screen) on it. Checked after consent so only coach-consented runners see
-            # this reason, and the red-flag rail still answers them (open-mode eng-review B1, B2).
-            return llm.BACKEND_SCOPE
         if u["ops_paused"]:
             return "ops_paused"
+        if not llm.cli_allowed(self.s, u["id"]):
+            # claude-cli is Ricki's own Max plan: a consented runner who is not an operator gets no model call of any kind
+            # (chat, briefing, proactive, memory, screen) on it. After consent, so only coach-consented runners see this
+            # reason, and after ops_paused, so an ops pause keeps its silence; the red-flag rail still answers it (B1, B2).
+            return llm.BACKEND_SCOPE
         if u["paused"]:
             return "paused"
         return None
