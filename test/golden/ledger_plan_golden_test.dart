@@ -40,6 +40,20 @@ void main() {
     await golden(tester, 'pairing_found_360x640');
   });
 
+  testWidgets('set up: the privacy sheet', (tester) async {
+    await pumpApp(tester, fakeServices(), pushRoute: Routes.permissions);
+    tester.view.physicalSize = const Size(1080, 1920);
+    await pumpTimes(tester, 4);
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('onboarding-privacy-more')),
+    );
+    await pumpTimes(tester, 4);
+    await settleAnimations(tester);
+    expect(find.byKey(const ValueKey('privacy-sheet')), findsOneWidget);
+    await golden(tester, 'privacy_sheet_360x640');
+  });
+
   testWidgets('share sheet: Ledger chrome around the full-colour card', (
     tester,
   ) async {

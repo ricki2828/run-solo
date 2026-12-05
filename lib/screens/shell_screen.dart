@@ -318,7 +318,7 @@ class _BirthYearStepState extends State<_BirthYearStep> {
             decoration: InputDecoration(
               hintText: 'e.g. 1985',
               hintStyle: RunSoloType.body17.copyWith(
-                color: t.inkSecondary.withValues(alpha: 0.6),
+                color: t.inkMuted,
                 fontStyle: FontStyle.italic,
               ),
               counterText: '',
