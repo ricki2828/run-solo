@@ -569,7 +569,13 @@ class _CompanionConsentViewState extends State<CompanionConsentView> {
             const _Heading('What leaves your phone'),
             body(kCompanionSent),
             const _Heading('Check-ins'),
-            body(kCompanionCheckins),
+            // B1 words at sign-up (t88, 5-Dec): enrolment opens only with the
+            // flip and only other runners sign up; the owner keeps his.
+            body(
+              widget.controller.coachWording == 'max1'
+                  ? kCompanionCheckins
+                  : kCompanionCheckinsOr,
+            ),
             const _Heading('Where it goes'),
             body(kCompanionWhere),
             const _Heading('How to delete it'),
