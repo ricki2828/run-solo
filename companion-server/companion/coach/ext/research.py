@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from .. import budget
+from ... import llm
 from ..validator import PHONE_RE
 from ... import db
 
@@ -216,9 +217,9 @@ def call(name: str, args: dict, ctx) -> dict:
     if why:
         raise ValueError(why)
     s = ctx.settings
-    if s.llm_backend != "openrouter" or not s.openrouter_key:
-        # The search and its citations (the medical allowlist checks them) are OpenRouter's web plugin; the claude-cli
-        # backend runs with no tools, so there is no web search on it.
+    if llm.route(s, ctx.user_id) != "openrouter" or not s.openrouter_key:
+        # The search and its citations (the medical allowlist checks them) are OpenRouter's web plugin; a runner on the
+        # claude-cli sidecar (Ricki) or routed to no model has no web search (open-mode W4: keyed on the runner's route).
         raise ValueError("web search is not available right now: answer from what you know and say you could not look it up")
     with db.tx(s.db_path) as c:
         zone = (c.execute("SELECT zone_id FROM users WHERE id=?", (ctx.user_id,)).fetchone() or {"zone_id": "UTC"})["zone_id"]
@@ -230,12 +231,13 @@ def call(name: str, args: dict, ctx) -> dict:
     ctx.placeholder(PLACEHOLDERS.get(topic, PLACEHOLDERS["general"]))
     data, outcome = None, "error"
     try:
-        r = ctx.http.post(f"{s.openrouter_url}/chat/completions", timeout=TIMEOUT_S, json=request_body(s.coach_screen_model, query, topic),
-                          headers={"Authorization": f"Bearer {s.openrouter_key}", "X-Title": TITLE})
+        r = llm.post(s, ctx.http, request_body(s.coach_screen_model, query, topic), TIMEOUT_S, TITLE, uid=ctx.user_id)   # the choke point (W4)
         if r.status_code == 200:
             data, outcome = r.json(), "ok"
         else:
             outcome = f"http_{r.status_code}"
+    except llm.Refused:
+        outcome = llm.BACKEND_SCOPE
     except httpx.TimeoutException:
         outcome = "timeout"
     except (httpx.HTTPError, ValueError):

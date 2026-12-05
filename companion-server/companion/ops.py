@@ -71,7 +71,9 @@ def status(s: Settings) -> list[str]:
         f"ops_paused={ops} stopped_by_runner={stopped}",
         f"llm_month_usd={spend:.2f} cap_usd={cap:g} used={spend / cap * 100 if cap else 0:.0f}% "
         f"{'(templates only)' if cap and spend >= cap else ''}".rstrip(),
-        (f"llm_backend=claude-cli (Max subscription: calls are not billed) coach_calls_month={coach_calls}"
+        (f"llm_backend=claude-cli (Max subscription: calls are not billed) coach_calls_month={coach_calls} "
+         f"llm_others={s.llm_others}"   # open-mode W10: who non-operators go to (none | openrouter)
+         + (f" others_coach_month_usd={coach_spend:.2f} coach_cap_usd={s.coach_monthly_cap_usd:g}" if s.llm_others == "openrouter" else "")
          if s.llm_backend == "claude-cli" else
          f"llm_backend=openrouter coach_month_usd={coach_spend:.2f} coach_cap_usd={s.coach_monthly_cap_usd:g} coach_calls_month={coach_calls}"),
         f"enrol_refused_today={refused[0] if refused else 0} enrol_refused_total={refused_all}",

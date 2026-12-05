@@ -363,7 +363,7 @@ class Writer:
         last = "error"
         for attempt in (0, 1):
             try:
-                r = llm.post(self.s, self.http, body, self.s.llm_timeout_s, "Run Supreme companion", uid=user_id)
+                r = llm.post(self.s, self.http, body, llm.timeout(self.s, "llm_timeout_s", user_id), "Run Supreme companion", uid=user_id)
                 if r.status_code == 429 or r.status_code >= 500:
                     last = f"http_{r.status_code}"
                     continue

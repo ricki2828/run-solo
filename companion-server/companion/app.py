@@ -204,7 +204,8 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     def healthz():
         return {"ok": True, "overdue_outbox": svc.overdue_count(), "replay_held": svc.replay_held(),
                 # coach jobs in a row with no model answer (llmhealth); health-watch alerts at 3+
-                "coach_llm_failing": llmhealth.failing(svc.s.db_path), "llm_backend": svc.s.llm_backend}
+                "coach_llm_failing": llmhealth.failing(svc.s.db_path), "llm_backend": svc.s.llm_backend,
+                "llm_others": svc.s.llm_others}
 
     # --- enrolment (no token yet) ---
     @app.post("/v1/enrol/start")

@@ -88,11 +88,11 @@ def test_tester_goes_to_openrouter_and_operator_to_the_sidecar_in_one_process(tm
     with tc as c:
         start(c, app)                                           # the tester
         consent(c, 3)
-        fakes.coach_queue = [coach_text("Hold 5:30s and keep it smooth.")]
+        fakes.coach_queue = [coach_text("Keep it smooth and steady today.")]
         say(c, "how do I pace my tempo?", now=T0)
         run_worker(c)
         assert sidecar == [], "a tester reached Ricki's Max sidecar"
-        assert fakes.coach_calls and fakes.tg_texts()[-1] == "Hold 5:30s and keep it smooth."
+        assert fakes.coach_calls and fakes.tg_texts()[-1] == "Keep it smooth and steady today."
         assert c.get("/v1/me", headers=auth(c.token)).json()["profile"]["coach_available"] is True
         # the same runner made operator: now the sidecar, and not one more OpenRouter request
         make_operator(c, uid_of(c))
@@ -231,3 +231,12 @@ def test_timeouts_follow_the_runners_route():
     for name, slow in CLI_TIMEOUTS.items():
         assert llm.timeout(s, name, "u_ricki") == slow
         assert llm.timeout(s, name, "u_tester") == Settings.__dataclass_fields__[name].default
+
+
+def test_ops_status_says_where_non_operators_go(tmp_path):
+    from companion import ops
+    for others in ("none", "openrouter"):
+        s = s_with(tmp_path / others, llm_others=others, openrouter_key="k")
+        db.init(s.db_path)
+        line = next(x for x in ops.status(s) if x.startswith("llm_backend="))
+        assert f"llm_others={others}" in line
