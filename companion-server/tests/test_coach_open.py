@@ -298,7 +298,42 @@ def test_the_privacy_page_says_what_the_coach_consent_sheet_says():
     sentences = [x if x.endswith("..") is False else x[:-1] for x in sentences]
     assert len(sentences) >= 5
     for sentence in sentences:
-        assert sentence in text, sentence
+        # case-insensitive: the page (copy card b_38588e309b32, A1) reads "For him, this is not a zero-data-retention setup."
+        assert sentence.lower() in text.lower(), sentence
+
+
+def _dart_const(dart: str, name: str) -> str:
+    import re
+    m = re.search(r"const String " + name + r" =((?:\s*'(?:[^'\\]|\\.)*')+);", dart)
+    assert m, f"{name} not found"
+    return "".join(re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(1))).replace("\\'", "'")
+
+
+def test_the_privacy_page_says_what_the_openrouter_coach_sheet_says():
+    """Open-mode PR3c (copy card b_38588e309b32, C1/C2): the or1 sheet's More text and What's sent are on the page. The
+    first sentence of the More text joins the list to the route; the page says the route in its own sentence, so its tail
+    is checked instead."""
+    import os
+    import re
+    root = os.path.join(os.path.dirname(__file__), "..", "..")
+    path = os.path.join(root, "lib", "screens", "companion_screen.dart")
+    if not os.path.exists(path) and not os.environ.get("CI"):
+        pytest.skip("app source not present (server-only deploy copy)")
+    dart = open(path).read()
+    body = _dart_const(dart, "kCompanionCoachBodyOr")
+    sent = _dart_const(dart, "kCompanionCoachSentOr")
+    html = open(os.path.join(root, "docs", "privacy", "index.html")).read()
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).lower()
+    first, *rest = [x.strip() + "." for x in body.split(". ") if x.strip()]
+    rest = [x[:-1] if x.endswith("..") else x for x in rest]
+    assert "OpenRouter, which passes them to Anthropic's Claude models hosted by Google Cloud or Amazon Web Services" in first
+    assert "openrouter, which passes them to anthropic's claude models hosted by google cloud or amazon web services" in text
+    assert len(rest) >= 5
+    for sentence in rest:
+        if sentence.startswith("Turn the coach off"):   # the page says the backups part in its own words (memory section)
+            sentence = sentence.split(" (")[0] + "."
+        assert sentence.lower() in text, sentence
+    assert "daily habit answers" in sent and "daily habit answers" in text
 
 
 # ------------------------------------------------------------------------------------------------- coach_available and the shared ceiling
