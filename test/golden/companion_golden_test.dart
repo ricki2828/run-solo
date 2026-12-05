@@ -223,6 +223,64 @@ void main() {
     await check(tester, 'companion_memory_sheet_buttons_360x640');
   });
 
+  // Open-mode PR3b: the OpenRouter (or1) sheets and "The coach has moved".
+  // The max1 goldens above are the operator's, unchanged.
+  void offerOr1(int v, {bool reask = false}) {
+    final plain = FakeCompanionHttp();
+    http.handler = (r) => r.method == 'GET' && r.uri.path == '/v1/me'
+        ? CompanionReply(
+            200,
+            '{"profile":{"checkin_consent":$v,"coach_available":false,'
+            '"coach_offer":{"available":true,"wording":"or1","reask":$reask}},'
+            '"chat_name":"Ricki"}',
+          )
+        : plain.defaultReply(r);
+  }
+
+  Future<void> openScreen(WidgetTester tester) async {
+    await tester.runAsync(() => enrolNow(ctl));
+    await pumpApp(
+      tester,
+      fakeServices(companion: ctl),
+      home: const CompanionScreen(),
+    );
+    tester.view.physicalSize = const Size(1080, 640 * 3);
+    await pumpTimes(tester, 8);
+  }
+
+  testWidgets('companion coach sheet or1 360x640', (tester) async {
+    offerOr1(2);
+    await openScreen(tester);
+    expect(find.byKey(const ValueKey('companion-coach-offer')), findsOneWidget);
+    await check(tester, 'companion_coach_sheet_or1_360x640');
+  });
+
+  testWidgets('companion coach sheet or1 buttons 360x640', (tester) async {
+    offerOr1(2);
+    await openScreen(tester);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+    await pumpTimes(tester, 4);
+    expect(find.byKey(const ValueKey('companion-coach-agree')), findsOneWidget);
+    await check(tester, 'companion_coach_sheet_or1_buttons_360x640');
+  });
+
+  testWidgets('companion memory sheet or1 360x640', (tester) async {
+    offerOr1(3);
+    await openScreen(tester);
+    expect(
+      find.byKey(const ValueKey('companion-memory-offer')),
+      findsOneWidget,
+    );
+    await check(tester, 'companion_memory_sheet_or1_360x640');
+  });
+
+  testWidgets('companion coach reask 360x640', (tester) async {
+    offerOr1(4, reask: true);
+    await openScreen(tester);
+    expect(find.byKey(const ValueKey('companion-coach-reask')), findsOneWidget);
+    await check(tester, 'companion_coach_reask_360x640');
+  });
+
   testWidgets('companion weather sheet 360x640', (tester) async {
     await tester.runAsync(() => enrolNow(ctl));
     await pumpApp(

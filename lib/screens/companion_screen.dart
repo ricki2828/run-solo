@@ -130,6 +130,21 @@ const String kCompanionCoachWho =
     'subscription. This is not zero data retention. Web search is '
     'currently off. Your GPS tracks and heart rate recordings stay on your phone.';
 
+/// The OpenRouter coach sheet (wording `or1`, open-mode PR3b). Ricki approved
+/// these words on 5-Dec (decision brief b_e10bff23ccf7, D5, mockup s1). The
+/// max1 constants above stay for the operator on the app owner's plan.
+const String kCompanionCoachWhoOr =
+    'OpenRouter, which passes it to Anthropic\'s Claude models hosted by '
+    'Google Cloud or Amazon Web Services. Zero data retention: neither keeps '
+    'your messages after replying, and neither trains on them. For questions '
+    'your data cannot answer, the coach can search the web through OpenRouter '
+    'with a short search it writes. Your GPS tracks and heart rate recordings '
+    'stay on your phone.';
+
+const String kCompanionCoachHowMuch =
+    'Up to 30 messages a day. If the coach has used its share for the month, '
+    'it rests until the 1st. Run cards carry on.';
+
 const String kCompanionCoachHowLong =
     'Chats are kept for 30 days. Turn the coach off in Settings, '
     'Companion, and your chats and coach memory are deleted.';
@@ -145,6 +160,31 @@ const String kCompanionMemoryWho =
     'you. You can see every note by sending /\u2060memory in '
     'Telegram. Your GPS tracks and heart rate recordings stay on '
     'your phone.';
+
+/// The OpenRouter memory sheet's Who sees it (wording `or1`, D5 mockup s2).
+const String kCompanionMemoryWhoOr =
+    'OpenRouter and Anthropic\'s Claude models hosted by Google Cloud or '
+    'Amazon Web Services, with zero data retention, to reply to you. You can '
+    'see every note by sending /\u2060memory in Telegram. Your GPS tracks and '
+    'heart rate recordings stay on your phone.';
+
+/// "The coach has moved" (D5 mockup s3): shown once to a runner who agreed to
+/// the coach on the max1 wording and is now routed to OpenRouter.
+const String kCompanionReaskTitle = 'The coach has moved';
+
+const String kCompanionReaskLead =
+    'You agreed when the coach ran on the app owner\'s own Claude plan. It now '
+    'runs through OpenRouter, with zero data retention.';
+
+const String kCompanionReaskChanges =
+    'Who sees your messages: OpenRouter and Anthropic\'s Claude models hosted '
+    'by Google Cloud or Amazon Web Services. Neither keeps them after replying.';
+
+const String kCompanionReaskStays =
+    'What is sent, how long chats and notes are kept, and how to turn it off.';
+
+const String kCompanionReaskUntil =
+    'Your coach chat is paused. Run cards and check-ins carry on.';
 
 const String kCompanionMemoryHowLong =
     'Until you delete them: any note with /\u2060memory in '
@@ -348,10 +388,14 @@ class _ConsentFacts extends StatefulWidget {
     required this.howLong,
     required this.more,
     this.moreKey,
+    this.howMuch,
   });
   final String sent;
   final String who;
   final String howLong;
+
+  /// "How much" (the coach's daily and monthly limits), on the or1 sheet only.
+  final String? howMuch;
 
   /// The full copy, shown under "More".
   final List<Widget> more;
@@ -390,21 +434,23 @@ class _ConsentFactsState extends State<_ConsentFacts> {
         row("What's sent", widget.sent),
         row('Who sees it', widget.who),
         row('How long', widget.howLong),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: widget.moreKey,
-            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-            onPressed: () => setState(() => _open = !_open),
-            child: Text(
-              _open ? 'Less' : 'More',
-              style: RunSoloType.body15.copyWith(
-                color: t.inkPrimary,
-                fontWeight: FontWeight.w700,
+        if (widget.howMuch != null) row('How much', widget.howMuch!),
+        if (widget.more.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: widget.moreKey,
+              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: () => setState(() => _open = !_open),
+              child: Text(
+                _open ? 'Less' : 'More',
+                style: RunSoloType.body15.copyWith(
+                  color: t.inkPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
-        ),
         if (_open) ...widget.more,
       ],
     );
@@ -776,6 +822,18 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
         ),
         ListenableBuilder(
           listenable: services.companion!,
+          builder: (context, _) => !services.companion!.coachReaskOffered
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: Space.x16),
+                  child: CompanionCoachReask(
+                    key: const ValueKey('companion-coach-reask'),
+                    controller: services.companion!,
+                  ),
+                ),
+        ),
+        ListenableBuilder(
+          listenable: services.companion!,
           builder: (context, _) => !services.companion!.coachOffered
               ? const SizedBox.shrink()
               : Padding(
@@ -1105,14 +1163,21 @@ class _CompanionCoachOfferState extends State<CompanionCoachOffer> {
           _ConsentFacts(
             moreKey: const ValueKey('companion-coach-detail'),
             sent: kCompanionCoachSent,
-            who: kCompanionCoachWho,
+            // or1 (OpenRouter): the D5 sheet. Its long form (block c of the
+            // copy card) is not signed off yet, so there is no More on it.
+            who: c.coachOnOpenRouter
+                ? kCompanionCoachWhoOr
+                : kCompanionCoachWho,
             howLong: kCompanionCoachHowLong,
-            more: [
-              Text(
-                kCompanionCoachBody,
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-              ),
-            ],
+            howMuch: c.coachOnOpenRouter ? kCompanionCoachHowMuch : null,
+            more: c.coachOnOpenRouter
+                ? const []
+                : [
+                    Text(
+                      kCompanionCoachBody,
+                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                    ),
+                  ],
           ),
           const SizedBox(height: Space.x16),
           Row(
@@ -1150,6 +1215,103 @@ class _CompanionCoachOfferState extends State<CompanionCoachOffer> {
               c.problem!,
               key: const ValueKey('companion-coach-problem'),
               style: RunSoloType.body15.copyWith(color: t.semDanger),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "The coach has moved" (open-mode PR3b, D5 mockup s3): Agree records the new
+/// wording at the version the server holds; Turn off is the usual coach off.
+class CompanionCoachReask extends StatefulWidget {
+  const CompanionCoachReask({super.key, required this.controller});
+  final CompanionController controller;
+
+  @override
+  State<CompanionCoachReask> createState() => _CompanionCoachReaskState();
+}
+
+class _CompanionCoachReaskState extends State<CompanionCoachReask> {
+  bool _busy = false;
+
+  Future<void> _run(Future<bool> Function() f) async {
+    setState(() => _busy = true);
+    await f();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final c = widget.controller;
+    Widget row(String label, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: Space.x12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label.toUpperCase(),
+            style: RunSoloType.label13.copyWith(
+              color: t.inkSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: Space.x4),
+          Text(text, style: RunSoloType.body15.copyWith(color: t.inkPrimary)),
+        ],
+      ),
+    );
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            kCompanionReaskTitle,
+            key: const ValueKey('companion-reask-title'),
+            style: RunSoloType.body17.copyWith(
+              color: t.inkPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: Space.x8),
+          Text(
+            kCompanionReaskLead,
+            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+          ),
+          const SizedBox(height: Space.x12),
+          row('What changes', kCompanionReaskChanges),
+          row('What stays', kCompanionReaskStays),
+          row('Until you agree', kCompanionReaskUntil),
+          const SizedBox(height: Space.x4),
+          Row(
+            children: [
+              Expanded(
+                child: _ChoiceButton(
+                  key: const ValueKey('companion-reask-agree'),
+                  label: 'Agree',
+                  primary: true,
+                  onTap: _busy ? null : () => _run(c.acceptReask),
+                ),
+              ),
+              const SizedBox(width: Space.x12),
+              Expanded(
+                child: _ChoiceButton(
+                  key: const ValueKey('companion-reask-off'),
+                  label: 'Turn off',
+                  onTap: _busy ? null : () => _run(c.turnOffCoach),
+                ),
+              ),
+            ],
+          ),
+          if (c.problem != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.x8),
+              child: Text(
+                c.problem!,
+                key: const ValueKey('companion-reask-problem'),
+                style: RunSoloType.body15.copyWith(color: t.semDanger),
+              ),
             ),
         ],
       ),
@@ -1295,7 +1457,9 @@ class _CompanionMemoryOfferState extends State<CompanionMemoryOffer> {
           _ConsentFacts(
             moreKey: const ValueKey('companion-memory-detail'),
             sent: kCompanionMemorySent,
-            who: kCompanionMemoryWho,
+            who: widget.controller.coachOnOpenRouter
+                ? kCompanionMemoryWhoOr
+                : kCompanionMemoryWho,
             howLong: kCompanionMemoryHowLong,
             more: [
               Text(
