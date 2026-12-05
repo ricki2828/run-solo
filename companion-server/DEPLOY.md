@@ -143,6 +143,9 @@ touches the socket. Gate: sec-review-225 F1 (fixed), F2 (this unit), F5 (privacy
 variable is unset (it matches the published privacy page); OpenRouter needs `COMPANION_LLM_BACKEND=openrouter` set explicitly.
 **Max is for Ricki's personal use: when the coach has other runners or testers, re-publish the privacy page and app
 consent copy first, then set `COMPANION_LLM_BACKEND=openrouter` with an OpenRouter key.** Web search (`web_search`) is OpenRouter-only and is not offered on claude-cli.
+`COMPANION_COACH_WEB_SEARCH` (default off): **leave it unset.** It turns on `web_search` for runners routed to OpenRouter.
+OpenRouter's zero data retention does not cover the web plugin (https://openrouter.ai/docs/guides/features/zdr), and the
+published privacy page says web search is off. Set it only after Ricki signs a search sentence and the page says so.
 
 Why a sidecar: companion.service cannot run claude (ProtectHome=tmpfs hides the binary and login, MemoryMax=200M, no user
 bus) and must not be loosened. The sidecar holds no companion secret. Socket `~/companion-data/llm/llm.sock` (dir 0700,
