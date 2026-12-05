@@ -72,6 +72,12 @@ void main() {
       kCompanionReaskChanges,
       kCompanionReaskStays,
       kCompanionReaskUntil,
+      kCompanionCheckinsOr,
+      kCompanionReconsentWhoOr,
+      kCompanionCoachSentOr,
+      kCompanionCoachBodyOr,
+      kCompanionWhere,
+      kCompanionConsentWho,
     ]) {
       expect(s, isNot(contains('—')));
     }
@@ -80,6 +86,18 @@ void main() {
     expect(kCompanionCoachWhoOr, isNot(contains('search')));
     expect(kCompanionCoachHowMuch, contains('30 messages a day'));
     expect(kCompanionMemoryWhoOr, isNot(contains('subscription')));
+    // PR3c (copy card b_38588e309b32): the or1 long forms promise zero data
+    // retention and never the old "not promised"; search is said to be off.
+    for (final s in [kCompanionCheckinsOr, kCompanionReconsentWhoOr]) {
+      expect(s, contains('zero data retention'));
+      expect(s, isNot(contains('not promised')));
+      expect(s, isNot(contains('This is not zero')));
+    }
+    expect(kCompanionCoachBodyOr, contains('Web search is currently off'));
+    expect(kCompanionCoachSentOr, contains('daily habit answers'));
+    // D1: the sign-up screen names OpenRouter for everyone.
+    expect(kCompanionWhere, contains('reached through OpenRouter'));
+    expect(kCompanionConsentWho, contains('reached through OpenRouter'));
   });
 
   testWidgets(
@@ -95,10 +113,17 @@ void main() {
       expect(find.text(kCompanionCoachWhoOr), findsOneWidget);
       expect(find.text(kCompanionCoachWho), findsNothing);
       expect(find.text(kCompanionCoachHowMuch), findsOneWidget);
-      expect(
+      // PR3c: C2 Sent and the C1 More text, signed on 5-Dec.
+      expect(find.text(kCompanionCoachSentOr), findsOneWidget);
+      expect(find.text(kCompanionCoachSent), findsNothing);
+      await tester.ensureVisible(
         find.byKey(const ValueKey('companion-coach-detail')),
-        findsNothing,
       );
+      await pumpTimes(tester, 2);
+      await tester.tap(find.byKey(const ValueKey('companion-coach-detail')));
+      await pumpTimes(tester, 4);
+      expect(find.text(kCompanionCoachBodyOr), findsOneWidget);
+      expect(find.text(kCompanionCoachBody), findsNothing);
       expect(await tester.runAsync(ctl.acceptCoach), isTrue);
       expect(lastConsent(), {
         'consent_version': kCompanionCoachConsent,
@@ -113,6 +138,8 @@ void main() {
     serverHolds(2, offer: max1, legacy: true);
     await open(tester);
     expect(find.text(kCompanionCoachWho), findsOneWidget);
+    expect(find.text(kCompanionCoachSent), findsOneWidget);
+    expect(find.text(kCompanionCoachSentOr), findsNothing);
     expect(find.text(kCompanionCoachHowMuch), findsNothing);
     expect(
       find.byKey(const ValueKey('companion-coach-detail')),
@@ -266,4 +293,43 @@ void main() {
     await pumpTimes(tester, 4);
     expect(find.text(kCompanionCoachUpdate), findsOneWidget);
   });
+
+  // PR3c (B1): the check-ins re-ask (server holds 1) uses the or1 words only
+  // when the wording is or1; anything else keeps today's words.
+  Future<void> openReconsentMore(WidgetTester tester) async {
+    await open(tester);
+    expect(find.byKey(const ValueKey('companion-reconsent')), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('companion-reconsent-more')),
+    );
+    await pumpTimes(tester, 2);
+    await tester.tap(find.byKey(const ValueKey('companion-reconsent-more')));
+    await pumpTimes(tester, 4);
+  }
+
+  testWidgets('or1 check-ins re-ask: OpenRouter, zero data retention', (
+    tester,
+  ) async {
+    serverHolds(1, offer: or1);
+    await openReconsentMore(tester);
+    expect(find.text(kCompanionReconsentWhoOr), findsOneWidget);
+    expect(find.text(kCompanionReconsentWho), findsNothing);
+    expect(find.text(kCompanionCheckinsOr), findsOneWidget);
+    expect(find.text(kCompanionCheckins), findsNothing);
+  });
+
+  for (final (name, offer) in [
+    ('max1', max1),
+    ('no coach_offer', null),
+    ('an unknown wording', '{"available":true,"wording":"or2","reask":false}'),
+  ]) {
+    testWidgets('$name check-ins re-ask keeps today\'s words', (tester) async {
+      serverHolds(1, offer: offer, legacy: offer == max1);
+      await openReconsentMore(tester);
+      expect(find.text(kCompanionReconsentWho), findsOneWidget);
+      expect(find.text(kCompanionReconsentWhoOr), findsNothing);
+      expect(find.text(kCompanionCheckins), findsOneWidget);
+      expect(find.text(kCompanionCheckinsOr), findsNothing);
+    });
+  }
 }
