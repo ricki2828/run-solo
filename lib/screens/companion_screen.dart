@@ -839,11 +839,16 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
                         _ConsentFacts(
                           moreKey: const ValueKey('companion-reconsent-more'),
                           sent: kCompanionReconsentSent,
-                          who: kCompanionReconsentWho,
+                          // B1: or1 words only for wording exactly or1.
+                          who: services.companion!.coachOnOpenRouter
+                              ? kCompanionReconsentWhoOr
+                              : kCompanionReconsentWho,
                           howLong: kCompanionReconsentHowLong,
                           more: [
                             Text(
-                              kCompanionCheckins,
+                              services.companion!.coachOnOpenRouter
+                                  ? kCompanionCheckinsOr
+                                  : kCompanionCheckins,
                               style: RunSoloType.body15.copyWith(
                                 color: t.inkPrimary,
                               ),
@@ -1220,22 +1225,24 @@ class _CompanionCoachOfferState extends State<CompanionCoachOffer> {
           const SizedBox(height: Space.x12),
           _ConsentFacts(
             moreKey: const ValueKey('companion-coach-detail'),
-            sent: kCompanionCoachSent,
-            // or1 (OpenRouter): the D5 sheet. Its long form (block c of the
-            // copy card) is not signed off yet, so there is no More on it.
+            // or1 (OpenRouter): the D5 sheet with C1 More and C2 Sent, signed
+            // on 5-Dec (copy card b_38588e309b32).
+            sent: c.coachOnOpenRouter
+                ? kCompanionCoachSentOr
+                : kCompanionCoachSent,
             who: c.coachOnOpenRouter
                 ? kCompanionCoachWhoOr
                 : kCompanionCoachWho,
             howLong: kCompanionCoachHowLong,
             howMuch: c.coachOnOpenRouter ? kCompanionCoachHowMuch : null,
-            more: c.coachOnOpenRouter
-                ? const []
-                : [
-                    Text(
-                      kCompanionCoachBody,
-                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-                    ),
-                  ],
+            more: [
+              Text(
+                c.coachOnOpenRouter
+                    ? kCompanionCoachBodyOr
+                    : kCompanionCoachBody,
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+              ),
+            ],
           ),
           const SizedBox(height: Space.x16),
           Row(
