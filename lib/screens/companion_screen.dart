@@ -131,15 +131,15 @@ const String kCompanionCoachWho =
     'currently off. Your GPS tracks and heart rate recordings stay on your phone.';
 
 /// The OpenRouter coach sheet (wording `or1`, open-mode PR3b). Ricki approved
-/// these words on 5-Dec (decision brief b_e10bff23ccf7, D5, mockup s1). The
-/// max1 constants above stay for the operator on the app owner's plan.
+/// these words on 5-Dec (decision brief b_e10bff23ccf7, D5, mockup s1), less
+/// the web search sentence: search is off for OpenRouter runners until he signs
+/// a sentence saying zero data retention does not cover it (t88 5-Dec, PR3a2).
+/// The max1 constants above stay for the operator on the app owner's plan.
 const String kCompanionCoachWhoOr =
     'OpenRouter, which passes it to Anthropic\'s Claude models hosted by '
     'Google Cloud or Amazon Web Services. Zero data retention: neither keeps '
-    'your messages after replying, and neither trains on them. For questions '
-    'your data cannot answer, the coach can search the web through OpenRouter '
-    'with a short search it writes. Your GPS tracks and heart rate recordings '
-    'stay on your phone.';
+    'your messages after replying, and neither trains on them. Your GPS tracks '
+    'and heart rate recordings stay on your phone.';
 
 const String kCompanionCoachHowMuch =
     'Up to 30 messages a day. If the coach has used its share for the month, '

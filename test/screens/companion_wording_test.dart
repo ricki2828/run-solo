@@ -76,7 +76,8 @@ void main() {
       expect(s, isNot(contains('—')));
     }
     expect(kCompanionCoachWhoOr, contains('Zero data retention'));
-    expect(kCompanionCoachWhoOr, contains('search the web through OpenRouter'));
+    // Web search is off for OpenRouter runners (PR3a2): the sheet must not offer it.
+    expect(kCompanionCoachWhoOr, isNot(contains('search')));
     expect(kCompanionCoachHowMuch, contains('30 messages a day'));
     expect(kCompanionMemoryWhoOr, isNot(contains('subscription')));
   });
