@@ -200,11 +200,13 @@ def refresh_if_due(svc, uid: str, now: datetime) -> bool:
             "reasoning": {"enabled": False}, "max_tokens": 400, "temperature": 0, "usage": {"include": True}}
     data, outcome = None, "error"
     try:
-        r = llm.post(s, svc.http, body, max(25.0, s.llm_timeout_s), TITLE)
+        r = llm.post(s, svc.http, body, max(25.0, s.llm_timeout_s), TITLE, uid=uid)
         if r.status_code == 200:
             data, outcome = r.json(), "ok"
         else:
             outcome = f"http_{r.status_code}"
+    except llm.Refused:
+        outcome = llm.BACKEND_SCOPE
     except llm.Unavailable:
         outcome = llm.UNAVAILABLE
     except httpx.TimeoutException:

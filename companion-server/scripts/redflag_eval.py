@@ -30,7 +30,7 @@ def decide(text: str, http: httpx.Client, key: str, model: str) -> tuple[str, st
     if level == redflag.HARD:
         return "hard", "-", True
     s = SimpleNamespace(llm_backend="openrouter", openrouter_url="https://openrouter.ai/api/v1", openrouter_key=key)
-    data, why = screen.call(s, http, screen.request_body(model, text, 60), 5.0)
+    data, why = screen.call(s, http, screen.request_body(model, text, 60), 5.0, uid=None)
     verdict = screen.parse(data) if data else None
     if verdict is None:
         return level or "none", f"error:{why or 'bad_output'}", level == redflag.SOFT

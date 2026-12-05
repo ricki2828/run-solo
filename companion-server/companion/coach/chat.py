@@ -205,6 +205,11 @@ class CoachChat:
             return "allowlist"
         if u["checkin_consent"] is None or u["checkin_consent"] < self.s.coach_consent_required:
             return "consent"
+        if not llm.cli_allowed(self.s, u["id"]):
+            # claude-cli is Ricki's own Max plan: a consented runner who is not an operator gets no model call of any kind
+            # (chat, briefing, proactive, memory, screen) on it. Checked after consent so only coach-consented runners see
+            # this reason, and the red-flag rail still answers them (open-mode eng-review B1, B2).
+            return llm.BACKEND_SCOPE
         if u["ops_paused"]:
             return "ops_paused"
         if u["paused"]:
@@ -302,11 +307,12 @@ class CoachChat:
 
     def rail(self, user: dict, text: str, now: datetime, where: str = "note") -> str | None:
         """The red-flag check for text that does not go to the coach: a typed run note, Tell Ricki feedback, or free text
-        from a paused coach runner (review of #341, P2-5). Applies to runners past the gate or only paused. -> the safety
+        from a paused coach runner (review of #341, P2-5), or from a consented runner the backend refuses (open-mode B2).
+        Applies to runners past the gate, only paused, or held back by the backend. -> the safety
         reply (the flag and the alert are written), or None. Hard tier only: these paths have no classifier (the webhook
         never calls a model), and soft words in notes ("legs were dead") must not page the operator."""
         kind = redflag.detect(text)
-        if not kind or self.gate_for(user["id"]) not in (None, "paused"):
+        if not kind or self.gate_for(user["id"]) not in (None, "paused", llm.BACKEND_SCOPE):
             return None
         with db.tx(self.s.db_path) as c:
             self._flag(c, user, kind, now)
@@ -671,7 +677,7 @@ class CoachChat:
         if ledger_id is None:
             return "error", why
         body = screen.request_body(self.s.coach_screen_model, job.message, self.s.coach_screen_max_tokens)
-        data, why = screen.call(self.s, self.svc.http, body, self.s.coach_screen_timeout_s)
+        data, why = screen.call(self.s, self.svc.http, body, self.s.coach_screen_timeout_s, uid=job.user_id)
         if data is None:
             self._settle(ledger_id, now, None, why, None)
             return "error", why
@@ -852,7 +858,7 @@ class CoachChat:
                 self._settle(ledger_id, now, None, "deadline", None)
                 res.outcome = "deadline"
                 return res
-            data, why = self._post(self.request_body(messages, final), min(self.s.coach_turn_timeout_s, remaining))
+            data, why = self._post(self.request_body(messages, final), min(self.s.coach_turn_timeout_s, remaining), job.user_id)
             if data is None:
                 self._settle(ledger_id, now, None, why, None)
                 res.outcome = why
@@ -925,7 +931,7 @@ class CoachChat:
         with db.tx(self.s.db_path) as c:
             budget.settle(c, self.s, ledger_id, now, provider=provider, outcome=outcome, fields=fields)
 
-    def _post(self, body: dict, timeout: float) -> tuple[dict | None, str]:
+    def _post(self, body: dict, timeout: float, uid: str | None) -> tuple[dict | None, str]:
         """One call; one retry on 429/5xx while time remains. Never retried on a timeout (the job deadline wins)."""
         last = "error"
         start = time.monotonic()
@@ -934,7 +940,9 @@ class CoachChat:
             if left < 1.0:
                 break
             try:
-                r = llm.post(self.s, self.svc.http, body, left, "Run Supreme coach")
+                r = llm.post(self.s, self.svc.http, body, left, "Run Supreme coach", uid=uid)
+            except llm.Refused:
+                return None, llm.BACKEND_SCOPE   # not an outage: no retry, not counted
             except llm.Unavailable:
                 return None, llm.UNAVAILABLE   # the sidecar is down: "coach unavailable", no retry
             except httpx.TimeoutException:

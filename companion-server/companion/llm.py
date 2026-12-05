@@ -28,6 +28,22 @@ class Unavailable(httpx.TransportError):
     catches httpx.HTTPError still fails closed."""
 
 
+class Refused(Unavailable):
+    """A claude-cli call for anyone who is not an operator (or for no runner at all). Raised before any connect: the sidecar
+    runs on Ricki's own Max plan, which is for his use only (open-mode eng-review 5-Dec, B1). A subclass of Unavailable so a
+    caller that forgets it still fails closed; callers record it as BACKEND_SCOPE, which is never counted as an outage."""
+
+
+BACKEND_SCOPE = "backend_scope"
+
+
+def cli_allowed(s, uid: str | None) -> bool:
+    """May a model call for this runner go out on this backend? Always on OpenRouter; on claude-cli only for an operator."""
+    if getattr(s, "llm_backend", "openrouter") != "claude-cli":
+        return True
+    return bool(uid) and s.is_operator(uid)
+
+
 _lock = threading.Lock()
 _clients: dict[str, httpx.Client] = {}
 _open_until: dict[str, float] = {}
@@ -50,8 +66,12 @@ def reset() -> None:
         _open_until.clear()
 
 
-def post(s, http: httpx.Client, body: dict, timeout: float, title: str) -> httpx.Response:
-    """One call. Raises httpx exceptions like a plain post (TimeoutException, Unavailable, HTTPError)."""
+def post(s, http: httpx.Client, body: dict, timeout: float, title: str, *, uid: str | None) -> httpx.Response:
+    """One call for runner `uid` (None: no runner). Raises httpx exceptions like a plain post (TimeoutException, Unavailable,
+    HTTPError), and Refused, before connecting, for a claude-cli call that is not for an operator. `uid` has no default on
+    purpose: every call site must say who the call is for."""
+    if not cli_allowed(s, uid):
+        raise Refused("claude-cli is for operators only")
     if s.llm_backend != "claude-cli":
         return http.post(f"{s.openrouter_url}/chat/completions", json=body, timeout=timeout,
                          headers={"Authorization": f"Bearer {s.openrouter_key}", "X-Title": title})

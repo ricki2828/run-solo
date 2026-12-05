@@ -613,7 +613,7 @@ class Briefings:
             if not self.s.llm_ready or remaining < 1.0:
                 self.coach._settle(ledger_id, now, None, "no_key" if not self.s.llm_ready else "deadline", None)
                 return None, "no_key" if not self.s.llm_ready else "deadline"
-            data, why = self.coach._post(self.coach.request_body(messages, True), min(self.s.coach_turn_timeout_s, remaining))
+            data, why = self.coach._post(self.coach.request_body(messages, True), min(self.s.coach_turn_timeout_s, remaining), job["uid"])
             if data is None:
                 self.coach._settle(ledger_id, now, None, why, None)
                 return None, why
