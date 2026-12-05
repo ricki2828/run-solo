@@ -446,14 +446,16 @@ class _SheetButton extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return OutlinedButton(
       onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        foregroundColor: t.inkPrimary,
-        side: BorderSide(color: t.lineHair),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
-        ),
-      ),
+      style:
+          ledgerSecondary(t) ??
+          OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            foregroundColor: t.inkPrimary,
+            side: BorderSide(color: t.lineHair),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.button),
+            ),
+          ),
       child: Text(label, style: RunSoloType.body15),
     );
   }

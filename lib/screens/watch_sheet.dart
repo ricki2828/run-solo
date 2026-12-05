@@ -6,6 +6,7 @@ import '../app/services.dart';
 import '../platform/gateway.dart' show Units;
 import '../state/intervals_icu.dart';
 import '../state/watch_guide.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/value_stepper.dart';
@@ -168,14 +169,16 @@ class _WatchSheetState extends State<WatchSheet> {
     Widget button(String key, String label, DateTime day) => OutlinedButton(
       key: ValueKey(key),
       onPressed: _busy || !canPush ? null : () => _push(day),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        foregroundColor: t.inkPrimary,
-        side: BorderSide(color: t.lineHair),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
-        ),
-      ),
+      style:
+          ledgerSecondary(t) ??
+          OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            foregroundColor: t.inkPrimary,
+            side: BorderSide(color: t.lineHair),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.button),
+            ),
+          ),
       child: Text(label, style: RunSoloType.body15),
     );
     return [
@@ -293,14 +296,16 @@ class _WatchSheetState extends State<WatchSheet> {
             OutlinedButton(
               key: const ValueKey('watch-share'),
               onPressed: _busy ? null : _share,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 48),
-                foregroundColor: t.inkPrimary,
-                side: BorderSide(color: t.lineHair),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(Radii.button),
-                ),
-              ),
+              style:
+                  ledgerSecondary(t) ??
+                  OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: t.inkPrimary,
+                    side: BorderSide(color: t.lineHair),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Radii.button),
+                    ),
+                  ),
               child: Text(
                 isWorkout ? 'Share workout file' : 'Share course file',
                 style: RunSoloType.body15,
