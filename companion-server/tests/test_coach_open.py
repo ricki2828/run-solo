@@ -280,25 +280,88 @@ def test_a_full_test_turns_a_stranger_away_with_a_friendly_reply_and_one_alert_a
         assert len(alerts(c, "testfull:%")) == 1             # one alert a day
 
 
-def test_the_privacy_page_says_what_the_coach_consent_sheet_says():
-    """One source: the sheet's text is `kCompanionCoachBody` in the app. Every sentence of it must be on the privacy page."""
+def _page_text(root: str) -> str:
     import os
     import re
+    html = open(os.path.join(root, "docs", "privacy", "index.html")).read()
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+
+
+def _dart_const(dart: str, name: str) -> str:
+    import re
+    m = re.search(r"const String " + name + r" =((?:\s*'(?:[^'\\]|\\.)*')+);", dart)
+    assert m, f"{name} not found"
+    return "".join(re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(1))).replace("\\'", "'")
+
+
+def _app_source():
+    import os
     root = os.path.join(os.path.dirname(__file__), "..", "..")
     path = os.path.join(root, "lib", "screens", "companion_screen.dart")
     if not os.path.exists(path) and not os.environ.get("CI"):   # the host deploy copy has no app tree; CI always does
         pytest.skip("app source not present (server-only deploy copy)")
-    dart = open(path).read()
-    m = re.search(r"const String kCompanionCoachBody =((?:\s*'[^']*')+);", dart)
-    assert m, "kCompanionCoachBody not found"
-    body = "".join(re.findall(r"'([^']*)'", m.group(1)))
-    html = open(os.path.join(root, "docs", "privacy", "index.html")).read()
-    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-    sentences = [x.strip() + "." for x in body.split(". ") if x.strip()]
-    sentences = [x if x.endswith("..") is False else x[:-1] for x in sentences]
+    return root, open(path).read()
+
+
+def _sentences(body: str) -> list[str]:
+    return [x.strip() + ("" if x.strip().endswith(".") else ".") for x in body.split(". ") if x.strip()]
+
+
+def _assert_every_sentence_on_the_page(body: str, page: str, elsewhere: dict[str, list[str]]):
+    """Exact, case included. A sheet sentence is either on the page word for word, or listed in `elsewhere` with the
+    exact page text that carries each of its facts (the page and the sheet were signed as separate texts). An entry in
+    `elsewhere` that the sheet no longer has fails too, so the map cannot go stale."""
+    sentences = _sentences(body)
     assert len(sentences) >= 5
     for sentence in sentences:
-        assert sentence in text, sentence
+        if sentence in elsewhere:
+            assert sentence not in page, f"now on the page word for word, drop it from the map: {sentence}"
+            for carried in elsewhere[sentence]:
+                assert carried in page, carried
+        else:
+            assert sentence in page, sentence
+    assert set(elsewhere) <= set(sentences), set(elsewhere) - set(sentences)
+
+
+def test_the_privacy_page_says_what_the_coach_consent_sheet_says():
+    """One source: the owner's (max1) sheet text is `kCompanionCoachBody` in the app. Every sentence is on the privacy
+    page; the page names who the non-ZDR setup is for (copy card b_38588e309b32, A1)."""
+    root, dart = _app_source()
+    _assert_every_sentence_on_the_page(_dart_const(dart, "kCompanionCoachBody"), _page_text(root), {
+        "This is not a zero-data-retention setup.": [
+            "For the app owner (Ricki) only, the coach's model calls run on his personal Claude subscription and go to "
+            "Anthropic directly.",
+            "For him, this is not a zero-data-retention setup."],
+    })
+
+
+def test_the_privacy_page_says_what_the_openrouter_coach_sheet_says():
+    """Open-mode PR3c (copy card b_38588e309b32, C1/C2): the or1 sheet's More and What's sent, every sentence, on the
+    page."""
+    root, dart = _app_source()
+    page = _page_text(root)
+    habits = ("your daily habit answers (food, sleep and alcohol, from the last 28 days, if the fitness overlay is on), "
+              "your coach memory notes,")
+    route = ("For every runner except the app owner they go through OpenRouter, which passes them to Anthropic's "
+             "Claude models hosted by Google Cloud or Amazon Web Services.")
+    listed = ("To reply, your run summaries, check-in and background answers, run notes, health flags, first name and "
+              "what you type go to Claude models made by Anthropic.")
+    _assert_every_sentence_on_the_page(_dart_const(dart, "kCompanionCoachBodyOr"), page, {
+        "To reply, your run summaries, check-in and background answers, run notes, health flags, your daily habit "
+        "answers (if the fitness overlay is on), your coach memory notes, first name and what you type go to "
+        "OpenRouter, which passes them to Anthropic's Claude models hosted by Google Cloud or Amazon Web Services.":
+            [listed, route, habits],
+        "Turn the coach off in Settings, Companion, and your chats and coach memory are deleted (coach memory also "
+        "leaves our backups within 14 days).": [
+            "Turn the coach off in Settings, Companion, and your chats and coach memory are deleted.",
+            "Coach memory is included in the nightly backup, so it is gone from the live server immediately and from "
+            "every backup within 14 days;"],
+    })
+    assert _dart_const(dart, "kCompanionCoachSentOr") == (
+        "Your run summaries, check-in and background answers, run notes, health flags, your daily habit answers if "
+        "the fitness overlay is on, first name and what you type.")
+    for carried in (listed, habits):
+        assert carried in page, carried
 
 
 # ------------------------------------------------------------------------------------------------- coach_available and the shared ceiling

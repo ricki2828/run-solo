@@ -74,7 +74,8 @@ const String kCompanionSent =
 
 const String kCompanionWhere =
     'To our server, which keeps it to write your notes. A writing service '
-    '(Anthropic\'s Claude) turns the numbers into a few words. '
+    '(Anthropic\'s Claude, reached through OpenRouter) turns the numbers '
+    'into a few words. '
     'Notes reach you through Telegram. When WhatsApp arrives, Meta '
     'keeps WhatsApp messages for up to 30 days.';
 
@@ -94,8 +95,8 @@ const String kCompanionConsentSent =
     'still be recognised. Never your GPS points or the street.';
 
 const String kCompanionConsentWho =
-    'Our server, a writing service (Anthropic\'s Claude), and '
-    'Telegram, which delivers your notes.';
+    'Our server, a writing service (Anthropic\'s Claude, reached through '
+    'OpenRouter), and Telegram, which delivers your notes.';
 
 const String kCompanionConsentHowLong =
     'Check-in answers 14 days, then deleted. Run data until you '
@@ -161,6 +162,51 @@ const String kCompanionMemoryWho =
     'you. You can see every note by sending /\u2060memory in '
     'Telegram. Your GPS tracks and heart rate recordings stay on '
     'your phone.';
+
+/// Open-mode PR3c: the or1 (OpenRouter) strings Ricki approved on 5-Dec (copy
+/// card b_38588e309b32: B1, C1, C2). Shown only when coach_offer.wording is
+/// or1; the max1 strings above stay for the app owner.
+const String kCompanionCheckinsOr =
+    'The companion can check in with buttons and nothing typed: how your '
+    'body feels the evening before a planned session, going or skipping on '
+    'the morning (with why, if you skip), what was behind an easy run that '
+    'came out slower and harder than usual, and on Sunday how many runs you '
+    'want next week. If you skip, the session moves to a later day. Sore '
+    'and ill are health information; the companion uses them only to go '
+    'lighter. Without the coach chat they never leave our server. If you '
+    'turn on the coach chat, the coach reads your check-in answers and run '
+    'notes from the last 14 days to reply, so they go to OpenRouter and '
+    'Anthropic\'s Claude models hosted by Google Cloud or Amazon Web '
+    'Services, with zero data retention. No weather service ever sees them. '
+    'Answers are kept 14 days, then deleted, and they are left out of '
+    'backups. They show below under Check-ins, and Delete everything '
+    'removes them at once. Home asks our server for your next session and '
+    'the coach\'s latest note; the reply says whether a session moved and '
+    'nothing else about your answers.';
+
+const String kCompanionReconsentWhoOr =
+    'Our server. With the coach chat on, also OpenRouter and Anthropic\'s '
+    'Claude models hosted by Google Cloud or Amazon Web Services, with zero '
+    'data retention, which read the last 14 days. No weather service sees '
+    'them.';
+
+const String kCompanionCoachSentOr =
+    'Your run summaries, check-in and background answers, run notes, health '
+    'flags, your daily habit answers if the fitness overlay is on, first '
+    'name and what you type.';
+
+const String kCompanionCoachBodyOr =
+    'To reply, your run summaries, check-in and background answers, run '
+    'notes, health flags, your daily habit answers (if the fitness overlay '
+    'is on), your coach memory notes, first name and what you type go to '
+    'OpenRouter, which passes them to Anthropic\'s Claude models hosted by '
+    'Google Cloud or Amazon Web Services. Zero data retention: neither '
+    'keeps your messages after replying, and neither trains on them. Web '
+    'search is currently off: the coach cannot search the web. Your GPS '
+    'tracks and heart rate recordings stay on your phone. Chats are kept '
+    'for 30 days. Turn the coach off in Settings, Companion, and your chats '
+    'and coach memory are deleted (coach memory also leaves our backups '
+    'within 14 days).';
 
 /// The OpenRouter memory sheet's Who sees it (wording `or1`, D5 mockup s2).
 const String kCompanionMemoryWhoOr =
@@ -523,7 +569,13 @@ class _CompanionConsentViewState extends State<CompanionConsentView> {
             const _Heading('What leaves your phone'),
             body(kCompanionSent),
             const _Heading('Check-ins'),
-            body(kCompanionCheckins),
+            // B1 words at sign-up (t88, 5-Dec): enrolment opens only with the
+            // flip and only other runners sign up; the owner keeps his.
+            body(
+              widget.controller.coachWording == 'max1'
+                  ? kCompanionCheckins
+                  : kCompanionCheckinsOr,
+            ),
             const _Heading('Where it goes'),
             body(kCompanionWhere),
             const _Heading('How to delete it'),
@@ -793,11 +845,16 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
                         _ConsentFacts(
                           moreKey: const ValueKey('companion-reconsent-more'),
                           sent: kCompanionReconsentSent,
-                          who: kCompanionReconsentWho,
+                          // B1: or1 words only for wording exactly or1.
+                          who: services.companion!.coachOnOpenRouter
+                              ? kCompanionReconsentWhoOr
+                              : kCompanionReconsentWho,
                           howLong: kCompanionReconsentHowLong,
                           more: [
                             Text(
-                              kCompanionCheckins,
+                              services.companion!.coachOnOpenRouter
+                                  ? kCompanionCheckinsOr
+                                  : kCompanionCheckins,
                               style: RunSoloType.body15.copyWith(
                                 color: t.inkPrimary,
                               ),
@@ -1174,22 +1231,24 @@ class _CompanionCoachOfferState extends State<CompanionCoachOffer> {
           const SizedBox(height: Space.x12),
           _ConsentFacts(
             moreKey: const ValueKey('companion-coach-detail'),
-            sent: kCompanionCoachSent,
-            // or1 (OpenRouter): the D5 sheet. Its long form (block c of the
-            // copy card) is not signed off yet, so there is no More on it.
+            // or1 (OpenRouter): the D5 sheet with C1 More and C2 Sent, signed
+            // on 5-Dec (copy card b_38588e309b32).
+            sent: c.coachOnOpenRouter
+                ? kCompanionCoachSentOr
+                : kCompanionCoachSent,
             who: c.coachOnOpenRouter
                 ? kCompanionCoachWhoOr
                 : kCompanionCoachWho,
             howLong: kCompanionCoachHowLong,
             howMuch: c.coachOnOpenRouter ? kCompanionCoachHowMuch : null,
-            more: c.coachOnOpenRouter
-                ? const []
-                : [
-                    Text(
-                      kCompanionCoachBody,
-                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-                    ),
-                  ],
+            more: [
+              Text(
+                c.coachOnOpenRouter
+                    ? kCompanionCoachBodyOr
+                    : kCompanionCoachBody,
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+              ),
+            ],
           ),
           const SizedBox(height: Space.x16),
           Row(
