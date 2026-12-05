@@ -15,6 +15,7 @@ from companion import db
 from companion import overlay as overlay_mod
 from companion.app import create_app
 from conftest import OWNER, auth, enrol, make_settings
+from test_overlay import enrol_app
 
 NOW = datetime(2026, 3, 13, 2, 0, tzinfo=timezone.utc)   # Friday 10:00 in Singapore; that week's Monday is 9 March
 ZONE = "Asia/Singapore"
@@ -61,7 +62,7 @@ def test_runs_done_this_week_are_done_slots_on_their_local_day(oc):
     done = {s["date"]: s for s in wk["slots"] if s["state"] == "done"}
     assert sorted(done) == ["2026-03-09", "2026-03-11"]
     assert done["2026-03-11"]["kind"] == "run" and done["2026-03-11"]["title"] == "Intervals"
-    assert done["2026-03-11"]["size"] == "6.2 km"
+    assert done["2026-03-11"]["size"] == "6 km"
     assert not [s for s in wk["slots"] if s["date"] in ("2026-03-08", "2026-03-10")]
     if os.environ.get("REGEN_FIXTURES"):
         with open(FIX, "w") as f:
@@ -70,7 +71,7 @@ def test_runs_done_this_week_are_done_slots_on_their_local_day(oc):
         assert wk == json.load(f)
 
 
-def test_two_runs_on_one_day_are_one_slot_and_no_planned_slot_shares_a_done_day(oc):
+def test_two_runs_on_one_day_are_one_slot(oc):
     for i, start in enumerate(("2026-02-16T01:00:00Z", "2026-02-19T01:00:00Z", "2026-02-23T01:00:00Z",
                                "2026-02-26T01:00:00Z", "2026-03-02T01:00:00Z", "2026-03-05T01:00:00Z")):
         add_run(oc, f"habit{i}", start)                          # a Mon/Thu habit, so the default week plans ahead
@@ -79,5 +80,20 @@ def test_two_runs_on_one_day_are_one_slot_and_no_planned_slot_shares_a_done_day(
     wk = week(oc)
     today = [s for s in wk["slots"] if s["date"] == "2026-03-13"]
     assert len(today) == 1 and today[0]["state"] == "done" and today[0]["title"] == "Easy run +1"
-    assert today[0]["size"] == "8.0 km"
+    assert today[0]["size"] == "8 km"
     assert len({s["slot_id"] for s in wk["slots"]}) == len(wk["slots"])
+
+
+def test_a_hub_reading_runs_plan_gets_no_second_dot_on_a_planned_day(oc):
+    assert oc.put("/v1/overlay", headers=auth(oc.token)).status_code == 200
+    plan = [{"slot_id": "w1", "date": "2026-03-11", "kind": "run", "title": "Intervals", "state": "done"}]
+    r = oc.put("/v1/overlay/week-plan", json={"monday": "2026-03-09", "slots": plan}, headers=auth(oc.token))
+    assert r.status_code == 200, r.text
+    add_run(oc, "monday", "2026-03-08T17:30:00Z")                        # local Monday, not in Run's plan
+    add_run(oc, "wednesday", "2026-03-11T09:00:00Z", typ="interval")     # the planned Wednesday
+    gym = enrol_app(oc, "gym")
+    wk = oc.get("/v1/overlay?with=others", headers=auth(gym)).json()["week"]
+    assert wk["source"] == "default"
+    wed = [s for s in wk["slots"] if s["date"] == "2026-03-11"]
+    assert [s["slot_id"] for s in wed] == ["run:w1"]
+    assert [s["state"] for s in wk["slots"] if s["date"] == "2026-03-09"] == ["done"]

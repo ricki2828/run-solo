@@ -7,7 +7,7 @@
    "date": "2026-03-09",
    "kind": "run",
    "title": "Easy run",
-   "size": "5.0 km",
+   "size": "5 km",
    "state": "done",
    "source": "default"
   },
@@ -16,7 +16,7 @@
    "date": "2026-03-11",
    "kind": "run",
    "title": "Intervals",
-   "size": "6.2 km",
+   "size": "6 km",
    "state": "done",
    "source": "default"
   }

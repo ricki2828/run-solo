@@ -250,10 +250,10 @@ def _done_run_slots(hist: list[dict], zone_id: str | None, monday: date, today: 
         runs = days[day]
         main = max(runs, key=lambda r: r.get("duration_s") or 0)
         title = main.get("session_name") or _RUN_WORD.get(main.get("type"), "Run")
-        km = sum(r.get("distance_m") or 0 for r in runs) / 1000
+        km = round(sum(r.get("distance_m") or 0 for r in runs) / 1000)   # whole km, as the planned default slots
         out.append({"slot_id": f"r{day:%Y%m%d}", "date": day.isoformat(), "kind": "run",
                     "title": title if len(runs) == 1 else f"{title} +{len(runs) - 1}",
-                    "size": f"{km:.1f} km" if km else "", "state": "done", "source": "default"})
+                    "size": f"{km} km" if km else "", "state": "done", "source": "default"})
     return out
 
 
@@ -479,7 +479,9 @@ class Overlay:
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         # the default week is only the sessions still to come: the runs already done this week are its done slots
-        slots = _done_run_slots(hist, zone_id, monday, today)
+        # a day another app's run slot already covers (`with=others`) gets no second dot
+        planned_run_days = {s["date"] for s in rows if s["kind"] == "run"}
+        slots = [s for s in _done_run_slots(hist, zone_id, monday, today) if s["date"] not in planned_run_days]
         done_days = {s["date"] for s in slots}
         for x in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now):
             if x.day > monday + timedelta(days=6):
