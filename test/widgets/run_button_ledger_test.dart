@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/chrome.dart';
@@ -38,6 +39,21 @@ void main() {
       expect(off.side!.resolve({})!.width, 2);
     });
   }
+
+  testWidgets('a disabled label on Ledger reads at 4.5:1 or better', (
+    tester,
+  ) async {
+    final s = await styleOf(
+      tester,
+      const RunButton.secondary(label: 'Details', onPressed: null),
+      ledger: true,
+    );
+    final ink = s.foregroundColor!.resolve({WidgetState.disabled})!;
+    expect(ink, isNot(Ledger.text));
+    for (final ground in [Ledger.card, Ledger.card2]) {
+      expect(contrastRatio(ink, ground), greaterThanOrEqualTo(4.5));
+    }
+  });
 
   testWidgets('a disabled secondary on Ledger drops its fill', (tester) async {
     final s = await styleOf(

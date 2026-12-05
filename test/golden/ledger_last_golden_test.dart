@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/intervals_connect_sheet.dart';
+import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/screens/recovery_dialog.dart';
 import 'package:run_solo/state/intervals_icu.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
@@ -54,6 +55,7 @@ void main() {
     await pumpTimes(tester, 8);
     expect(fake.state, RecorderState.recording);
     expect(fake.orphans, isEmpty);
+    expect(find.byType(RecordingScreen), findsOneWidget);
   });
 
   testWidgets('Intervals.icu sheet', (tester) async {
