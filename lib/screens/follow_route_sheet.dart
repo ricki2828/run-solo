@@ -208,6 +208,7 @@ class _FollowRouteSheetState extends State<FollowRouteSheet> {
           LedgerDialogButton(
             key: const ValueKey('route-delete-confirm'),
             label: 'DELETE',
+            destructive: true,
             onPressed: () => Navigator.of(ctx).pop(true),
           ),
         ],

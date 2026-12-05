@@ -50,7 +50,7 @@ Future<void> golden(WidgetTester tester, String name) async {
 }
 
 /// Settle the open dialog, check it is the shared one, and shoot it.
-Future<void> shoot(WidgetTester tester, String name) async {
+Future<void> shoot(WidgetTester tester, String name, {String? destroys}) async {
   await pumpTimes(tester, 4);
   await settleAnimations(tester);
   expect(find.byType(LedgerDialog), findsOneWidget);
@@ -62,11 +62,18 @@ Future<void> shoot(WidgetTester tester, String name) async {
     ),
   );
   expect(buttons, isNotEmpty);
+  final danger = Theme.of(tester.element(find.byType(TextButton).last))
+      .extension<RunSoloTokens>()!
+      .semDanger;
+  final inDanger = <String>[];
   for (final b in buttons) {
     expect(b.style!.backgroundColor!.resolve({}), Ledger.card2);
     final word = (b.child! as Text).data!;
     expect(word, word.toUpperCase());
+    if (b.style!.foregroundColor!.resolve({}) == danger) inDanger.add(word);
   }
+  // The destructive choice, and only it, takes the danger colour.
+  expect(inDanger, [?destroys]);
   final dialog = tester.widget<LedgerDialog>(find.byType(LedgerDialog));
   // Within the dialog: a screen button may carry the same words.
   expect(
@@ -111,7 +118,7 @@ void main() {
   testWidgets('offline maps: delete dialog', (tester) async {
     await openMaps(tester);
     await press(tester, find.byKey(const ValueKey('delete-milos')));
-    await shoot(tester, 'offline_maps_delete_dialog');
+    await shoot(tester, 'offline_maps_delete_dialog', destroys: 'DELETE');
   });
 
   testWidgets('offline maps: map data dialog', (tester) async {
@@ -137,7 +144,11 @@ void main() {
     const key = ValueKey('companion-overlay-switch');
     await scrollTo(tester, find.byKey(key));
     await press(tester, find.byKey(key));
-    await shoot(tester, 'companion_overlay_off_dialog');
+    await shoot(
+      tester,
+      'companion_overlay_off_dialog',
+      destroys: 'DELETE AND SWITCH OFF',
+    );
   });
 
   testWidgets('plan: end this plan', (tester) async {
@@ -150,7 +161,7 @@ void main() {
     final end = find.byKey(const ValueKey('plan-end'));
     await tester.scrollUntilVisible(end, 300);
     await press(tester, end);
-    await shoot(tester, 'plan_end_dialog');
+    await shoot(tester, 'plan_end_dialog', destroys: 'END PLAN');
   });
 
   testWidgets('follow route: delete a route', (tester) async {
@@ -158,7 +169,7 @@ void main() {
     await press(tester, find.byKey(const ValueKey('follow-route-row')));
     await settleAnimations(tester);
     await press(tester, find.byKey(const ValueKey('route-delete-route-1')));
-    await shoot(tester, 'route_delete_dialog');
+    await shoot(tester, 'route_delete_dialog', destroys: 'DELETE');
   });
 
   testWidgets('intervals: rename a session', (tester) async {

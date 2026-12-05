@@ -407,6 +407,7 @@ class _PlanBody extends StatelessWidget {
           LedgerDialogButton(
             key: const ValueKey('plan-end-confirm'),
             label: 'End plan',
+            destructive: true,
             onPressed: () => Navigator.of(context).pop(true),
           ),
         ],

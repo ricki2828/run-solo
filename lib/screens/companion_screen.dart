@@ -674,6 +674,7 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
             LedgerDialogButton(
               key: const ValueKey('companion-overlay-off-confirm'),
               label: 'Delete and switch off',
+              destructive: true,
               onPressed: () => Navigator.of(ctx).pop(true),
             ),
           ],
