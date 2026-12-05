@@ -68,7 +68,14 @@ Future<void> shoot(WidgetTester tester, String name) async {
     expect(word, word.toUpperCase());
   }
   final dialog = tester.widget<LedgerDialog>(find.byType(LedgerDialog));
-  expect(find.text(ledgerDialogTitle(dialog.title)), findsOneWidget);
+  // Within the dialog: a screen button may carry the same words.
+  expect(
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text(ledgerDialogTitle(dialog.title)),
+    ),
+    findsOneWidget,
+  );
   await golden(tester, '${name}_360x640');
 }
 
