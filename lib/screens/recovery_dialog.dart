@@ -126,15 +126,20 @@ class RecoveryDialog extends StatelessWidget {
     }
     Widget textButton(String label, RecoveryChoice choice) => SizedBox(
       height: 56,
+      // The Ledger tertiary look: a filled step in the display face.
       child: TextButton(
-        onPressed: () => Navigator.of(context).pop(choice),
-        child: Text(
-          label,
-          style: RunSoloType.label13.copyWith(
-            color: t.inkPrimary,
-            fontSize: 15,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(96, 56),
+          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+          backgroundColor: Ledger.card2,
+          foregroundColor: t.inkPrimary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.button),
           ),
+          textStyle: RunSoloType.heading19,
         ),
+        onPressed: () => Navigator.of(context).pop(choice),
+        child: Text(label),
       ),
     );
     Widget filled(String label, RecoveryChoice choice) => SizedBox(
