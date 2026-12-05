@@ -65,10 +65,12 @@ def parse(data: Any) -> dict[str, bool] | None:
     return {k: obj[k] for k in KEYS}
 
 
-def call(s, http: httpx.Client, body: dict, timeout: float) -> tuple[dict | None, str]:
+def call(s, http: httpx.Client, body: dict, timeout: float, *, uid: str | None) -> tuple[dict | None, str]:
     """One call, no retry (the short budget is the point). `s`: the Settings (backend, url, key). -> (json, "") or (None, why)."""
     try:
-        r = llm.post(s, http, body, timeout, "Run Supreme coach screen")
+        r = llm.post(s, http, body, timeout, "Run Supreme coach screen", uid=uid)
+    except llm.Refused:
+        return None, llm.BACKEND_SCOPE
     except llm.Unavailable:
         return None, llm.UNAVAILABLE
     except httpx.TimeoutException:

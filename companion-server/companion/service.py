@@ -21,7 +21,7 @@ import httpx
 from pydantic_core import PydanticCustomError
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator, model_validator
 
-from . import db
+from . import db, llm
 from .channels import ChannelError, Inbound, OutCard, TelegramChannel, WhatsAppChannel, feel_template_eligible
 from .checkin_service import SKIP_WHY, CheckinMixin
 from .measure import MeasureMixin
@@ -72,6 +72,9 @@ RETENTION_ROUTE_DAYS = 30
 AREA_USABLE_DAYS = 7  # a forecast is never asked for a place older than this
 
 NOT_OPEN = "Run Supreme's companion isn't open yet. We'll let you know when it is."
+# A runner who agreed to the coach in the app while it is not open to them (claude-cli, non-operator: open-mode eng-review B1).
+COACH_NOT_OPEN = ("The coach chat isn't open to you yet. Nothing you type goes to it until it opens. "
+                  "Your run cards and check-ins carry on.")
 # Open enrolment is capped (Settings.max_users). The refusal names exactly what is kept (docs/privacy, 2b).
 TEST_FULL = ("The Run Supreme coach test is full right now, so I can't connect you. The app works without me. "
              "I haven't kept your chat or your name: the only record is a tally of how many people asked today.")
@@ -481,7 +484,8 @@ class Service(CheckinMixin, MeasureMixin):
     def coach_available_for(self, u: dict) -> bool:
         """Can this runner have a coach at all? The coach is on, and open mode is on or the runner is on the chat allowlist. The
         app offers the coach and memory sheets only when this is true, so nobody agrees to a service that is not there."""
-        return bool(self.coach.enabled and (self.s.coach_open or self.coach.allowlisted(u)))
+        return bool(self.coach.enabled and (self.s.coach_open or self.coach.allowlisted(u))
+                    and llm.cli_allowed(self.s, u.get("id")))   # never offer a coach the backend would refuse (claude-cli)
 
     def purge_health_when_off(self) -> int:
         """Health notes (facts that mention injury, pain or illness, and the chat summary that may hold them) go for every runner whose
@@ -763,9 +767,13 @@ class Service(CheckinMixin, MeasureMixin):
             # for a runner past its gate: COMPANION_COACH_CHAT, the allowlist and consent v3 (coach eng-review B1).
             reply = self._feedback_reply(user, inb.text, now) or self._note_reply(user, inb.text, now, noted) or UNKNOWN
             event = {FEEDBACK_SAVED: "feedback", NOTE_SAVED: "note"}.get(reply, "text")
-            if reply == UNKNOWN and user and self.coach.enabled and self.coach.gate_for(user["id"]) == "paused":
+            gate = self.coach.gate_for(user["id"]) if reply == UNKNOWN and user and self.coach.enabled else None
+            if gate == "paused":
                 # a paused coach runner: the red-flag rail still answers (no model); otherwise how to turn it back on
                 reply = self.coach.rail(user, cv_notes.clean(inb.text), now, "paused chat") or COACH_PAUSED
+            elif gate == llm.BACKEND_SCOPE:
+                # agreed to the coach, but it is not open to them on this backend: the red-flag rail still answers (open-mode B2)
+                reply = self.coach.rail(user, cv_notes.clean(inb.text), now, "coach not open") or COACH_NOT_OPEN
             elif reply in (NOTE_SAVED, FEEDBACK_SAVED) and user and self.coach.enabled:
                 # a red flag in a typed note or in Tell Ricki feedback gets the safety reply too (the text is still saved)
                 reply = self.coach.rail(user, cv_notes.clean(inb.text), now, "note" if reply == NOTE_SAVED else "feedback") or reply

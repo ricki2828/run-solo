@@ -220,15 +220,10 @@ class Writer:
                              (user_id, start)).fetchone()[0]
 
     def _cli_scope(self, user_id: str, u) -> bool:
-        """claude-cli runs on Ricki's personal Max plan (not zero data retention): only the coach allowlist and the operators
-        get model-written cards on it; every other runner gets the template (review P1-1, 23-Nov)."""
-        if self.s.is_operator(user_id):
-            return True
-        keys = {user_id}
-        if u is not None:
-            keys |= {f"T{u['tester_no']}"} if u["tester_no"] else set()
-            keys |= {f"{u['channel']}:{u['chat_ref']}"} if u["chat_ref"] else set()
-        return bool(keys & set(self.s.coach_allowlist))
+        """claude-cli runs on Ricki's personal Max plan (his own use only, not zero data retention): only operators get
+        model-written cards on it; every other runner, allowlisted testers included, gets the template (review P1-1, 23-Nov;
+        open-mode eng-review B1, 5-Dec). llm.post refuses the rest anyway; this keeps them off the call path."""
+        return llm.cli_allowed(self.s, user_id)
 
     def _blocked(self, user_id: str | None) -> str | None:
         """Why this runner gets no model call: operator-paused (costs nothing), outside the claude-cli scope, or over their
@@ -368,7 +363,7 @@ class Writer:
         last = "error"
         for attempt in (0, 1):
             try:
-                r = llm.post(self.s, self.http, body, self.s.llm_timeout_s, "Run Supreme companion")
+                r = llm.post(self.s, self.http, body, self.s.llm_timeout_s, "Run Supreme companion", uid=user_id)
                 if r.status_code == 429 or r.status_code >= 500:
                     last = f"http_{r.status_code}"
                     continue
@@ -376,6 +371,9 @@ class Writer:
                     self._log(self.s.model, None, 0.0, f"http_{r.status_code}", user_id)
                     return None, f"http_{r.status_code}"
                 return r.json(), ""  # may be any JSON shape; _accept checks it
+            except llm.Refused:
+                last = llm.BACKEND_SCOPE   # not an outage: never retried, never counted
+                break
             except llm.Unavailable:
                 last = llm.UNAVAILABLE   # the sidecar is down: no retry (its breaker is open anyway)
                 break

@@ -286,7 +286,7 @@ def cli_settings(tmp_path, sock, **over) -> Settings:
 def test_the_card_writer_goes_through_the_sidecar(tmp_path, server):
     from companion.facts import Fact, FactsResult
     sock = server(fake_claude(tmp_path, structured={"headline": "Run in the bank", "body": "5.0 km at 5:40 /km."}))
-    s = cli_settings(tmp_path, sock, coach_allowlist=frozenset({"u_ricki"}))
+    s = cli_settings(tmp_path, sock, coach_operators=frozenset({"u_ricki"}))
     db.init(s.db_path)
     w = Writer(s, httpx.Client())
     out = w.write(FactsResult((Fact("distance", "5.0 km"), Fact("pace", "5:40 /km")), None, "steady", False, "ok"), {},
@@ -298,7 +298,7 @@ def test_the_card_writer_goes_through_the_sidecar(tmp_path, server):
 
 def test_socket_down_is_llm_unavailable_with_a_breaker_and_no_retry(tmp_path, monkeypatch):
     llm.reset()
-    s = cli_settings(tmp_path, str(tmp_path / "nope" / "llm.sock"))
+    s = cli_settings(tmp_path, str(tmp_path / "nope" / "llm.sock"), coach_operators=frozenset({"u_ricki"}))
     attempts = []
     real = llm._client
 
@@ -307,13 +307,13 @@ def test_socket_down_is_llm_unavailable_with_a_breaker_and_no_retry(tmp_path, mo
         return real(sock)
     monkeypatch.setattr(llm, "_client", spy)
     with pytest.raises(llm.Unavailable):
-        llm.post(s, httpx.Client(), body(), 5, "t")
+        llm.post(s, httpx.Client(), body(), 5, "t", uid="u_ricki")
     with pytest.raises(llm.Unavailable):
-        llm.post(s, httpx.Client(), body(), 5, "t")   # breaker open: no second connect
+        llm.post(s, httpx.Client(), body(), 5, "t", uid="u_ricki")   # breaker open: no second connect
     assert len(attempts) == 1
     from companion.coach import screen
     llm.reset()
-    assert screen.call(s, httpx.Client(), body(), 5) == (None, "llm_unavailable")
+    assert screen.call(s, httpx.Client(), body(), 5, uid="u_ricki") == (None, "llm_unavailable")
     llm.reset()
 
 
@@ -426,11 +426,14 @@ def test_runner_text_cannot_forge_transcript_turns():
     assert p.prompt.count("<tool_result") == 0 and p.prompt.count("</conversation>") == 1 and "\u2039/user\u203a" in p.prompt
 
 
-def test_on_claude_cli_only_the_allowlist_and_operators_get_model_cards(tmp_path):
-    s = cli_settings(tmp_path, "/nonexistent.sock", coach_allowlist=frozenset({"u_ricki"}), coach_operators=frozenset())
+def test_on_claude_cli_only_operators_get_model_cards_not_the_allowlist(tmp_path):
+    # Was "the allowlist and operators" (23-Nov). Open-mode eng-review B1 (5-Dec): Max is Ricki's own; allowlisted testers
+    # who are not operators now get the template on claude-cli.
+    s = cli_settings(tmp_path, "/nonexistent.sock", coach_allowlist=frozenset({"u_tester"}), coach_operators=frozenset({"u_ricki"}))
     db.init(s.db_path)
     w = Writer(s, httpx.Client())
     assert w._blocked("u_other") == "backend_scope" and w._blocked(None) == "backend_scope"
+    assert w._blocked("u_tester") == "backend_scope"
     assert w._blocked("u_ricki") is None
     assert Writer(make_settings(tmp_path), httpx.Client())._blocked("u_other") is None   # openrouter: unchanged
 
