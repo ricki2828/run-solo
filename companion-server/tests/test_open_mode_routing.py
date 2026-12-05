@@ -240,3 +240,20 @@ def test_ops_status_says_where_non_operators_go(tmp_path):
         db.init(s.db_path)
         line = next(x for x in ops.status(s) if x.startswith("llm_backend="))
         assert f"llm_others={others}" in line
+
+
+# ------------------------------------------------------------------------------------------------- Opus P3-2 on #490: card model
+def test_cards_on_openrouter_use_the_zdr_checked_haiku_with_no_fallbacks(tmp_path, fakes, sidecar):
+    """ZDR was checked (19-Oct) for the 5.5 models only, not COMPANION_MODEL's haiku-4.5 default. A card routed to OpenRouter
+    asks for claude-haiku-5.5 and forbids provider fallbacks; the operator's card on the sidecar keeps COMPANION_MODEL."""
+    from companion.facts import Fact, FactsResult
+    s = s_with(tmp_path, llm_others="openrouter", openrouter_key="k", model="anthropic/claude-haiku-4.5")
+    db.init(s.db_path)
+    w = Writer(s, httpx.Client(transport=httpx.MockTransport(fakes.handler)))
+    facts = FactsResult((Fact("distance", "5.0 km"), Fact("pace", "5:40 /km")), None, "steady", False, "ok")
+    w.write(facts, {}, user_id="u_tester")
+    [body] = fakes.llm
+    assert body["model"] == "anthropic/claude-haiku-5.5"
+    assert body["provider"]["zdr"] is True and body["provider"]["data_collection"] == "deny"
+    assert body["provider"]["allow_fallbacks"] is False
+    assert w.card_model("u_ricki") == "anthropic/claude-haiku-4.5" and w.card_model("u_tester") == "anthropic/claude-haiku-5.5"
