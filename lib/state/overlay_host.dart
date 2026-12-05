@@ -333,7 +333,7 @@ class OverlayHost extends ChangeNotifier {
     DateTime monday,
     DateTime? today,
   ) {
-    final counted = <String>{};
+    final counted = {for (final s in view.all) ?s.runId};
     final last = today ?? engine.addDays(monday, 6);
     final days = <DateTime, List<engine.PlanRun>>{};
     for (final r in runs) {
