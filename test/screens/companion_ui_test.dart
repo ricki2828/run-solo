@@ -54,10 +54,13 @@ void main() {
       await pumpTimes(tester, 2);
       expect(find.text(kCompanionSent, skipOffstage: false), findsOneWidget);
       await scrollTo(tester, find.text('Read the privacy page'));
+      // PR3c (t88, 5-Dec): sign-up shows the B1 (or1) check-ins words; only
+      // other runners sign up once enrolment opens, and they ship together.
       expect(
-        find.text(kCompanionCheckins, skipOffstage: false),
+        find.text(kCompanionCheckinsOr, skipOffstage: false),
         findsOneWidget,
       );
+      expect(find.text(kCompanionCheckins, skipOffstage: false), findsNothing);
       expect(find.text(kCompanionWhere, skipOffstage: false), findsOneWidget);
       expect(find.text(kCompanionDelete, skipOffstage: false), findsOneWidget);
       expect(
