@@ -284,7 +284,8 @@ Future<void> _showPrivacy(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: t.bgRaised,
+    // The page ground, like the other Ledger sheets, so cards would separate.
+    backgroundColor: t.bgBase,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
     ),
