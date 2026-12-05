@@ -209,6 +209,12 @@ def _known_names(ctx) -> tuple[str, ...]:
     return tuple(re.findall(r"[^\W\d_]{3,}", (r["chat_name"] or "") if r else ""))
 
 
+def research_on(s, uid: str | None) -> bool:
+    """web_search runs only for a runner routed to OpenRouter, with a key, and with COMPANION_COACH_WEB_SEARCH on (off by
+    default: OpenRouter's zero data retention does not cover the web plugin; t88 5-Dec)."""
+    return bool(getattr(s, "coach_web_search", False) and llm.route(s, uid) == "openrouter" and s.openrouter_key)
+
+
 def call(name: str, args: dict, ctx) -> dict:
     query, topic = str(args["query"]).strip(), args.get("topic") or "general"
     if SYMPTOM_RE.search(query):
@@ -217,7 +223,7 @@ def call(name: str, args: dict, ctx) -> dict:
     if why:
         raise ValueError(why)
     s = ctx.settings
-    if llm.route(s, ctx.user_id) != "openrouter" or not s.openrouter_key:
+    if not research_on(s, ctx.user_id):
         # The search and its citations (the medical allowlist checks them) are OpenRouter's web plugin; a runner on the
         # claude-cli sidecar (Ricki) or routed to no model has no web search (open-mode W4: keyed on the runner's route).
         raise ValueError("web search is not available right now: answer from what you know and say you could not look it up")

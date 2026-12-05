@@ -92,10 +92,8 @@ def test_an_openrouter_runner_gets_no_web_tool_while_search_is_off(tmp_path, fak
         assert "web_search" not in names()
         reg = ext.load_registry(default_coach_dir(), frozenset())
         ctx = ext.ToolContext(SimpleNamespace(s=c.svc.s, http=httpx.Client(transport=httpx.MockTransport(fakes.handler))), uid, T0, 7)
-        try:
-            reg.call("web_search", {"query": "do carbon plate shoes help half marathoners", "topic": "gear"}, ctx)
-            raise AssertionError("web_search ran with search off")
-        except ValueError as e:
-            assert "not available" in str(e)
+        n = len(fakes.llm)
+        r = reg.call("web_search", {"query": "do carbon plate shoes help half marathoners", "topic": "gear"}, ctx)
+        assert "not available" in json.dumps(r) and len(fakes.llm) == n, r   # refused before any request
         chat.s = dataclasses.replace(c.svc.s, coach_web_search=True)
         assert "web_search" in names()

@@ -36,6 +36,7 @@ from ..rails import add_alert, tag
 from ..timeutil import iso, now_utc, parse_iso
 from . import budget, llmhealth, prompt as coach_prompt, redflag, screen, validator
 from .ext import triage as coach_triage
+from .ext.research import research_on
 from .briefing import Briefings
 from .ext import ToolContext, actions as coach_actions
 from .tools import ReadTools
@@ -780,7 +781,7 @@ class CoachChat:
             "messages": messages,
             "tools": [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                         "parameters": t["input_schema"]}} for t in self.prompt.tools
-                      if not (t["name"] == "web_search" and llm.route(self.s, uid) != "openrouter")],   # research: OpenRouter runners only
+                      if not (t["name"] == "web_search" and not research_on(self.s, uid))],   # OpenRouter runners, search switched on
             "tool_choice": "none" if final else "auto",
             # Zero data retention, no training, and no silent hop to another provider (W4). No `order`: the ZDR endpoints
             # for Sonnet 5.5 are Google and Bedrock, not Anthropic first-party.

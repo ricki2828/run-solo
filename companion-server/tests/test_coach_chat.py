@@ -204,7 +204,8 @@ def test_request_is_sonnet_zdr_no_fallbacks_cached_prefix_read_tools_only(cc, fa
     assert sys_msg["role"] == "system" and sys_msg["content"][0]["cache_control"] == {"type": "ephemeral"}
     assert "<host name=\"Run Supreme companion server\" stage=\"C1\">" in sys_msg["content"][0]["text"]
     names = [t["function"]["name"] for t in body["tools"]]
-    assert set(names) >= set(READ_TOOLS) | {"calc_pace", "web_search", "get_weather"}   # ext tools from later PRs come with them, in any order
+    assert set(names) >= set(READ_TOOLS) | {"calc_pace", "get_weather"}   # ext tools from later PRs come with them, in any order
+    assert "web_search" not in names   # off unless COMPANION_COACH_WEB_SEARCH (open-mode PR3a2); test_coach_ext_research turns it on
     assert not {"flag_health"} & set(names)   # propose_plan_change and remember arrive with PR4 (tests/test_coach_actions.py)
 
 
@@ -758,7 +759,8 @@ def test_every_turn_is_screened_before_the_main_model(cc, fakes):
     assert len(fakes.screen_calls) == 1 and len(fakes.coach_calls) == 1
     body = fakes.screen_calls[0]
     assert body["model"] == "anthropic/claude-haiku-5.5" and body["max_tokens"] == 60
-    assert body["provider"] == {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
+    assert body["provider"] == {"zdr": True, "data_collection": "deny", "allow_fallbacks": False,
+                                "only": ["google-vertex", "amazon-bedrock"]}   # llm.post pins the hosts (open-mode PR3a2)
     assert json.loads(body["messages"][1]["content"]) == {"message": "how was my run?"}
     assert "tools" not in body
     led = rows(cc, "SELECT purpose, state, model FROM cost_ledger WHERE purpose='screen'")
