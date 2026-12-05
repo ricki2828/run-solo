@@ -1,0 +1,24 @@
+{
+ "monday": "2026-03-09",
+ "source": "default",
+ "slots": [
+  {
+   "slot_id": "r20260309",
+   "date": "2026-03-09",
+   "kind": "run",
+   "title": "Easy run",
+   "size": "5 km",
+   "state": "done",
+   "source": "default"
+  },
+  {
+   "slot_id": "r20260311",
+   "date": "2026-03-11",
+   "kind": "run",
+   "title": "Intervals",
+   "size": "6 km",
+   "state": "done",
+   "source": "default"
+  }
+ ]
+}
