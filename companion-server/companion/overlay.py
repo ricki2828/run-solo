@@ -20,7 +20,7 @@ from . import db
 from . import checkin_copy as cc
 from . import default_week as dw
 from .health_age import FORMULA_V
-from .timeutil import iso, now_utc, to_local
+from .timeutil import iso, now_utc, parse_iso, to_local
 
 log = logging.getLogger("companion")
 
@@ -229,6 +229,32 @@ def editable_days(today: date) -> list[date]:
 
 def clamp_edited_at(edited_at: datetime, now: datetime) -> datetime:
     return min(max(edited_at, now - EDIT_PAST_CLAMP), now + EDIT_FUTURE_CLAMP)
+
+
+_RUN_WORD = {"easy": "Easy run", "long": "Long run", "tempo": "Tempo", "interval": "Intervals", "race": "Race",
+             "trail": "Trail run"}
+
+
+def _done_run_slots(hist: list[dict], zone_id: str | None, monday: date, today: date) -> list[dict]:
+    """One `done` run slot per local day from Monday to today on which the runner ran. A run's day is where it was
+    run (its own zone, else the runner's), as the app buckets it. Test uploads (real_upload = 0) are left out."""
+    days: dict[date, list[dict]] = {}
+    for r in hist:   # newest first
+        if r.get("real_upload") == 0 or not r.get("start_utc"):
+            continue
+        day = to_local(parse_iso(r["start_utc"]), r.get("zone_id") or zone_id).date()
+        if monday <= day <= today:
+            days.setdefault(day, []).append(r)
+    out = []
+    for day in sorted(days):
+        runs = days[day]
+        main = max(runs, key=lambda r: r.get("duration_s") or 0)
+        title = main.get("session_name") or _RUN_WORD.get(main.get("type"), "Run")
+        km = sum(r.get("distance_m") or 0 for r in runs) / 1000
+        out.append({"slot_id": f"r{day:%Y%m%d}", "date": day.isoformat(), "kind": "run",
+                    "title": title if len(runs) == 1 else f"{title} +{len(runs) - 1}",
+                    "size": f"{km:.1f} km" if km else "", "state": "done", "source": "default"})
+    return out
 
 
 def monday_of(d: date) -> date:
@@ -452,10 +478,14 @@ class Overlay:
         # no plan of the caller's own: its default week, beside whatever other rows it may see and the fixed slots
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         mem = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
-        slots = []
+        # the default week is only the sessions still to come: the runs already done this week are its done slots
+        slots = _done_run_slots(hist, zone_id, monday, today)
+        done_days = {s["date"] for s in slots}
         for x in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now):
             if x.day > monday + timedelta(days=6):
                 break
+            if x.day.isoformat() in done_days:
+                continue
             slots.append({"slot_id": f"d{x.day:%Y%m%d}", "date": x.day.isoformat(), "kind": "run",
                           "title": x.name or cc.WORD.get(x.type, "Run"), "size": f"{dw._km(x.distance_m)} km",
                           "state": "planned", "source": "default"})
