@@ -24,6 +24,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/hr_zones_section.dart';
+import '../widgets/ledger_dialog.dart';
 import 'companion_screen.dart';
 import 'intervals_connect_sheet.dart';
 import 'send_sheet.dart' show kSendPrivacyLine;
@@ -205,19 +206,19 @@ class _SettingsScreenState extends State<SettingsScreen>
     final n = runs.length;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Send $n run${n == 1 ? '' : 's'} to ${target.label}?'),
+      builder: (ctx) => LedgerDialog(
+        title: 'Send $n run${n == 1 ? '' : 's'} to ${target.label}?',
         content: const Text('Runs already there are updated, not doubled.'),
         actions: [
-          TextButton(
+          LedgerDialogButton(
             key: const ValueKey('backfill-cancel'),
+            label: 'CANCEL',
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('CANCEL'),
           ),
-          TextButton(
+          LedgerDialogButton(
             key: const ValueKey('backfill-confirm'),
+            label: 'SEND',
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('SEND'),
           ),
         ],
       ),

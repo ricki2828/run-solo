@@ -5,6 +5,7 @@ import '../app/format.dart';
 import '../app/identity_display.dart';
 import '../state/settings.dart';
 import '../theme/theme.dart';
+import 'ledger_dialog.dart';
 
 /// Identity is earned by a run, never by a per-session verdict. The Aerobic
 /// card uses the existing fitness hero itself, not a second VO2 calculation.
@@ -177,8 +178,8 @@ class _ScoreCard extends StatelessWidget {
                       ),
                       onPressed: () => showDialog<void>(
                         context: context,
-                        builder: (context) => AlertDialog(
-                          title: Text('$label score'),
+                        builder: (context) => LedgerDialog(
+                          title: '$label score',
                           scrollable: true,
                           content: Text(
                             !active
@@ -197,9 +198,9 @@ class _ScoreCard extends StatelessWidget {
                                   ].join('\n\n'),
                           ),
                           actions: [
-                            TextButton(
+                            LedgerDialogButton(
+                              label: 'Close',
                               onPressed: () => Navigator.pop(context),
-                              child: const Text('Close'),
                             ),
                           ],
                         ),

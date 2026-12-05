@@ -7,6 +7,7 @@ import '../state/overlay_flags.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/ledger_dialog.dart';
 import '../widgets/section_card.dart';
 
 /// The "Daily check-in & Health Age" switch: what it does, where the answers
@@ -660,28 +661,20 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
     if (!on) {
       final yes = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => LedgerDialog(
           key: const ValueKey('companion-overlay-off-dialog'),
-          title: const Text(kOverlayOffTitle),
+          title: kOverlayOffTitle,
           content: const Text(kOverlayOffBody),
-          // The long labels stack: keep the two filled steps apart.
-          actionsOverflowButtonSpacing: Space.x8,
           actions: [
-            TextButton(
+            LedgerDialogButton(
               key: const ValueKey('companion-overlay-off-cancel'),
-              style: ledgerDialogButton(
-                Theme.of(ctx).extension<RunSoloTokens>()!,
-              ),
+              label: 'Keep it on',
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Keep it on'),
             ),
-            TextButton(
+            LedgerDialogButton(
               key: const ValueKey('companion-overlay-off-confirm'),
-              style: ledgerDialogButton(
-                Theme.of(ctx).extension<RunSoloTokens>()!,
-              ),
+              label: 'Delete and switch off',
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Delete and switch off'),
             ),
           ],
         ),

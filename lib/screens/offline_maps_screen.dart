@@ -6,6 +6,7 @@ import '../theme/theme.dart';
 import '../topo/pack_manager.dart';
 import '../topo/pack_models.dart';
 import '../widgets/chrome.dart';
+import '../widgets/ledger_dialog.dart';
 
 const String kOfflineMapsIntro =
     'Google is the map on your run. Download a region and the Topo map works '
@@ -63,99 +64,71 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
   }
 
   Future<void> _confirmDelete(PackManager m, PackRegion r) async {
-    // The State's context is above the screen's wrap: theme the dialog here.
-    final ledger = ledgerTheme(Theme.of(context));
-    final t = ledger.extension<RunSoloTokens>()!;
+    // The State's context is above the screen's wrap: read Ledger inks here.
+    final t = ledgerTheme(Theme.of(context)).extension<RunSoloTokens>()!;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => Theme(
-        data: ledger,
-        child: AlertDialog(
-          backgroundColor: t.bgRaised,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.sheet),
-          ),
-          title: Text(
-            'DELETE ${r.name.toUpperCase()}?',
-            style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-          ),
-          content: Text(
-            'This frees ${formatPackBytes(r.totalBytes)}. You can download '
-            'it again any time.',
-            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-          ),
-          actions: [
-            TextButton(
-              style: ledgerDialogButton(t),
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('KEEP'),
-            ),
-            TextButton(
-              key: const ValueKey('confirm-delete'),
-              style: ledgerDialogButton(t, foreground: t.semDanger),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('DELETE'),
-            ),
-          ],
+      builder: (context) => LedgerDialog(
+        title: 'DELETE ${r.name.toUpperCase()}?',
+        content: Text(
+          'This frees ${formatPackBytes(r.totalBytes)}. You can download '
+          'it again any time.',
+          style: RunSoloType.body15.copyWith(color: t.inkSecondary),
         ),
+        actions: [
+          LedgerDialogButton(
+            label: 'KEEP',
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          LedgerDialogButton(
+            key: const ValueKey('confirm-delete'),
+            label: 'DELETE',
+            destructive: true,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
       ),
     );
     if (ok == true) await m.delete(r.id);
   }
 
   void _credits(PackRegion r) {
-    final ledger = ledgerTheme(Theme.of(context));
-    final t = ledger.extension<RunSoloTokens>()!;
+    final t = ledgerTheme(Theme.of(context)).extension<RunSoloTokens>()!;
     showDialog<void>(
       context: context,
-      builder: (context) => Theme(
-        data: ledger,
-        child: AlertDialog(
-          backgroundColor: t.bgRaised,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.sheet),
-          ),
-          title: Text(
-            'MAP DATA',
-            style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final c in r.credits) ...[
+      builder: (context) => LedgerDialog(
+        title: 'MAP DATA',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final c in r.credits) ...[
+                Text(
+                  c.text,
+                  style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+                ),
+                if (c.license != null)
                   Text(
-                    c.text,
-                    style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+                    'Licence: ${c.license}',
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                   ),
-                  if (c.license != null)
-                    Text(
-                      'Licence: ${c.license}',
-                      style: RunSoloType.label13.copyWith(
-                        color: t.inkSecondary,
-                      ),
-                    ),
-                  if (c.url != null)
-                    Text(
-                      c.url!,
-                      style: RunSoloType.label13.copyWith(
-                        color: t.inkSecondary,
-                      ),
-                    ),
-                  const SizedBox(height: Space.x12),
-                ],
+                if (c.url != null)
+                  Text(
+                    c.url!,
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  ),
+                const SizedBox(height: Space.x12),
               ],
-            ),
+            ],
           ),
-          actions: [
-            TextButton(
-              style: ledgerDialogButton(t),
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('CLOSE'),
-            ),
-          ],
         ),
+        actions: [
+          LedgerDialogButton(
+            label: 'CLOSE',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }

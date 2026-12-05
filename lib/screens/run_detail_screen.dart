@@ -21,6 +21,7 @@ import '../widgets/how_hard_card.dart';
 import '../widgets/elevation_profile.dart';
 import '../widgets/followed_route_line.dart';
 import '../widgets/hold_button.dart';
+import '../widgets/ledger_dialog.dart';
 import '../widgets/rep_bars.dart';
 import '../widgets/splits_bars.dart';
 import '../widgets/time_in_zone.dart';
@@ -478,8 +479,8 @@ class _HeaderState extends State<_Header> {
     );
     final result = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Name this run'),
+      builder: (context) => LedgerDialog(
+        title: 'Name this run',
         content: TextField(
           key: const ValueKey('rename-field'),
           controller: controller,
@@ -489,19 +490,19 @@ class _HeaderState extends State<_Header> {
           decoration: const InputDecoration(hintText: 'Hill repeats'),
         ),
         actions: [
-          TextButton(
+          LedgerDialogButton(
+            label: 'Cancel',
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
           ),
           if (current != null)
-            TextButton(
+            LedgerDialogButton(
+              label: 'Use automatic name',
               onPressed: () => Navigator.pop(context, ''),
-              child: const Text('Use automatic name'),
             ),
-          TextButton(
+          LedgerDialogButton(
             key: const ValueKey('rename-save'),
+            label: 'Save',
             onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Save'),
           ),
         ],
       ),

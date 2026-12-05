@@ -3,8 +3,8 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/format.dart';
 import '../theme/lanes.dart';
-import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/ledger_dialog.dart';
 import '../widgets/load_bars.dart';
 
 /// "15\nSEP" under each week's bar: the Monday, and the month on the first
@@ -305,18 +305,15 @@ class _WeeklyLoadPageState extends State<WeeklyLoadPage>
                             context: context,
                             // The page is a full-colour poster; its dialog
                             // is an ordinary one, so Ledger.
-                            builder: (ctx) => Theme(
-                              data: ledgerTheme(Theme.of(ctx)),
-                              child: AlertDialog(
-                                title: const Text('Why this number?'),
-                                content: Text(engine.LoadWords.why(week)),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.of(ctx).pop(),
-                                    child: const Text('Got it'),
-                                  ),
-                                ],
-                              ),
+                            builder: (ctx) => LedgerDialog(
+                              title: 'Why this number?',
+                              content: Text(engine.LoadWords.why(week)),
+                              actions: [
+                                LedgerDialogButton(
+                                  label: 'Got it',
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                ),
+                              ],
                             ),
                           ),
                           child: const Text('Why this number?'),
