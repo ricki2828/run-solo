@@ -7,6 +7,7 @@ import '../state/sessions.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/ledger_dialog.dart';
 import '../widgets/structure_glyph.dart';
 
 /// What the Intervals sheet hands back: a session id to pick, or "build".
@@ -252,12 +253,8 @@ Future<String?> _askName(BuildContext context, String initial) {
   final ctl = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: t.bgRaised,
-      title: Text(
-        'RENAME',
-        style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-      ),
+    builder: (ctx) => LedgerDialog(
+      title: 'RENAME',
       content: TextField(
         key: const ValueKey('rename-field'),
         controller: ctl,
@@ -266,13 +263,13 @@ Future<String?> _askName(BuildContext context, String initial) {
         style: RunSoloType.body17.copyWith(color: t.inkPrimary),
       ),
       actions: [
-        TextButton(
+        LedgerDialogButton(
+          label: 'CANCEL',
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('CANCEL'),
         ),
-        TextButton(
+        LedgerDialogButton(
+          label: 'SAVE',
           onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
-          child: const Text('SAVE'),
         ),
       ],
     ),

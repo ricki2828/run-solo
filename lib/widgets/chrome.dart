@@ -7,6 +7,20 @@ import '../theme/lanes.dart' show readableOn;
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
+/// A quiet dialog button on Ledger: the tertiary look, a filled step in the
+/// display face. [foreground] is for a destructive choice.
+ButtonStyle ledgerDialogButton(RunSoloTokens t, {Color? foreground}) =>
+    TextButton.styleFrom(
+      minimumSize: const Size(96, 56),
+      padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+      backgroundColor: Ledger.card2,
+      foregroundColor: foreground ?? t.inkPrimary,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.button),
+      ),
+      textStyle: RunSoloType.heading19,
+    );
+
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
 /// raised pill.
 enum PillTone { ok, done, warn, danger, muted }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../theme/theme.dart';
+import 'ledger_dialog.dart';
 
 /// The load notice on Start, squeezed to one 48 dp line so it never pushes
 /// the format grid below the fold: "Load is up this week · Why?". The full
@@ -23,13 +24,13 @@ class StartLoadLine extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.card),
         onTap: () => showDialog<void>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Why this warning?'),
+          builder: (ctx) => LedgerDialog(
+            title: 'Why this warning?',
             content: Text('${flag.message}\n\n${engine.LoadGuard.rules}'),
             actions: [
-              TextButton(
+              LedgerDialogButton(
+                label: 'Got it',
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Got it'),
               ),
             ],
           ),

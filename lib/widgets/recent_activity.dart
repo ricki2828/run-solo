@@ -11,6 +11,7 @@ import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'activity_map.dart';
+import 'ledger_dialog.dart';
 import 'run_card.dart';
 import 'section_card.dart';
 import 'where_when_line.dart';
@@ -279,15 +280,15 @@ class _ActivityRow extends StatelessWidget {
                             ),
                             onPressed: () => showDialog<void>(
                               context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('12-minute test'),
+                              builder: (context) => LedgerDialog(
+                                title: '12-minute test',
                                 content: const Text(
                                   '12-minute test: a 12-minute run used to estimate VO2 max from the distance covered. This is a running estimate, not a lab measurement.',
                                 ),
                                 actions: [
-                                  TextButton(
+                                  LedgerDialogButton(
+                                    label: 'Close',
                                     onPressed: () => Navigator.pop(context),
-                                    child: const Text('Close'),
                                   ),
                                 ],
                               ),

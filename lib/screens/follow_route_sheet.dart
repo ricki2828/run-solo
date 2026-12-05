@@ -16,6 +16,7 @@ import '../state/route_library.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/ledger_dialog.dart';
 import '../widgets/route_preview.dart';
 import 'watch_sheet.dart';
 
@@ -195,19 +196,20 @@ class _FollowRouteSheetState extends State<FollowRouteSheet> {
     final services = AppServices.of(context);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete "${r.name}"?'),
+      builder: (ctx) => LedgerDialog(
+        title: 'Delete "${r.name}"?',
         content: const Text('The route leaves this phone. Your runs stay.'),
         actions: [
-          TextButton(
+          LedgerDialogButton(
             key: const ValueKey('route-delete-cancel'),
+            label: 'KEEP',
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('KEEP'),
           ),
-          TextButton(
+          LedgerDialogButton(
             key: const ValueKey('route-delete-confirm'),
+            label: 'DELETE',
+            destructive: true,
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('DELETE'),
           ),
         ],
       ),

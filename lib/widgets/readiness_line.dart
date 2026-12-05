@@ -3,6 +3,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../state/history_store.dart';
 import '../theme/theme.dart';
+import 'ledger_dialog.dart';
 import 'section_card.dart';
 
 /// Home: one plain line from the strap, "Recovered: resting HR normal" or
@@ -51,13 +52,13 @@ class ReadinessLine extends StatelessWidget {
                 icon: Icon(Icons.info_outline, size: 20, color: t.inkSecondary),
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (_) => AlertDialog(
-                    title: const Text('Resting heart rate'),
+                  builder: (_) => LedgerDialog(
+                    title: 'Resting heart rate',
                     content: Text(r.detail),
                     actions: [
-                      TextButton(
+                      LedgerDialogButton(
+                        label: 'OK',
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('OK'),
                       ),
                     ],
                   ),

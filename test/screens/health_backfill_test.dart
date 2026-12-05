@@ -52,7 +52,7 @@ void main() {
     await scrollTo(tester, find.text('Send all past runs'));
     await tester.tap(find.text('Send all past runs'));
     await pumpTimes(tester, 4);
-    expect(find.text('Send 3 runs to Health Connect?'), findsOneWidget);
+    expect(find.text('SEND 3 RUNS TO HEALTH CONNECT?'), findsOneWidget);
     expect(g.written, isEmpty);
     await tester.tap(find.byKey(const ValueKey('backfill-confirm')));
     await pumpTimes(tester, 10);
@@ -126,7 +126,7 @@ void main() {
     await scrollTo(tester, find.text('Send all past runs'));
     await tester.tap(find.text('Send all past runs'));
     await pumpTimes(tester, 4);
-    expect(find.textContaining('Send 3 runs'), findsNothing);
+    expect(find.textContaining('SEND 3 RUNS'), findsNothing);
     expect(
       find.textContaining('Allow Run Supreme to write', skipOffstage: false),
       findsOneWidget,

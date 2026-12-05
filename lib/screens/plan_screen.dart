@@ -11,6 +11,7 @@ import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/ledger_dialog.dart';
 
 /// The 4-week block: build one, see every session with its reason, swap a
 /// session or end the plan. Never blocks a run; Home's Start is what runs it.
@@ -395,18 +396,19 @@ class _PlanBody extends StatelessWidget {
   Future<void> _confirmEnd(BuildContext context, AppServices services) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('End this plan?'),
+      builder: (_) => LedgerDialog(
+        title: 'End this plan?',
         content: const Text('Your runs stay. Only the plan goes.'),
         actions: [
-          TextButton(
+          LedgerDialogButton(
+            label: 'Keep plan',
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep plan'),
           ),
-          TextButton(
+          LedgerDialogButton(
             key: const ValueKey('plan-end-confirm'),
+            label: 'End plan',
+            destructive: true,
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('End plan'),
           ),
         ],
       ),

@@ -6,6 +6,7 @@ import '../app/services.dart';
 import '../state/history_store.dart';
 import '../state/target_pace.dart';
 import '../theme/theme.dart';
+import 'ledger_dialog.dart';
 
 final ButtonStyle _tap = TextButton.styleFrom(minimumSize: const Size(48, 48));
 
@@ -199,17 +200,17 @@ class _Line extends StatelessWidget {
                 style: _tap,
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Why this change?'),
+                  builder: (ctx) => LedgerDialog(
+                    title: 'Why this change?',
                     content: Text(
                       '${nudge.why}\n\n'
                       '${engine.TargetPaces.methods[nudge.intensity]}.\n\n'
                       'Nothing changes unless you tap Yes.',
                     ),
                     actions: [
-                      TextButton(
+                      LedgerDialogButton(
+                        label: 'Got it',
                         onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Got it'),
                       ),
                     ],
                   ),

@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/services.dart';
 import '../state/load_guard.dart';
 import '../theme/theme.dart';
+import 'ledger_dialog.dart';
 
 /// The "don't overdo it" notice: one plain line, why it is showing, and a
 /// dismiss for the rest of the week. Never blocks anything.
@@ -50,13 +51,13 @@ class LoadWarning extends StatelessWidget {
                 style: _tap,
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Why this warning?'),
+                  builder: (ctx) => LedgerDialog(
+                    title: 'Why this warning?',
                     content: Text(engine.LoadGuard.rules),
                     actions: [
-                      TextButton(
+                      LedgerDialogButton(
+                        label: 'Got it',
                         onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Got it'),
                       ),
                     ],
                   ),

@@ -162,7 +162,7 @@ void main() {
     await tester.tap(end);
     await pumpTimes(tester, 4);
     expect(find.text('Your runs stay. Only the plan goes.'), findsOneWidget);
-    await tester.tap(find.text('Keep plan'));
+    await tester.tap(find.text('KEEP PLAN'));
     await pumpTimes(tester, 4);
     expect(services.plans.plan, isNotNull);
     await tester.tap(end);
