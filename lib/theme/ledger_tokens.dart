@@ -58,6 +58,8 @@ ThemeData ledgerTheme(ThemeData base) {
     inkPrimary: Ledger.text,
     inkSecondary: Ledger.text2,
     inkMuted: Ledger.text3,
+    // A disabled label still reads on a card (5.7:1) and looks off.
+    inkDisabled: Ledger.text3,
     semWarn: Ledger.warning,
   );
   return base.copyWith(

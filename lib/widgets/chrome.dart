@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import '../brand/track_bend.dart';
 import '../brand/track_bend_paths.dart';
 import '../theme/lanes.dart' show readableOn;
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
@@ -583,13 +584,17 @@ class RunButton extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(height),
             shape: shape,
-            backgroundColor: t.bgRaised,
+            // Ledger: a filled step, no outline; disabled drops the fill.
+            backgroundColor: onLedger(t) ? Ledger.card2 : t.bgRaised,
+            disabledBackgroundColor: onLedger(t) ? Ledger.card : t.bgRaised,
             foregroundColor: t.inkPrimary,
             disabledForegroundColor: t.inkDisabled,
-            side: BorderSide(
-              color: onPressed == null ? t.lineHair : t.inkPrimary,
-              width: 2,
-            ),
+            side: onLedger(t)
+                ? BorderSide.none
+                : BorderSide(
+                    color: onPressed == null ? t.lineHair : t.inkPrimary,
+                    width: 2,
+                  ),
             textStyle: RunSoloType.title28,
           ),
           child: text,
@@ -601,10 +606,13 @@ class RunButton extends StatelessWidget {
             minimumSize: const Size(0, tertiaryHeight),
             padding: const EdgeInsets.symmetric(horizontal: Space.x16),
             shape: shape,
-            backgroundColor: t.bgRaised,
+            backgroundColor: onLedger(t) ? Ledger.card2 : t.bgRaised,
+            disabledBackgroundColor: onLedger(t) ? Ledger.card : t.bgRaised,
             foregroundColor: t.inkPrimary,
             disabledForegroundColor: t.inkDisabled,
-            side: BorderSide(color: t.lineHair, width: 2),
+            side: onLedger(t)
+                ? BorderSide.none
+                : BorderSide(color: t.lineHair, width: 2),
             textStyle: RunSoloType.heading19,
           ),
           child: text,

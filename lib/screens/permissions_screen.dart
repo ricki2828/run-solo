@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/setup_row.dart';
@@ -88,7 +89,12 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       : null;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final s = _snap ?? const PermissionSnapshot();
@@ -278,7 +284,8 @@ Future<void> _showPrivacy(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: t.bgRaised,
+    // The page ground, like the other Ledger sheets, so cards would separate.
+    backgroundColor: t.bgBase,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
     ),

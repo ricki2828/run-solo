@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// Preset editor row: label, big tabular value, 56 dp minus / plus. A locked
@@ -41,9 +42,9 @@ class ValueStepper extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: t.bgRaised,
+                color: onLedger(t) ? Ledger.card2 : t.bgRaised,
                 borderRadius: BorderRadius.circular(Radii.button),
-                border: Border.all(color: t.lineHair),
+                border: onLedger(t) ? null : Border.all(color: t.lineHair),
               ),
               child: Icon(
                 icon,

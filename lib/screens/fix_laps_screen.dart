@@ -5,6 +5,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 
@@ -57,17 +58,22 @@ class _FixLapsScreenState extends State<FixLapsScreen> {
     final d = _detail!;
     final laps = d.analysis.detection?.laps ?? const <engine.Lap>[];
     final lap = laps[index];
+    // The State's context is above the screen's wrap: theme the sheet here.
+    final ledger = ledgerTheme(Theme.of(context));
     final action = await showModalBottomSheet<_LapAction>(
       context: context,
-      backgroundColor: Theme.of(context).extension<RunSoloTokens>()!.bgRaised,
+      backgroundColor: Ledger.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
       ),
-      builder: (_) => _LapSheet(
-        index: index,
-        lap: lap,
-        canMerge: index < laps.length - 1,
-        units: AppServices.of(context).settings.settings.units,
+      builder: (_) => Theme(
+        data: ledger,
+        child: _LapSheet(
+          index: index,
+          lap: lap,
+          canMerge: index < laps.length - 1,
+          units: AppServices.of(context).settings.settings.units,
+        ),
       ),
     );
     if (action == null || !mounted) return;
@@ -81,7 +87,12 @@ class _FixLapsScreenState extends State<FixLapsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final d = _detail;
     final units = AppServices.of(context).settings.settings.units;
