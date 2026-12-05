@@ -231,6 +231,34 @@ void main() {
       expect(find.text('Today'), findsOneWidget);
     });
 
+    testWidgets('a session already done today is not listed as still to come', (
+      t,
+    ) async {
+      await pumpOverlay(
+        t,
+        reply: overlayJson(
+          week: {
+            'monday': '2026-11-23',
+            'source': 'default',
+            'slots': [
+              slot(
+                'r20261124',
+                '2026-11-24',
+                'run',
+                'Morning run',
+                '8 km',
+                'done',
+              ),
+              slot('d20261126', '2026-11-26', 'run', 'Long run', '14 km'),
+            ],
+          },
+        ),
+      );
+      expect(find.textContaining('Morning run'), findsNothing);
+      expect(find.text('Today'), findsNothing);
+      expect(find.textContaining('Long run, 14 km'), findsOneWidget);
+    });
+
     testWidgets('says "As of" while it shows the cache, not after a fetch', (
       t,
     ) async {
