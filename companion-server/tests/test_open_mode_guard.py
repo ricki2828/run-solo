@@ -155,3 +155,39 @@ def test_openrouter_is_unchanged_for_everyone(tmp_path, fakes, sidecar):
         assert c.svc.coach.gate_for(uid_of(c)) is None
         assert c.get("/v1/me", headers=auth(c.token)).json()["profile"]["coach_available"] is True
     assert sidecar == []
+
+
+# ------------------------------------------------------------------------------------------------- Opus gate on #489 (5-Dec)
+def test_a_memory_override_tester_with_operators_unset_never_reaches_the_sidecar(tmp_path, sidecar):
+    """P1: is_operator falls back to COACH_MEMORY_OVERRIDE when COMPANION_COACH_OPERATORS is unset. That fallback is for cap
+    exemptions only; the claude-cli scope reads the explicit operator list and nothing else."""
+    s = make_settings(tmp_path, llm_backend="claude-cli", llm_socket=str(tmp_path / "x.sock"),
+                      coach_operators=None, coach_memory_override=frozenset({"u_tester"}))
+    assert s.is_operator("u_tester")   # the cap exemption keeps its old meaning
+    with pytest.raises(llm.Refused):
+        llm.post(s, httpx.Client(), body(), 5, "t", uid="u_tester")
+    assert sidecar == [], "a memory-override runner reached the sidecar with COMPANION_COACH_OPERATORS unset"
+    assert not llm.cli_allowed(s, "u_tester")
+    w = Writer(s, httpx.Client())
+    db.init(s.db_path)
+    assert w._blocked("u_tester") == "backend_scope"
+
+
+def test_an_ops_paused_non_operator_keeps_ops_paused_and_silent_chip_taps(tmp_path, fakes, sidecar):
+    """P3-1: backend_scope sits below ops_paused, so an ops-paused runner keeps the ops-paused behaviour (silent chip taps)."""
+    from companion.channels import TelegramChannel, chip_data
+    from datetime import timedelta
+    tc, app = cli(tmp_path, fakes, coach_operators=frozenset())
+    with tc as c:
+        start(c, app)
+        consent(c, 3)
+        uid = uid_of(c)
+        with db.tx(c.svc.s.db_path) as con:
+            con.execute("UPDATE users SET ops_paused=1")
+        assert c.svc.coach.gate_for(uid) == "ops_paused"
+        upd = {"update_id": 777019, "callback_query": {"id": "cb19", "from": {"id": int(OWNER)}, "data": chip_data(1, "Hello"),
+                                                       "message": {"message_id": 5, "chat": {"id": int(OWNER), "type": "private"}}}}
+        c.svc.handle_inbound(TelegramChannel.parse(upd), now=T0 + timedelta(minutes=1))
+        toasts = [b.get("text") for m, b in fakes.tg if m == "answerCallbackQuery"]
+        assert toasts and all(not t for t in toasts)
+        assert sidecar == []
