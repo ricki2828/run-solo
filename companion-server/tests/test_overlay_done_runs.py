@@ -97,3 +97,25 @@ def test_a_hub_reading_runs_plan_gets_no_second_dot_on_a_planned_day(oc):
     wed = [s for s in wk["slots"] if s["date"] == "2026-03-11"]
     assert [s["slot_id"] for s in wed] == ["run:w1"]
     assert [s["state"] for s in wk["slots"] if s["date"] == "2026-03-09"] == ["done"]
+
+
+HABIT = ("2026-02-20T01:00:00Z", "2026-02-27T01:00:00Z", "2026-03-06T01:00:00Z",
+         "2026-02-17T01:00:00Z", "2026-02-24T01:00:00Z", "2026-03-03T01:00:00Z")   # Fridays and Tuesdays, 09:00 local
+
+
+def test_a_habit_day_run_today_is_exactly_one_done_slot(oc):
+    for i, start in enumerate(HABIT):
+        add_run(oc, f"habit{i}", start)
+    add_run(oc, "today", "2026-03-13T00:30:00Z")                 # Friday (a habit day) 08:30 local, done
+    today = [s for s in week(oc)["slots"] if s["date"] == "2026-03-13"]
+    assert [(s["kind"], s["state"]) for s in today] == [("run", "done")]
+
+
+def test_a_planned_default_session_on_a_done_day_is_dropped(oc, monkeypatch):
+    # build_week already skips days it saw a run on; this pins the overlay's own guard should that ever change
+    from companion import default_week as dw
+    monkeypatch.setattr(overlay_mod.dw, "build_week",
+                        lambda *a, **k: [dw.DaySession(datetime(2026, 3, 13).date(), "easy", 5000)])
+    add_run(oc, "today", "2026-03-13T00:30:00Z")
+    today = [s for s in week(oc)["slots"] if s["date"] == "2026-03-13"]
+    assert [s["state"] for s in today] == ["done"]

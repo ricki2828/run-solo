@@ -81,7 +81,7 @@ Gate: on. Reply 200:
 - `week.source`: `app_plan` when the **calling** app sent a week plan covering this Monday, else `default` (the coach's default week, computed,
   not stored; `slots` may be `[]`). The default week also carries the runs already done this week: one `done` run slot per local day
   from Monday to today with a run (`slot_id` `r<yyyymmdd>`, `source` `default`, the run's own zone decides the day, test uploads left
-  out); no planned default slot shares that day. `slot.kind`: `run | gym | race_sim | fixed | rest`. `slot.state`: `planned | done | moved | skipped`.
+  out); no planned default slot shares that day. Default slots (planned and done) are computed, never stored, and carry no `owner_app`. `slot.kind`: `run | gym | race_sim | fixed | rest`. `slot.state`: `planned | done | moved | skipped`.
 - **Own rows by default (S5).** `week` and `next_week` carry the calling app's rows only, with the prefix stripped (Run sees the ids it
   sent), plus any owner-less rows. `?with=others` (the only accepted value) adds the other apps' rows with their stored
   `<app>:<id>` ids, and every row then carries `owner_app`. A client never PUTs a foreign row.
