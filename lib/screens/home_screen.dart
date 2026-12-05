@@ -379,9 +379,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await host.onHome(
         planKnown: planKnown,
         plan: view,
-        runs: data == null || data.failed
-            ? const []
-            : PlanInputs.runs(data.runs),
         hero: services.live?.vo2Hero(),
         force: force,
       );
