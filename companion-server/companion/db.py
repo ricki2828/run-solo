@@ -690,6 +690,16 @@ def init(path: str) -> None:
             except sqlite3.OperationalError as e:
                 if "duplicate column" not in str(e):
                     raise
+        if "coach_wording" not in cols:  # open-mode PR3a (B4): which consent wording the runner agreed to, apart from the number
+            try:
+                c.execute("ALTER TABLE users ADD COLUMN coach_wording TEXT")
+                # Everyone already at the coach version agreed on a sheet that showed the Max wording ("max1"). Runs only in
+                # this branch (the column was just added), so it never overwrites a later "or1" or labels a later old-build
+                # agreement.
+                c.execute("UPDATE users SET coach_wording='max1' WHERE checkin_consent >= 3 AND coach_wording IS NULL")
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e):
+                    raise
         for col, typ in (("tester_no", "INTEGER"), ("ops_paused", "INTEGER NOT NULL DEFAULT 0"), ("ops_paused_reason", "TEXT"),
                          ("coach_consent_at", "TEXT"), ("memory_health_optin", "INTEGER NOT NULL DEFAULT 0"), ("memory_sync_optin", "INTEGER NOT NULL DEFAULT 1"),
                          ("overlay_optin", "INTEGER NOT NULL DEFAULT 0"), ("last_overlay_at", "TEXT")):

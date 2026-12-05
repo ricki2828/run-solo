@@ -120,6 +120,9 @@ class ConsentIn(BaseModel):
     training_sync: StrictBool | None = None  # training-numbers sync (default on)
     coach_chat: StrictBool | None = None     # False = turn the coach chat off: delete chats and memory, drop to check-ins only
     coach_memory: StrictBool | None = None   # False = turn coach memory off: delete it, drop to v3, keep check-ins and the coach
+    # Open-mode PR3a (B4): the coach sheet's wording the runner just agreed to. Only the current OpenRouter sheet ("or1") can be
+    # agreed from the app; omitted (every old build) = leave as stored, never set and never cleared.
+    coach_wording: Literal["or1"] | None = None
 
 
 class SettingsIn(BaseModel):
@@ -297,7 +300,8 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         """The app calls this when the runner taps Agree on the companion consent card (and may repeat it). The latest
         value wins, so a lower one withdraws check-ins. Check-ins need a value at or above the server's requirement."""
         try:
-            ok = svc.set_checkin_consent(uid, body.consent_version, health_notes=body.health_notes, training_sync=body.training_sync, coach_memory=body.coach_memory, coach_chat=body.coach_chat)
+            ok = svc.set_checkin_consent(uid, body.consent_version, health_notes=body.health_notes, training_sync=body.training_sync, coach_memory=body.coach_memory, coach_chat=body.coach_chat,
+                                         coach_wording=body.coach_wording)
         except NotFound:
             raise HTTPException(404, "gone")
         return {"status": "ok" if ok else "ignored"}   # ignored: a lower report, or a v4 grant from a runner below the coach version

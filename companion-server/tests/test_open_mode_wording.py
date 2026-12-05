@@ -44,11 +44,11 @@ def offer(c):
     return c.get("/v1/me", headers=auth(c.token)).json()["profile"]
 
 
-def test_from_env_always_turns_the_wording_gate_on():
+def test_from_env_always_turns_the_wording_gate_on(tmp_path):
     for backend in ("claude-cli", "openrouter"):
         s = Settings.from_env({"COMPANION_PEPPER": "x" * 20, "COMPANION_LLM_BACKEND": backend})
         assert s.coach_wording_gate is True, backend
-    assert make_settings("/tmp").coach_wording_gate is False   # directly built Settings (tests) only
+    assert make_settings(tmp_path).coach_wording_gate is False   # directly built Settings (tests) only
 
 
 def test_a_runner_on_the_old_wording_is_held_until_they_agree_to_the_new_one(tmp_path, fakes, sidecar):
@@ -108,6 +108,8 @@ def test_a_re_agree_from_a_higher_stored_version_is_recorded_with_its_time(tmp_p
         start(c, app)
         put(c, 3)
         put(c, 4)                                                 # v4 on the old wording
+        with db.tx(c.svc.s.db_path) as q:                         # agreed long ago (the PUTs share one wall-clock second)
+            q.execute("UPDATE users SET coach_consent_at='2026-10-01T00:00:00Z'")
         before = rows(c, "SELECT coach_consent_at FROM users")[0]["coach_consent_at"]
         r = put(c, 3, coach_wording="or1")                        # the re-ask sheet of an app at 3: number ignored, wording kept
         assert wording(c) == "or1" and rows(c, "SELECT checkin_consent FROM users")[0]["checkin_consent"] == 4

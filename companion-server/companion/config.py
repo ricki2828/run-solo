@@ -195,6 +195,10 @@ class Settings:
     # (COMPANION_COACH_MEMORY_OVERRIDE) are exempt from the per-runner monthly cap and daily message limit, never from the shared ceiling.
     coach_open: bool = False
     coach_consent_required: int = 3
+    # Open-mode PR3a (eng-review B4): a runner routed to OpenRouter needs users.coach_wording == "or1" (the OpenRouter sheet)
+    # before any model call. from_env ALWAYS sets this on, with no env knob; the False default is only for directly built
+    # Settings in tests that predate the wording (the same pattern as llm_backend's field default).
+    coach_wording_gate: bool = False
     # Coach memory (Phase 0): facts, chat notes and training numbers are read and written only for a runner whose consent is at
     # or above this (the app's consent v4 sheet). The coach allowlist does NOT grant memory (chat requires it, so every chat
     # tester is on it). The one exception is coach_memory_override: user ids (u_...), empty by default, for Ricki at consent 3
@@ -297,6 +301,7 @@ class Settings:
         return cls(
             llm_backend=backend,
             llm_others=others,
+            coach_wording_gate=True,
             llm_socket=os.path.expanduser(e.get("COMPANION_LLM_SOCKET") or "~/companion-data/llm/llm.sock"),
             **slow,
             db_path=e.get("COMPANION_DB", os.path.expanduser("~/companion-data/companion.db")),
