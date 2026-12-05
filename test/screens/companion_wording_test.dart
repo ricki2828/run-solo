@@ -173,7 +173,10 @@ void main() {
       await pumpTimes(tester, 2);
       await tester.tap(find.byKey(const ValueKey('companion-reask-agree')));
       await pumpTimes(tester, 4);
-      expect(lastConsent(), {'consent_version': 4, 'coach_wording': 'or1'});
+      expect(lastConsent(), {
+        'consent_version': kCompanionCoachConsent,
+        'coach_wording': 'or1',
+      });
       expect(ctl.coachReaskOffered, isFalse);
       expect(find.byKey(const ValueKey('companion-coach-reask')), findsNothing);
     },
@@ -204,5 +207,47 @@ void main() {
       'coach_chat': false,
     });
     expect(ctl.coachReaskOffered, isFalse);
+  });
+
+  // Opus on #493 (P1-1, P3-1): an unknown wording (a later server's "or2") is
+  // never shown as another sheet and never echoed; the re-ask sends version 3.
+  testWidgets(
+    'an unknown wording (or2): no sheet, and no PUT ever carries it',
+    (tester) async {
+      serverHolds(2, offer: '{"available":true,"wording":"or2","reask":false}');
+      await open(tester);
+      expect(ctl.coachOffered, isFalse);
+      expect(find.byKey(const ValueKey('companion-coach-offer')), findsNothing);
+      await tester.runAsync(ctl.acceptCoach);
+      for (final r in http.to('PUT', '/v1/me/consent')) {
+        expect(http.bodyOf(r)['coach_wording'], isNot('or2'));
+      }
+    },
+  );
+
+  testWidgets(
+    'an unknown wording on a re-ask: no card, and no PUT carries it',
+    (tester) async {
+      serverHolds(3, offer: '{"available":true,"wording":"or2","reask":true}');
+      await open(tester);
+      expect(ctl.coachReaskOffered, isFalse);
+      expect(find.byKey(const ValueKey('companion-coach-reask')), findsNothing);
+      await tester.runAsync(ctl.acceptReask);
+      for (final r in http.to('PUT', '/v1/me/consent')) {
+        expect(http.bodyOf(r)['coach_wording'], isNot('or2'));
+      }
+    },
+  );
+
+  testWidgets('the re-ask Agree sends the coach version (3), never a stale 4', (
+    tester,
+  ) async {
+    serverHolds(4, offer: or1Reask);
+    await open(tester);
+    expect(await tester.runAsync(ctl.acceptReask), isTrue);
+    expect(lastConsent(), {
+      'consent_version': kCompanionCoachConsent,
+      'coach_wording': 'or1',
+    });
   });
 }
