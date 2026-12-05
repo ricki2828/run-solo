@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/format.dart';
 import '../platform/gateway.dart' show RecordMode;
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// The run-type colour a chart's bars take: free ice, intervals magenta,
@@ -381,8 +382,10 @@ class ChartEmptyState extends StatelessWidget {
       padding: const EdgeInsets.all(Space.cardPadding),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(
+          onLedger(t) ? Ledger.radiusCard : Radii.card,
+        ),
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
       ),
       child: Row(
         children: [

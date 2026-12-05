@@ -14,6 +14,7 @@ import '../state/quests/quest_build.dart';
 import '../state/settings.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/pack_panel.dart';
 import '../widgets/quests_section.dart';
@@ -273,6 +274,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                 const SizedBox(height: Space.x16),
                 OutlinedButton(
                   key: const ValueKey('share-scores'),
+                  style: ledgerSecondary(t),
                   onPressed: () => showShareCardSheet(
                     context,
                     data: scoresCardData(
@@ -373,8 +375,10 @@ class _LaneAnalysis extends StatelessWidget {
       padding: const EdgeInsets.all(Space.x16),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        border: Border.all(color: t.lineHair),
-        borderRadius: BorderRadius.circular(Radii.card),
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(
+          onLedger(t) ? Ledger.radiusCard : Radii.card,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -6,6 +6,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../state/courses.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
@@ -343,7 +344,12 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
     return FutureBuilder<List<RunSummary>>(
@@ -501,7 +507,8 @@ class _OfficialTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: t.lineHair),
+        color: onLedger(t) ? t.bgSunken : null,
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
         borderRadius: BorderRadius.circular(Radii.chip),
       ),
       child: Text(
@@ -569,6 +576,7 @@ class _BoardRow extends StatelessWidget {
     final truth = entry.trueSeconds;
     return RunCard(
       accent: rank == 1 && uniqueBest ? t.accentArc : t.typeGoal,
+      best: rank == 1 && uniqueBest,
       margin: const EdgeInsets.only(bottom: Space.x8),
       padding: const EdgeInsets.symmetric(
         horizontal: Space.x12,

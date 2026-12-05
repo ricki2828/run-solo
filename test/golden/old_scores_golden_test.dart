@@ -74,7 +74,9 @@ void main() {
       await pumpApp(
         tester,
         fakeServices(live: cooper(days), settings: settings),
-        home: ProgressScreen(snapshot: ProgressSnapshot.sample('week2')),
+        home: underLedger(
+          ProgressScreen(snapshot: ProgressSnapshot.sample('week2')),
+        ),
       );
       tester.view.physicalSize = const Size(1080, 800 * 3);
       await pumpTimes(tester, 8);

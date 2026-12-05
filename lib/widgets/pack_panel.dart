@@ -6,6 +6,7 @@ import '../platform/gateway.dart';
 import '../state/pack_norms.dart';
 import '../state/progress_snapshot.dart';
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// "Your pack" (direction B): the runner's age band drawn from published
@@ -47,7 +48,7 @@ class _PackPanelState extends State<PackPanel> {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final snap = widget.snapshot;
     final pack = snap.pack;
-    final tint = Color.alphaBlend(t.typeGoal.withValues(alpha: 0.18), t.bgBase);
+    final tint = _panelFill(t);
     return Column(
       key: const ValueKey('pack-panel'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,7 +69,7 @@ class _PackPanelState extends State<PackPanel> {
           padding: const EdgeInsets.all(Space.x16),
           decoration: BoxDecoration(
             color: tint,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(_panelRadius(t)),
           ),
           child: switch (_chip) {
             1 => _Consistency(streak: snap.streak),
@@ -89,6 +90,7 @@ class _PackPanelState extends State<PackPanel> {
             const SizedBox(height: Space.x12),
             OutlinedButton(
               key: const ValueKey('share-pack'),
+              style: ledgerSecondary(t),
               onPressed: widget.onShare,
               child: const Text('SHARE MY PACK'),
             ),
@@ -107,6 +109,18 @@ class _PackPanelState extends State<PackPanel> {
     );
   }
 }
+
+/// Ledger: a plain dark card (Progress has no hero); the lane colour stays
+/// on the bars, where it is data.
+Color _panelFill(RunSoloTokens t) => onLedger(t)
+    ? t.bgRaised
+    : Color.alphaBlend(t.typeGoal.withValues(alpha: 0.18), t.bgBase);
+
+double _panelRadius(RunSoloTokens t) =>
+    onLedger(t) ? Ledger.radiusCard : Radii.card;
+
+/// Tags and empty bars on the panel: one step off its fill.
+Color _onPanel(RunSoloTokens t) => onLedger(t) ? t.bgSunken : t.bgRaised;
 
 class _Eyebrow extends StatelessWidget {
   const _Eyebrow(this.text, {this.tag});
@@ -131,7 +145,7 @@ class _Eyebrow extends StatelessWidget {
               vertical: Space.x4,
             ),
             decoration: BoxDecoration(
-              color: t.bgRaised,
+              color: _onPanel(t),
               borderRadius: BorderRadius.circular(Radii.pill),
             ),
             child: Text(
@@ -190,7 +204,7 @@ class _Pace extends StatelessWidget {
         _Histogram(
           histogram: pack.histogram,
           youBin: pack.youBin,
-          tint: Color.alphaBlend(t.typeGoal.withValues(alpha: 0.18), t.bgBase),
+          tint: _panelFill(t),
         ),
         const SizedBox(height: Space.x8),
         Row(
@@ -316,8 +330,8 @@ class _RefTable extends StatelessWidget {
       padding: const EdgeInsets.all(Space.x8),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        border: Border.all(color: t.lineHair),
-        borderRadius: BorderRadius.circular(Radii.card),
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(_panelRadius(t)),
       ),
       child: Column(
         children: [
@@ -419,7 +433,7 @@ class _Consistency extends StatelessWidget {
                           _ =>
                             w == engine.StreakWeek.paused
                                 ? Colors.transparent
-                                : t.bgRaised,
+                                : _onPanel(t),
                         },
                         border: w == engine.StreakWeek.paused
                             ? Border.all(color: t.inkSecondary, width: 2)
@@ -545,7 +559,7 @@ class _Distance extends StatelessWidget {
                               : 6 + 90 * s.dailyKm[i] / peak,
                           decoration: BoxDecoration(
                             color: s.dailyLane[i] == null
-                                ? t.bgRaised
+                                ? _onPanel(t)
                                 : t.laneFill(s.dailyLane[i]!),
                             borderRadius: BorderRadius.circular(4),
                           ),
@@ -693,7 +707,10 @@ class _Segments extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.bgRaised,
         borderRadius: BorderRadius.circular(Radii.chip),
-        border: Border.all(color: t.inkPrimary, width: 2),
+        border: Border.all(
+          color: onLedger(t) ? t.bgRaised : t.inkPrimary,
+          width: 2,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(

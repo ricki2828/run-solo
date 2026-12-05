@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// Progress: 5K, 10K, half and marathon times with their ranges, and the
@@ -32,9 +33,11 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
       width: double.infinity,
       padding: const EdgeInsets.all(Space.x16),
       decoration: BoxDecoration(
-        color: t.bgBase,
-        border: Border.all(color: t.lineHair),
-        borderRadius: BorderRadius.circular(Radii.card),
+        color: onLedger(t) ? t.bgRaised : t.bgBase,
+        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        borderRadius: BorderRadius.circular(
+          onLedger(t) ? Ledger.radiusCard : Radii.card,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

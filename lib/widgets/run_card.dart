@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
 import 'home_b/block_chip.dart';
@@ -21,7 +22,15 @@ class RunCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(Space.x16),
     this.margin = EdgeInsets.zero,
     this.wash = PackLook.laneTint,
+    this.onSheet = false,
+    this.best = false,
   });
+
+  /// A PB or board best. Said, not read off [accent]: Laps is cyan too.
+  final bool best;
+
+  /// On a sheet, whose fill is the card colour: Ledger steps one down.
+  final bool onSheet;
 
   final Color accent;
   final Widget child;
@@ -36,11 +45,25 @@ class RunCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    // Ledger: a plain dark card, the type colour left to the pill and the
+    // data. The bar stays only for the best (cyan means PB), and a selected
+    // row (a stronger wash) is lifted towards the ink.
+    final ledger = onLedger(t);
+    final bar = !ledger || best;
+    final plain = wash > PackLook.laneTint
+        ? Color.alphaBlend(t.inkPrimary.withValues(alpha: 0.14), t.bgRaised)
+        : onSheet
+        ? t.bgSunken
+        : t.bgRaised;
     return Padding(
       padding: margin,
       child: Material(
-        color: Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
-        borderRadius: BorderRadius.circular(Radii.card),
+        color: ledger
+            ? plain
+            : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
+        borderRadius: BorderRadius.circular(
+          ledger ? Ledger.radiusCard : Radii.card,
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -49,7 +72,7 @@ class RunCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(width: 6, color: accent),
+                if (bar) Container(width: 6, color: accent),
                 Expanded(
                   child: Padding(padding: padding, child: child),
                 ),

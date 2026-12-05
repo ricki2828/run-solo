@@ -163,7 +163,7 @@ void main() {
         await pumpApp(
           tester,
           fakeServices(),
-          home: TrendScreen(loadData: e.value.$1),
+          home: underLedger(TrendScreen(loadData: e.value.$1)),
         );
         await tester.pump();
         await tester.pump();

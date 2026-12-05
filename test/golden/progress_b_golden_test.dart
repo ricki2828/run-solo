@@ -14,7 +14,9 @@ void main() {
       await pumpApp(
         tester,
         fakeServices(),
-        home: ProgressScreen(snapshot: ProgressSnapshot.sample(stage)),
+        home: underLedger(
+          ProgressScreen(snapshot: ProgressSnapshot.sample(stage)),
+        ),
       );
       tester.view.physicalSize = const Size(1080, 800 * 3);
       await pumpTimes(tester, 8);
@@ -46,7 +48,9 @@ void main() {
         await pumpApp(
           tester,
           fakeServices(),
-          home: ProgressScreen(snapshot: ProgressSnapshot.sample(stage)),
+          home: underLedger(
+            ProgressScreen(snapshot: ProgressSnapshot.sample(stage)),
+          ),
         );
         tester.view.physicalSize = const Size(1080, 800 * 3);
         await pumpTimes(tester, 8);

@@ -284,5 +284,21 @@ void main() {
         startsWith('True work pace 8:'),
       );
     });
+
+    // The app's weather card reads these words to put the heat percentage
+    // on the line and to keep the hills caveat: reword both together.
+    test('the part names the app looks for', () {
+      String line(double grade, double heat) => TruePaceText.breakdown(
+        321,
+        TruePaceFactors(grade: grade, heat: heat),
+        Units.km,
+      )!;
+      expect(
+        line(0.94, 0.95),
+        allOf(contains(', hills '), contains(', heat ')),
+      );
+      expect(line(1.05, 1), contains(', downhill '));
+      expect(line(1, 0.95), isNot(contains(', hills ')));
+    });
   });
 }

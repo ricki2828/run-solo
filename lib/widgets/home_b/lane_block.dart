@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../../theme/lanes.dart';
+import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
 import '../../theme/theme.dart';
 
@@ -162,29 +163,36 @@ class LaneTintCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final fill = t.laneFill(lane);
+    // Ledger: a plain card; the lane colour stays on the data.
+    final ledger = onLedger(t);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          fill.withValues(alpha: PackLook.laneTint),
-          t.bgRaised,
+        color: ledger
+            ? t.bgRaised
+            : Color.alphaBlend(
+                fill.withValues(alpha: PackLook.laneTint),
+                t.bgRaised,
+              ),
+        borderRadius: BorderRadius.circular(
+          ledger ? Ledger.radiusCard : Radii.sheet,
         ),
-        borderRadius: BorderRadius.circular(Radii.sheet),
       ),
       clipBehavior: Clip.antiAlias,
       // A Stack, not IntrinsicHeight: a card can hold a LayoutBuilder (the
       // recent-bars chart), which cannot report intrinsic dimensions.
       child: Stack(
         children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 6,
-            child: ColoredBox(color: fill),
-          ),
+          if (!ledger)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 6,
+              child: ColoredBox(color: fill),
+            ),
           Padding(
-            padding: const EdgeInsets.only(left: 6),
+            padding: EdgeInsets.only(left: ledger ? 0 : 6),
             child: Padding(padding: padding, child: child),
           ),
         ],

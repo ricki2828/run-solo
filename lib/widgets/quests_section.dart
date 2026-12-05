@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../state/quests/quest_build.dart';
 import '../state/quests/quest_store.dart';
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'home_b/lane_block.dart';
 import 'recent_bars_chart.dart';
@@ -306,6 +307,7 @@ class _OfferRow extends StatelessWidget {
               if (count > 1)
                 OutlinedButton(
                   key: const ValueKey('quest-another'),
+                  style: ledgerSecondary(t),
                   onPressed: onAnother,
                   child: const Text('ANOTHER'),
                 ),

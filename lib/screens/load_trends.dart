@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/services.dart';
 import '../platform/gateway.dart' show Units;
 import '../state/load_source.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/choice_chips.dart';
@@ -155,8 +156,10 @@ class _LoadTrendsViewState extends State<LoadTrendsView> {
         DecoratedBox(
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.card),
-            border: Border.all(color: t.lineHair),
+            borderRadius: BorderRadius.circular(
+              onLedger(t) ? Ledger.radiusCard : Radii.card,
+            ),
+            border: onLedger(t) ? null : Border.all(color: t.lineHair),
           ),
           child: Padding(
             padding: const EdgeInsets.all(Space.cardPadding),

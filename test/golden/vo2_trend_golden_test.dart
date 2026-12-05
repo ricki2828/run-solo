@@ -51,10 +51,12 @@ void main() {
     await pumpApp(
       tester,
       fakeServices(),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: child,
+      home: underLedger(
+        Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: child,
+          ),
         ),
       ),
     );

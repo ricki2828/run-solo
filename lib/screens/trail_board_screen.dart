@@ -6,6 +6,7 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/trails.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/run_card.dart';
@@ -67,7 +68,12 @@ class _TrailBoardScreenState extends State<TrailBoardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final units = AppServices.of(context).settings.settings.units;
     return FutureBuilder<List<RunSummary>>(
@@ -268,6 +274,7 @@ class _RunRow extends StatelessWidget {
     if (margin == null) {
       return RunCard(
         accent: accent,
+        best: off <= 0 && uniqueBest,
         onTap: onTap,
         margin: const EdgeInsets.only(bottom: Space.x8),
         padding: const EdgeInsets.symmetric(
@@ -279,6 +286,7 @@ class _RunRow extends StatelessWidget {
     }
     return RunCard(
       accent: accent,
+      best: off <= 0 && uniqueBest,
       onTap: onTap,
       margin: const EdgeInsets.only(bottom: Space.x8),
       padding: const EdgeInsets.fromLTRB(
