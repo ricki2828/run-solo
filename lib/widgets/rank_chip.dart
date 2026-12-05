@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// A10.3 board chip: a hairline rank ("#2 of 4 tests"), a first entry
@@ -76,7 +77,8 @@ class _RankChipState extends State<RankChip>
           ? null
           : BoxDecoration(
               borderRadius: BorderRadius.circular(Radii.pill),
-              border: Border.all(color: t.lineHair),
+              color: onLedger(t) ? Ledger.card2 : null,
+              border: onLedger(t) ? null : Border.all(color: t.lineHair),
             ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

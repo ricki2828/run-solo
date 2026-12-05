@@ -31,6 +31,7 @@ import '../state/target_pace.dart';
 import '../state/today_target.dart';
 import '../state/voice_coach_plan.dart';
 import '../theme/caps_text.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
@@ -1409,7 +1410,12 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final services = AppServices.of(context);
@@ -2104,7 +2110,7 @@ class _Choice extends StatelessWidget {
             decoration: BoxDecoration(
               color: selected ? t.inkPrimary : t.bgRaised,
               borderRadius: BorderRadius.circular(Radii.chip),
-              border: Border.all(color: t.lineHair),
+              border: onLedger(t) ? null : Border.all(color: t.lineHair),
             ),
             child: Text(
               text,
@@ -2196,8 +2202,14 @@ class _TestChoiceCard extends StatelessWidget {
             color: t.bgRaised,
             borderRadius: BorderRadius.circular(Radii.button),
             border: Border.all(
-              color: selected ? t.inkPrimary : t.inkSecondary,
-              width: selected ? 2 : 1,
+              color: selected
+                  ? t.inkPrimary
+                  : onLedger(t)
+                  ? Colors.transparent
+                  : t.inkSecondary,
+              // Same width either way on Ledger, so picking does not shift
+              // the text.
+              width: selected || onLedger(t) ? 2 : 1,
             ),
           ),
           child: Column(

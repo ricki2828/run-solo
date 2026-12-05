@@ -1656,6 +1656,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 1800));
       await tester.pump(const Duration(milliseconds: 200));
+      // Unscrolled: the hero and the verdict word.
+      await golden(tester, 'event_verdict_top_360x$h');
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('event-rank')),
         200,

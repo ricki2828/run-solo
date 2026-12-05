@@ -22,7 +22,6 @@ import '../widgets/coaching.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/feel_row.dart';
 import '../widgets/rep_bars.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
 import '../widgets/splits_bars.dart';
@@ -174,8 +173,15 @@ class _VerdictScreenState extends State<VerdictScreen> {
     return (detail, previous, all);
   }
 
+  // Wrapped at the root: every verdict shape, and the loading and missing
+  // states, read the Ledger tokens.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return FutureBuilder<(RunDetail?, RunSummary?, List<RunSummary>)>(
       future: _load,
@@ -494,32 +500,46 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
               ),
               children: [
                 const SizedBox(height: Space.x16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ResultHeadBlock(
-                        fill: runTypeColor(d.summary, t),
-                        builder: (context, ink) => Text(
+                // The hero: the run line, then the verdict word, which wipes
+                // upward into it.
+                ResultHeadBlock(
+                  onClose: widget.justFinished
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  builder: (context, ink) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ResultRunLine(
+                        close: !widget.justFinished,
+                        child: Text(
                           '${runHeaderTitle(d.summary)} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(durationMs)}',
                           style: RunSoloType.label13.copyWith(
-                            color: ink,
+                            color: Ledger.heroInkMuted,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                    ),
-                    if (!widget.justFinished)
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                        tooltip: 'Close',
-                        iconSize: 24,
-                        constraints: const BoxConstraints(
-                          minWidth: 56,
-                          minHeight: 56,
+                      const SizedBox(height: Space.x8),
+                      ClipRect(
+                        child: AnimatedBuilder(
+                          animation: _word,
+                          builder: (context, child) => Transform.translate(
+                            offset: Offset(0, 96 * (1 - _word.value)),
+                            child: Opacity(
+                              opacity: _word.value.clamp(0, 1),
+                              child: child,
+                            ),
+                          ),
+                          child: VerdictWord(
+                            text: v?.headline.text ?? 'NO VERDICT',
+                            state: state,
+                            // On the pastel, only the hero inks.
+                            ink: flagged ? Ledger.heroInkMuted : ink,
+                          ),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: Space.x16),
                 if (reps.isNotEmpty)
@@ -542,44 +562,17 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                     ),
                   ),
                 const SizedBox(height: Space.x16),
-                // The verdict word wipes upward inside its card.
                 SectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ClipRect(
-                        child: AnimatedBuilder(
-                          animation: _word,
-                          builder: (context, child) => Transform.translate(
-                            offset: Offset(0, 96 * (1 - _word.value)),
-                            child: Opacity(
-                              opacity: _word.value.clamp(0, 1),
-                              child: child,
-                            ),
-                          ),
-                          child: VerdictWord(
-                            text: v?.headline.text ?? 'NO VERDICT',
-                            state: state,
-                          ),
-                        ),
+                  child: AnimatedBuilder(
+                    animation: _lines,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, 12 * (1 - _lines.value)),
+                      child: Opacity(
+                        opacity: _lines.value.clamp(0, 1),
+                        child: child,
                       ),
-                      const SizedBox(height: Space.x12),
-                      AnimatedBuilder(
-                        animation: _lines,
-                        builder: (context, child) => Transform.translate(
-                          offset: Offset(0, 12 * (1 - _lines.value)),
-                          child: Opacity(
-                            opacity: _lines.value.clamp(0, 1),
-                            child: child,
-                          ),
-                        ),
-                        child: _Lines(
-                          detail: d,
-                          units: units,
-                          flagged: flagged,
-                        ),
-                      ),
-                    ],
+                    ),
+                    child: _Lines(detail: d, units: units, flagged: flagged),
                   ),
                 ),
                 const SizedBox(height: Space.x16),
@@ -747,38 +740,22 @@ class _GoalResultScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
           children: [
             const SizedBox(height: Space.x16),
-            Row(
-              children: [
-                Expanded(
-                  child: ResultHeadBlock(
-                    fill: runTypeColor(d.summary, t),
-                    builder: (context, ink) => Text(
+            ResultHeadBlock(
+              onClose: justFinished ? null : () => Navigator.of(context).pop(),
+              builder: (context, ink) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ResultRunLine(
+                    close: !justFinished,
+                    child: Text(
                       '${eased ? 'EASY RUN' : 'GOAL'} · ${name.toUpperCase()} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
                       style: RunSoloType.label13.copyWith(
-                        color: ink,
+                        color: Ledger.heroInkMuted,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                ),
-                if (!justFinished)
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Close',
-                    iconSize: 24,
-                    constraints: const BoxConstraints(
-                      minWidth: 56,
-                      minHeight: 56,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: Space.x16),
-            SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+                  const SizedBox(height: Space.x8),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
@@ -786,16 +763,16 @@ class _GoalResultScreen extends StatelessWidget {
                       figure,
                       key: const ValueKey('goal-result-figure'),
                       softWrap: false,
-                      style: RunSoloType.display96.copyWith(
-                        color: t.inkPrimary,
-                      ),
+                      style: RunSoloType.display96.copyWith(color: ink),
                     ),
                   ),
                   Text(
                     g != null && !g.reached && !eased
                         ? '$figureLabel - NOT REACHED'
                         : figureLabel,
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                    style: RunSoloType.label13.copyWith(
+                      color: Ledger.heroInkMuted,
+                    ),
                   ),
                 ],
               ),
@@ -869,19 +846,29 @@ class _GoalResultScreen extends StatelessWidget {
 }
 
 class VerdictWord extends StatelessWidget {
-  const VerdictWord({super.key, required this.text, required this.state});
+  const VerdictWord({
+    super.key,
+    required this.text,
+    required this.state,
+    this.ink,
+  });
   final String text;
   final RevealState state;
+
+  /// Overrides the tone colour (word and arrow), for the pastel hero.
+  final Color? ink;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final color = switch (state) {
-      RevealState.faster => t.semImproving,
-      RevealState.slower => t.semSlower,
-      RevealState.none => t.inkSecondary,
-      _ => t.inkPrimary,
-    };
+    final color =
+        ink ??
+        switch (state) {
+          RevealState.faster => t.semImproving,
+          RevealState.slower => t.semSlower,
+          RevealState.none => t.inkSecondary,
+          _ => t.inkPrimary,
+        };
     final direction = switch (state) {
       RevealState.faster => DeltaDirection.up,
       RevealState.slower => DeltaDirection.down,
@@ -1037,7 +1024,7 @@ class _SummaryScreen extends StatelessWidget {
     final suggestTrail =
         justFinished && trailSuggested(detail.run, detail.summary.mode);
     // The same Ledger ground as run detail, whose body it shows.
-    final page = Scaffold(
+    return Scaffold(
       appBar: RunAppBar(title: title, showBack: justFinished ? false : null),
       body: SafeArea(
         child: Column(
@@ -1118,6 +1105,5 @@ class _SummaryScreen extends StatelessWidget {
         ),
       ),
     );
-    return Theme(data: ledgerTheme(Theme.of(context)), child: page);
   }
 }
