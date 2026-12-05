@@ -4,8 +4,15 @@ import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'chrome.dart';
 
+/// A dialog title as shown: upper case, and never broken after a hyphen (a
+/// word joiner; the display face has no non-breaking hyphen glyph).
+String ledgerDialogTitle(String title) =>
+    title.toUpperCase().replaceAll('-', '-⁠');
+
 /// The Ledger dialog: a display-face title, the caller's body and filled
-/// buttons. It carries the Ledger theme itself, so any screen can open it.
+/// buttons. Title and button words show in upper case; screen readers get
+/// them as written. It carries the Ledger theme itself, so any screen can
+/// open it.
 class LedgerDialog extends StatelessWidget {
   const LedgerDialog({
     super.key,
@@ -31,7 +38,8 @@ class LedgerDialog extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.sheet),
           ),
           title: Text(
-            title,
+            ledgerDialogTitle(title),
+            semanticsLabel: title,
             style: RunSoloType.title28.copyWith(color: t.inkPrimary),
           ),
           // A long body on a short phone scrolls; it must never be clipped.
@@ -67,7 +75,7 @@ class LedgerDialogButton extends StatelessWidget {
         foreground: destructive ? t.semDanger : null,
       ),
       onPressed: onPressed,
-      child: Text(label),
+      child: Text(label.toUpperCase(), semanticsLabel: label),
     );
   }
 }

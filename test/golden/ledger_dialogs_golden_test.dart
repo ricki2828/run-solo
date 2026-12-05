@@ -64,7 +64,11 @@ Future<void> shoot(WidgetTester tester, String name) async {
   expect(buttons, isNotEmpty);
   for (final b in buttons) {
     expect(b.style!.backgroundColor!.resolve({}), Ledger.card2);
+    final word = (b.child! as Text).data!;
+    expect(word, word.toUpperCase());
   }
+  final dialog = tester.widget<LedgerDialog>(find.byType(LedgerDialog));
+  expect(find.text(ledgerDialogTitle(dialog.title)), findsOneWidget);
   await golden(tester, '${name}_360x640');
 }
 
