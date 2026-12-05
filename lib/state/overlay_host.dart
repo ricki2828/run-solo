@@ -251,7 +251,10 @@ class OverlayHost extends ChangeNotifier {
 
   /// This week's and next week's planned runs from the block plan.
   /// [view] null (no plan) clears the server's copy once.
-  Future<void> syncPlan(engine.BlockView? view) async {
+  Future<void> syncPlan(
+    engine.BlockView? view, {
+    List<engine.PlanRun> runs = const [],
+  }) async {
     if (!on) return;
     final today = engine.dateOnly(_now());
     final monday = engine.addDays(today, 1 - today.weekday);
@@ -280,8 +283,10 @@ class OverlayHost extends ChangeNotifier {
   @visibleForTesting
   static List<Map<String, Object?>> planSlots(
     engine.BlockView? view,
-    DateTime monday,
-  ) {
+    DateTime monday, {
+    List<engine.PlanRun> runs = const [],
+    DateTime? today,
+  }) {
     if (view == null) return const [];
     final end = engine.addDays(monday, 13);
     final out = <Map<String, Object?>>[];
