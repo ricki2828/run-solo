@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/services.dart';
 import '../state/sessions.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/structure_glyph.dart';
@@ -410,7 +411,9 @@ class VerdictTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(Radii.chip),
-        border: Border.all(color: t.inkMuted),
+        // Ledger: a filled tag; it sits on a card, so one step down.
+        color: onLedger(t) ? t.bgSunken : null,
+        border: onLedger(t) ? null : Border.all(color: t.inkMuted),
       ),
       child: Text(
         'VERDICT',
@@ -441,8 +444,14 @@ class _BuildYourOwn extends StatelessWidget {
         onTap: full ? null : onTap,
         borderRadius: BorderRadius.circular(Radii.card),
         child: CustomPaint(
-          painter: _DashedBorder(color: t.inkMuted),
+          painter: onLedger(t) ? null : _DashedBorder(color: t.inkMuted),
           child: Container(
+            decoration: onLedger(t)
+                ? BoxDecoration(
+                    color: Ledger.card2,
+                    borderRadius: BorderRadius.circular(Radii.card),
+                  )
+                : null,
             constraints: const BoxConstraints(minHeight: 72),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.centerLeft,

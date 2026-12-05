@@ -154,6 +154,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   /// the fix is ready by GO.
   bool _readyOpen = false;
 
+  /// A context inside this screen's Ledger wrap. Sheets take their theme
+  /// from the context they open from; the State's own sits above the wrap.
+  BuildContext? _themed;
+  BuildContext get _sheetContext => _themed ?? context;
+
   /// [StartScreen.readyFirst] until Ready has opened, so the picker never
   /// flashes behind it.
   late bool _readyPending = widget.readyFirst;
@@ -348,9 +353,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _pickCourse(CourseLabels labels) async {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final t = Theme.of(_sheetContext).extension<RunSoloTokens>()!;
     final picked = await showModalBottomSheet<(String?,)>(
-      context: context,
+      context: _sheetContext,
       builder: (context) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(Space.screenGutter),
@@ -366,7 +371,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   minTileHeight: 56,
                   contentPadding: EdgeInsets.zero,
                   title: Text(labels.labelOf(c)),
+                  // Selected colour is the text colour on Ledger: the check
+                  // is what marks the pick.
                   selected: c == _course,
+                  trailing: c == _course ? const Icon(Icons.check) : null,
                   onTap: () => Navigator.of(context).pop((c,)),
                 ),
               ListTile(
@@ -379,6 +387,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   'run.',
                   style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                 ),
+                selected: _course == null,
+                trailing: _course == null ? const Icon(Icons.check) : null,
                 onTap: () => Navigator.of(context).pop((null,)),
               ),
             ],
@@ -726,7 +736,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           s.lastMode == RecordMode.trail);
 
   Future<void> _chooseRoute() async {
-    final picked = await showFollowRouteSheet(context, selectedId: _route?.id);
+    final picked = await showFollowRouteSheet(
+      _sheetContext,
+      selectedId: _route?.id,
+    );
     if (!mounted) return;
     // The sheet can import or delete routes even when nothing is picked: drop
     // a picked route that is no longer in the library.
@@ -1118,7 +1131,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   Future<void> _openSheet() async {
     final services = AppServices.of(context);
     final r = await showIntervalsSheet(
-      context,
+      _sheetContext,
       currentId: services.settings.settings.sessionId,
     );
     if (!mounted || r == null) return;
@@ -1416,6 +1429,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   );
 
   Widget _screen(BuildContext context) {
+    _themed = context;
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final services = AppServices.of(context);
