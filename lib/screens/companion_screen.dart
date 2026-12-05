@@ -667,11 +667,17 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
           actions: [
             TextButton(
               key: const ValueKey('companion-overlay-off-cancel'),
+              style: ledgerDialogButton(
+                Theme.of(ctx).extension<RunSoloTokens>()!,
+              ),
               onPressed: () => Navigator.of(ctx).pop(false),
               child: const Text('Keep it on'),
             ),
             TextButton(
               key: const ValueKey('companion-overlay-off-confirm'),
+              style: ledgerDialogButton(
+                Theme.of(ctx).extension<RunSoloTokens>()!,
+              ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Delete and switch off'),
             ),

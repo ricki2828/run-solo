@@ -86,19 +86,15 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
           ),
           actions: [
             TextButton(
+              style: ledgerDialogButton(t),
               onPressed: () => Navigator.of(context).pop(false),
-              child: Text(
-                'KEEP',
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-              ),
+              child: const Text('KEEP'),
             ),
             TextButton(
               key: const ValueKey('confirm-delete'),
+              style: ledgerDialogButton(t, foreground: t.semDanger),
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(
-                'DELETE',
-                style: RunSoloType.body15.copyWith(color: t.semDanger),
-              ),
+              child: const Text('DELETE'),
             ),
           ],
         ),
@@ -154,11 +150,9 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
           ),
           actions: [
             TextButton(
+              style: ledgerDialogButton(t),
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'CLOSE',
-                style: RunSoloType.body15.copyWith(color: t.inkPrimary),
-              ),
+              child: const Text('CLOSE'),
             ),
           ],
         ),

@@ -7,6 +7,7 @@ import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/chrome.dart';
 
 /// Outcome of the recovery dialog.
 enum RecoveryChoice { resume, finish, discard }
@@ -126,18 +127,8 @@ class RecoveryDialog extends StatelessWidget {
     }
     Widget textButton(String label, RecoveryChoice choice) => SizedBox(
       height: 56,
-      // The Ledger tertiary look: a filled step in the display face.
       child: TextButton(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(96, 56),
-          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
-          backgroundColor: Ledger.card2,
-          foregroundColor: t.inkPrimary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.button),
-          ),
-          textStyle: RunSoloType.heading19,
-        ),
+        style: ledgerDialogButton(t),
         onPressed: () => Navigator.of(context).pop(choice),
         child: Text(label),
       ),
