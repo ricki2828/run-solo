@@ -47,8 +47,10 @@ void main() {
       return (box.decoration! as BoxDecoration).color;
     }
 
-    final t = Theme.of(tester.element(find.byType(PlanScreen)))
-        .extension<RunSoloTokens>()!;
+    // The chip's own context: the screen wraps itself in the Ledger theme.
+    final t = Theme.of(
+      tester.element(find.byKey(const ValueKey('plan-lane-long'))),
+    ).extension<RunSoloTokens>()!;
     // Selected = filled in the lane's own colour; the others stay raised.
     expect(fillOf('aerobic'), t.laneFill(engine.IdentityLane.aerobic));
     expect(fillOf('long'), t.bgRaised);

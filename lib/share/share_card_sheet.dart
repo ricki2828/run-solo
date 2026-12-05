@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../app/services.dart';
 import '../map/route_builder.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'share_card.dart';
 
@@ -20,17 +21,21 @@ Future<void> showShareCardSheet(
   List<GeoPoint> route = const [],
   Future<Directory> Function()? tempDir,
 }) {
-  final t = Theme.of(context).extension<RunSoloTokens>()!;
+  // The sheet is Ledger whoever opens it; the card sets its own theme.
+  final ledger = ledgerTheme(Theme.of(context));
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: t.bgBase,
+    backgroundColor: Ledger.bg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
     ),
-    builder: (_) => ShareCardSheet(data: data, route: route, tempDir: tempDir),
+    builder: (_) => Theme(
+      data: ledger,
+      child: ShareCardSheet(data: data, route: route, tempDir: tempDir),
+    ),
   );
 }
 

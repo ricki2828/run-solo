@@ -5,6 +5,7 @@ import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// Outcome of the recovery dialog.
@@ -94,8 +95,14 @@ class RecoveryDialog extends StatelessWidget {
       'Could not resume right now. The run is kept; try again.',
   };
 
+  // Presentation only: Ledger colours whoever opens it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _dialog),
+  );
+
+  Widget _dialog(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final lastLine = now.subtract(Duration(milliseconds: orphan.lastLineAgeMs));
     // A journal from a newer app reports a placeholder mode: name no type.
@@ -119,15 +126,20 @@ class RecoveryDialog extends StatelessWidget {
     }
     Widget textButton(String label, RecoveryChoice choice) => SizedBox(
       height: 56,
+      // The Ledger tertiary look: a filled step in the display face.
       child: TextButton(
-        onPressed: () => Navigator.of(context).pop(choice),
-        child: Text(
-          label,
-          style: RunSoloType.label13.copyWith(
-            color: t.inkPrimary,
-            fontSize: 15,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(96, 56),
+          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+          backgroundColor: Ledger.card2,
+          foregroundColor: t.inkPrimary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.button),
           ),
+          textStyle: RunSoloType.heading19,
         ),
+        onPressed: () => Navigator.of(context).pop(choice),
+        child: Text(label),
       ),
     );
     Widget filled(String label, RecoveryChoice choice) => SizedBox(

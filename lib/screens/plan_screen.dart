@@ -8,6 +8,7 @@ import '../state/block_plan.dart';
 import '../state/load_guard.dart';
 import '../state/home_progress.dart';
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 
@@ -53,7 +54,12 @@ class _PlanScreenState extends State<PlanScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final services = AppServices.of(context);
     return Scaffold(
       appBar: const RunAppBar(title: 'PLAN'),
@@ -264,7 +270,14 @@ class _LaneChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: selected ? fill : t.bgRaised,
             borderRadius: BorderRadius.circular(Radii.button),
-            border: Border.all(color: selected ? fill : t.lineHair, width: 2),
+            border: Border.all(
+              color: selected
+                  ? fill
+                  : onLedger(t)
+                  ? Colors.transparent
+                  : t.lineHair,
+              width: 2,
+            ),
           ),
           alignment: Alignment.center,
           child: FittedBox(

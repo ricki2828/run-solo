@@ -84,6 +84,19 @@ void main() {
     });
   }
 
+  testWidgets('start: follow-route sheet, saved routes', (tester) async {
+    await pumpApp(
+      tester,
+      services(RecordMode.trail, _routes),
+      pushRoute: Routes.start,
+    );
+    await pumpTimes(tester, 4);
+    await tapVisible(tester, find.byKey(const ValueKey('follow-route-row')));
+    await settleAnimations(tester);
+    expect(find.byKey(const ValueKey('route-route-2')), findsOneWidget);
+    await golden(tester, 'follow_route_sheet_360x640');
+  });
+
   testWidgets('start: trail run, route picked, map preview', (tester) async {
     await pickRoute2(tester);
     await golden(tester, 'start_route_picked_trail_360x640');
