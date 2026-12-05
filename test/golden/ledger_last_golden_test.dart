@@ -50,12 +50,41 @@ void main() {
     final finish = find.widgetWithText(TextButton, 'FINISH');
     final resume = find.widgetWithText(FilledButton, 'RESUME');
     expect(tester.getCenter(finish).dx, lessThan(tester.getCenter(resume).dx));
-    await golden(tester, 'recovery_dialog_360x640');
     await tester.tap(resume);
     await pumpTimes(tester, 8);
     expect(fake.state, RecorderState.recording);
     expect(fake.orphans, isEmpty);
     expect(find.byType(RecordingScreen), findsOneWidget);
+  });
+
+  // The dialog opened from the check prints the wall clock, so the picture is
+  // of the same dialog with a fixed time.
+  testWidgets('recovery dialog golden', (tester) async {
+    await pumpApp(
+      tester,
+      fakeServices(),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<RecoveryChoice>(
+              context: context,
+              builder: (_) => RecoveryDialog(
+                orphan: orphan(),
+                now: DateTime(2026, 9, 24, 12),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    tester.view.physicalSize = const Size(1080, 1920);
+    await pumpTimes(tester, 2);
+    await tester.tap(find.text('open'));
+    await pumpTimes(tester, 4);
+    await settleAnimations(tester);
+    expect(find.textContaining('11:47'), findsOneWidget);
+    await golden(tester, 'recovery_dialog_360x640');
   });
 
   testWidgets('Intervals.icu sheet', (tester) async {
