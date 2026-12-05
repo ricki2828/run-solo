@@ -131,7 +131,59 @@ def test_an_unknown_wording_is_refused(tmp_path, fakes):
     with tc as c:
         start(c, app)
         assert put(c, 3, coach_wording="max2").status_code == 422
-        assert put(c, 3, coach_wording="max1").status_code == 422   # the app may only ever agree to the current sheet
+
+
+# ------------------------------------------------------------------------------------------------- Opus on #492
+def test_the_operator_echoing_the_offered_max1_wording_is_taken(tmp_path, fakes):
+    """P2-2: the app echoes coach_offer.wording. The operator on the sidecar is offered max1; that PUT must succeed and
+    keep the version and toggles, never 422."""
+    tc, app = routed(tmp_path, fakes)
+    with tc as c:
+        start(c, app)
+        put(c, 2)
+        uid = uid_of(c)
+        c.svc.s = dataclasses.replace(c.svc.s, coach_operators=frozenset({uid}))
+        c.svc.coach.s = c.svc.s
+        assert offer(c)["coach_offer"]["wording"] == "max1"
+        r = put(c, 3, coach_wording="max1")
+        assert r.status_code == 200 and r.json()["status"] == "ok"
+        assert rows(c, "SELECT checkin_consent, coach_wording FROM users")[0] == {"checkin_consent": 3, "coach_wording": "max1"}
+        r = put(c, 4, coach_wording="max1", health_notes=True)
+        assert r.status_code == 200 and rows(c, "SELECT checkin_consent, memory_health_optin FROM users")[0] == \
+            {"checkin_consent": 4, "memory_health_optin": 1}
+
+
+def test_a_wording_is_stored_only_when_it_is_the_one_offered_for_the_runners_route(tmp_path, fakes):
+    """P3-1 + P2-2: the wording counts only when it matches the runner's route (or1 OpenRouter, max1 the sidecar). A
+    mismatch is not stored, and the consent number still goes through (a route that changed between GET and PUT must not
+    lose the runner's choice)."""
+    tc, app = routed(tmp_path, fakes)
+    with tc as c:
+        start(c, app)
+        r = put(c, 3, coach_wording="max1")                       # an OpenRouter-routed runner sending the sidecar wording
+        assert r.status_code == 200 and wording(c) is None
+        assert rows(c, "SELECT checkin_consent FROM users")[0]["checkin_consent"] == 3
+    (tmp_path / "none").mkdir()
+    tc, app = routed(tmp_path / "none", fakes, llm_others="none")
+    with tc as c:
+        start(c, app)
+        assert put(c, 3, coach_wording="or1").status_code == 200   # routed to no model: or1 must not carry into a later flip
+        assert wording(c) is None
+    (tmp_path / "op").mkdir()
+    tc, app = routed(tmp_path / "op", fakes)
+    with tc as c:
+        start(c, app)
+        put(c, 2)
+        uid = uid_of(c)
+        c.svc.s = dataclasses.replace(c.svc.s, coach_operators=frozenset({uid}))
+        c.svc.coach.s = c.svc.s
+        put(c, 3, coach_wording="or1")                            # the sidecar runner sending or1
+        assert wording(c) is None
+
+
+def test_the_current_wording_per_route_is_one_constant():
+    """P3-2: a future or2 is one edit: the gate, the offer and the consent check all read llm.WORDING."""
+    assert llm.WORDING == {"openrouter": "or1", "claude-cli": "max1"}
 
 
 def test_a_red_flag_from_a_runner_held_for_wording_still_gets_the_safety_reply(tmp_path, fakes, sidecar):
