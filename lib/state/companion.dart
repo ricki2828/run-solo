@@ -71,6 +71,10 @@ const int kCompanionBaseConsent = 2;
 /// 3: the coach (chat); what the server drops a runner to when memory is turned off.
 const int kCompanionCoachConsent = 3;
 
+/// The coach-sheet wordings this build has a sheet for (open-mode PR3b):
+/// or1 (OpenRouter) and max1 (the app owner's plan).
+const Set<String> kCompanionKnownWordings = {'or1', 'max1'};
+
 /// 4: coach memory (the memory sheet: notes, training numbers, optional
 /// health notes). Asked as its own step on top of version 2, never silently:
 /// a runner who says "Not now" keeps everything they had, minus memory.
@@ -441,6 +445,7 @@ class CompanionClient {
     bool? trainingSync,
     bool? coachMemory,
     bool? coachChat,
+    String? coachWording,
   }) => http.send(
     CompanionRequest(
       method: 'PUT',
@@ -453,6 +458,7 @@ class CompanionClient {
           'training_sync': ?trainingSync,
           'coach_memory': ?coachMemory,
           'coach_chat': ?coachChat,
+          'coach_wording': ?coachWording,
         }),
       ),
     ),
@@ -805,7 +811,19 @@ class CompanionMe {
     this.serverConsent,
     this.coachAvailable,
     this.coachLink,
+    this.coachWording,
+    this.coachReask = false,
   });
+
+  /// `profile.coach_offer.wording`: which coach sheet this runner is shown,
+  /// `or1` (OpenRouter) or `max1` (the app owner's plan). Null from a server
+  /// without coach_offer: the app then shows the max1 sheet and never sends a
+  /// wording (open-mode PR3b).
+  final String? coachWording;
+
+  /// `profile.coach_offer.reask`: the runner agreed to the coach on an older
+  /// wording; the "coach has moved" card asks again. Their chat is paused.
+  final bool coachReask;
 
   /// `profile.coach_available`: the server has a coach for this runner (the coach
   /// is on and open to them). Null from an older server, which means "do not
@@ -856,6 +874,9 @@ class CompanionMe {
         v is Map<String, Object?> ? v : const {};
     final memory = m(j['memory']);
     final profile = m(j['profile']);
+    final offer = profile['coach_offer'] is Map<String, Object?>
+        ? profile['coach_offer'] as Map<String, Object?>
+        : null;
     final runs = j['runs_received'];
     var easy = 0, right = 0, hard = 0;
     if (runs is List) {
@@ -910,9 +931,17 @@ class CompanionMe {
       serverConsent: profile['checkin_consent'] is int
           ? profile['checkin_consent'] as int
           : null,
-      coachAvailable: profile['coach_available'] is bool
+      // coach_offer (open-mode PR3a server) wins over the legacy flag, which
+      // is false for any runner routed to OpenRouter.
+      coachAvailable: offer != null && offer['available'] is bool
+          ? offer['available'] as bool
+          : profile['coach_available'] is bool
           ? profile['coach_available'] as bool
           : null,
+      coachWording: offer != null && offer['wording'] is String
+          ? offer['wording'] as String
+          : null,
+      coachReask: offer != null && offer['reask'] == true,
       coachLink: s(profile['coach_link']),
       checkins: checkins,
       chatName:
@@ -1129,11 +1158,42 @@ class CompanionController extends ChangeNotifier {
       coachAvailable &&
       !memoryOn &&
       !_memoryDismissed &&
+      !_coachReask &&
       (_serverConsent ?? 0) >= kCompanionCoachConsent;
 
   /// The server says it has a coach for this runner. False until it says so.
-  bool get coachAvailable => _coachAvailable == true;
+  bool get coachAvailable => _coachAvailable == true && !_wordingUnknown;
   bool? _coachAvailable;
+
+  /// Which coach sheet the server offers this runner (`or1` OpenRouter, `max1`
+  /// the app owner's plan); null from an older server (the max1 sheet, no
+  /// wording sent). Open-mode PR3b.
+  String? get coachWording => _coachWording;
+  String? _coachWording;
+
+  /// The OpenRouter sheet is shown (and its wording sent on Agree).
+  bool get coachOnOpenRouter => _coachWording == 'or1';
+
+  /// The wording of the sheet this build renders for this runner, the only one
+  /// it may echo: or1 or max1. A wording this build has no sheet for (a later
+  /// server's "or2") is never shown as another sheet and never sent; the coach
+  /// is not offered until the app is updated (Opus P1-1 on #493).
+  String? get _renderedWording =>
+      kCompanionKnownWordings.contains(_coachWording) ? _coachWording : null;
+
+  /// Settings: the server has a coach agreement this build cannot show, so
+  /// the runner is told to update the app (Opus P3 on #493).
+  bool get coachNeedsUpdate =>
+      enrolled && _coachAvailable == true && _wordingUnknown;
+
+  /// The server offers a wording this build cannot show.
+  bool get _wordingUnknown => _coachWording != null && _renderedWording == null;
+
+  /// The "coach has moved" card: the runner agreed to the coach on an older
+  /// wording and the server asks again. Their chat is paused until they agree.
+  bool get coachReaskOffered =>
+      enrolled && coachOn && coachAvailable && _coachReask && coachOnOpenRouter;
+  bool _coachReask = false;
 
   /// The Telegram link that opens the coach, when the server gave one.
   String? get coachLink => _coachLink;
@@ -1170,7 +1230,13 @@ class CompanionController extends ChangeNotifier {
     final t = await token();
     if (t == null) return false;
     try {
-      final r = await client.putConsent(t, kCompanionCoachConsent);
+      // Echo the sheet's wording (coach_offer.wording) so the server records
+      // which words were agreed; an older server sent none, so none goes back.
+      final r = await client.putConsent(
+        t,
+        kCompanionCoachConsent,
+        coachWording: _renderedWording,
+      );
       final j = r.ok ? r.json : null;
       if (!r.ok || (j != null && j['status'] == 'ignored')) {
         problem = 'Could not turn the coach on. Try again.';
@@ -1193,6 +1259,37 @@ class CompanionController extends ChangeNotifier {
     } catch (e) {
       companionLog('could not save the coach choice (${e.runtimeType})');
     }
+    notifyListeners();
+    return true;
+  }
+
+  /// "Agree" on the "coach has moved" card: the same consent version the server
+  /// holds, with the new wording. Nothing else changes. True when it took it.
+  Future<bool> acceptReask() async {
+    final t = await token();
+    // Only the or1 card exists; the version is the coach's (3), never a stale
+    // higher one, which could grant memory without its sheet (Opus P3-1 on
+    // #493). The server keeps a runner it holds at 4 at 4.
+    if (t == null || !coachOnOpenRouter) return false;
+    try {
+      final r = await client.putConsent(
+        t,
+        kCompanionCoachConsent,
+        coachWording: 'or1',
+      );
+      final j = r.ok ? r.json : null;
+      if (!r.ok || (j != null && j['status'] == 'ignored')) {
+        problem = 'Could not save that. Try again.';
+        notifyListeners();
+        return false;
+      }
+    } on CompanionNetworkError {
+      problem = 'No network. Try again.';
+      notifyListeners();
+      return false;
+    }
+    problem = null;
+    _coachReask = false;
     notifyListeners();
     return true;
   }
@@ -1227,6 +1324,7 @@ class CompanionController extends ChangeNotifier {
     _trainingSync = true;
     _memoryDismissed = false;
     _coachDismissed = true;
+    _coachReask = false;
     try {
       await store.write(consentName, '$_consent');
       await store.delete(healthNotesName);
@@ -2330,10 +2428,14 @@ class CompanionController extends ChangeNotifier {
         notifyListeners();
       } else if (r.me!.serverConsent != _serverConsent ||
           r.me!.coachAvailable != _coachAvailable ||
-          r.me!.coachLink != _coachLink) {
+          r.me!.coachLink != _coachLink ||
+          r.me!.coachWording != _coachWording ||
+          r.me!.coachReask != _coachReask) {
         _serverConsent = r.me!.serverConsent;
         _coachAvailable = r.me!.coachAvailable;
         _coachLink = r.me!.coachLink;
+        _coachWording = r.me!.coachWording;
+        _coachReask = r.me!.coachReask;
         notifyListeners();
       }
       return r.me;
@@ -2408,6 +2510,8 @@ class CompanionController extends ChangeNotifier {
     _serverConsent = null;
     _coachAvailable = null;
     _coachLink = null;
+    _coachWording = null;
+    _coachReask = false;
     _coachNext = null;
     _briefing = null;
     problem = null;
