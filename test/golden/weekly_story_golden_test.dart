@@ -73,6 +73,27 @@ void main() {
     );
   }
 
+  // MID is the violet lane, so its pill sits on the violet poster.
+  testWidgets('weekly story page 1 MID lane 360x640', (tester) async {
+    final s = ProgressSnapshot.sample('month3').story!;
+    await shot(
+      tester,
+      WeeklyStoryScreen(
+        story: WeeklyStory(
+          weekStart: s.weekStart,
+          km: s.km,
+          runs: s.runs,
+          headline: s.headline,
+          dailyKm: s.dailyKm,
+          dailyLane: s.dailyLane,
+          laneOfWeek: engine.IdentityLane.mid,
+        ),
+      ),
+      'weekly_story_mid_360x640',
+      640,
+    );
+  });
+
   for (final h in [640, 800]) {
     testWidgets('weekly story page 1 (km) 360x$h', (tester) async {
       await shot(

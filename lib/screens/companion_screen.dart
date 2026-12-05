@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app/services.dart';
 import '../state/companion.dart';
 import '../state/overlay_flags.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/section_card.dart';
@@ -278,7 +279,12 @@ class _CompanionScreenState extends State<CompanionScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final ctl = _ctl;
     if (ctl == null) return const Scaffold(body: SizedBox.shrink());
     return Scaffold(

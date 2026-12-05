@@ -5,6 +5,7 @@ import '../app/services.dart';
 import '../state/history_store.dart';
 import '../state/intervals_icu.dart';
 import '../state/send_runs.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import 'watch_sheet.dart';
@@ -21,17 +22,20 @@ Future<bool?> showSendSheet(
   required String runId,
   required engine.RunSidecar sidecar,
 }) {
-  final t = Theme.of(context).extension<RunSoloTokens>()!;
+  final ledger = ledgerTheme(Theme.of(context));
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: t.bgBase,
+    backgroundColor: Ledger.bg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
     ),
-    builder: (_) => SendSheet(runId: runId, sidecar: sidecar),
+    builder: (_) => Theme(
+      data: ledger,
+      child: SendSheet(runId: runId, sidecar: sidecar),
+    ),
   );
 }
 
@@ -292,7 +296,7 @@ class _Block extends StatelessWidget {
           Text(
             label,
             style: RunSoloType.body17.copyWith(
-              color: muted ? t.inkDisabled : t.inkPrimary,
+              color: muted ? t.inkMuted : t.inkPrimary,
             ),
           ),
           const SizedBox(height: Space.x4),
@@ -326,14 +330,16 @@ class _SheetButton extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return OutlinedButton(
       onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        foregroundColor: t.inkPrimary,
-        side: BorderSide(color: t.lineHair),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
-        ),
-      ),
+      style:
+          ledgerSecondary(t) ??
+          OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            foregroundColor: t.inkPrimary,
+            side: BorderSide(color: t.lineHair),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.button),
+            ),
+          ),
       child: Text(label, style: RunSoloType.body15),
     );
   }

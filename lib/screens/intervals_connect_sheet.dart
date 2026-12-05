@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/services.dart';
 import '../state/intervals_icu.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 
@@ -12,17 +13,20 @@ Future<bool?> showIntervalsConnectSheet(
   BuildContext context, {
   required IntervalsIcuTarget target,
 }) {
-  final t = Theme.of(context).extension<RunSoloTokens>()!;
+  final ledger = ledgerTheme(Theme.of(context));
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: t.bgBase,
+    backgroundColor: Ledger.bg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
     ),
-    builder: (_) => IntervalsConnectSheet(target: target),
+    builder: (_) => Theme(
+      data: ledger,
+      child: IntervalsConnectSheet(target: target),
+    ),
   );
 }
 
@@ -220,14 +224,16 @@ class _Btn extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return OutlinedButton(
       onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        foregroundColor: t.inkPrimary,
-        side: BorderSide(color: t.lineHair),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
-        ),
-      ),
+      style:
+          ledgerSecondary(t) ??
+          OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            foregroundColor: t.inkPrimary,
+            side: BorderSide(color: t.lineHair),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.button),
+            ),
+          ),
       child: Text(label, style: RunSoloType.body15),
     );
   }

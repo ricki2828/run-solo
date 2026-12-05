@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../state/sessions.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/structure_glyph.dart';
@@ -54,7 +55,12 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: ledgerTheme(Theme.of(context)),
+    child: Builder(builder: _screen),
+  );
+
+  Widget _screen(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final spec = _s.expand();
     final problems = _s.validate();
@@ -376,7 +382,9 @@ class _Segmented<T> extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: v == value ? t.inkPrimary : t.bgRaised,
                           borderRadius: BorderRadius.circular(Radii.chip),
-                          border: Border.all(color: t.lineHair),
+                          border: onLedger(t)
+                              ? null
+                              : Border.all(color: t.lineHair),
                         ),
                         child: Text(
                           text,
