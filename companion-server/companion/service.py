@@ -73,6 +73,9 @@ AREA_USABLE_DAYS = 7  # a forecast is never asked for a place older than this
 
 NOT_OPEN = "Run Supreme's companion isn't open yet. We'll let you know when it is."
 # A runner who agreed to the coach in the app while it is not open to them (claude-cli, non-operator: open-mode eng-review B1).
+# A runner held for the new consent wording (open-mode PR3a). Old builds have no re-ask sheet, so it says to update the app.
+COACH_REASK = ("The coach has moved to a new service, so it needs your OK again before you chat. Update Run Supreme from "
+               "the Play Store and open it to agree. Your run cards and check-ins carry on.")
 COACH_NOT_OPEN = ("The coach chat isn't open to you yet. Nothing you type goes to it until it opens. "
                   "Your run cards and check-ins carry on.")
 # Open enrolment is capped (Settings.max_users). The refusal names exactly what is kept (docs/privacy, 2b).
@@ -492,6 +495,24 @@ class Service(CheckinMixin, MeasureMixin):
         return bool(self.coach.enabled and (self.s.coach_open or self.coach.allowlisted(u))
                     and llm.cli_allowed(self.s, u.get("id")))   # never offer a coach the backend would refuse (claude-cli)
 
+    def coach_offer_for(self, u: dict) -> dict:
+        """What the new app shows (open-mode PR3a, B4): `available`, the sheet `wording` for this runner's route ("or1"
+        OpenRouter, "max1" the claude-cli sidecar, None when unavailable), and `reask` (agreed to the coach on another
+        wording, so the new app shows the "coach has moved" sheet). The app sends coach_wording only when this is present."""
+        available = self.coach_available_for(u)
+        where = llm.route(self.s, u.get("id")) if available else None
+        word = llm.WORDING.get(where or "")
+        reask = bool(available and self.s.coach_wording_gate and where == "openrouter"
+                     and (u.get("checkin_consent") or 0) >= self.s.coach_consent_required and u.get("coach_wording") != llm.WORDING["openrouter"])
+        return {"available": available, "wording": word, "reask": reask}
+
+    def coach_available_legacy(self, u: dict) -> bool:
+        """`coach_available` for app builds that predate coach_offer: they only know the Max-worded sheet, so it is never true
+        for a runner routed to OpenRouter while the wording gate is on (open-mode B4, #490 P3-4)."""
+        if not self.coach_available_for(u):
+            return False
+        return not (self.s.coach_wording_gate and llm.route(self.s, u.get("id")) == "openrouter")
+
     def purge_health_when_off(self) -> int:
         """Health notes (facts that mention injury, pain or illness, and the chat summary that may hold them) go for every runner whose
         "Keep health notes too" tick is off. Run at start-up: it removes what was saved before the tick existed (Ricki's PR4 rows),
@@ -776,6 +797,9 @@ class Service(CheckinMixin, MeasureMixin):
             if gate == "paused":
                 # a paused coach runner: the red-flag rail still answers (no model); otherwise how to turn it back on
                 reply = self.coach.rail(user, cv_notes.clean(inb.text), now, "paused chat") or COACH_PAUSED
+            elif gate == "wording":
+                # agreed to the coach on the old (Max) wording and now routed to OpenRouter: the red-flag rail still answers
+                reply = self.coach.rail(user, cv_notes.clean(inb.text), now, "coach wording") or COACH_REASK
             elif gate == llm.BACKEND_SCOPE:
                 # agreed to the coach, but it is not open to them on this backend: the red-flag rail still answers (open-mode B2)
                 reply = self.coach.rail(user, cv_notes.clean(inb.text), now, "coach not open") or COACH_NOT_OPEN
@@ -1184,7 +1208,8 @@ class Service(CheckinMixin, MeasureMixin):
             "profile": {
                 "channel": u["channel"], "chat_name": u["chat_name"], "chat_ref_hint": "…" + ref[-3:], "created_at": u["created_at"],
                 "consent_version": u["consent_version"], "consent_at": u["consent_at"], "checkin_consent": u["checkin_consent"],
-                "coach_consent_at": u["coach_consent_at"], "coach_available": self.coach_available_for(dict(u)),
+                "coach_consent_at": u["coach_consent_at"], "coach_wording": u["coach_wording"],
+                "coach_available": self.coach_available_legacy(dict(u)), "coach_offer": self.coach_offer_for(dict(u)),
                 "coach_link": (f"https://t.me/{self.s.telegram_bot}" if self.s.telegram_bot and u["channel"] == "telegram" else None),
                 "memory_health_notes": bool(u["memory_health_optin"]), "memory_training_sync": bool(u["memory_sync_optin"]), "paused": bool(u["paused"]),
                 "zone_id": u["zone_id"], "tz_set_at": u["tz_set_at"], "weather_in_suggestions": optin, "route_shape_on_cards": bool(u["route_optin"]), "place_names_on_cards": bool(u["place_optin"]), "heart_rate_on_cards": bool(u["hr_optin"]), "quiet_start_min": u["quiet_start"], "quiet_end_min": u["quiet_end"],
@@ -1278,7 +1303,7 @@ class Service(CheckinMixin, MeasureMixin):
     def set_checkin_consent(self, uid: str, version: int, c=None, source: str = "app",
                             health_notes: bool | None = None, training_sync: bool | None = None,
                             coach_memory: bool | None = None, coach_chat: bool | None = None,
-                            now: datetime | None = None) -> bool:
+                            now: datetime | None = None, coach_wording: str | None = None) -> bool:
         """Record the consent version the runner agreed to. Returns False when an app report was ignored.
         An app report is a routine re-statement of the version its consent screen shows (every run upload repeats it),
         so a positive report BELOW the stored version never lowers it: the operator may have seeded a higher one (v3,
@@ -1289,8 +1314,17 @@ class Service(CheckinMixin, MeasureMixin):
         defaults, and any coach memory is deleted at once (memory off = deleted), except for a runner on coach_memory_override.
         `coach_memory=False` is the explicit "turn memory off" action: from v4 it drops to v3 (check-ins and the coach stay),
         deletes all coach memory and resets the sub-choices. Switching `health_notes` from on to off deletes the health notes
-        (facts that mention injury, pain or illness) and the chat summary, which may hold them."""
+        (facts that mention injury, pain or illness) and the chat summary, which may hold them.
+        `coach_wording` (open-mode PR3a, B4): the sheet wording agreed in the app (llm.WORDING for the runner's route). Stored, with a fresh
+        coach_consent_at, only from the app and only when the runner ends at the coach version or above, including a re-agree
+        whose number is lower than the stored one (the re-ask sheet of an app at 3 for a runner held at 4). Omitted = unchanged.
+        Dropping below the coach version, or turning the coach off, clears it."""
         ignored = False
+        # Stored only from the app, and only when it is the wording offered for this runner's route: or1 on OpenRouter, max1
+        # on the sidecar (Opus P2-2/P3-1 on #492). A mismatch (the route changed between GET and PUT, or none) is not stored;
+        # the consent number still goes through. Operator seeding never grants a wording.
+        wording = (coach_wording if source != "cli" and coach_wording
+                   and coach_wording == llm.WORDING.get(llm.route(self.s, uid) or "") else None)
         def go(c):
             nonlocal ignored
             cur = c.execute("SELECT checkin_consent FROM users WHERE id=?", (uid,)).fetchone()
@@ -1301,8 +1335,8 @@ class Service(CheckinMixin, MeasureMixin):
                 # "Turn off the coach" (in the app): chats, briefings and memory are deleted, the runner drops to the check-ins
                 # version. Below the coach version already: nothing to turn off, consent is never raised by this.
                 if (stored or 0) >= self.s.coach_consent_required:
-                    c.execute("UPDATE users SET checkin_consent=?, coach_consent_at=NULL, memory_health_optin=0, memory_sync_optin=1 "
-                              "WHERE id=?", (self.s.checkin_consent_required, uid))
+                    c.execute("UPDATE users SET checkin_consent=?, coach_consent_at=NULL, coach_wording=NULL, memory_health_optin=0, "
+                              "memory_sync_optin=1 WHERE id=?", (self.s.checkin_consent_required, uid))
                     self.coach.withdraw(c, uid)
                     c.execute("DELETE FROM coach_memory WHERE user_id=?", (uid,))
                 log.info("coach chat turned off user=%s via %s", uid, source)
@@ -1324,14 +1358,21 @@ class Service(CheckinMixin, MeasureMixin):
                 log.info("consent v%s ignored, stored=%s is below the coach version user=%s via %s", version, stored, uid, source)
                 return
             if source != "cli" and 0 < version and stored is not None and version < stored:
+                if wording and stored >= self.s.coach_consent_required and version >= self.s.coach_consent_required:
+                    # a re-agree on the new wording from an app whose sheet is at a lower number: the wording counts
+                    c.execute("UPDATE users SET coach_wording=?, coach_consent_at=? WHERE id=?", (wording, iso(now or now_utc()), uid))
+                    log.info("coach wording=%s agreed user=%s via %s (version report %s below stored %s)", wording, uid, source, version, stored)
+                    return
                 ignored = True
                 log.info("consent report version=%s ignored, stored=%s user=%s via %s", version, stored, uid, source)
                 return
             c.execute("UPDATE users SET checkin_consent=? WHERE id=?", (version, uid))
             if version >= self.s.coach_consent_required and (stored or 0) < self.s.coach_consent_required:
                 c.execute("UPDATE users SET coach_consent_at=? WHERE id=?", (iso(now or now_utc()), uid))   # agreed to the coach just now
+            if version >= self.s.coach_consent_required and wording:
+                c.execute("UPDATE users SET coach_wording=?, coach_consent_at=? WHERE id=?", (wording, iso(now or now_utc()), uid))
             if version < self.s.coach_consent_required:
-                c.execute("UPDATE users SET coach_consent_at=NULL WHERE id=?", (uid,))
+                c.execute("UPDATE users SET coach_consent_at=NULL, coach_wording=NULL WHERE id=?", (uid,))
                 self.coach.withdraw(c, uid)   # below the coach version: chat history purged, nothing queued is answered
             if version >= self.s.memory_consent_required:
                 if stored is None or stored < self.s.memory_consent_required:   # a fresh v4 grant starts from the defaults

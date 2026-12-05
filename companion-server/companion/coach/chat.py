@@ -197,7 +197,7 @@ class CoachChat:
         cached user dict), so a withdrawal or a pause between enqueue and claim is seen."""
         if not self.enabled:
             return "off"
-        u = c.execute("SELECT id, tester_no, channel, chat_ref, checkin_consent, paused, ops_paused FROM users WHERE id=?",
+        u = c.execute("SELECT id, tester_no, channel, chat_ref, checkin_consent, paused, ops_paused, coach_wording FROM users WHERE id=?",
                       (uid,)).fetchone()
         if not u:
             return "gone"
@@ -212,6 +212,10 @@ class CoachChat:
             # (chat, briefing, proactive, memory, screen) on it. After consent, so only coach-consented runners see this
             # reason, and after ops_paused, so an ops pause keeps its silence; the red-flag rail still answers it (B1, B2).
             return llm.BACKEND_SCOPE
+        if self.s.coach_wording_gate and llm.route(self.s, u["id"]) == "openrouter" and u["coach_wording"] != llm.WORDING["openrouter"]:
+            # agreed on a sheet that did not name OpenRouter (old builds, the Max wording): no model call until the new app's
+            # sheet is agreed. The sidecar route needs no new wording (open-mode PR3a, B4). The red-flag rail answers it.
+            return "wording"
         if u["paused"]:
             return "paused"
         return None
@@ -312,7 +316,7 @@ class CoachChat:
         reply (the flag and the alert are written), or None. Hard tier only: these paths have no classifier (the webhook
         never calls a model), and soft words in notes ("legs were dead") must not page the operator."""
         kind = redflag.detect(text)
-        if not kind or self.gate_for(user["id"]) not in (None, "paused", llm.BACKEND_SCOPE):
+        if not kind or self.gate_for(user["id"]) not in (None, "paused", llm.BACKEND_SCOPE, "wording"):
             return None
         with db.tx(self.s.db_path) as c:
             self._flag(c, user, kind, now)

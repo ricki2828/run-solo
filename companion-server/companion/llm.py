@@ -36,6 +36,10 @@ class Refused(Unavailable):
 
 BACKEND_SCOPE = "backend_scope"
 
+# The consent-sheet wording each route needs (open-mode PR3a). The gate, /v1/me coach_offer and the consent PUT all read
+# this, so a new sheet (say "or2") is one edit here (Opus P3-2 on #492). The app echoes coach_offer.wording.
+WORDING = {"openrouter": "or1", "claude-cli": "max1"}
+
 
 def route(s, uid: str | None) -> str | None:
     """Where a model call for this runner goes: "claude-cli", "openrouter", or None (no model at all).
