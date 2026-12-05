@@ -37,7 +37,8 @@ class WeekStrip extends StatelessWidget {
           for (final s in (week?.slots ?? const <WeekSlot>[]))
             if (!s.date.isBefore(today) &&
                 s.kind != SlotKind.rest &&
-                s.state != SlotState.skipped)
+                s.state != SlotState.skipped &&
+                s.state != SlotState.done)
               s,
         ]..sort((a, b) => a.date.compareTo(b.date));
         final at = controller.fetchedAt;
