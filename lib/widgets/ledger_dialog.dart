@@ -12,14 +12,12 @@ class LedgerDialog extends StatelessWidget {
     required this.title,
     required this.content,
     required this.actions,
-    this.scrollable = false,
   });
   final String title;
   final Widget content;
 
   /// Usually [LedgerDialogButton]s.
   final List<Widget> actions;
-  final bool scrollable;
 
   @override
   Widget build(BuildContext context) => Theme(
@@ -36,7 +34,8 @@ class LedgerDialog extends StatelessWidget {
             title,
             style: RunSoloType.title28.copyWith(color: t.inkPrimary),
           ),
-          scrollable: scrollable,
+          // A long body on a short phone scrolls; it must never be clipped.
+          scrollable: true,
           content: content,
           // Long labels stack: keep the filled steps apart.
           actionsOverflowButtonSpacing: Space.x8,

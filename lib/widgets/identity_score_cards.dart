@@ -180,7 +180,6 @@ class _ScoreCard extends StatelessWidget {
                         context: context,
                         builder: (context) => LedgerDialog(
                           title: '$label score',
-                          scrollable: true,
                           content: Text(
                             !active
                                 ? unlock

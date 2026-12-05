@@ -54,6 +54,7 @@ Future<void> shoot(WidgetTester tester, String name) async {
   await pumpTimes(tester, 4);
   await settleAnimations(tester);
   expect(find.byType(LedgerDialog), findsOneWidget);
+  expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable, true);
   final buttons = tester.widgetList<TextButton>(
     find.descendant(
       of: find.byType(AlertDialog),
