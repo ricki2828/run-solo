@@ -1124,7 +1124,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           key: ValueKey('countdown-$o'),
                           value: o,
                           contentPadding: EdgeInsets.zero,
-                          title: Text(_countdownLabel(o)),
+                          title: Text(
+                            _countdownLabel(o),
+                            style: TextStyle(color: t.inkPrimary),
+                          ),
                         ),
                     ],
                   ),
