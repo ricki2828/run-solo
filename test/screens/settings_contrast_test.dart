@@ -54,10 +54,6 @@ void main() {
   for (final MapEntry(key: name, value: target) in sheets.entries) {
     testWidgets('contrast: $name', (tester) async {
       await open(tester);
-      // A tall view: the sheet is capped at 9/16 of the height and clips its
-      // last row on the phone view, and a clipped glyph edge reads as mid-grey
-      // (3.96:1 on white, passes on the old dark ground).
-      await useTallPhoneView(tester);
       await openFrom(tester, target());
       expect(find.byType(BottomSheet), findsOneWidget);
       await check(tester);

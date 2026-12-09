@@ -1126,7 +1126,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           contentPadding: EdgeInsets.zero,
                           title: Text(
                             _countdownLabel(o),
-                            style: TextStyle(color: t.inkPrimary),
+                            style: TextStyle(
+                              color: t.inkPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                     ],
