@@ -220,6 +220,100 @@ void main() {
       }
     });
 
+    engine.PlanRun ran(String id, DateTime start, double metres) =>
+        engine.PlanRun(
+          id: id,
+          start: start,
+          movingMs: 1800000,
+          distanceM: metres,
+          kind: engine.PlanRunKind.other,
+        );
+
+    final monday = DateTime(2026, 9, 21);
+    List<Map<String, Object?>> doneSlots(List<Map<String, Object?>> slots) => [
+      for (final s in slots)
+        if (s['state'] == 'done') s,
+    ];
+
+    test('runs this week that match no slot get one done slot a day', () {
+      final slots = OverlayHost.planSlots(
+        view(),
+        monday,
+        runs: [
+          ran('last-week', DateTime(2026, 9, 18, 7), 5000),
+          ran('am', DateTime(2026, 9, 22, 7), 8000),
+          ran('pm', DateTime(2026, 9, 22, 18), 4200),
+          ran('tomorrow', DateTime(2026, 9, 25, 7), 5000),
+        ],
+        today: overlayToday,
+      );
+      expect(doneSlots(slots), [
+        {
+          'slot_id': 'r20260922',
+          'date': '2026-09-22',
+          'kind': 'run',
+          'title': 'Run +1',
+          'size': '12 km',
+          'state': 'done',
+        },
+      ]);
+    });
+
+    test('a run a plan slot already counts gets no second slot', () {
+      final v = view();
+      final matched = engine.BlockView(
+        plan: v.plan,
+        weeks: [
+          [
+            engine.BlockSessionState(
+              session: v.plan.sessions.first,
+              status: engine.BlockStatus.done,
+              date: DateTime(2026, 9, 24),
+              runId: 'm',
+            ),
+          ],
+        ],
+        currentWeek: 1,
+        shifts: 0,
+      );
+      final slots = OverlayHost.planSlots(
+        matched,
+        monday,
+        runs: [ran('m', DateTime(2026, 9, 22, 7), 8000)],
+        today: overlayToday,
+      );
+      expect(doneSlots(slots).single['slot_id'], v.plan.sessions.first.id);
+    });
+
+    test('a week the plan does not cover is left to the server', () {
+      final slots = OverlayHost.planSlots(
+        view(),
+        DateTime(2026, 9, 7),
+        runs: [ran('x', DateTime(2026, 9, 8, 7), 8000)],
+        today: DateTime(2026, 9, 10),
+      );
+      expect(doneSlots(slots), isEmpty);
+    });
+
+    test(
+      'syncPlan sends the unmatched run, and again when one lands',
+      () async {
+        final rig = await overlayRig(switchedOn: true);
+        addTearDown(rig.dispose);
+        await rig.host.syncPlan(view());
+        await rig.host.syncPlan(
+          view(),
+          runs: [ran('am', DateTime(2026, 9, 22, 7), 8000)],
+        );
+        final puts = rig.server.to('PUT', '/v1/overlay/week-plan');
+        expect(puts, hasLength(2));
+        final body = jsonDecode(utf8.decode(puts.last.body!)) as Map;
+        expect([
+          for (final s in body['slots'] as List) (s as Map)['slot_id'],
+        ], contains('r20260922'));
+      },
+    );
+
     test('no plan sends nothing, and clears once after one was sent', () async {
       final rig = await overlayRig(switchedOn: true);
       addTearDown(rig.dispose);
