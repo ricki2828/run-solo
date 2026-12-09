@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show DeviceOrientation, SystemChrome, rootBundle;
+    show DeviceOrientation, SystemChrome, SystemUiOverlayStyle, rootBundle;
 
 import 'package:path_provider/path_provider.dart';
 
