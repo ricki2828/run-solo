@@ -141,7 +141,12 @@ class RunSoloApp extends StatelessWidget {
             darkTheme: runSoloTheme(brightness: Brightness.light),
             themeMode: ThemeMode.light,
             builder: (context, child) {
-              final app = IntroHost(kind: intro, child: child!);
+              // Dark status and navigation icons on the light ground (spec v2
+              // section 7); the app bar theme sets the same for its screens.
+              final app = AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.dark,
+                child: IntroHost(kind: intro, child: child!),
+              );
               return reduced
                   ? MediaQuery(
                       data: MediaQuery.of(context)

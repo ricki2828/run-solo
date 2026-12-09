@@ -219,6 +219,14 @@ class RunFlood {
         inkPrimary: primary,
         inkSecondary: secondary,
         inkMuted: secondary,
+        semFaster: primary,
+        semImproving: primary,
+        semSlower: primary,
+        semHolding: primary,
+        semNoise: secondary,
+        semWarn: primary,
+        semDanger: primary,
+        hrZone: primary,
       );
     }
     return base.copyWith(

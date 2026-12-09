@@ -82,7 +82,6 @@ void main() {
   test('every token a flood re-points reads 7:1 on its flood', () {
     for (final e in _floods().entries) {
       final f = e.value;
-      if (!f.ink) continue;
       final t = f.tokens(base);
       for (final c in {
         'inkPrimary': t.inkPrimary,
