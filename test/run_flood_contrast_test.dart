@@ -215,7 +215,11 @@ void main() {
   test('Bone floods keep Bone numbers at 4.5:1', () {
     for (final z in [1, 5]) {
       final bg = HrZones.background(z);
-      expect(_ratio(base.inkPrimary, bg), greaterThanOrEqualTo(4.5), reason: 'Z$z');
+      expect(
+        _ratio(base.inkPrimary, bg),
+        greaterThanOrEqualTo(4.5),
+        reason: 'Z$z',
+      );
     }
   });
 }
