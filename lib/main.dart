@@ -137,9 +137,9 @@ class RunSoloApp extends StatelessWidget {
           return MaterialApp(
             title: 'Run Supreme',
             debugShowCheckedModeBanner: false,
-            theme: runSoloTheme(),
-            darkTheme: runSoloTheme(),
-            themeMode: ThemeMode.dark,
+            theme: runSoloTheme(brightness: Brightness.light),
+            darkTheme: runSoloTheme(brightness: Brightness.light),
+            themeMode: ThemeMode.light,
             builder: (context, child) {
               final app = IntroHost(kind: intro, child: child!);
               return reduced

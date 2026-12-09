@@ -5,21 +5,27 @@ import 'tokens.dart';
 /// "Ledger" tokens (docs/design/ledger-spec.md, shared by the fitness apps).
 /// Names match the spec's token table; add, don't rename.
 abstract final class Ledger {
-  static const Color bg = Color(0xFF0D0F13);
-  static const Color card = Color(0xFF161921);
-  static const Color card2 = Color(0xFF1E222D);
-  static const Color divider = Color(0xFF2A2F3B);
-  static const Color text = Color(0xFFF3F5F8);
-  static const Color text2 = Color(0xFFB4BAC7);
-  static const Color text3 = Color(0xFF8C93A4);
-  static const Color success = Color(0xFF5CE092);
-  static const Color warning = Color(0xFFD9A21B);
-  static const Color error = Color(0xFFFF6B6B);
+  static const Color bg = Color(0xFFF6F5F1);
+  static const Color card = Color(0xFFFFFFFF);
+  static const Color card2 = Color(0xFFECEDF1);
+  static const Color divider = Color(0xFFE1E3E8);
+  static const Color text = Color(0xFF14161B);
+  static const Color text2 = Color(0xFF4A4F5C);
+  static const Color text3 = Color(0xFF626878);
+  static const Color success = Color(0xFF1B7A44);
+  static const Color warning = Color(0xFF8A6100);
+  static const Color error = Color(0xFFC42B2B);
 
   /// Run Supreme's one pastel. Text on it uses the two inks, never [text].
   static const Color hero = Color(0xFFD5E0FF);
   static const Color heroInk = Color(0xFF0D111A);
   static const Color heroInkMuted = Color(0xFF3A4663);
+
+  /// Soft card shadow (spec v2 section 1): white on bg is only 1.09:1.
+  static const List<BoxShadow> shadowCard = [
+    BoxShadow(color: Color(0x1414161B), blurRadius: 3, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x0A14161B), blurRadius: 16, offset: Offset(0, 6)),
+  ];
 
   static const double radiusCard = 20;
   static const double radiusHero = 24;
@@ -58,7 +64,7 @@ ThemeData ledgerTheme(ThemeData base) {
     inkPrimary: Ledger.text,
     inkSecondary: Ledger.text2,
     inkMuted: Ledger.text3,
-    // A disabled label still reads on a card (5.7:1) and looks off.
+    // A disabled label still reads on a card (5.57:1) and looks off.
     inkDisabled: Ledger.text3,
     semWarn: Ledger.warning,
   );

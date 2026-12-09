@@ -1,232 +1,84 @@
-# Ledger design spec (shared: Run Supreme, Gym Supreme, Health Supreme)
+# Ledger spec v2: LIGHT (DRAFT, 9-Dec-2026)
 
-Version 1, 3 Dec 2026. This file is byte-identical in all three repos. Change it in one place, then copy it to the other two in the same week.
+Status: DRAFT in ~/ai/plans only. Not copied into any repo. Supersedes the dark theme of `docs/design/ledger-spec.md` v1 (3-Dec) per Ricki, brief b_fd9b9cf4170a E1 ("light in all three apps"). Everything in v1 that this file does not mention is unchanged: fonts, type scale, components, motion, navigation, per-app review findings. When approved, it replaces v1 in all three repos in the same week (byte-identical, check with `git rev-parse <sha>:docs/design/ledger-spec.md`).
+Contrast ratios below were computed with the WCAG 2.1 formula on 9-Dec (script kept at ~/.cache/claude-tmp/fitness-unify/cr.py). Not yet checked in a rendered golden.
 
-Ledger in one line: a near-black canvas, borderless dark cards, ONE pastel hero tile per screen, condensed display numerals, uppercase kickers, tabular display numerals, and quick 270 ms motion. Colour carries data (zones, deltas); everything else is greyscale.
-
-## 1. Colour tokens
-
-### Surfaces and text
+## 1. Surfaces and text (replaces v1 section 1 "Surfaces and text")
 | Token | Hex | Use |
 |---|---|---|
-| `bg` | `#0D0F13` | Screen canvas. |
-| `card` | `#161921` | Every card. No outline, no shadow. |
-| `card2` | `#1E222D` | Raised or pressed element inside a card: stepper wells, secondary buttons, segmented-control track, chips. |
-| `divider` | `#2A2F3B` | 1 px row dividers inside a card. Decorative only, never text. |
-| `text` | `#F3F5F8` | Titles, numerals, row labels. |
-| `text2` | `#B4BAC7` | Secondary text: row values, sub-lines, units. |
-| `text3` | `#8C93A4` | Tertiary text: kickers, timestamps, captions. |
-| `success` | `#5CE092` | Positive deltas, "Connected", Done chips. |
-| `warning` | `#D9A21B` | Stale data, "rough" estimates. Same hex as zone 3. |
-| `error` | `#FF6B6B` | Errors, destructive actions. |
+| `bg` | `#F6F5F1` | Screen canvas (warm off-white). |
+| `card` | `#FFFFFF` | Every card. No outline. Soft shadow (below). |
+| `card2` | `#ECEDF1` | Wells, secondary buttons, segmented track, chips. |
+| `divider` | `#E1E3E8` | 1 px row dividers inside a card. Decoration only. |
+| `text` | `#14161B` | Titles, numerals, labels. |
+| `text2` | `#4A4F5C` | Secondary text. |
+| `text3` | `#626878` | Kickers, captions. (v1-style `#6A7080` fails on `card2`: 4.23.) |
+| `success` | `#1B7A44` | Positive deltas, Done chips. |
+| `warning` | `#8A6100` | Stale data, "rough" estimates. |
+| `error` | `#C42B2B` | Errors, destructive actions. |
+`shadowCard`: `0 1 3 rgba(20,22,27,.08), 0 6 16 rgba(20,22,27,.04)`. Needed because white on `bg` is only 1.09:1; v1's "no shadow" rule was for dark.
 
-Neon's mockups used `#586073` for faint text. It is dropped: 2.79:1 on `card` fails AA.
-
-### Contrast (WCAG 2.1; AA = 4.5:1 for body text, 3:1 for text 24 px+ or bold 18.7 px+ and for graphics)
 | Text | on `bg` | on `card` | on `card2` |
 |---|---|---|---|
-| `text` | 17.56 | 16.09 | 14.55 |
-| `text2` | 9.85 | 9.03 | 8.16 |
-| `text3` | 6.23 | 5.71 | 5.16 |
-| `success` | 11.45 | 10.49 | 9.48 |
-| `warning` | 8.34 | 7.64 | 6.91 |
-| `error` | 6.91 | 6.33 | 5.72 |
-All pass AA for body text. `divider` (1.31:1 on `card`) is decoration only and must never carry meaning on its own.
+| `text` | 16.59 | 18.10 | 15.47 |
+| `text2` | 7.51 | 8.19 | 7.00 |
+| `text3` | 5.11 | 5.57 | 4.76 |
+| `success` | 4.92 | 5.37 | 4.59 |
+| `warning` | 5.08 | 5.54 | 4.74 |
+| `error` | 5.16 | 5.63 | 4.82 |
+All pass AA 4.5.
 
-### Pastel heroes: one per screen
-Each app owns one pastel. A screen shows at most ONE hero tile, in its app's pastel. Text on a hero uses that hero's `ink` and `inkMuted`, never `text`.
-| App | Token | `hero` | `ink` | `inkMuted` | ink on hero | inkMuted on hero |
-|---|---|---|---|---|---|---|
-| Run Supreme | `heroRun` | `#D5E0FF` (periwinkle) | `#0D111A` | `#3A4663` | 14.33 | 7.13 |
-| Gym Supreme | `heroGym` | `#F6CBE0` (blush) | `#160E14` | `#5C3D4D` | 13.13 | 6.52 |
-| Health Supreme | `heroHealth` | `#DFD6FA` (lavender) | `#13101D` | `#4A4068` | 13.52 | 6.80 |
+## 2. Pastel heroes: unchanged hexes
+Same `hero`, `ink`, `inkMuted` per app (ink on hero 13.1-14.3, inkMuted 6.5-7.1). Heroes are only 1.2-1.3:1 against `bg`, so a hero reads by its shape and ink, not edge contrast; it keeps its 24 px radius and gets `shadowCard`. One hero per screen as before.
 
-Screens that carry a hero:
-- Run: Home (rotating: next session, last run, lane scores, race estimates), live run (current rep), run detail (verdict).
-- Gym: live set (the active set; does NOT rotate mid-set), rest (time left), post-workout summary (verdict), progress (top lift).
-- Health: Today (rotating: Health Age, sleep, recovery), session detail (verdict).
-Settings, history and list screens have no hero.
+## 3. Zone ramp: data only
+Same ramp, one hex changes. Z3 yellow fails 3:1 as a graphic on white (2.30), so on light:
+| Zone | Hex | Graphic vs `card` | Label on the colour |
+|---|---|---|---|
+| Z1 | `#2F6DB5` | 5.28 | white |
+| Z2 | `#2E9E5B` | 3.41 | `text` (5.31) |
+| Z3 | `#BE8500` (was `#D9A21B`) | 3.21 | `text` (5.64) |
+| Z4 | `#E86A1C` | 3.23 | `text` (5.61) |
+| Z5 | `#D6283B` | 4.97 | white |
+Rule kept: green low, red high, Z1 blue ... Z5 red, everywhere. Z3 is a deeper gold on light; it is still read as yellow. **Run live screens** keep the full-zone-colour flood (Ricki 4-Dec); labels on the flood use the table above. Not yet seen on a rendered light live screen.
 
-### Zone ramp: data only
-| Zone | Hex | Label on the colour | Ratio | Graphic vs `card` |
-|---|---|---|---|---|
-| Z1 | `#2F6DB5` | white `#FFFFFF` | 5.28 | 3.33 |
-| Z2 | `#2E9E5B` | `bg` | 5.62 | 5.15 |
-| Z3 | `#D9A21B` | `bg` | 8.34 | 7.64 |
-| Z4 | `#E86A1C` | `bg` | 5.95 | 5.45 |
-| Z5 | `#D6283B` | white `#FFFFFF` | 4.97 | 3.54 |
-Use these for heart-rate zones, intensity and any 1-5 scale (charts, bars, chips). Never as a background for a screen, card or button. Every app, every sport (hockey included), uses this ramp; no per-screen zone colours.
-Exception: Run live screens (during a run): the zone ramp may fill the screen. Ricki 4-Dec.
+## 4. Gym workout-type colours: data only, dots not fills
+The dark neon set fails on white (Legs 1.27). Light set, graphic vs `card`:
+| Type | Hex | vs `card` | vs `card2` |
+|---|---|---|---|
+| Push | `#D6329A` | 4.39 | 3.75 |
+| Pull | `#2F6BDB` | 4.94 | 4.23 |
+| Legs | `#2E8F1F` | 4.15 | 3.54 |
+| Core | `#D9702E` | 3.33 | 2.85 |
+| Engine | `#7A35CC` | 6.54 | 5.59 |
+A type chip on light is `card2` fill + `text` label + a 10 px dot in the type colour (avoids label-contrast problems). Chart bars and body-map fills use the hex directly. Core is 2.85 on `card2`: do not place a Core bar on `card2`. To verify in a golden: types stay at least 90 apart in RGB from each other and from the PB colour (not computed).
 
-### Workout-type colours: Gym data only (decided 3 Dec)
-Gym keeps its workout-type colours, but ONLY on chips, chart bars, body-map fills and legend dots. Never as a screen, card, hero or button background: the hero stays `heroGym`. Run and Health don't use them.
-| Type | Token | Hex | vs `card` | vs `card2` | Label on the colour (`bg`) |
-|---|---|---|---|---|---|
-| Push | `typePush` | `#FF6EC7` | 6.95 | 6.28 | 7.59 |
-| Pull | `typePull` | `#6FA0FF` | 6.82 | 6.16 | 7.44 |
-| Legs | `typeLegs` | `#8CFF5C` | 13.87 | 12.54 | 15.14 |
-| Core | `typeCore` | `#FFB78F` | 10.39 | 9.40 | 11.35 |
-| Engine | `typeEngine` | `#B866FF` | 5.34 | 4.83 | 5.83 |
-Engine changes for dark: today's `#6D3FE0` is 2.88:1 on `card`, which fails even the 3:1 graphics minimum. `#B866FF` (not the lighter `#9A7CFF`) because the five types must also stay at least 90 apart in RGB from each other and from PB cyan; `#9A7CFF` was 56 from Pull. All five pass AA as text on `card` and `card2`; text on a type-coloured chip uses `bg`.
+## 5. Data colours for the combined score (Health Supreme Today)
+Component colours: Recovery violet, Training lime, Strength magenta, Body ice, Fuel amber. Fills may use the bright hex; as TEXT on `card` use the dark variant:
+| Part | Fill | Text variant | Text on `card` |
+|---|---|---|---|
+| Recovery | `#B79CFF` | `#7A5FD6` | 4.73 |
+| Training | `#C6F24E` | `#557800` | 5.16 |
+| Strength | `#FF6FB5` | `#D1357F` | 4.64 |
+| Body | `#6FD6FF` | `#12799F` | 4.93 |
+| Fuel | `#FFC857` | `#8A6100` | 5.54 |
+On `card2` use `text`, not the variant (lime 4.41, ice 4.21 fail there).
 
-## 2. Type
+## 6. Photo tiles (new)
+For Today's workout and weekly strength cards (Ricki: photos wanted; free stock, no faces or logos).
+- 24 px radius, `shadowCard`. Text over a photo sits on a scrim: `#14161B` at 65% or more under the text area, white text (5.74:1 worst case over pure white). Never text straight on a photo.
+- Photos bundled as WebP, at most 150 KB each, a handful in total; one per screen at most. Licence and source recorded in `assets/photos/CREDITS.md`. Photos are decoration: if one fails to load the tile falls back to the app's pastel hero colour.
 
-### Fonts (bundled; both under the SIL Open Font License 1.1, so they can ship in the APK; keep the OFL text in assets)
-- **Display: Saira Extra Condensed** 500/700/800. Numerals, screen titles, button labels. Tabular figures on (`tnum`), so timers don't jitter.
-- **Body: Schibsted Grotesk** (variable). Everything else. No `tnum` in body text: Schibsted's tabular set widens `,` `.` `:` ("90 . 4 kg"). Tabular figures are for display numerals only; a number that must align or tick (timer, stat, table value) uses a display style.
-Run and Gym bundle both today. Health switches from Barlow Condensed and Manrope to these two (decided 3 Dec).
+## 7. System UI and goldens
+- Status bar and navigation bar icons dark, bar colour `bg`.
+- Splash: Run's splash is already light (`#FBFBF9`); keep it. Launcher icons unchanged.
+- Goldens: 360 x 800, light, same three variants (default, textScale 1.3, reduce motion). A golden fails on any overflow. v1's section 5 otherwise applies, with "dark (the only theme)" replaced by "light (the only theme)".
+- Dark: removed from the apps. v1 stays in git history as the rollback. No theme switch (one theme, as v1).
 
-### Scale (logical px, at textScale 1.0)
-| Style | Font | Size / line height | Weight | Case, tracking |
-|---|---|---|---|---|
-| `displayXL` | Saira EC | 96 / 88 | 800 | as data |
-| `displayL` | Saira EC | 64 / 60 | 800 | as data |
-| `displayM` | Saira EC | 44 / 44 | 700 | as data |
-| `displayS` | Saira EC | 30 / 32 | 700 | as data |
-| `title` | Saira EC | 28 / 30 | 800 | UPPERCASE, 0.5 px |
-| `kicker` | Schibsted | 12 / 16 | 700 | UPPERCASE, 1.2 px |
-| `bodyL` | Schibsted | 17 / 24 | 600 | sentence |
-| `body` | Schibsted | 15 / 21 | 400 or 600 | sentence |
-| `caption` | Schibsted | 13 / 18 | 500 | sentence |
-| `button` | Saira EC | 22 / 24 | 800 | UPPERCASE, 0.5 px |
-Units after a numeral (`kg`, `bpm`, `/km`) use `displayS` at 45% of the numeral size, or `bodyL` in `text2`.
+## 8. What this changes outside the spec
+- Run #469 (dark theme) and the dark Ledger Home/Settings/tab bar, Gym D/#105/#106/#107/#108, Health #19/#20/#21..#26 all carry dark tokens: each app needs one theme-only PR that swaps tokens, then a golden regeneration (all goldens change). Estimate in the card; not started.
+- Contact sheet of every changed golden goes to Ricki before an APK reaches his phone (v1 5.5 / 3-Dec rule).
+- Bright data colours look weaker on white: charts in the mock-ups use the fill hexes on `card`; heavy chart areas should be checked on a rendered golden.
 
-### At textScale 1.3
-- Text grows; containers grow with it. No fixed heights on anything holding text.
-- Display numerals in a hero or stat block may scale down to fit the width (Flutter `FittedBox(fit: BoxFit.scaleDown)`), never below their textScale-1.0 size, and never clip or ellipsize a number.
-- Titles and button labels wrap to a second line instead of clipping. A title may ellipsize only on a list row, never in a hero.
-- Kickers wrap. Rows grow taller; the value moves under the label if it no longer fits beside it.
-
-## 3. Components
-
-Spacing grid 4 px. Screen side padding 20 px (16 px when the screen is narrower than 380 px). Gap between cards 12 px. Card padding 18 px.
-
-- **Card.** `card` fill, 20 px radius, no outline, no shadow. Optional kicker on top (16 px gap to content).
-- **Hero tile.** App pastel fill, 24 px radius, padding 22 px. Kicker in `inkMuted`, main numeral or title in `ink`. At most one per screen. If it rotates, dots sit bottom-left (6 px, active dot a 18 px pill in `ink`, others `inkMuted` at 40%).
-- **Kicker.** `kicker` style in `text3` (on a hero: `inkMuted`). One line of context, never a sentence.
-- **Stat block.** Kicker, then a `displayM` numeral plus unit, then at most one `caption` line in `text2`. A delta chip (`success` or `error` text on `card2`, 8 px radius) may sit top-right.
-- **Settings row.** Minimum height 56 px; label `bodyL` in `text`, left.
-  - Menu row: value in `text2` plus a chevron (›) on the right; tap opens a detail sheet.
-  - Toggle row: ONLY for a setting that takes effect instantly and is plain on or off.
-  - Segmented row: 2-3 short options inline (e.g. km | mi).
-  - No prose under a row. One short status word is allowed as the value (e.g. "Not connected ›"). Explanations, privacy notes and formulas go in the detail sheet.
-  - A setting that needs something first (an account, a permission) is a menu row, never a toggle that looks live.
-  - Group related rows in one card under a kicker; rows inside are split by `divider`.
-- **List row.** Minimum height 60 px. Title `body` 600 in `text`, sub-line `caption` in `text2`, trailing value or chip on the right.
-- **Primary button.** `text` fill, `bg` label in `button` style, minimum height 56 px, 16 px radius, full width or flexible. On a hero: `ink` fill with the hero colour as label.
-- **Secondary button.** `card2` fill, `text` label, minimum height 48 px, 16 px radius.
-- **Destructive.** Secondary button with an `error` label.
-- **Buttons never clip.** No fixed widths on labels. At 360 px wide and textScale 1.3 a label wraps to two lines or the buttons stack vertically. (A clipped "YES, COUNT IT" shipped recently; this rule is why.)
-- **One action per job.** Two buttons on a screen never do almost the same thing.
-- **Navigation.** All three apps get a bottom tab bar (decided 3 Dec). Top-level destinations live in it (`bg` fill, icons plus a `caption` label, active item in `text`, others `text3`), not in corner links or full-width buttons on a content screen.
-
-## 4. Motion
-
-- Standard: 270 ms (260-280), ease-out `Cubic(0.22, 1, 0.36, 1)`. Screen pushes and sheets slide horizontally or up.
-- Small feedback (press, toggle): 150 ms, same curve.
-- Hero carousel: advances every 3 s, with dots and swipe. Touch pauses it; it resumes 5 s after the last touch. Live screens (a set or a rep in progress) never rotate.
-- Bars and progress fills rise on first load: 500 ms, staggered 60 ms per bar.
-- Reduce motion (Android "Remove animations"; Flutter `MediaQuery.disableAnimationsOf(context)`): no auto-rotate (first card shows, swipe and dots still work), no bar rise (final state at once), screen transitions cross-fade at 150 ms or less. Nothing loops.
-
-## 5. Golden tests every app ships
-
-For every screen it adds or restyles:
-1. Size 360 x 800 logical px, dark (the only theme).
-2. Three variants: default; textScale 1.3; reduce motion on (captures the final, still state).
-3. Real fonts are loaded in the golden test setup (display, body and icon fonts). Test-font boxes in a golden are a test-setup bug, not an app bug, so fix the setup rather than reading them as broken glyphs.
-4. A golden fails on any layout overflow. Nothing clips at 360 wide in any variant.
-5. A screen's first Ledger goldens go to Ricki on a Decisions card before merge.
-
-## 6. Token table (neutral format)
-
-Each app maps these names to its own Flutter `ThemeData` / `ThemeExtension`. Names are stable; add new tokens, don't rename.
-
-```json
-{
-  "version": 1,
-  "color": {
-    "bg": "#0D0F13", "card": "#161921", "card2": "#1E222D", "divider": "#2A2F3B",
-    "text": "#F3F5F8", "text2": "#B4BAC7", "text3": "#8C93A4",
-    "success": "#5CE092", "warning": "#D9A21B", "error": "#FF6B6B", "onZoneLight": "#FFFFFF"
-  },
-  "hero": {
-    "run":    { "hero": "#D5E0FF", "ink": "#0D111A", "inkMuted": "#3A4663" },
-    "gym":    { "hero": "#F6CBE0", "ink": "#160E14", "inkMuted": "#5C3D4D" },
-    "health": { "hero": "#DFD6FA", "ink": "#13101D", "inkMuted": "#4A4068" }
-  },
-  "workoutType": {
-    "push":   { "color": "#FF6EC7", "label": "#0D0F13" },
-    "pull":   { "color": "#6FA0FF", "label": "#0D0F13" },
-    "legs":   { "color": "#8CFF5C", "label": "#0D0F13" },
-    "core":   { "color": "#FFB78F", "label": "#0D0F13" },
-    "engine": { "color": "#B866FF", "label": "#0D0F13" }
-  },
-  "zone": {
-    "z1": { "color": "#2F6DB5", "label": "#FFFFFF" },
-    "z2": { "color": "#2E9E5B", "label": "#0D0F13" },
-    "z3": { "color": "#D9A21B", "label": "#0D0F13" },
-    "z4": { "color": "#E86A1C", "label": "#0D0F13" },
-    "z5": { "color": "#D6283B", "label": "#FFFFFF" }
-  },
-  "font": {
-    "display": { "family": "Saira Extra Condensed", "weights": [500, 700, 800], "features": ["tnum"], "licence": "OFL-1.1" },
-    "body":    { "family": "Schibsted Grotesk", "variable": true, "features": [], "licence": "OFL-1.1" }
-  },
-  "type": {
-    "displayXL": { "font": "display", "size": 96, "height": 88, "weight": 800 },
-    "displayL":  { "font": "display", "size": 64, "height": 60, "weight": 800 },
-    "displayM":  { "font": "display", "size": 44, "height": 44, "weight": 700 },
-    "displayS":  { "font": "display", "size": 30, "height": 32, "weight": 700 },
-    "title":     { "font": "display", "size": 28, "height": 30, "weight": 800, "upper": true, "tracking": 0.5 },
-    "kicker":    { "font": "body", "size": 12, "height": 16, "weight": 700, "upper": true, "tracking": 1.2 },
-    "bodyL":     { "font": "body", "size": 17, "height": 24, "weight": 600 },
-    "body":      { "font": "body", "size": 15, "height": 21, "weight": 400 },
-    "caption":   { "font": "body", "size": 13, "height": 18, "weight": 500 },
-    "button":    { "font": "display", "size": 22, "height": 24, "weight": 800, "upper": true, "tracking": 0.5 }
-  },
-  "radius": { "card": 20, "hero": 24, "button": 16, "chip": 8 },
-  "space": { "grid": 4, "screenSide": 20, "screenSideNarrow": 16, "narrowBelow": 380, "cardGap": 12, "cardPad": 18, "heroPad": 22 },
-  "size": { "rowMin": 56, "listRowMin": 60, "primaryButtonMin": 56, "secondaryButtonMin": 48 },
-  "motion": {
-    "standardMs": 270, "feedbackMs": 150, "curve": [0.22, 1, 0.36, 1],
-    "heroAdvanceMs": 3000, "heroResumeAfterTouchMs": 5000,
-    "barRiseMs": 500, "barStaggerMs": 60, "reduceMotionFadeMs": 150
-  },
-  "golden": { "width": 360, "height": 800, "variants": ["default", "textScale1.3", "reduceMotion"] }
-}
-```
-
-## 7. Review findings each app must fix
-
-From the 3 Dec design review. One line each; tick them off in the app's redesign PRs.
-
-### Run Supreme
-- R0 The bottom tab bar stays visible on every top-level screen (today it vanishes on some views).
-- R1 Settings: no fake toggles; an unconnected sync is a menu row ("Not connected ›"); Share file gets a chevron; group rows (Birth year next to Sex).
-- R2 Remove prose: HR-formula lecture, privacy and provider notes go to detail sheets; first-run tutorials shown once, not on every setup screen.
-- R3 Home hero shows next session, last run, lane scores or race estimates, not onboarding billboards.
-- R4 No full-bleed magenta or cyan headers; no duplicate heat-adjusted pace card; no near-empty route box.
-- R5 Live screens keep full zone colour (Ricki 4-Dec, see the zone-ramp exception); "2:47 left" once; split alert without heavy dimming; one legend per chart.
-- R6 The Ledger mock clipped "NORWEGIAN 4x4" in the hero: long session names wrap or scale down (section 2).
-
-### Gym Supreme
-- G0 Add the bottom tab bar (Today, History, Progress, Settings); Engine type colour to `#B866FF`.
-- G1 One style: live set, rest, progress and post-workout move to Ledger (the dark summary screen is closest already).
-- G2 Nothing clipped or colliding: kit pill behind SAVE, reorder row under Finish workout, the right-hand set rail.
-- G3 Cut microcopy ("Buzz and a tone when it ends, even locked", "Starts itself. Buzzes when it ends."); merge START NOW and SKIP REST into one action.
-- G4 Replace the pill-shaped body map; progress tables become cards (no repeated "under 10", no raw session strings in a box).
-- G5 Diagnostics moves behind a debug entry, out of the main navigation.
-
-### Health Supreme
-- H0 Switch fonts to Saira Extra Condensed + Schibsted Grotesk.
-- H1 Bottom tab bar; no full-width Activity button on Today, no lone Daybook button, no stray "go" label.
-- H2 Fill the voids: Today's lower half and Sleep get real data (duration, stages if known, context) instead of blank space.
-- H3 Server prompts (backfill, link, unlink, wipe) and roadmap notes move off Today and Activity into Settings.
-- H4 Hockey session uses the shared zone ramp; the inferred timeline loses the apology and the sawtooth look.
-- H5 No rainbow gradients (start cards); Health Age factors visible without a tap; Daybook drops the character counter and storage boilerplate.
-- H6 Check the "broken glyph boxes" in the Start pills on a phone first: they are most likely the golden test font (section 5, point 3), not the app.
-
-## Decided 3 Dec (Ricki)
-1. Fonts: all three apps use Saira Extra Condensed + Schibsted Grotesk. Health switches from Barlow Condensed + Manrope.
-2. Gym keeps its workout-type colours, on chips and charts only (section 1, workout-type table). Engine moves to `#B866FF` on dark for contrast.
-3. All three apps get a bottom tab bar (section 3, Navigation). Gym (4-Dec, Ricki): Today, History, Progress, Settings, the same set as Run; it replaces Gym's old Today/Body/Gyms/Progress bar (body map moves into Progress, Gyms into Settings).
+## 9. Not verified
+Rendered goldens in light; RGB spacing of the new type colours; the Run live-screen flood on light; whether Health Supreme's own widgets have hard-coded dark values (not grepped).

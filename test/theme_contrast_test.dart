@@ -136,7 +136,7 @@ void main() {
       const [
         Color(0xFF2F6DB5),
         Color(0xFF2E9E5B),
-        Color(0xFFD9A21B),
+        Color(0xFFBE8500),
         Color(0xFFE86A1C),
         Color(0xFFD6283B),
       ],
