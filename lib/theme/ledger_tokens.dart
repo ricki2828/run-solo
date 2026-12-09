@@ -106,7 +106,7 @@ ThemeData ledgerTheme(ThemeData base) {
 
 /// True under [ledgerTheme]: shared widgets drop their outline there (spec:
 /// borderless cards).
-bool onLedger(RunSoloTokens t) => t.bgRaised == Ledger.card;
+bool onLedger(RunSoloTokens t) => t.bgBase == Ledger.bg;
 
 /// The spec's secondary button (card2, no outline) for an [OutlinedButton] on
 /// a Ledger page; null elsewhere. Per button, not a theme entry: the hero's

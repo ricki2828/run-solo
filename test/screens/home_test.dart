@@ -317,7 +317,7 @@ void main() {
         .toList();
     expect(shapes, hasLength(2));
     for (var i = 0; i < 2; i++) {
-      expect(shapes[i].color, runTypeColor(runs[i], RunSoloTokens.dark));
+      expect(shapes[i].color, runTypeColor(runs[i], RunSoloTokens.light));
     }
     expect(shapes[0].color, isNot(shapes[1].color));
   });
@@ -357,7 +357,7 @@ void main() {
       });
       // The colour is on the session name only, never the time-of-day word.
       // (darkened to 4.5:1 for 19 sp text, same hue).
-      expect(colours[entry.key], RunSoloTokens.dark.textOn(entry.value));
+      expect(colours[entry.key], RunSoloTokens.light.textOn(entry.value));
       expect(colours.length, 2);
     }
   });

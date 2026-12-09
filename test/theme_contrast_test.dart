@@ -168,8 +168,12 @@ void main() {
     );
   });
 
-  test('the app theme is dark by default', () {
-    expect(runSoloTheme().scaffoldBackgroundColor, RunSoloTokens.dark.bgBase);
+  test('the app theme is light by default', () {
+    expect(runSoloTheme().scaffoldBackgroundColor, t.bgBase);
+    expect(
+      runSoloTheme(brightness: Brightness.dark).scaffoldBackgroundColor,
+      RunSoloTokens.dark.bgBase,
+    );
     expect(
       runSoloTheme(brightness: Brightness.light).scaffoldBackgroundColor,
       t.bgBase,

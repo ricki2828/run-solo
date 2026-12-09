@@ -179,9 +179,12 @@ class RunFlood {
   final Color secondary;
 
   /// Ink is used when it reads better than Bone.
-  bool get ink => primary != NightSession.inkPrimary;
+  bool get ink => primary != _white;
 
   /// Light ramp (spec v2 section 3): every label clears AA 4.5, not 7.
+  /// Foreground on the deep Z1 / Z5 floods (spec v2: white, 5.28 / 4.97).
+  static const Color _white = Color(0xFFFFFFFF);
+
   static const double minContrast = 4.5;
 
   factory RunFlood.of(int zone, Color runTypeColour) {
@@ -192,7 +195,7 @@ class RunFlood {
               HrZones.contrast(NightSession.inkPrimary, bg)
         : z >= 2 && z <= 4;
     if (!useInk) {
-      return RunFlood._(bg, NightSession.inkPrimary, HrZones.secondaryOnZone);
+      return RunFlood._(bg, _white, _white);
     }
     return RunFlood._(bg, HrZones.floodInk, _muted(HrZones.floodInk, bg));
   }
@@ -212,7 +215,11 @@ class RunFlood {
   /// an ink flood; on Bone floods they stay the dark plates.
   RunSoloTokens tokens(RunSoloTokens base) {
     if (!ink) {
-      return base.copyWith(inkSecondary: secondary, inkMuted: secondary);
+      return base.copyWith(
+        inkPrimary: primary,
+        inkSecondary: secondary,
+        inkMuted: secondary,
+      );
     }
     return base.copyWith(
       inkPrimary: primary,

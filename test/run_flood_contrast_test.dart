@@ -56,7 +56,7 @@ void main() {
     for (final z in [1, 5]) {
       final f = RunFlood.of(z, AuroraRunType.free);
       expect(f.ink, isFalse, reason: 'Z$z keeps Bone');
-      expect(f.primary, base.inkPrimary);
+      expect(f.primary, const Color(0xFFFFFFFF));
     }
   });
 
@@ -115,7 +115,7 @@ void main() {
         reason: 'the picked foreground on ${e.key}',
       );
       // Whichever of Bone and ink reads better is the one picked.
-      final bone = _ratio(base.inkPrimary, e.value);
+      final bone = _ratio(const Color(0xFFFFFFFF), e.value);
       final ink = _ratio(HrZones.floodInk, e.value);
       expect(_ratio(f.primary, e.value), math.max(bone, ink), reason: e.key);
     }
@@ -132,7 +132,7 @@ void main() {
         reason: 'plate text on ${e.key}',
       );
       // The warn / danger bar on a banner is ink too.
-      expect(_ratio(t.semWarn, plate), greaterThanOrEqualTo(7));
+      expect(_ratio(t.semWarn, plate), greaterThanOrEqualTo(4.5));
     }
   });
 
@@ -149,7 +149,7 @@ void main() {
     // Bone floods: the unchanged Bone plate with near-black text.
     for (final z in [1, 2, 5]) {
       final t = RunFlood.of(z, AuroraRunType.free).tokens(base);
-      expect(_ratio(t.bgBase, t.inkPrimary), greaterThan(7));
+      expect(_ratio(t.bgBase, t.inkPrimary), greaterThan(4.5));
     }
   });
 
@@ -216,7 +216,7 @@ void main() {
     for (final z in [1, 5]) {
       final bg = HrZones.background(z);
       expect(
-        _ratio(base.inkPrimary, bg),
+        _ratio(const Color(0xFFFFFFFF), bg),
         greaterThanOrEqualTo(4.5),
         reason: 'Z$z',
       );

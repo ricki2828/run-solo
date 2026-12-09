@@ -562,8 +562,8 @@ void main() {
           expect(size, greaterThanOrEqualTo(48));
           expect(time.style!.fontSize, size);
           expect(pace.style!.fontSize, size);
-          // Same ink on all three, in Bone.
-          expect(distance.style!.color, RunSoloTokens.dark.inkPrimary);
+          // Same ink on all three, on the ink flood.
+          expect(distance.style!.color, HrZones.floodInk);
           expect(time.style!.color, distance.style!.color);
           expect(pace.style!.color, distance.style!.color);
           // Distance first (above), then time and pace side by side.
