@@ -136,7 +136,7 @@ void main() {
       const [
         Color(0xFF2F6DB5),
         Color(0xFF2E9E5B),
-        Color(0xFFD9A21B),
+        Color(0xFFBE8500),
         Color(0xFFE86A1C),
         Color(0xFFD6283B),
       ],
@@ -168,8 +168,12 @@ void main() {
     );
   });
 
-  test('the app theme is dark by default', () {
-    expect(runSoloTheme().scaffoldBackgroundColor, RunSoloTokens.dark.bgBase);
+  test('the app theme is light by default', () {
+    expect(runSoloTheme().scaffoldBackgroundColor, t.bgBase);
+    expect(
+      runSoloTheme(brightness: Brightness.dark).scaffoldBackgroundColor,
+      RunSoloTokens.dark.bgBase,
+    );
     expect(
       runSoloTheme(brightness: Brightness.light).scaffoldBackgroundColor,
       t.bgBase,

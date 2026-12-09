@@ -45,22 +45,22 @@ Map<String, RunFlood> _floods() => {
 void main() {
   const base = RunSoloTokens.dark;
 
-  test('Z3 and Z4 are bright true yellow and orange, ink foreground only', () {
-    expect(HrZones.background(3), const Color(0xFFF5CF1F));
-    expect(HrZones.background(4), const Color(0xFFF5822C));
-    for (final z in [3, 4]) {
+  test('Z2, Z3 and Z4 take ink; Z1 and Z5 keep Bone', () {
+    expect(HrZones.background(3), const Color(0xFFBE8500));
+    expect(HrZones.background(4), const Color(0xFFE86A1C));
+    for (final z in [2, 3, 4]) {
       final f = RunFlood.of(z, AuroraRunType.free);
       expect(f.ink, isTrue, reason: 'Z$z is ink');
       expect(f.primary, HrZones.floodInk);
     }
-    for (final z in [1, 2, 5]) {
+    for (final z in [1, 5]) {
       final f = RunFlood.of(z, AuroraRunType.free);
       expect(f.ink, isFalse, reason: 'Z$z keeps Bone');
-      expect(f.primary, base.inkPrimary);
+      expect(f.primary, const Color(0xFFFFFFFF));
     }
   });
 
-  test('numbers and labels clear 7:1 on every flood', () {
+  test('numbers and labels clear 4.5:1 on every flood', () {
     for (final e in _floods().entries) {
       final f = e.value;
       expect(
@@ -73,7 +73,7 @@ void main() {
       final label = over(f.secondary, f.background);
       expect(
         _ratio(label, f.background),
-        greaterThanOrEqualTo(f.ink ? RunFlood.minContrast : 6.0),
+        greaterThanOrEqualTo(RunFlood.minContrast),
         reason: 'secondary on ${e.key}',
       );
     }
@@ -82,7 +82,6 @@ void main() {
   test('every token a flood re-points reads 7:1 on its flood', () {
     for (final e in _floods().entries) {
       final f = e.value;
-      if (!f.ink) continue;
       final t = f.tokens(base);
       for (final c in {
         'inkPrimary': t.inkPrimary,
@@ -115,7 +114,7 @@ void main() {
         reason: 'the picked foreground on ${e.key}',
       );
       // Whichever of Bone and ink reads better is the one picked.
-      final bone = _ratio(base.inkPrimary, e.value);
+      final bone = _ratio(const Color(0xFFFFFFFF), e.value);
       final ink = _ratio(HrZones.floodInk, e.value);
       expect(_ratio(f.primary, e.value), math.max(bone, ink), reason: e.key);
     }
@@ -132,7 +131,7 @@ void main() {
         reason: 'plate text on ${e.key}',
       );
       // The warn / danger bar on a banner is ink too.
-      expect(_ratio(t.semWarn, plate), greaterThanOrEqualTo(7));
+      expect(_ratio(t.semWarn, plate), greaterThanOrEqualTo(4.5));
     }
   });
 
@@ -149,7 +148,7 @@ void main() {
     // Bone floods: the unchanged Bone plate with near-black text.
     for (final z in [1, 2, 5]) {
       final t = RunFlood.of(z, AuroraRunType.free).tokens(base);
-      expect(_ratio(t.bgBase, t.inkPrimary), greaterThan(7));
+      expect(_ratio(t.bgBase, t.inkPrimary), greaterThan(4.5));
     }
   });
 
@@ -163,7 +162,7 @@ void main() {
   });
 
   test('the zone ladder digits clear 7:1 on Z3 and Z4', () {
-    for (final z in [3, 4]) {
+    for (final z in [2, 3, 4]) {
       final f = RunFlood.of(z, AuroraRunType.free);
       final t = f.tokens(base);
       // Lit rung: flood-coloured number on a solid ink block.
@@ -212,10 +211,14 @@ void main() {
     }
   });
 
-  test('Bone floods keep Bone numbers at 7:1', () {
-    for (final z in [1, 2, 5]) {
+  test('Bone floods keep Bone numbers at 4.5:1', () {
+    for (final z in [1, 5]) {
       final bg = HrZones.background(z);
-      expect(_ratio(base.inkPrimary, bg), greaterThan(7), reason: 'Z$z');
+      expect(
+        _ratio(const Color(0xFFFFFFFF), bg),
+        greaterThanOrEqualTo(4.5),
+        reason: 'Z$z',
+      );
     }
   });
 }

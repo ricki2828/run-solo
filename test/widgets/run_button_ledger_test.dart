@@ -63,4 +63,14 @@ void main() {
     );
     expect(s.backgroundColor!.resolve({WidgetState.disabled}), Ledger.card);
   });
+
+  test(
+    'onLedger is false for plain light and dark, true under ledgerTheme',
+    () {
+      expect(onLedger(RunSoloTokens.light), isFalse);
+      expect(onLedger(RunSoloTokens.dark), isFalse);
+      final t = ledgerTheme(runSoloTheme()).extension<RunSoloTokens>()!;
+      expect(onLedger(t), isTrue);
+    },
+  );
 }

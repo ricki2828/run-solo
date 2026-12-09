@@ -18,11 +18,11 @@ abstract final class HrZones {
   /// are bright (they were the muddy #624806 and #863210) and take ink.
   static const List<Color> backgrounds = [
     NightSession.bgBase, // 0: no HR
-    Color(0xFF1C3F6E), // 1: blue
-    Color(0xFF155835), // 2: green (brief #17603A)
-    Color(0xFFF5CF1F), // 3: true yellow, ink foreground
-    Color(0xFFF5822C), // 4: orange, ink foreground
-    Color(0xFF7D1222), // 5: red
+    Color(0xFF2F6DB5), // 1: blue, white foreground
+    Color(0xFF2E9E5B), // 2: green, ink foreground
+    Color(0xFFBE8500), // 3: deep gold, ink foreground
+    Color(0xFFE86A1C), // 4: orange, ink foreground
+    Color(0xFFD6283B), // 5: red, white foreground
   ];
 
   static const List<String> words = [
@@ -56,7 +56,7 @@ abstract final class HrZones {
     NightSessionLight.semNoise,
     Color(0xFF2F6DB5),
     Color(0xFF2E9E5B),
-    Color(0xFFD9A21B),
+    Color(0xFFBE8500),
     Color(0xFFE86A1C),
     Color(0xFFD6283B),
   ];
@@ -179,9 +179,13 @@ class RunFlood {
   final Color secondary;
 
   /// Ink is used when it reads better than Bone.
-  bool get ink => primary != NightSession.inkPrimary;
+  bool get ink => primary != _white;
 
-  static const double minContrast = 7.0;
+  /// Light ramp (spec v2 section 3): every label clears AA 4.5, not 7.
+  /// Foreground on the deep Z1 / Z5 floods (spec v2: white, 5.28 / 4.97).
+  static const Color _white = Color(0xFFFFFFFF);
+
+  static const double minContrast = 4.5;
 
   factory RunFlood.of(int zone, Color runTypeColour) {
     final z = zone.clamp(0, HrZones.count);
@@ -189,9 +193,9 @@ class RunFlood {
     final useInk = z == 0
         ? HrZones.contrast(HrZones.floodInk, bg) >=
               HrZones.contrast(NightSession.inkPrimary, bg)
-        : z == 3 || z == 4;
+        : z >= 2 && z <= 4;
     if (!useInk) {
-      return RunFlood._(bg, NightSession.inkPrimary, HrZones.secondaryOnZone);
+      return RunFlood._(bg, _white, _white);
     }
     return RunFlood._(bg, HrZones.floodInk, _muted(HrZones.floodInk, bg));
   }
@@ -211,7 +215,19 @@ class RunFlood {
   /// an ink flood; on Bone floods they stay the dark plates.
   RunSoloTokens tokens(RunSoloTokens base) {
     if (!ink) {
-      return base.copyWith(inkSecondary: secondary, inkMuted: secondary);
+      return base.copyWith(
+        inkPrimary: primary,
+        inkSecondary: secondary,
+        inkMuted: secondary,
+        semFaster: primary,
+        semImproving: primary,
+        semSlower: primary,
+        semHolding: primary,
+        semNoise: secondary,
+        semWarn: primary,
+        semDanger: primary,
+        hrZone: primary,
+      );
     }
     return base.copyWith(
       inkPrimary: primary,

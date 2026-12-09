@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show DeviceOrientation, SystemChrome, rootBundle;
+    show DeviceOrientation, SystemChrome, SystemUiOverlayStyle, rootBundle;
 
 import 'package:path_provider/path_provider.dart';
 
@@ -137,11 +137,16 @@ class RunSoloApp extends StatelessWidget {
           return MaterialApp(
             title: 'Run Supreme',
             debugShowCheckedModeBanner: false,
-            theme: runSoloTheme(),
-            darkTheme: runSoloTheme(),
-            themeMode: ThemeMode.dark,
+            theme: runSoloTheme(brightness: Brightness.light),
+            darkTheme: runSoloTheme(brightness: Brightness.light),
+            themeMode: ThemeMode.light,
             builder: (context, child) {
-              final app = IntroHost(kind: intro, child: child!);
+              // Dark status and navigation icons on the light ground (spec v2
+              // section 7); the app bar theme sets the same for its screens.
+              final app = AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.dark,
+                child: IntroHost(kind: intro, child: child!),
+              );
               return reduced
                   ? MediaQuery(
                       data: MediaQuery.of(context)
