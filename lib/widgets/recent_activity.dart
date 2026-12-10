@@ -84,7 +84,7 @@ class _RecentActivityState extends State<RecentActivity> {
       padding: const EdgeInsets.only(bottom: Space.x8),
       child: Text(
         'RECENT ACTIVITY',
-        style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+        style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
       ),
     );
     if (shown.isEmpty) {
@@ -401,7 +401,7 @@ class _ActivityStat extends StatelessWidget {
       const SizedBox(height: Space.x4),
       Text(
         label,
-        style: RunSoloType.micro11.copyWith(
+        style: RunSoloType.kicker.copyWith(
           color: Theme.of(context).extension<RunSoloTokens>()!.inkSecondary,
         ),
       ),
@@ -491,7 +491,7 @@ class _EstimatesTableState extends State<_EstimatesTable> {
             children: [
               Text(
                 engine.HomeEstimates.title,
-                style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(height: Space.x12),
               if (estimates.message case final message?)
@@ -512,7 +512,7 @@ class _EstimatesTableState extends State<_EstimatesTable> {
                           padding: const EdgeInsets.only(bottom: Space.x8),
                           child: Text(
                             'DISTANCE',
-                            style: RunSoloType.micro11.copyWith(
+                            style: RunSoloType.kicker.copyWith(
                               color: t.inkMuted,
                             ),
                           ),
@@ -521,7 +521,7 @@ class _EstimatesTableState extends State<_EstimatesTable> {
                           padding: const EdgeInsets.only(bottom: Space.x8),
                           child: Text(
                             'EST. TIME',
-                            style: RunSoloType.micro11.copyWith(
+                            style: RunSoloType.kicker.copyWith(
                               color: t.inkMuted,
                             ),
                           ),
