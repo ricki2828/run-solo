@@ -242,7 +242,8 @@ class SettingsUnitsRow extends StatelessWidget {
               label,
               style: RunSoloType.body15.copyWith(
                 color: on ? t.bgBase : t.inkSecondary,
-                fontWeight: FontWeight.w600,
+                // 700: Jakarta draws thin, and this grey sits on grey.
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),

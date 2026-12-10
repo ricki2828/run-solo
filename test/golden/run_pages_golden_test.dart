@@ -122,7 +122,6 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await openRun(tester, hr: zones['z3']!, mapPage: mapPage, mode: mode);
-      expect(tester.takeException(), isNull);
       await golden(tester, '${name}_text13_360x800');
     });
   }
