@@ -19,11 +19,7 @@ class HeroPage {
     this.lines = const [],
     this.chip,
     this.onTap,
-    this.counts = true,
   });
-
-  /// False where the title is a name that holds a number ("Yasso 800s").
-  final bool counts;
 
   /// A short state word beside the kicker ("VOICE: COACH").
   final String? chip;
@@ -162,10 +158,6 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     });
   }
 
-  /// Keeps the pages' state (a figure already counted) as the fade around
-  /// them is re-keyed on each turn.
-  final GlobalKey _stack = GlobalKey();
-
   /// The first page is there at once; only a change of page fades in.
   bool _stepped = false;
 
@@ -188,11 +180,8 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     // Sized to the tallest page, so the footer and what follows never jump.
     // Pages not showing are offstage: not painted, tapped or read out.
     Widget body = IndexedStack(
-      key: _stack,
       index: index,
-      children: [
-        for (final p in pages) _PageBody(p, shown: p == page && p.counts),
-      ],
+      children: [for (final p in pages) _PageBody(p, shown: p == page)],
     );
     if (!_still && _stepped) {
       body = TweenAnimationBuilder<double>(

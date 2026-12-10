@@ -432,7 +432,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         id: 'next',
         kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
         title: _capitalised(nextTitle),
-        counts: false,
         chip: _voiceChip(settings),
         lines: _sessionLines(_capitalised(nextTitle), nextSpec),
       ),

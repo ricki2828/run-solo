@@ -62,22 +62,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Future<void> swipe(double dx) async {
-      await tester.fling(
-        find.byKey(const ValueKey('home-hero')),
-        Offset(dx, 0),
-        1000,
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await swipe(-200);
-    expect(shown(tester), '12.5 km');
-    await tester.fling(
-      find.byKey(const ValueKey('home-hero')),
-      const Offset(200, 0),
+    Future<void> swipe(double dx) => tester.fling(
+      find.byKey(const ValueKey('hero-title')),
+      Offset(dx, 0),
       1000,
     );
+
+    await swipe(-200);
+    await tester.pumpAndSettle();
+    expect(shown(tester), '12.5 km');
+    await swipe(200);
     await tester.pump();
     expect(shown(tester), '6.00 km');
   });
