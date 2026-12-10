@@ -15,6 +15,7 @@ import '../state/settings.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../widgets/home_b/home_b.dart';
 import '../widgets/home_data_cards.dart';
@@ -225,7 +226,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                 future: _snap,
                 initialData: widget.snapshot,
                 builder: (context, snap) =>
-                    scores.isEmpty && snap.data?.pack == null && !mounted
+                    scores.isEmpty && snap.data?.pack == null
                     ? const SizedBox.shrink()
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -256,18 +257,26 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
               const SizedBox(height: Space.x12),
               // The last run by km, VO2, 5K best and training paces: each
               // only when it has something real.
-              HomeDataCards(
-                load: _runs!,
-                runs: _runs!,
-                units: settings.units,
-                now: services.now(),
-                onOpenRun: (r) => Navigator.of(context).pushNamed(
-                  r.isFourByFour ? Routes.verdict : Routes.runDetail,
-                  arguments: r.id,
-                ),
-                onTest: () => Navigator.of(context).pushNamed(
-                  Routes.start,
-                  arguments: laneUnlockApply(engine.IdentityLane.aerobic),
+              FutureBuilder<engine.RaceEstimates?>(
+                future: _race,
+                builder: (context, race) => HomeDataCards(
+                  vo2Notes: [
+                    // Read after prepare, like [race].
+                    if (race.data != null) ?services.live?.vo2TrendLine(),
+                    ?race.data?.aerobicNote,
+                  ],
+                  load: _runs!,
+                  runs: _runs!,
+                  units: settings.units,
+                  now: services.now(),
+                  onOpenRun: (r) => Navigator.of(context).pushNamed(
+                    r.isFourByFour ? Routes.verdict : Routes.runDetail,
+                    arguments: r.id,
+                  ),
+                  onTest: () => Navigator.of(context).pushNamed(
+                    Routes.start,
+                    arguments: laneUnlockApply(engine.IdentityLane.aerobic),
+                  ),
                 ),
               ),
               FutureBuilder<ProgressSnapshot>(
@@ -313,8 +322,10 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                     padding: const EdgeInsets.only(bottom: Space.x24),
                     child: RaceEstimatesCard(
                       estimates: race,
-                      // Read after prepare, like [race].
-                      trend: AppServices.of(context).live?.vo2TrendLine(),
+                      showVo2: false,
+                      note: services.live
+                          ?.effortNote(units: settings.units)
+                          ?.line,
                     ),
                   );
                 },
@@ -513,7 +524,9 @@ class _LaneAnalysis extends StatelessWidget {
       padding: const EdgeInsets.all(Space.x16),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        border:
+            SupremeTheme.cardBorder(context) ??
+            (onLedger(t) ? null : Border.all(color: t.lineHair)),
         borderRadius: BorderRadius.circular(
           onLedger(t) ? Ledger.radiusCard : Radii.card,
         ),

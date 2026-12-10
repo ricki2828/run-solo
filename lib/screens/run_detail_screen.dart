@@ -26,7 +26,7 @@ import '../widgets/rep_bars.dart';
 import '../widgets/splits_bars.dart';
 import '../widgets/time_in_zone.dart';
 import '../widgets/section_card.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
+import '../widgets/run_type_color.dart';
 import '../widgets/trail_runs_section.dart';
 import '../widgets/true_pace_breakdown.dart';
 import '../widgets/weather_chip.dart';

@@ -34,6 +34,7 @@ void main() {
             autoUpdateGoldenFiles,
         isTrue,
       );
+      await precacheArt(tester);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/$name.png'),
@@ -70,6 +71,7 @@ void main() {
               autoUpdateGoldenFiles,
           isTrue,
         );
+        await precacheArt(tester);
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/$name.png'),

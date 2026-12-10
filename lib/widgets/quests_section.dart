@@ -373,7 +373,7 @@ class _History extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(
-                    h.done ? Icons.check_circle : Icons.circle_outlined,
+                    h.done ? Icons.check_circle_outline : Icons.circle_outlined,
                     size: 16,
                     color: h.done ? t.accentArc : t.inkMuted,
                   ),

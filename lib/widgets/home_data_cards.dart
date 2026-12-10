@@ -13,8 +13,9 @@ import '../screens/run_detail_screen.dart' show splitBarsOf, splitUnitsOf;
 import '../state/history_store.dart';
 import '../state/max_hr.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import 'recent_activity.dart' show runTypeColor;
+import 'run_type_color.dart';
 import 'splits_bars.dart';
 
 class HomeDataCards extends StatefulWidget {
@@ -27,6 +28,7 @@ class HomeDataCards extends StatefulWidget {
     required this.onOpenRun,
     this.onOpenProgress,
     this.onTest,
+    this.vo2Notes = const [],
   });
 
   /// A fitness figure older than this asks for a new test.
@@ -42,6 +44,9 @@ class HomeDataCards extends StatefulWidget {
 
   /// Opens the test picker.
   final VoidCallback? onTest;
+
+  /// Lines under the VO2 tile's source: the trend and the aerobic note.
+  final List<String> vo2Notes;
 
   @override
   State<HomeDataCards> createState() => _HomeDataCardsState();
@@ -216,6 +221,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           lines: [
             '${v.stale ? 'Rough, from' : 'From'} your '
                 '${v.carriedFrom(widget.now)}',
+            ...widget.vo2Notes,
           ],
           action: _wantsTest(v) ? _testNudge(context) : null,
           onTap: widget.onOpenProgress,
@@ -332,7 +338,12 @@ class _Card extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Material(
       color: t.bgRaised,
-      borderRadius: BorderRadius.circular(Ledger.radiusCard),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ledger.radiusCard),
+        side: SupremeTheme.maybeOf(context) == null
+            ? BorderSide.none
+            : const BorderSide(color: SupremePalette.line200),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

@@ -78,7 +78,9 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('race-why-Half'))).data,
       engine.RaceEstimates.longWhyNot,
     );
-    expect(find.byKey(const ValueKey('race-vo2')), findsOneWidget);
+    // VO2 has its own tile; the card does not repeat it.
+    expect(find.byKey(const ValueKey('race-vo2')), findsNothing);
+    expect(find.byKey(const ValueKey('home-vo2-tile')), findsOneWidget);
   });
 
   testWidgets('Progress: a long run gives half and marathon', (tester) async {

@@ -781,8 +781,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         nextSpec: nextSpec,
                                         // An easy day gives its own reason
                                         // beside Start, not the hard one's.
-                                        reason:
-                                            next?.session.reason ?? rec?.reason,
+                                        reason: hardPick
+                                            ? null
+                                            : next?.session.reason ??
+                                                  rec?.reason,
                                         target: next == null
                                             ? null
                                             : PlanText.targetLine(
@@ -906,8 +908,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   if (data != null) ...[
-                                    _week(context, data, services),
-                                    const SizedBox(height: Space.x12),
+                                    // One week card: the overlay's, when it shows one.
+                                    ListenableBuilder(
+                                      listenable: Listenable.merge([
+                                        services.overlay,
+                                        services.overlay?.overlay,
+                                      ]),
+                                      builder: (context, _) =>
+                                          OverlayHomeSlot.hasWeek(
+                                            services.overlay,
+                                          )
+                                          ? const SizedBox.shrink()
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: Space.x12,
+                                              ),
+                                              child: _week(
+                                                context,
+                                                data,
+                                                services,
+                                              ),
+                                            ),
+                                    ),
                                   ],
                                   StreakCard(
                                     bare: true,

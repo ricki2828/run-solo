@@ -24,7 +24,7 @@ import '../theme/pack_look.dart';
 import '../theme/theme.dart';
 import '../widgets/home_b/pack_hero.dart' show PackHistogram;
 import '../widgets/chrome.dart' show TrackBendMark;
-import '../widgets/recent_activity.dart' show runTypeColor;
+import '../widgets/run_type_color.dart';
 
 /// The card's layout size (4:5). The image is captured at 3x: 1080 x 1350.
 const Size kShareCardSize = Size(360, 450);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// Progress: 5K, 10K, half and marathon times with their ranges, and the
@@ -9,12 +10,24 @@ import '../theme/theme.dart';
 /// says why. The detail (tap "How this works") explains the method and is
 /// the one place the word "estimate" appears.
 class RaceEstimatesCard extends StatefulWidget {
-  const RaceEstimatesCard({super.key, required this.estimates, this.trend});
+  const RaceEstimatesCard({
+    super.key,
+    required this.estimates,
+    this.trend,
+    this.note,
+    this.showVo2 = true,
+  });
 
   final engine.RaceEstimates estimates;
 
   /// The VO2 trend line, under the number's source; null for none.
   final String? trend;
+
+  /// Why the latest run did not count; null when it did.
+  final String? note;
+
+  /// False where the VO2 figure already has its own tile.
+  final bool showVo2;
 
   @override
   State<RaceEstimatesCard> createState() => _RaceEstimatesCardState();
@@ -27,14 +40,16 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final e = widget.estimates;
-    final vo2 = e.vo2;
+    final vo2 = widget.showVo2 ? e.vo2 : null;
     return Container(
       key: const ValueKey('race-estimates'),
       width: double.infinity,
       padding: const EdgeInsets.all(Space.x16),
       decoration: BoxDecoration(
         color: onLedger(t) ? t.bgRaised : t.bgBase,
-        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        border:
+            SupremeTheme.cardBorder(context) ??
+            (onLedger(t) ? null : Border.all(color: t.lineHair)),
         borderRadius: BorderRadius.circular(
           onLedger(t) ? Ledger.radiusCard : Radii.card,
         ),
@@ -43,7 +58,7 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'RACE TIMES AND VO2',
+            widget.showVo2 ? 'RACE TIMES AND VO2' : 'RACE TIMES',
             style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x4),
@@ -55,6 +70,11 @@ class _RaceEstimatesCardState extends State<RaceEstimatesCard> {
           ),
           const SizedBox(height: Space.x12),
           for (final r in e.rows) _Row(row: r),
+          if (widget.note case final note?)
+            Text(
+              note,
+              style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+            ),
           if (vo2 != null) ...[
             const Divider(height: Space.x24),
             Semantics(

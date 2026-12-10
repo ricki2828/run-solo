@@ -92,8 +92,8 @@ void main() {
       expect(ownWeek, findsOneWidget);
     });
 
-    testWidgets('on but nothing held yet: Run keeps its week', (tester) async {
-      await open(tester, on: true, fetch: false);
+    testWidgets('on but no reply held: Run keeps its week', (tester) async {
+      await open(tester, on: true, replies: false);
       expect(theirs, findsNothing);
       expect(ownWeek, findsOneWidget);
     });

@@ -15,6 +15,10 @@ class OverlayHomeSlot extends StatelessWidget {
   final OverlayHost host;
   final OverlayPart part;
 
+  /// Whether the overlay's week strip is showing, so Home's own is not.
+  static bool hasWeek(OverlayHost? host) =>
+      host != null && host.on && host.overlay.visible;
+
   @override
   Widget build(BuildContext context) {
     final c = host.overlay;

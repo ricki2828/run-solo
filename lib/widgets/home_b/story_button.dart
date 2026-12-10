@@ -4,6 +4,7 @@ import '../../app/format.dart';
 import '../../platform/gateway.dart';
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
+import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 
 /// The weekly story entry: last week in km and runs, with a button into the
@@ -43,6 +44,7 @@ class StoryButton extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: fill,
+            border: SupremeTheme.cardBorder(context),
             borderRadius: BorderRadius.circular(Radii.sheet),
           ),
           child: Row(

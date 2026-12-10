@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../../theme/lanes.dart';
 import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
+import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 
 /// A flat lane-colour tile: the lane's name, a big number, a caption. [value]
@@ -167,6 +168,13 @@ class LaneTintCard extends StatelessWidget {
     final ledger = onLedger(t);
     return Container(
       width: double.infinity,
+      // Foreground: the child clip would otherwise paint over the stroke.
+      foregroundDecoration: BoxDecoration(
+        border: SupremeTheme.cardBorder(context),
+        borderRadius: BorderRadius.circular(
+          ledger ? Ledger.radiusCard : Radii.sheet,
+        ),
+      ),
       decoration: BoxDecoration(
         color: ledger
             ? t.bgRaised

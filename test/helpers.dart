@@ -278,6 +278,17 @@ Future<void> useTallPhoneView(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Decode the bundled art before a golden, or it is captured blank.
+Future<void> precacheArt(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image, skipOffstage: false).evaluate()) {
+      final image = (e.widget as Image).image;
+      if (image is AssetImage) await precacheImage(image, e);
+    }
+  });
+  await tester.pump();
+}
+
 /// What Home's hero names on the page showing: what Start sets up.
 String? heroTitle(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const ValueKey('hero-title'))).data;

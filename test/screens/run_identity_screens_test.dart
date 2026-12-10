@@ -4,20 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/fake_gateway.dart';
-import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/history_screen.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/state/history_store.dart';
-import 'package:run_solo/state/run_index.dart';
-import 'package:run_solo/widgets/recent_activity.dart';
 import 'package:run_solo/widgets/weather_chip.dart';
 import 'package:run_solo/widgets/where_when_line.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
 
-/// Run identity on screen: title + place + date on Home's cards, History
-/// rows and run detail; work pace on interval cards; no empty route box and
+/// Run identity on screen: title + place + date on History
+/// rows and run detail; no empty route box and
 /// no stale "fetching" weather line.
 void main() {
   final start = DateTime(2026, 9, 24, 6).toUtc();
@@ -34,140 +31,6 @@ void main() {
             ) ==
             text,
   );
-
-  RunSummary row({
-    String id = 'a',
-    RecordMode mode = RecordMode.intervals,
-    String? place = 'Albert Park',
-    String? street,
-    String? title,
-    double? work = 262,
-  }) => RunSummary(
-    id: id,
-    mode: mode,
-    start: start,
-    durationMs: 40 * 60 * 1000,
-    distanceM: 6000,
-    laps: 8,
-    place: place,
-    street: street,
-    customTitle: title,
-    row: IndexRow(
-      lapCount: 8,
-      workPaceSecPerKm: work,
-      place: place,
-      street: street,
-      title: title,
-    ),
-  );
-
-  Future<void> pumpCards(WidgetTester tester, List<RunSummary> runs) => pumpApp(
-    tester,
-    fakeServices(runs: runs),
-    home: Scaffold(
-      body: SingleChildScrollView(
-        child: RecentActivity(runs: runs, units: Units.km, now: now()),
-      ),
-    ),
-  );
-
-  testWidgets('card: title, then place · day · time, then the stats', (
-    tester,
-  ) async {
-    await pumpCards(tester, [row()]);
-    expect(whereWhenLine('Albert Park · Thu 24 Sep · 6:00'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is RichText && w.text.toPlainText() == 'Early Norwegian 4x4',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('4X4'), findsNothing);
-  });
-
-  testWidgets('card: street and area, and a long street keeps the date', (
-    tester,
-  ) async {
-    await pumpCards(tester, [
-      row(street: 'Lakeside Dr'),
-      row(
-        id: 'b',
-        street: 'Avenida Presidente Juscelino Kubitschek de Oliveira Longname',
-      ),
-    ]);
-    expect(
-      whereWhenLine('Lakeside Dr, Albert Park · Thu 24 Sep · 6:00'),
-      findsOneWidget,
-    );
-    // The long street ellipsizes; the day and time are still all there.
-    expect(find.text(' · Thu 24 Sep · 6:00'), findsNWidgets(2));
-    final lines = find.byKey(const ValueKey('activity-where-when'));
-    for (final e in lines.evaluate()) {
-      final box = tester.getRect(find.byWidget(e.widget));
-      final when = tester.getRect(
-        find.descendant(
-          of: find.byWidget(e.widget),
-          matching: find.text(' · Thu 24 Sep · 6:00'),
-        ),
-      );
-      expect(when.right, lessThanOrEqualTo(box.right));
-    }
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('card: no place known, no placeholder and no coordinate', (
-    tester,
-  ) async {
-    await pumpCards(tester, [row(place: null)]);
-    expect(whereWhenLine('Thu 24 Sep · 6:00'), findsOneWidget);
-    expect(find.text('Thu 24 Sep · 6:00'), findsOneWidget);
-    expect(find.textContaining('Albert'), findsNothing);
-  });
-
-  testWidgets('card: an interval run shows work pace, a free run avg pace', (
-    tester,
-  ) async {
-    await pumpCards(tester, [row()]);
-    expect(find.text('WORK PACE'), findsOneWidget);
-    expect(find.text('AVG PACE'), findsNothing);
-    expect(find.text('4:22/km', findRichText: true), findsOneWidget);
-    await pumpCards(tester, [row(id: 'f', mode: RecordMode.free)]);
-    expect(find.text('AVG PACE'), findsOneWidget);
-    expect(find.text('WORK PACE'), findsNothing);
-  });
-
-  testWidgets('card: the runner\'s own title replaces the automatic one', (
-    tester,
-  ) async {
-    await pumpCards(tester, [row(title: 'Hill day')]);
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is RichText && w.text.toPlainText() == 'Hill day',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Norwegian'), findsNothing);
-  });
-
-  testWidgets('card: a 12-minute test says VO2 est. and 12-minute test', (
-    tester,
-  ) async {
-    final r = RunSummary(
-      id: 'c',
-      mode: RecordMode.cooper,
-      start: start,
-      durationMs: 19 * 60 * 1000,
-      distanceM: 3000,
-      laps: 0,
-      row: const IndexRow(
-        lapCount: 0,
-        cooper: CooperFigures(valid: true, testDistanceM: 2800, vo2: 48.2),
-      ),
-    );
-    await pumpCards(tester, [r]);
-    expect(find.text('48.2 VO2 est.'), findsOneWidget);
-    expect(find.byTooltip('12-minute test info'), findsOneWidget);
-  });
 
   group('History from a FileRunStore', () {
     late Directory dir;
