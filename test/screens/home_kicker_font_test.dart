@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/screens/home_screen.dart';
 
 import '../helpers.dart';
-import '../run_fixtures.dart';
 import 'home_hero_support.dart';
 
 void main() {
