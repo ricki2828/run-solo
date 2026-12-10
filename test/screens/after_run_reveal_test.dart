@@ -7,6 +7,7 @@ import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
+import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/after_run_reveal.dart';
 import 'package:run_solo/widgets/chrome.dart';
 
@@ -138,7 +139,7 @@ void main() {
     var done = 0;
     await tester.pumpWidget(
       MaterialApp(
-        theme: ledgerTheme(ThemeData()),
+        theme: ledgerTheme(runSoloTheme()),
         home: Scaffold(
           body: AfterRunReveal(
             still: false,
