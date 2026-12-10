@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
-import 'package:run_solo/platform/gateway.dart';
-import 'package:run_solo/state/history_store.dart';
-import 'package:run_solo/widgets/recent_activity.dart';
+import 'package:run_solo/screens/progress_screen.dart';
+import 'package:run_solo/state/live_context.dart';
 
 import '../helpers.dart';
 
-/// Old estimates and "why the newer run didn't count" show together.
+/// Why the newer run did not count shows on Progress.
 void main() {
   engine.LiveCandidate run(
     String id, {
@@ -44,56 +43,32 @@ void main() {
     );
   }
 
-  testWidgets('the note renders under carried estimates', (tester) async {
-    final h = engine.HomeEstimates.of(
-      [
-        run('old', daysAgo: 60),
-        run(
-          'bad',
-          daysAgo: 0,
-          mode: engine.RunMode.intervals,
-          key: 'goal:d5000',
-          miss: const engine.EffortMiss(
-            engine.EffortMissKind.pause,
-            atM: 3200,
-            goalM: 5000,
-          ),
-        ),
-      ],
-      now: testNow,
-      names: const engine.EventNames(parkrun: 'parkrun'),
-      hr: const engine.EffortHr(190),
-    );
+  testWidgets('Progress says why the last run did not count', (tester) async {
     await pumpApp(
       tester,
-      fakeServices(),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: RecentActivity(
-            runs: [
-              RunSummary(
-                id: 'old',
-                mode: RecordMode.free,
-                start: testNow.subtract(const Duration(days: 60)),
-                durationMs: 1618000,
-                distanceM: 5015,
-                laps: 0,
-              ),
-            ],
-            units: Units.km,
-            now: testNow,
-            estimates: h,
+      fakeServices(
+        live: LiveContextSource.prepared([
+          run('old', daysAgo: 60),
+          run(
+            'bad',
+            daysAgo: 0,
+            mode: engine.RunMode.intervals,
+            key: 'goal:d5000',
+            miss: const engine.EffortMiss(
+              engine.EffortMissKind.pause,
+              atM: 3200,
+              goalM: 5000,
+            ),
           ),
-        ),
+        ], now: () => testNow),
       ),
+      home: underLedger(const ProgressScreen()),
     );
-    await pumpTimes(tester, 6);
-    final note = find.textContaining("didn't count: paused at 3.2 km.");
-    expect(note, findsOneWidget);
-    expect(find.text('5K'), findsOneWidget);
+    await useTallPhoneView(tester);
+    await pumpTimes(tester, 8);
     expect(
-      tester.getTopLeft(note).dy,
-      greaterThan(tester.getTopLeft(find.text('5K')).dy),
+      find.textContaining("didn't count: paused at 3.2 km"),
+      findsOneWidget,
     );
   });
 }

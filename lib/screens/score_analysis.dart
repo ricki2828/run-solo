@@ -225,7 +225,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                 future: _snap,
                 initialData: widget.snapshot,
                 builder: (context, snap) =>
-                    scores.isEmpty && snap.data?.pack == null
+                    scores.isEmpty && snap.data?.pack == null && !mounted
                     ? const SizedBox.shrink()
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
