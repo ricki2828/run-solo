@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/screens/progress_screen.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/zone_histogram.dart';
 import 'package:run_solo/state/run_index.dart';
@@ -267,11 +268,15 @@ void main() {
             birthYear: 1982,
           ),
         ),
-        home: HomeScreen(now: now),
+        home: underLedger(const ProgressScreen()),
       );
       tester.view.physicalSize = Size(1080, height * 3);
       await pumpTimes(tester, 8);
       expect(tester.takeException(), isNull);
+      await scrollProgressTo(
+        tester,
+        find.byKey(const ValueKey('home-score-aerobic')),
+      );
       // Four earned lanes: all four blocks carry a number.
       for (final lane in engine.IdentityLane.values) {
         expect(find.byKey(ValueKey('home-score-${lane.name}')), findsOneWidget);

@@ -25,7 +25,11 @@ class StreakCard extends StatefulWidget {
     this.onPause,
     this.onUndoPause,
     this.undoable = const {},
+    this.bare = false,
   });
+
+  /// Inside another card (Home's week card): no card of its own.
+  final bool bare;
 
   final WeeklyStreak streak;
 
@@ -195,106 +199,103 @@ class _StreakCardState extends State<StreakCard>
         ? '1 freeze ready'
         : '${widget.streak.freezesReady} freezes ready';
     // A plain card (Ledger): the lane colour is only on the weeks run.
-    return SectionCard(
-      key: const ValueKey('home-streak'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            container: true,
-            label: pausedNow ? '$title, paused, $freeze' : '$title, $freeze',
-            child: ExcludeSemantics(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: RunSoloType.body15.copyWith(
-                              color: t.inkPrimary,
-                              fontWeight: FontWeight.w800,
-                            ),
+    final body = Column(
+      key: widget.bare ? const ValueKey('home-streak') : null,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          label: pausedNow ? '$title, paused, $freeze' : '$title, $freeze',
+          child: ExcludeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: RunSoloType.body15.copyWith(
+                            color: t.inkPrimary,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        if (widget.streak.freezesReady > 0 && weeks > 0) ...[
-                          const SizedBox(width: Space.x4),
-                          Icon(
-                            Icons.ac_unit,
-                            size: 14,
-                            color: t.laneFill(engine.IdentityLane.long),
+                      ),
+                      if (widget.streak.freezesReady > 0 && weeks > 0) ...[
+                        const SizedBox(width: Space.x4),
+                        Icon(
+                          Icons.ac_unit,
+                          size: 14,
+                          color: t.laneFill(engine.IdentityLane.long),
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${widget.streak.freezesReady}',
+                          style: RunSoloType.label13.copyWith(
+                            color: t.inkSecondary,
                           ),
-                          const SizedBox(width: 2),
-                          Text(
-                            '${widget.streak.freezesReady}',
-                            style: RunSoloType.label13.copyWith(
-                              color: t.inkSecondary,
-                            ),
-                          ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: Space.x8),
-                  for (var i = 0; i < widget.streak.recent.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 3),
-                    if (i == widget.streak.recent.length - 1)
-                      AnimatedBuilder(
-                        animation: _stamp,
-                        builder: (context, child) => Transform.scale(
-                          key: const ValueKey('streak-stamp'),
-                          scale: 1 + 0.7 * math.sin(math.pi * _stamp.value),
-                          child: child,
-                        ),
-                        child: _WeekDot(
-                          state: widget.streak.recent[i],
-                          lane: widget.lane,
-                        ),
-                      )
-                    else
-                      _WeekDot(
+                ),
+                const SizedBox(width: Space.x8),
+                for (var i = 0; i < widget.streak.recent.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 3),
+                  if (i == widget.streak.recent.length - 1)
+                    AnimatedBuilder(
+                      animation: _stamp,
+                      builder: (context, child) => Transform.scale(
+                        key: const ValueKey('streak-stamp'),
+                        scale: 1 + 0.7 * math.sin(math.pi * _stamp.value),
+                        child: child,
+                      ),
+                      child: _WeekDot(
                         state: widget.streak.recent[i],
                         lane: widget.lane,
                       ),
-                  ],
+                    )
+                  else
+                    _WeekDot(state: widget.streak.recent[i], lane: widget.lane),
                 ],
+              ],
+            ),
+          ),
+        ),
+        if (pause != null || undo != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: ValueKey(pause != null ? 'streak-pause' : 'streak-undo'),
+              style: TextButton.styleFrom(
+                foregroundColor: t.inkSecondary,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(48, 48),
+                alignment: Alignment.centerLeft,
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              onPressed: () => pause != null
+                  ? widget.onPause!(pause)
+                  : widget.onUndoPause!(undo!),
+              child: Text(
+                pause == null
+                    ? 'Undo pause'
+                    : pause == 0
+                    ? 'Sore or ill? Pause this week'
+                    : 'Sore or ill last week? Pause it',
+                style: RunSoloType.label13.copyWith(
+                  color: t.inkSecondary,
+                  decoration: TextDecoration.underline,
+                ),
               ),
             ),
           ),
-          if (pause != null || undo != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: ValueKey(pause != null ? 'streak-pause' : 'streak-undo'),
-                style: TextButton.styleFrom(
-                  foregroundColor: t.inkSecondary,
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(48, 48),
-                  alignment: Alignment.centerLeft,
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                onPressed: () => pause != null
-                    ? widget.onPause!(pause)
-                    : widget.onUndoPause!(undo!),
-                child: Text(
-                  pause == null
-                      ? 'Undo pause'
-                      : pause == 0
-                      ? 'Sore or ill? Pause this week'
-                      : 'Sore or ill last week? Pause it',
-                  style: RunSoloType.label13.copyWith(
-                    color: t.inkSecondary,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+      ],
     );
+    if (widget.bare) return body;
+    return SectionCard(key: const ValueKey('home-streak'), child: body);
   }
 }
 

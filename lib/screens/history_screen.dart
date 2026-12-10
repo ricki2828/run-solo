@@ -14,7 +14,7 @@ import '../widgets/chrome.dart';
 import '../widgets/choice_chips.dart';
 import '../widgets/delight_art.dart';
 import '../widgets/delta_glyph.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
+import '../widgets/run_type_color.dart';
 import '../widgets/run_card.dart';
 import '../widgets/where_when_line.dart';
 import '../widgets/zone_strip.dart';

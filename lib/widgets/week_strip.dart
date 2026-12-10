@@ -7,7 +7,7 @@ import '../state/history_store.dart';
 import '../state/history_weeks.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
-import 'recent_activity.dart' show runTypeColor;
+import 'run_type_color.dart';
 
 /// Home's "your week": Monday to Sunday (the runner's local dates), one bar
 /// per day. A day's bar is as tall as the time run, stacked by time in each

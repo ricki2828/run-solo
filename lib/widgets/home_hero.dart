@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'count_up_text.dart';
 
@@ -17,7 +18,6 @@ class HeroPage {
     required this.kicker,
     required this.title,
     this.lines = const [],
-    this.chip,
     this.onTap,
     this.counts = true,
   });
@@ -25,8 +25,6 @@ class HeroPage {
   /// False where the title is a name that holds a number ("Yasso 800s").
   final bool counts;
 
-  /// A short state word beside the kicker ("VOICE: COACH").
-  final String? chip;
   final String id;
   final String kicker;
   final String title;
@@ -212,8 +210,15 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
         width: double.infinity,
         padding: const EdgeInsets.all(Ledger.heroPad),
         decoration: BoxDecoration(
-          color: Ledger.hero,
-          borderRadius: BorderRadius.circular(Ledger.radiusHero),
+          color: SupremeTheme.maybeOf(context)?.accentSoft ?? Ledger.hero,
+          borderRadius: BorderRadius.circular(
+            SupremeTheme.maybeOf(context) == null
+                ? Ledger.radiusHero
+                : SupremeShapes.rLg,
+          ),
+          border: SupremeTheme.maybeOf(context) == null
+              ? null
+              : Border.all(color: SupremePalette.run.withValues(alpha: 0.18)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -281,36 +286,7 @@ class _PageBody extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      // The chip drops under the kicker when both don't fit on one line.
-      SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Space.x8,
-          runSpacing: Space.x4,
-          children: [
-            Text(
-              page.kicker,
-              key: const ValueKey('hero-kicker'),
-              style: _kicker,
-            ),
-            if (page.chip case final chip?)
-              Container(
-                key: const ValueKey('hero-chip'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.x8,
-                  vertical: Space.x4,
-                ),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Ledger.heroInkMuted),
-                  borderRadius: BorderRadius.circular(Ledger.radiusChip),
-                ),
-                child: Text(chip, style: _kicker),
-              ),
-          ],
-        ),
-      ),
+      Text(page.kicker, key: const ValueKey('hero-kicker'), style: _kicker),
       const SizedBox(height: Space.x8),
       _FittedTitle(heroCase(page.title), play: shown),
       for (final line in page.lines) ...[

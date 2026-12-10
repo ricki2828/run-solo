@@ -278,6 +278,17 @@ Future<void> useTallPhoneView(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Decode the bundled art before a golden, or it is captured blank.
+Future<void> precacheArt(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image, skipOffstage: false).evaluate()) {
+      final image = (e.widget as Image).image;
+      if (image is AssetImage) await precacheImage(image, e);
+    }
+  });
+  await tester.pump();
+}
+
 /// What Home's hero names on the page showing: what Start sets up.
 String? heroTitle(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const ValueKey('hero-title'))).data;
@@ -309,4 +320,34 @@ Future<void> readyAndGo(WidgetTester tester) async {
   await pumpTimes(tester, 3);
   await settleAnimations(tester);
   await goFromReady(tester);
+}
+
+/// Progress keeps each score's evidence closed: open it.
+Future<void> openCompare(WidgetTester tester) async {
+  final toggle = find.byKey(const ValueKey('compare-toggle'));
+  await tester.scrollUntilVisible(
+    toggle,
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.ensureVisible(toggle);
+  await tester.pump();
+  await tester.tap(toggle);
+  await pumpTimes(tester, 4);
+}
+
+/// Progress builds lazily and finders skip what is off screen: scroll to it.
+Future<void> scrollProgressTo(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    300,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const ValueKey('score-analysis')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(target);
+  await pumpTimes(tester, 4);
 }

@@ -3,6 +3,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
 import 'home_b/block_chip.dart';
@@ -61,8 +62,13 @@ class RunCard extends StatelessWidget {
         color: ledger
             ? plain
             : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
-        borderRadius: BorderRadius.circular(
-          ledger ? Ledger.radiusCard : Radii.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(
+            ledger ? Ledger.radiusCard : Radii.card,
+          ),
+          side: SupremeTheme.maybeOf(context) == null
+              ? BorderSide.none
+              : const BorderSide(color: SupremePalette.line200),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

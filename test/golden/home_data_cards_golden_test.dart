@@ -9,7 +9,7 @@ import '../helpers.dart';
 import '../run_fixtures.dart';
 import '../screens/home_hero_support.dart';
 
-/// Home's figures cards, in the shell so they wear the Ledger theme. PNGs
+/// Progress's figures cards, in the shell so they wear the Ledger theme. PNGs
 /// come from CI like every golden.
 void main() {
   Future<void> golden(
@@ -19,8 +19,9 @@ void main() {
     String name,
   ) async {
     await pumpHome(tester, services);
-    await tester.ensureVisible(find.byKey(ValueKey(card)));
-    await pumpTimes(tester, 4);
+    await tester.tap(find.text('PROGRESS'));
+    await pumpTimes(tester, 8);
+    await scrollProgressTo(tester, find.byKey(ValueKey(card)));
     expect(tester.takeException(), isNull);
     expect(
       File('test/golden/goldens/$name.png').existsSync() ||

@@ -7,6 +7,7 @@ import '../state/pack_norms.dart';
 import '../state/progress_snapshot.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// "Your pack" (direction B): the runner's age band drawn from published
@@ -19,7 +20,11 @@ class PackPanel extends StatefulWidget {
     this.units = Units.km,
     this.onOpenSettings,
     this.onShare,
+    this.loaded = true,
   });
+
+  /// False until the runs are read: no day-one art on a guess.
+  final bool loaded;
 
   final ProgressSnapshot snapshot;
 
@@ -67,16 +72,24 @@ class _PackPanelState extends State<PackPanel> {
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(Space.x16),
-          decoration: BoxDecoration(
-            color: tint,
-            borderRadius: BorderRadius.circular(_panelRadius(t)),
-          ),
+          decoration: switch (SupremeTheme.maybeOf(context)) {
+            final s? => BoxDecoration(
+              color: s.accentSoft,
+              border: Border.all(color: s.accent.withValues(alpha: 0.35)),
+              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+            ),
+            null => BoxDecoration(
+              color: tint,
+              borderRadius: BorderRadius.circular(_panelRadius(t)),
+            ),
+          },
           child: switch (_chip) {
             1 => _Consistency(streak: snap.streak),
             2 => _Distance(story: snap.story, units: widget.units),
             _ =>
               pack == null
                   ? _NoPack(
+                      loaded: widget.loaded,
                       snapshot: snap,
                       onOpenSettings: widget.onOpenSettings,
                     )
@@ -330,7 +343,9 @@ class _RefTable extends StatelessWidget {
       padding: const EdgeInsets.all(Space.x8),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        border:
+            SupremeTheme.cardBorder(context) ??
+            (onLedger(t) ? null : Border.all(color: t.lineHair)),
         borderRadius: BorderRadius.circular(_panelRadius(t)),
       ),
       child: Column(
@@ -592,7 +607,12 @@ class _Distance extends StatelessWidget {
 /// Day 1, or a runner the app cannot place yet: still coloured, and it says
 /// what the first runs unlock.
 class _NoPack extends StatelessWidget {
-  const _NoPack({required this.snapshot, this.onOpenSettings});
+  const _NoPack({
+    required this.snapshot,
+    required this.loaded,
+    this.onOpenSettings,
+  });
+  final bool loaded;
   final ProgressSnapshot snapshot;
   final VoidCallback? onOpenSettings;
 
@@ -614,6 +634,17 @@ class _NoPack extends StatelessWidget {
       key: const ValueKey('pack-empty'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Day one: the mascot, as on Home.
+        if (loaded && !ran) ...[
+          Image.asset(
+            'assets/art/run_mascot_ready.webp',
+            key: const ValueKey('pack-panel-mascot'),
+            width: 96,
+            height: 96,
+            excludeFromSemantics: true,
+          ),
+          const SizedBox(height: Space.x8),
+        ],
         const _Eyebrow('YOUR AGE BAND, FROM RUN 1'),
         const SizedBox(height: Space.x8),
         Text(
