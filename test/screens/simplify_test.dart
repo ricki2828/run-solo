@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/progress_screen.dart';
+import 'package:run_solo/state/history_store.dart';
 
 import '../helpers.dart';
 import '../overlay/overlay_support.dart';
 import 'home_hero_support.dart';
+
+class _NeverLoads extends MemoryRunStore {
+  @override
+  Future<List<RunSummary>> list() => Completer<List<RunSummary>>().future;
+}
 
 /// Home answers one thing: what to run next. The figures live on Progress.
 void main() {
@@ -58,10 +66,17 @@ void main() {
       WidgetTester tester, {
       required bool on,
       bool replies = true,
+      String? monday,
     }) async {
       await tester.runAsync(() async {
         rig = await overlayRig(
-          server: FakeOverlayServer()..overlayStatus = replies ? 200 : 500,
+          server: FakeOverlayServer(
+            reply: () {
+              final r = overlayReply();
+              if (monday != null) (r['week']! as Map)['monday'] = monday;
+              return r;
+            },
+          )..overlayStatus = replies ? 200 : 500,
           switchedOn: on,
           memoryStore: true,
         );
@@ -90,6 +105,12 @@ void main() {
       expect(find.byKey(const ValueKey('home-week')), findsOneWidget);
     });
 
+    testWidgets('a week from an old reply: Run shows its own', (tester) async {
+      await open(tester, on: true, monday: '2026-09-14');
+      expect(ownWeek, findsOneWidget);
+      expect(theirs, findsNothing);
+    });
+
     testWidgets('off: Run keeps its week', (tester) async {
       await open(tester, on: false);
       expect(theirs, findsNothing);
@@ -101,6 +122,53 @@ void main() {
       expect(theirs, findsNothing);
       expect(ownWeek, findsOneWidget);
     });
+  });
+
+  testWidgets('tapping a score block brings the evidence into view', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      heroServices(reducedMotion: true),
+      home: underLedger(const ProgressScreen()),
+    );
+    await pumpTimes(tester, 8);
+    final block = find.byKey(const ValueKey('home-score-aerobic'));
+    await scrollProgressTo(tester, block);
+    await tester.tap(block);
+    await pumpTimes(tester, 8);
+    final toggle = find.byKey(
+      const ValueKey('compare-toggle'),
+      skipOffstage: false,
+    );
+    expect(
+      tester.getTopLeft(toggle).dy,
+      lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio),
+    );
+  });
+
+  testWidgets('Progress: no mascot while the runs are still loading', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      fakeServices(history: _NeverLoads()),
+      home: underLedger(const ProgressScreen()),
+    );
+    await pumpTimes(tester, 6);
+    expect(find.byKey(const ValueKey('pack-panel-mascot')), findsNothing);
+  });
+
+  testWidgets('Home: no mascot while the runs are still loading', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      fakeServices(history: _NeverLoads()),
+      home: HomeScreen(now: now),
+    );
+    await pumpTimes(tester, 6);
+    expect(find.byKey(const ValueKey('pack-mascot')), findsNothing);
   });
 
   testWidgets('Progress shows the VO2 figure once', (tester) async {
