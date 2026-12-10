@@ -63,8 +63,59 @@ class _StreakCardState extends State<StreakCard>
     duration: const Duration(milliseconds: 260),
   );
 
-  /// Waiting for the card to be on screen.
+  /// Waiting for the card to be seen: its tab and route on top and settled,
+  /// and the card scrolled into view.
   bool _pending = false;
+  bool _tickers = true;
+  bool _still = false;
+  double _screenHeight = 0;
+  ModalRoute<Object?>? _route;
+  Animation<double>? _covering;
+  ScrollPosition? _scroll;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickers = TickerMode.valuesOf(context).enabled;
+    _still = MediaQuery.disableAnimationsOf(context);
+    _screenHeight = MediaQuery.sizeOf(context).height;
+    _route = ModalRoute.of(context);
+    final covering = _route?.secondaryAnimation;
+    if (covering != _covering) {
+      _covering?.removeStatusListener(_onCovering);
+      _covering = covering?..addStatusListener(_onCovering);
+    }
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (scroll != _scroll) {
+      _scroll?.removeListener(_onScroll);
+      _scroll = scroll?..addListener(_onScroll);
+    }
+  }
+
+  void _onCovering(AnimationStatus status) => _onScroll();
+
+  void _onScroll() {
+    if (_pending && mounted) _stampWhenSeen();
+  }
+
+  void _stampWhenSeen() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !_pending || !_tickers) return;
+        final route = _route;
+        if (route != null &&
+            (!route.isCurrent ||
+                _covering?.status != AnimationStatus.dismissed)) {
+          return;
+        }
+        final box = context.findRenderObject()! as RenderBox;
+        final top = box.localToGlobal(Offset.zero).dy;
+        if (top < 0 || top + box.size.height > _screenHeight) return;
+        _pending = false;
+        if (!_still) _stamp.forward(from: 0);
+      })
+      ..ensureVisualUpdate();
+  }
 
   @override
   void didUpdateWidget(StreakCard old) {
@@ -80,6 +131,8 @@ class _StreakCardState extends State<StreakCard>
 
   @override
   void dispose() {
+    _covering?.removeStatusListener(_onCovering);
+    _scroll?.removeListener(_onScroll);
     _stamp.dispose();
     super.dispose();
   }
@@ -123,10 +176,7 @@ class _StreakCardState extends State<StreakCard>
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    if (_pending && TickerMode.valuesOf(context).enabled) {
-      _pending = false;
-      if (!MediaQuery.disableAnimationsOf(context)) _stamp.forward(from: 0);
-    }
+    if (_pending) _stampWhenSeen();
     final weeks = widget.streak.weeks;
     final title = weeks == 0
         ? 'START A STREAK'

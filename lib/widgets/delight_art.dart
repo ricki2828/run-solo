@@ -183,7 +183,9 @@ class _StrideSliderState extends State<StrideSlider> {
                     : null,
                 fallback: t.inkPrimary,
               ),
+              // The shoe is the feedback: no press disc behind it.
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 30),
+              overlayColor: Colors.transparent,
               showValueIndicator: ShowValueIndicator.never,
             ),
             child: Slider(

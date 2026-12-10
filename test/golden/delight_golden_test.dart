@@ -99,6 +99,7 @@ void main() {
     );
     state.value = streak(true);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pump(const Duration(milliseconds: 130));
     await golden(tester, 'delight_streak_stamp');
     await tester.pumpAndSettle();

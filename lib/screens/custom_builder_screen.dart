@@ -193,7 +193,6 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
                   : null,
             ),
             StrideSlider(
-              // A new scale (time or distance) is a new slider.
               key: const ValueKey('builder-rep-slider'),
               values: _ladder(timeWork, workRange),
               value: _s.workValue,

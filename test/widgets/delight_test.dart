@@ -116,12 +116,102 @@ void main() {
       );
       state.value = streak(done: true);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 100));
       expect(stamp(tester), stamps ? greaterThan(1.1) : 1.0);
       await tester.pump(const Duration(milliseconds: 600));
       expect(stamp(tester), closeTo(1.0, 0.001));
     });
   }
+
+  Future<ValueNotifier<WeeklyStreak>> openCard(
+    WidgetTester tester, {
+    double above = 0,
+  }) async {
+    final state = ValueNotifier(streak(done: false));
+    await pumpApp(
+      tester,
+      fakeServices(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              SizedBox(height: above),
+              ValueListenableBuilder(
+                valueListenable: state,
+                builder: (context, s, _) =>
+                    StreakCard(streak: s, firstsDone: 0, firstsTotal: 15),
+              ),
+              SizedBox(height: above),
+            ],
+          ),
+        ),
+      ),
+    );
+    return state;
+  }
+
+  Future<void> intoBounce(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  testWidgets('streak stamp waits for a covering screen to leave', (
+    tester,
+  ) async {
+    final state = await openCard(tester);
+    final navigator = Navigator.of(tester.element(find.byType(StreakCard)));
+    navigator.push<void>(
+      MaterialPageRoute(builder: (_) => const Scaffold(body: Text('over'))),
+    );
+    await tester.pumpAndSettle();
+    state.value = streak(done: true);
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(stamp(tester), 1.0, reason: 'still covered');
+    await tester.pump(const Duration(seconds: 1));
+    await intoBounce(tester);
+    expect(stamp(tester), greaterThan(1.1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('streak stamp waits until the card is scrolled to', (
+    tester,
+  ) async {
+    final state = await openCard(tester, above: 2000);
+    state.value = streak(done: true);
+    await intoBounce(tester);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -1800),
+    );
+    await intoBounce(tester);
+    expect(stamp(tester), greaterThan(1.1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reduced motion: no stamp and no mascot hop', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final state = await openCard(tester);
+    state.value = streak(done: true);
+    await intoBounce(tester);
+    expect(stamp(tester), 1.0);
+    await pumpApp(tester, fakeServices(), home: const HistoryScreen());
+    await pumpTimes(tester, 4);
+    await tester.tap(find.byKey(const ValueKey('history-view-1')));
+    await pumpTimes(tester, 4);
+    final mascot = find.byKey(const ValueKey('run-mascot'));
+    final shoe = find.descendant(of: mascot, matching: find.byType(RawImage));
+    final before = tester.getCenter(shoe);
+    await tester.tap(mascot);
+    await intoBounce(tester);
+    expect(tester.getCenter(shoe), before);
+  });
 
   testWidgets('History with no runs shows the shoe mascot', (tester) async {
     await pumpApp(tester, fakeServices(), home: const HistoryScreen());
