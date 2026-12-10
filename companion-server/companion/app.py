@@ -19,7 +19,7 @@ from . import logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import ActivityIn, FixedSlotsIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, UserLimiter, WeekPlanIn
+from .overlay import ActivityIn, FixedSlotsIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -143,7 +143,7 @@ SCOPE: dict[str, frozenset[str]] = {
     "overlay_read": frozenset({"run", "health", "gym"}),   # GET /v1/overlay
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
-    "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots
+    "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots, progress
 }
 
 
@@ -421,6 +421,13 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     @app.post("/v1/overlay/measured")
     def overlay_measured(body: MeasuredIn, dev: tuple[str, str] = Depends(overlay_hub)):
         out = svc.overlay.put_measured(dev[0], body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.put("/v1/overlay/progress")
+    def overlay_progress(body: ProgressIn, dev: tuple[str, str] = Depends(overlay_hub)):
+        out = svc.overlay.put_progress(dev[0], body)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
