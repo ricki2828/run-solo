@@ -77,7 +77,7 @@ void main() {
     // A corner of the tile, clear of the page and the buttons.
     await tester.tapAt(
       tester.getBottomRight(find.byKey(const ValueKey('home-hero'))) -
-          const Offset(8, 8),
+          const Offset(12, 12),
     );
     await tester.pump(const Duration(seconds: 4));
     expect(find.textContaining('LAST RUN'), findsOneWidget);

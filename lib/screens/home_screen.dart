@@ -1087,8 +1087,8 @@ class _HeroFooter extends StatelessWidget {
           child: FilledButton(
             key: const ValueKey('home-start'),
             style: FilledButton.styleFrom(
-              backgroundColor: SupremeColors.run,
-              foregroundColor: SupremeColors.bgCard,
+              backgroundColor: SupremePalette.run,
+              foregroundColor: SupremePalette.bgCard,
               minimumSize: const Size(48, 56),
               shape: shape,
             ),

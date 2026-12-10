@@ -218,7 +218,7 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
           ),
           border: SupremeTheme.maybeOf(context) == null
               ? null
-              : Border.all(color: SupremeColors.run.withValues(alpha: 0.18)),
+              : Border.all(color: SupremePalette.run.withValues(alpha: 0.18)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// The shared Supreme design system (light, warm paper), Run's variant.
 /// Home and Progress opt in with [SupremeSurface]; shared widgets read the
 /// [SupremeTheme] marker. Fonts are not part of it yet.
-abstract final class SupremeColors {
+abstract final class SupremePalette {
   static const Color bgCard = Color(0xFFFFFFFF);
   static const Color line200 = Color(0xFFE2DFD6);
   static const Color run = Color(0xFF2E6BE6);
@@ -23,8 +23,8 @@ class SupremeTheme extends ThemeExtension<SupremeTheme> {
   final Color accentSoft;
 
   static const run = SupremeTheme(
-    accent: SupremeColors.run,
-    accentSoft: SupremeColors.runSoft,
+    accent: SupremePalette.run,
+    accentSoft: SupremePalette.runSoft,
   );
 
   static SupremeTheme? maybeOf(BuildContext context) =>
@@ -33,7 +33,7 @@ class SupremeTheme extends ThemeExtension<SupremeTheme> {
   /// The flat card's 1 dp stroke; null outside the system.
   static Border? cardBorder(BuildContext context) => maybeOf(context) == null
       ? null
-      : Border.all(color: SupremeColors.line200);
+      : Border.all(color: SupremePalette.line200);
 
   @override
   SupremeTheme copyWith({Color? accent, Color? accentSoft}) => SupremeTheme(

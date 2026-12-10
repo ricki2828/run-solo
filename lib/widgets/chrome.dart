@@ -258,7 +258,7 @@ class BottomNav extends StatelessWidget {
                   SupremeIcon(
                     glyph,
                     size: 24,
-                    color: on ? SupremeColors.run : t.inkMuted,
+                    color: on ? SupremePalette.run : t.inkMuted,
                   ),
                   const SizedBox(height: Space.x4),
                   Text(
