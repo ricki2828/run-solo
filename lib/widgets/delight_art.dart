@@ -96,8 +96,9 @@ class _DelightMascotState extends State<DelightMascot>
 }
 
 /// A slider whose thumb is a running shoe, beside a stepper: it picks from
-/// the stepper's own [values] and reports the absolute value. Only a drag
-/// that starts on the shoe moves it, so a tap or a page scroll never does.
+/// the stepper's own [values] and reports the absolute value. Only a sideways
+/// drag moves it (from where it is, never jumping to the finger), so a tap or
+/// a page scroll never does.
 /// The shoe strides with the distance dragged; reduced motion keeps it still.
 class StrideSlider extends StatefulWidget {
   const StrideSlider({
@@ -174,7 +175,7 @@ class _StrideSliderState extends State<StrideSlider> {
             value: index.toDouble(),
             max: last.toDouble(),
             divisions: last,
-            allowedInteraction: SliderInteraction.slideThumb,
+            allowedInteraction: SliderInteraction.slideOnly,
             semanticFormatterCallback: at,
             onChangeStart: (_) => setState(() => _dragging = true),
             onChangeEnd: (_) => setState(() => _dragging = false),
