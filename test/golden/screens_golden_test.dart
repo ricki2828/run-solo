@@ -16,6 +16,7 @@ import 'package:run_solo/screens/board_detail_screen.dart';
 import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/screens/course_board_screen.dart';
 import 'package:run_solo/screens/custom_builder_screen.dart';
+import 'package:run_solo/widgets/delight_art.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/widgets/recent_activity.dart';
 import 'package:run_solo/widgets/rep_bars.dart';
@@ -1545,6 +1546,7 @@ void main() {
       await tester.pageBack();
       await pumpTimes(tester, 6);
       await tester.pump(const Duration(milliseconds: 600));
+      await tester.runAsync(DelightArt.load);
       await pumpApp(
         tester,
         services,
