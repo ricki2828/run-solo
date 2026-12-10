@@ -58,6 +58,10 @@ flutter:
     - assets/topo/glyphs/NotoSans/
     - assets/plans/
     - assets/art/
+    # Running-shoe slider and empty-state art (listed one by one: APK size cap).
+    - assets/delight/thumb_shoe.webp
+    - assets/delight/sprite_shoe_step.webp
+    - assets/delight/mascot_run_empty.webp
     - assets/fonts/OFL-SairaExtraCondensed.txt
     - assets/fonts/OFL-SchibstedGrotesk.txt
     - assets/fonts/OFL-JetBrainsMono.txt
