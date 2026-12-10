@@ -2107,31 +2107,56 @@ class _Vitals extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        hr == null ? '--' : '$hr',
-                        key: const ValueKey('vitals-hr'),
-                        style: hr == null
-                            ? number.copyWith(color: secondary)
-                            : number,
+                  // The bpm and percent scale down together rather than cut
+                  // the percent beside a long TOTAL.
+                  if (hr != null)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '$hr',
+                            key: const ValueKey('vitals-hr'),
+                            style: number,
+                          ),
+                          const SizedBox(width: Space.x8),
+                          Text(
+                            '$pct%',
+                            key: const ValueKey('vitals-hr-pct'),
+                            softWrap: false,
+                            style: AuxFigure.style.copyWith(color: secondary),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: Space.x8),
-                      Flexible(
-                        child: Text(
-                          hr == null ? 'reconnecting' : '$pct%',
-                          key: const ValueKey('vitals-hr-pct'),
-                          softWrap: false,
-                          overflow: TextOverflow.fade,
-                          style: hr == null
-                              ? RunSoloType.runNote.copyWith(color: t.semWarn)
-                              : AuxFigure.style.copyWith(color: secondary),
+                    )
+                  else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '--',
+                          key: const ValueKey('vitals-hr'),
+                          style: number.copyWith(color: secondary),
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: Space.x8),
+                        Flexible(
+                          child: Text(
+                            'reconnecting',
+                            key: const ValueKey('vitals-hr-pct'),
+                            softWrap: false,
+                            overflow: TextOverflow.fade,
+                            style: RunSoloType.runNote.copyWith(
+                              color: t.semWarn,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   // One line, scaled down rather than run into TOTAL
                   // (24-Oct review #10, font scale 1.3).
                   // Event and goal runs keep the line (blank) until the first
@@ -2580,7 +2605,16 @@ class _FreeFigures extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(figures[i].label, style: RunLabelScope.style(context, labelColor)),
+        // One line (the plan counts one): "AVG PACE /km" wraps at text 1.3.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            figures[i].label,
+            softWrap: false,
+            style: RunLabelScope.style(context, labelColor),
+          ),
+        ),
         if (i == 0 && odometer != null)
           KeyedSubtree(key: valueKeys[i], child: odometer!(style))
         else
