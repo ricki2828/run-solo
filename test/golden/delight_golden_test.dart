@@ -46,7 +46,7 @@ void main() {
     await pumpTimes(tester, 4);
     final r = tester.getRect(find.byKey(const ValueKey('builder-rep-slider')));
     final g = await tester.startGesture(
-      Offset(r.left + 30 + (r.width - 60) * math.sqrt(14 / 114), r.center.dy),
+      Offset(r.left + 43 + (r.width - 86) * math.sqrt(14 / 44), r.center.dy),
     );
     await g.moveBy(const Offset(30, 0));
     await g.moveBy(const Offset(90, 0));

@@ -55,6 +55,10 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
     return (v + dir * step).clamp(range.$1, range.$2);
   }
 
+  /// The slider stops here for distance reps (past it the stops are too close
+  /// to pick with a finger); the stepper goes on to the limit.
+  static const int _sliderMetres = 3000;
+
   /// Every value the stepper can reach going up, for the slider beside it.
   static List<int> _ladder(bool time, (int, int) range) {
     final out = [range.$1];
@@ -194,7 +198,10 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
             ),
             StrideSlider(
               key: const ValueKey('builder-rep-slider'),
-              values: _ladder(timeWork, workRange),
+              values: _ladder(
+                timeWork,
+                timeWork ? workRange : (workRange.$1, _sliderMetres),
+              ),
               value: _s.workValue,
               format: (v) => value(timeWork, v),
               label: 'Rep',

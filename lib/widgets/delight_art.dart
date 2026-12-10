@@ -123,7 +123,13 @@ class StrideSlider extends StatefulWidget {
 }
 
 class _StrideSliderState extends State<StrideSlider> {
+  /// The value has moved under a finger that is still down. Not the slider's
+  /// onChangeStart/End: a tap starts it and may never end it.
   bool _dragging = false;
+
+  void _lift(PointerEvent _) {
+    if (_dragging) setState(() => _dragging = false);
+  }
 
   @override
   void initState() {
@@ -158,19 +164,27 @@ class _StrideSliderState extends State<StrideSlider> {
       widget.onChanged(values[i]);
     }
 
+    // A saved value past the end of the track stays as it is: the shoe sits at
+    // the end, and only a move writes.
+    final over = widget.value > values.last;
+
     // Screen readers step one stepper value at a time.
     return Semantics(
       container: true,
       slider: true,
       label: widget.label,
-      value: widget.format(values[index]),
+      value: widget.format(over ? widget.value : values[index]),
       increasedValue: widget.format(values[math.min(index + 1, last)]),
-      decreasedValue: widget.format(values[math.max(index - 1, 0)]),
-      onIncrease: () => pick(math.min(index + 1, last)),
-      onDecrease: () => pick(math.max(index - 1, 0)),
+      decreasedValue: widget.format(
+        values[over ? last : math.max(index - 1, 0)],
+      ),
+      onIncrease: over ? null : () => pick(math.min(index + 1, last)),
+      onDecrease: over
+          ? () => widget.onChanged(values.last)
+          : () => pick(math.max(index - 1, 0)),
       child: ExcludeSemantics(
         child: SizedBox(
-          height: _ShoeThumb.side,
+          height: _ShoeThumb.height,
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 6,
@@ -188,12 +202,17 @@ class _StrideSliderState extends State<StrideSlider> {
               overlayColor: Colors.transparent,
               showValueIndicator: ShowValueIndicator.never,
             ),
-            child: Slider(
-              value: math.sqrt(index / last),
-              allowedInteraction: SliderInteraction.slideOnly,
-              onChangeStart: (_) => setState(() => _dragging = true),
-              onChangeEnd: (_) => setState(() => _dragging = false),
-              onChanged: (v) => pick((v * v * last).round()),
+            child: Listener(
+              onPointerUp: _lift,
+              onPointerCancel: _lift,
+              child: Slider(
+                value: math.sqrt(index / last),
+                allowedInteraction: SliderInteraction.slideOnly,
+                onChanged: (v) {
+                  if (!_dragging) setState(() => _dragging = true);
+                  pick((v * v * last).round());
+                },
+              ),
             ),
           ),
         ),
@@ -215,14 +234,20 @@ class _ShoeThumb extends SliderComponentShape {
   final ui.Image? stride;
   final Color fallback;
 
-  static const double side = 60;
+  /// The art has wide margins: draw only this part of each 160 px frame, at a
+  /// scale that makes the 77 px tall shoe 44 dp.
+  static const Rect art = Rect.fromLTRB(6, 28, 154, 132);
+  static const double scale = 44 / 77;
+  static final Size size = art.size * scale;
+
+  /// The row's height, a little over [size].
+  static const double height = 60;
 
   /// Pixels of travel per stride frame.
   static const double step = 16;
 
   @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
-      const Size.square(side);
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => size;
 
   @override
   void paint(
@@ -249,8 +274,8 @@ class _ShoeThumb extends SliderComponentShape {
     final w = image.width / frames;
     context.canvas.drawImageRect(
       image,
-      Rect.fromLTWH(frame * w, 0, w, image.height.toDouble()),
-      Rect.fromCenter(center: center, width: side, height: side),
+      art.shift(Offset(frame * w, 0)),
+      Rect.fromCenter(center: center, width: size.width, height: size.height),
       Paint()..filterQuality = FilterQuality.medium,
     );
   }

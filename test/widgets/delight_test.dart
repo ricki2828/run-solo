@@ -14,18 +14,21 @@ import '../helpers.dart';
 
 /// Running-shoe rep slider, streak stamp and the empty-History mascot.
 void main() {
-  // 800 m is the 15th of the stepper's 115 distances (index 14).
-  Future<Offset Function(double)> openBuilder(WidgetTester tester) async {
+  // 800 m is the 15th of the slider's 45 distances (index 14).
+  Future<Offset Function(double)> openBuilder(
+    WidgetTester tester, {
+    int metres = 800,
+  }) async {
     await pumpApp(
       tester,
       fakeServices(),
-      home: const CustomBuilderScreen(
+      home: CustomBuilderScreen(
         initial: CustomSession(
           id: 'b1',
           name: '',
           reps: 6,
           workTarget: engine.TargetKind.distance,
-          workValue: 800,
+          workValue: metres,
           recoveryValue: 120,
         ),
       ),
@@ -36,13 +39,13 @@ void main() {
     await tester.ensureVisible(slider);
     await tester.pump();
     final r = tester.getRect(slider);
-    return (frac) => Offset(r.left + 30 + frac * (r.width - 60), r.center.dy);
+    return (frac) => Offset(r.left + 43 + frac * (r.width - 86), r.center.dy);
   }
 
   // The thumb's place is the square root of the stop's share of the ladder.
   int index(WidgetTester tester) {
     final v = tester.widget<Slider>(find.byType(Slider)).value;
-    return (v * v * 114).round();
+    return (v * v * 44).round();
   }
 
   testWidgets('rep slider: a tap or a scroll never changes the value', (
@@ -53,7 +56,7 @@ void main() {
     await tester.tapAt(at(0.8));
     await tester.pump(const Duration(milliseconds: 300));
     expect(index(tester), 14);
-    for (final frac in [0.8, math.sqrt(14 / 114)]) {
+    for (final frac in [0.8, math.sqrt(14 / 44)]) {
       final g = await tester.startGesture(at(frac));
       await tester.pump(const Duration(milliseconds: 200));
       await g.moveBy(const Offset(0, -40));
@@ -72,7 +75,7 @@ void main() {
     tester,
   ) async {
     final at = await openBuilder(tester);
-    final g = await tester.startGesture(at(math.sqrt(14 / 114)));
+    final g = await tester.startGesture(at(math.sqrt(14 / 44)));
     await g.moveBy(const Offset(30, 0));
     await g.moveBy(const Offset(60, 0));
     await g.up();
@@ -80,7 +83,18 @@ void main() {
     expect(index(tester), greaterThan(14));
     final i = index(tester);
     final metres = i <= 30 ? 100 + i * 50 : 1600 + (i - 30) * 100;
+    expect(metres, lessThanOrEqualTo(3000));
     expect(find.text(SessionText.metres(metres)), findsWidgets);
+  });
+
+  testWidgets('rep slider: a value past its end is shown, not changed', (
+    tester,
+  ) async {
+    final at = await openBuilder(tester, metres: 5000);
+    expect(index(tester), 44);
+    await tester.tapAt(at(0.2));
+    await tester.pumpAndSettle();
+    expect(find.text(SessionText.metres(5000)), findsWidgets);
   });
 
   // The thumb shape holds the stride sprite only while the shoe is moving.
