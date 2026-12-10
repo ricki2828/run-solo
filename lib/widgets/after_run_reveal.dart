@@ -154,7 +154,12 @@ class AfterRunRouteDraw extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      WhenSeen(onSeen: reveal.seeRoute, child: _drawing());
+      Builder(
+    builder: (context) {
+      reveal.seeRoute();
+      return _drawing();
+    },
+  );
 
   Widget _drawing() => AnimatedBuilder(
     animation: reveal.route,
