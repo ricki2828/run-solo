@@ -121,6 +121,8 @@ void main() {
   testWidgets('History with no runs shows the shoe mascot', (tester) async {
     await pumpApp(tester, fakeServices(), home: const HistoryScreen());
     await pumpTimes(tester, 4);
+    await tester.tap(find.byKey(const ValueKey('history-view-1')));
+    await pumpTimes(tester, 4);
     expect(find.byKey(const ValueKey('run-mascot')), findsOneWidget);
   });
 }
