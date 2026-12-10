@@ -15,6 +15,7 @@ import '../state/zone_histogram.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/activity_map.dart' show routeHasShape;
+import '../widgets/after_run_reveal.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
 import '../widgets/how_hard_card.dart';
@@ -324,8 +325,10 @@ class RunDetailBody extends StatelessWidget {
         ),
         const SizedBox(height: Space.x16),
         HowHardCard(detail: d),
-        SectionCard(
-          child: TimeInZone(
+        _revealZones(
+          context,
+          (fill) => TimeInZone(
+            fill: fill,
             seconds: zoneSecondsOf(d.run, services.hrZones),
             maxHrLine: defaultMaxHr
                 ? 'Max HR ${services.maxHr.maxHr} is a default. Set yours'
@@ -376,6 +379,21 @@ class RunDetailBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The zone card; on a just-finished run its bars fill when first seen.
+Widget _revealZones(BuildContext context, Widget Function(double fill) zones) {
+  final reveal = AfterRunReveal.maybeOf(context);
+  if (reveal == null) return SectionCard(child: zones(1));
+  return WhenSeen(
+    onSeen: reveal.seeZones,
+    child: SectionCard(
+      child: AnimatedBuilder(
+        animation: reveal.zones,
+        builder: (context, _) => zones(reveal.zones.value),
+      ),
+    ),
+  );
 }
 
 /// "True pace 4:58/km = actual 5:21, hills -0:18, heat -0:05" for a run
@@ -585,61 +603,66 @@ class _HeaderState extends State<_Header> {
               _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
             const SizedBox(height: Space.x12),
             // Labels share one bottom edge; the numbers scale down to fit.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: StatTile(
-                    label: 'time',
-                    // A test's own window (27-Sep field test: total time
-                    // counted the cool-down).
-                    value: cooper == null
-                        ? Fmt.clock(d.summary.durationMs)
-                        : cooper.valid
-                        ? '12:00'
-                        : Fmt.clock(
-                            d.summary.durationMs <
-                                    engine.CooperProjection.testSeconds * 1000
-                                ? d.summary.durationMs
-                                : engine.CooperProjection.testSeconds * 1000,
-                          ),
-                    size: 36,
-                    valueColor: ink,
-                    labelColor: Ledger.heroInkMuted,
-                  ),
-                ),
-                const SizedBox(width: Space.x16),
-                Expanded(
-                  child: StatTile(
-                    label: 'distance',
-                    value: Fmt.distance(
-                      cooper?.testDistanceM ?? free.distanceM,
-                      units,
+            _counting(
+              context,
+              (countUp) => Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: StatTile(
+                      label: 'time',
+                      // A test's own window (27-Sep field test: total time
+                      // counted the cool-down).
+                      value: cooper == null
+                          ? Fmt.clock(d.summary.durationMs)
+                          : cooper.valid
+                          ? '12:00'
+                          : Fmt.clock(
+                              d.summary.durationMs <
+                                      engine.CooperProjection.testSeconds * 1000
+                                  ? d.summary.durationMs
+                                  : engine.CooperProjection.testSeconds * 1000,
+                            ),
+                      size: 36,
+                      valueColor: ink,
+                      labelColor: Ledger.heroInkMuted,
                     ),
-                    size: 36,
-                    valueColor: ink,
-                    labelColor: Ledger.heroInkMuted,
                   ),
-                ),
-                const SizedBox(width: Space.x16),
-                Expanded(
-                  child: StatTile(
-                    label: cooper?.primeVo2 != null
-                        ? 'VO2 est.'
-                        : avgHr == null
-                        ? 'pace'
-                        : 'avg hr',
-                    value: cooper?.primeVo2 != null
-                        ? '${cooper!.primeVo2!.round()}'
-                        : avgHr == null
-                        ? Fmt.pace(free.avgPaceSecPerKm, units)
-                        : '${avgHr.round()}',
-                    size: 36,
-                    valueColor: ink,
-                    labelColor: Ledger.heroInkMuted,
+                  const SizedBox(width: Space.x16),
+                  Expanded(
+                    child: StatTile(
+                      label: 'distance',
+                      value: Fmt.distance(
+                        cooper?.testDistanceM ?? free.distanceM,
+                        units,
+                      ),
+                      countUp: countUp,
+                      size: 36,
+                      valueColor: ink,
+                      labelColor: Ledger.heroInkMuted,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: Space.x16),
+                  Expanded(
+                    child: StatTile(
+                      label: cooper?.primeVo2 != null
+                          ? 'VO2 est.'
+                          : avgHr == null
+                          ? 'pace'
+                          : 'avg hr',
+                      value: cooper?.primeVo2 != null
+                          ? '${cooper!.primeVo2!.round()}'
+                          : avgHr == null
+                          ? Fmt.pace(free.avgPaceSecPerKm, units)
+                          : '${avgHr.round()}',
+                      countUp: countUp,
+                      size: 36,
+                      valueColor: ink,
+                      labelColor: Ledger.heroInkMuted,
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (d.summary.treadmillTag case final tag?) ...[
               const SizedBox(height: Space.x8),
@@ -664,6 +687,16 @@ class _HeaderState extends State<_Header> {
       ),
     );
   }
+}
+
+/// [row] with its figures counting up while a just-finished reveal says so.
+Widget _counting(BuildContext context, Widget Function(bool) row) {
+  final reveal = AfterRunReveal.maybeOf(context);
+  if (reveal == null) return row(false);
+  return AnimatedBuilder(
+    animation: reveal.main,
+    builder: (context, _) => row(reveal.counting),
+  );
 }
 
 /// Elapsed minus moving time, ms, when the two differ enough to say so
@@ -703,6 +736,28 @@ class _MapSlotState extends State<_MapSlot> {
   bool _failed = false;
   int _attempt = 0;
 
+  /// The map, with the route drawing itself over it on a just-finished run.
+  Widget _revealed(Widget map) {
+    final reveal = AfterRunReveal.maybeOf(context);
+    if (reveal == null) return map;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        map,
+        AfterRunRouteDraw(
+          reveal: reveal,
+          route: widget.route,
+          plan: widget.plan,
+          // The line that is underneath: the real map draws it in the run
+          // colour, the stand-in shape only does so over a followed route.
+          color: AppServices.of(context).maps.available || widget.plan != null
+              ? widget.routeColor
+              : null,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
@@ -741,12 +796,14 @@ class _MapSlotState extends State<_MapSlot> {
       child: AspectRatio(
         key: ValueKey('map-card-$_attempt'),
         aspectRatio: 4 / 3,
-        child: _MapCard(
-          route: widget.route,
-          indoor: widget.indoor,
-          terrain: widget.terrain,
-          plan: widget.plan,
-          routeColor: widget.routeColor,
+        child: _revealed(
+          _MapCard(
+            route: widget.route,
+            indoor: widget.indoor,
+            terrain: widget.terrain,
+            plan: widget.plan,
+            routeColor: widget.routeColor,
+          ),
         ),
       ),
     );

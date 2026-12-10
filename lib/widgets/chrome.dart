@@ -6,6 +6,7 @@ import '../brand/track_bend_paths.dart';
 import '../theme/lanes.dart' show readableOn;
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'count_up_text.dart';
 
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
 /// raised pill.
@@ -48,13 +49,22 @@ class StatTile extends StatelessWidget {
     this.labelColor,
     this.size = 44,
     this.align = CrossAxisAlignment.start,
+    this.countUp = false,
   });
   final String label;
   final String value;
+
+  /// The figure counts up from zero ([CountUpText]); off, it is as given.
+  final bool countUp;
   final Color? valueColor;
   final Color? labelColor;
   final double size;
   final CrossAxisAlignment align;
+
+  TextStyle _figure(RunSoloTokens t) => RunSoloType.display44.copyWith(
+    fontSize: size,
+    color: valueColor ?? t.inkPrimary,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -68,14 +78,9 @@ class StatTile extends StatelessWidget {
           alignment: align == CrossAxisAlignment.end
               ? Alignment.centerRight
               : Alignment.centerLeft,
-          child: Text(
-            value,
-            softWrap: false,
-            style: RunSoloType.display44.copyWith(
-              fontSize: size,
-              color: valueColor ?? t.inkPrimary,
-            ),
-          ),
+          child: countUp
+              ? CountUpText(value, style: _figure(t))
+              : Text(value, softWrap: false, style: _figure(t)),
         ),
         const SizedBox(height: Space.x4),
         Text(

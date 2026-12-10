@@ -16,6 +16,7 @@ import '../state/spoken_summary.dart';
 import '../state/zone_histogram.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/after_run_reveal.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
@@ -83,6 +84,33 @@ class _VerdictScreenState extends State<VerdictScreen> {
   bool _momentChecked = false;
   Timer? _momentTimer;
 
+  /// The after-run reveal has ended; a moment waiting on it can start.
+  bool _revealDone = false;
+  VoidCallback? _onRevealDone;
+
+  /// A pause on the finished result before the moment covers it.
+  static const Duration _afterReveal = Duration(milliseconds: 300);
+
+  /// The longest a moment waits on a reveal that never reports.
+  static const Duration _revealFallback = Duration(seconds: 4);
+
+  void _revealEnded() {
+    _revealDone = true;
+    _onRevealDone?.call();
+  }
+
+  /// The free, laps and treadmill summary, the only shapes that reveal.
+  static bool _reveals(RunDetail detail) => switch (detail.summary.mode) {
+    RecordMode.free || RecordMode.treadmill => true,
+    RecordMode.laps =>
+      detail.summary.spec?.templateId != engine.SessionSpec.broncoId,
+    _ => false,
+  };
+
+  bool get _still =>
+      MediaQuery.disableAnimationsOf(context) ||
+      AppServices.of(context).settings.settings.reducedMotion;
+
   @override
   void dispose() {
     _momentTimer?.cancel();
@@ -126,12 +154,26 @@ class _VerdictScreenState extends State<VerdictScreen> {
       for (final m in snapshot.pending)
         if (m.kind != MomentKind.story || m.id == moment.id) m.id,
     ];
-    _momentTimer = Timer(const Duration(milliseconds: 900), () async {
+    Future<void> show() async {
+      _onRevealDone = null;
       if (!mounted) return;
       await seen.markSeen(toMark);
       if (!mounted) return;
       await showMoment(context, moment);
-    });
+    }
+
+    if (!_reveals(detail) || _still) {
+      _momentTimer = Timer(const Duration(milliseconds: 900), show);
+    } else if (_revealDone) {
+      _momentTimer = Timer(_afterReveal, show);
+    } else {
+      _momentTimer = Timer(_revealFallback, show);
+      _onRevealDone = () {
+        _onRevealDone = null;
+        _momentTimer?.cancel();
+        _momentTimer = Timer(_afterReveal, show);
+      };
+    }
   }
 
   @override
@@ -264,6 +306,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
           RecordMode.laps ||
           RecordMode.free ||
           RecordMode.treadmill => _SummaryScreen(
+            onRevealed: _revealEnded,
             detail: detail,
             justFinished: widget.justFinished,
             // A re-tag (Trail suggestion) reloads the run under its new type.
@@ -1001,10 +1044,12 @@ class _SummaryScreen extends StatelessWidget {
     required this.detail,
     required this.justFinished,
     required this.onChanged,
+    required this.onRevealed,
   });
   final RunDetail detail;
   final bool justFinished;
   final VoidCallback onChanged;
+  final VoidCallback onRevealed;
 
   @override
   Widget build(BuildContext context) {
@@ -1024,7 +1069,7 @@ class _SummaryScreen extends StatelessWidget {
     final suggestTrail =
         justFinished && trailSuggested(detail.run, detail.summary.mode);
     // The same Ledger ground as run detail, whose body it shows.
-    return Scaffold(
+    final screen = Scaffold(
       appBar: RunAppBar(title: title, showBack: justFinished ? false : null),
       body: SafeArea(
         child: Column(
@@ -1104,6 +1149,14 @@ class _SummaryScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!justFinished) return screen;
+    return AfterRunReveal(
+      still:
+          MediaQuery.disableAnimationsOf(context) ||
+          AppServices.of(context).settings.settings.reducedMotion,
+      onDone: onRevealed,
+      child: screen,
     );
   }
 }
