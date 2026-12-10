@@ -45,4 +45,40 @@ void main() {
       expect(shown(tester), title);
     }
   });
+
+  testWidgets('turning the pages never replays the count', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: runSoloTheme(brightness: Brightness.light),
+        home: Scaffold(
+          body: HomeHero(
+            pages: [
+              HeroPage(id: 'a', kicker: 'LAST RUN', title: '6.00 km'),
+              HeroPage(id: 'b', kicker: 'THIS WEEK', title: '12.5 km'),
+            ],
+            footer: (_) => const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> swipe(double dx) async {
+      await tester.fling(
+        find.byKey(const ValueKey('home-hero')),
+        Offset(dx, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await swipe(-200);
+    expect(shown(tester), '12.5 km');
+    await tester.fling(
+      find.byKey(const ValueKey('home-hero')),
+      const Offset(200, 0),
+      1000,
+    );
+    await tester.pump();
+    expect(shown(tester), '6.00 km');
+  });
 }
