@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/routes.dart';
+import 'package:run_solo/map/route_builder.dart';
+import 'package:run_solo/screens/moment_screen.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
+import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/theme/ledger_tokens.dart';
+import 'package:run_solo/widgets/after_run_reveal.dart';
 import 'package:run_solo/widgets/chrome.dart';
 
 import '../helpers.dart';
@@ -97,6 +102,77 @@ void main() {
     await open(tester);
     expect(route, findsNothing);
     expect(settled(tester, 'distance'), findsOneWidget);
+  });
+
+  testWidgets('a moment waits for the reveal to finish', (tester) async {
+    final fresh = freeRunFile(
+      n: 1,
+      start: testNow.subtract(const Duration(minutes: 90)),
+    );
+    final moment = find.byType(MomentScreen);
+    await pumpApp(
+      tester,
+      fakeServices(
+        files: [fresh],
+        seenMoments: MemorySeenMomentsStore(),
+        settings: const AppSettings(onboardingDone: true),
+      ),
+      pushRoute: Routes.verdictJustFinished,
+      pushArguments: fresh.id,
+    );
+    await pumpTimes(tester, 6);
+    expect(route, findsOneWidget);
+    for (var i = 0; i < 40 && route.evaluate().isNotEmpty; i++) {
+      expect(moment, findsNothing, reason: 'the route is still drawing');
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(moment, findsNothing, reason: 'a beat on the finished result');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(moment, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('the route waits until the map is on screen', (tester) async {
+    final geometry = RouteBuilder.build(run);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ledgerTheme(ThemeData()),
+        home: Scaffold(
+          body: AfterRunReveal(
+            still: false,
+            child: ListView(
+              children: [
+                const SizedBox(height: 700),
+                SizedBox(
+                  height: 300,
+                  child: Builder(
+                    builder: (context) => AfterRunRouteDraw(
+                      reveal: AfterRunReveal.maybeOf(context)!,
+                      route: geometry,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 700),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final below = find.byKey(
+      const ValueKey('after-run-route'),
+      skipOffstage: false,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(below, findsOneWidget, reason: 'not drawn while unseen');
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(below, findsNothing);
   });
 
   testWidgets('opened from history: no reveal', (tester) async {
