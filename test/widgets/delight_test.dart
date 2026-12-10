@@ -130,8 +130,26 @@ void main() {
     await drag.moveBy(const Offset(30, 0));
     await drag.moveBy(const Offset(40, 0));
     await tester.pump();
-    expect(striding(tester), isNotNull);
     expect(index(tester), greaterThan(14), reason: 'a drag after taps moves');
+    final shape =
+        tester
+                .widget<SliderTheme>(
+                  find
+                      .ancestor(
+                        of: find.byType(Slider),
+                        matching: find.byType(SliderTheme),
+                      )
+                      .first,
+                )
+                .data
+                .thumbShape
+            as dynamic;
+    expect(
+      striding(tester),
+      isNotNull,
+      reason:
+          'mid-drag; idle art ${shape.idle}, step ${DelightArt.of(DelightArt.shoeStep)}',
+    );
     await drag.up();
     await tester.pumpAndSettle();
     expect(striding(tester), isNull, reason: 'after the drag');
