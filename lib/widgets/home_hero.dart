@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'count_up_text.dart';
 
 /// One page of the hero. [lines] sit under the title.
 class HeroPage {
@@ -18,7 +19,11 @@ class HeroPage {
     this.lines = const [],
     this.chip,
     this.onTap,
+    this.counts = true,
   });
+
+  /// False where the title is a name that holds a number ("Yasso 800s").
+  final bool counts;
 
   /// A short state word beside the kicker ("VOICE: COACH").
   final String? chip;
@@ -157,6 +162,10 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     });
   }
 
+  /// Keeps the pages' state (a figure already counted) as the fade around
+  /// them is re-keyed on each turn.
+  final GlobalKey _stack = GlobalKey();
+
   /// The first page is there at once; only a change of page fades in.
   bool _stepped = false;
 
@@ -179,8 +188,11 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     // Sized to the tallest page, so the footer and what follows never jump.
     // Pages not showing are offstage: not painted, tapped or read out.
     Widget body = IndexedStack(
+      key: _stack,
       index: index,
-      children: [for (final p in pages) _PageBody(p)],
+      children: [
+        for (final p in pages) _PageBody(p, shown: p == page && p.counts),
+      ],
     );
     if (!_still && _stepped) {
       body = TweenAnimationBuilder<double>(
@@ -255,7 +267,8 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
 }
 
 class _PageBody extends StatelessWidget {
-  const _PageBody(this.page);
+  const _PageBody(this.page, {required this.shown});
+  final bool shown;
   final HeroPage page;
 
   // Full ink on the pastel, for the pixel contrast check.
@@ -299,7 +312,7 @@ class _PageBody extends StatelessWidget {
         ),
       ),
       const SizedBox(height: Space.x8),
-      _FittedTitle(heroCase(page.title)),
+      _FittedTitle(heroCase(page.title), play: shown),
       for (final line in page.lines) ...[
         const SizedBox(height: Space.x8),
         Text(
@@ -314,7 +327,8 @@ class _PageBody extends StatelessWidget {
 /// A title that wraps between words and shrinks until its longest word fits:
 /// a long session name is never clipped or broken mid-word (spec R6).
 class _FittedTitle extends StatelessWidget {
-  const _FittedTitle(this.text);
+  const _FittedTitle(this.text, {required this.play});
+  final bool play;
   final String text;
 
   @override
@@ -333,9 +347,10 @@ class _FittedTitle extends StatelessWidget {
         painter.dispose();
       }
       final fit = widest <= box.maxWidth ? 1.0 : box.maxWidth / widest;
-      return Text(
+      return CountUpText(
         text,
-        key: const ValueKey('hero-title'),
+        textKey: const ValueKey('hero-title'),
+        play: play,
         style: style.copyWith(fontSize: style.fontSize! * fit * 0.98),
       );
     },
