@@ -280,7 +280,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
         children: [
           Text(
             'TRAINING PACES',
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
           ),
           for (final i in engine.PaceIntensity.values)
             if (paces[i] case final p?) ...[
@@ -373,7 +373,7 @@ class _Tile extends StatelessWidget {
         children: [
           Text(
             kicker,
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x4),
           Text(value, style: RunSoloType.title28.copyWith(color: t.inkPrimary)),

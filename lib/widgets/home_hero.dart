@@ -258,11 +258,7 @@ class _PageBody extends StatelessWidget {
   const _PageBody(this.page);
   final HeroPage page;
 
-  static final TextStyle _kicker = RunSoloType.micro11.copyWith(
-    fontSize: 12,
-    height: 16 / 12,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 1.2,
+  static final TextStyle _kicker = RunSoloType.kicker.copyWith(
     color: Ledger.heroInkMuted,
   );
 
