@@ -12,6 +12,7 @@ import '../theme/caps_text.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/choice_chips.dart';
+import '../widgets/delight_art.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_type_color.dart';
 import '../widgets/run_card.dart';
@@ -569,7 +570,7 @@ class _Empty extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const TrackBendMark(height: 40),
+          const DelightMascot(key: ValueKey('run-mascot')),
           const SizedBox(height: Space.x24),
           Text(
             'Your first 4x4 sets the baseline.',

@@ -135,6 +135,18 @@ class SettingsIn(BaseModel):
     _zone = field_validator("zone_id")(_check_zone)
 
 
+# Token scope (fitness-score-link plan, phase 1): which app's device token may call which group of routes. A token of another
+# app gets 404, never 401/403 (B6: the apps wipe their token on those). Unscoped on purpose: enrolment (no token yet),
+# DELETE /v1/overlay/app and POST /v1/devices/self/revoke (every app must be able to switch itself off and unlink).
+SCOPE: dict[str, frozenset[str]] = {
+    "account": frozenset({"run"}),                    # /v1/runs*, /v1/me*, DELETE /v1/overlay (wipes every app's rows)
+    "overlay_read": frozenset({"run", "health", "gym"}),   # GET /v1/overlay
+    "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
+    "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
+    "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots
+}
+
+
 class IpLimiter:
     def __init__(self, n: int, window_s: int):
         self.n, self.w, self.hits = n, window_s, defaultdict(deque)
@@ -192,13 +204,25 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     def client_ip(request: Request) -> str:
         return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
 
-    def current_user(authorization: str | None = Header(default=None)) -> str:
+    NO_STORE = {"Cache-Control": "no-store"}
+
+    def device(authorization: str | None) -> tuple[str, str]:
+        """(user id, app) for a bearer token; 401 when there is none or it is unknown or revoked."""
         if not authorization or not authorization.lower().startswith("bearer "):
             raise HTTPException(401, "unauthorised")
-        uid = svc.authenticate(authorization[7:].strip())
-        if not uid:
+        found = svc.authenticate_device(authorization[7:].strip())
+        if not found:
             raise HTTPException(401, "unauthorised")
-        return uid
+        return found
+
+    def in_scope(found: tuple[str, str], group: str) -> tuple[str, str]:
+        if found[1] not in SCOPE[group]:   # a known token of another app: 404, so the app keeps its token (B6)
+            raise HTTPException(404, "not found", headers=NO_STORE)
+        return found
+
+    def current_user(authorization: str | None = Header(default=None)) -> str:
+        """The account routes: Run's token only (SCOPE["account"])."""
+        return in_scope(device(authorization), "account")[0]
 
     @app.get("/healthz")
     def healthz():
@@ -312,27 +336,27 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     # --- fitness overlay (OVERLAY_API.md). Every gate miss is a 404, never 403 (B6: the app wipes its token on 401/403). ---
     overlay_limiter = UserLimiter()
-    NO_STORE = {"Cache-Control": "no-store"}
 
-    def overlay_device(authorization: str | None = Header(default=None)) -> tuple[str, str]:
-        """(user id, app) for an overlay call: the app decides a habit row's source (run | gym)."""
-        if not authorization or not authorization.lower().startswith("bearer "):
-            raise HTTPException(401, "unauthorised")
-        found = svc.authenticate_device(authorization[7:].strip())
-        if not found:
-            raise HTTPException(401, "unauthorised")
-        if not overlay_limiter.allow(found[0]):
-            raise HTTPException(429, "slow down", headers=NO_STORE)
-        return found
+    def overlay_scope(group: str):
+        """Dependency: (user id, app) for an overlay call whose token's app is in SCOPE[group]; the app also decides a habit
+        row's source. The scope is checked before the rate limit, so a refused app never spends the runner's calls."""
+        def dep(authorization: str | None = Header(default=None)) -> tuple[str, str]:
+            found = in_scope(device(authorization), group)
+            if not overlay_limiter.allow(found[0]):
+                raise HTTPException(429, "slow down", headers=NO_STORE)
+            return found
+        return dep
 
-    def overlay_user(dev: tuple[str, str] = Depends(overlay_device)) -> str:
-        return dev[0]
+    overlay_read = overlay_scope("overlay_read")
+    overlay_write = overlay_scope("overlay_write")
+    overlay_week_plan_dev = overlay_scope("week_plan")
+    overlay_hub = overlay_scope("hub")
 
     def _404():
         return HTTPException(404, "not found", headers=NO_STORE)
 
     @app.put("/v1/overlay")
-    def overlay_on(body: OverlayOnIn | None = None, dev: tuple[str, str] = Depends(overlay_device)):
+    def overlay_on(body: OverlayOnIn | None = None, dev: tuple[str, str] = Depends(overlay_write)):
         uid = dev[0]
         if not svc.overlay.turn_on(uid):
             raise _404()
@@ -374,72 +398,68 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     @app.get("/v1/overlay")
     def overlay_get(with_: Literal["others"] | None = Query(default=None, alias="with"),
-                    dev: tuple[str, str] = Depends(overlay_device)):
+                    dev: tuple[str, str] = Depends(overlay_read)):
         out = svc.overlay.get(dev[0], app=dev[1], others=with_ == "others")
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
     @app.post("/v1/overlay/habits")
-    def overlay_habits(body: HabitsIn, dev: tuple[str, str] = Depends(overlay_device)):
+    def overlay_habits(body: HabitsIn, dev: tuple[str, str] = Depends(overlay_write)):
         out = svc.overlay.apply_edits(dev[0], body.edits, dev[1])
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
     @app.put("/v1/overlay/week-plan")
-    def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_device)):
-        if dev[1] == "health":   # the hub has no plan of its own, and this PUT replaces the app plan: it must not wipe Run's
-            raise HTTPException(422, "no week plan for this app", headers=NO_STORE)
+    def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_week_plan_dev)):
         n = svc.overlay.put_week_plan(dev[0], body, dev[1])   # the owner is the token's app, never a request field
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
 
     @app.post("/v1/overlay/measured")
-    def overlay_measured(body: MeasuredIn, uid: str = Depends(overlay_user)):
-        out = svc.overlay.put_measured(uid, body)
+    def overlay_measured(body: MeasuredIn, dev: tuple[str, str] = Depends(overlay_hub)):
+        out = svc.overlay.put_measured(dev[0], body)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
     @app.post("/v1/overlay/activities")
-    def overlay_activity(body: ActivityIn, uid: str = Depends(overlay_user)):
-        out = svc.overlay.put_activity(uid, body)
+    def overlay_activity(body: ActivityIn, dev: tuple[str, str] = Depends(overlay_hub)):
+        out = svc.overlay.put_activity(dev[0], body)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
     @app.delete("/v1/overlay/activities/{op_id}")
     def overlay_activity_delete(op_id: str = Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$"),
-                                uid: str = Depends(overlay_user)):
-        out = svc.overlay.delete_activity(uid, op_id)
+                                dev: tuple[str, str] = Depends(overlay_hub)):
+        out = svc.overlay.delete_activity(dev[0], op_id)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
     @app.get("/v1/overlay/activities")
     def overlay_activities(first: date = Query(alias="from"), last: date = Query(alias="to"),
-                           uid: str = Depends(overlay_user)):
+                           dev: tuple[str, str] = Depends(overlay_hub)):
         if not (2000 <= first.year <= 2100 and timedelta(0) <= last - first <= timedelta(days=62)):
             raise HTTPException(422, "from..to must be 0 to 62 days", headers=NO_STORE)
-        out = svc.overlay.activities(uid, first, last)
+        out = svc.overlay.activities(dev[0], first, last)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
     @app.put("/v1/overlay/fixed-slots")
-    def overlay_fixed_slots(body: FixedSlotsIn, dev: tuple[str, str] = Depends(overlay_device)):
-        if dev[1] != "health":   # written by the hub only
-            raise HTTPException(422, "no fixed slots for this app", headers=NO_STORE)
+    def overlay_fixed_slots(body: FixedSlotsIn, dev: tuple[str, str] = Depends(overlay_hub)):   # written by the hub only
         n = svc.overlay.put_fixed_slots(dev[0], body)
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
 
     @app.put("/v1/overlay/profile")
-    def overlay_profile(body: ProfileIn, uid: str = Depends(overlay_user)):
-        if not svc.overlay.put_profile(uid, body):
+    def overlay_profile(body: ProfileIn, dev: tuple[str, str] = Depends(overlay_write)):
+        if not svc.overlay.put_profile(dev[0], body):
             raise _404()
         return JSONResponse({"status": "ok"}, headers=NO_STORE)
 

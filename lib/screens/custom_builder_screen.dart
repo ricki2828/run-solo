@@ -5,6 +5,7 @@ import '../state/sessions.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/delight_art.dart';
 import '../widgets/structure_glyph.dart';
 import '../widgets/value_stepper.dart';
 import 'intervals_sheet.dart';
@@ -52,6 +53,23 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
   static int _stepDistance(int v, int dir, (int, int) range) {
     final step = SessionRules.distanceStepAt(v, up: dir > 0);
     return (v + dir * step).clamp(range.$1, range.$2);
+  }
+
+  /// The slider stops here for distance reps (past it the stops are too close
+  /// to pick with a finger); the stepper goes on to the limit.
+  static const int _sliderMetres = 3000;
+
+  /// Every value the stepper can reach going up, for the slider beside it.
+  static List<int> _ladder(bool time, (int, int) range) {
+    final out = [range.$1];
+    while (out.last < range.$2) {
+      out.add(
+        time
+            ? _stepTime(out.last, 1, range)
+            : _stepDistance(out.last, 1, range),
+      );
+    }
+    return out;
   }
 
   @override
@@ -177,6 +195,17 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
                       ),
                     )
                   : null,
+            ),
+            StrideSlider(
+              key: const ValueKey('builder-rep-slider'),
+              values: _ladder(
+                timeWork,
+                timeWork ? workRange : (workRange.$1, _sliderMetres),
+              ),
+              value: _s.workValue,
+              format: (v) => value(timeWork, v),
+              label: 'Rep',
+              onChanged: (v) => _set((x) => x.copyWith(workValue: v)),
             ),
             _Segmented<RecoveryTarget>(
               key: const ValueKey('builder-recovery-target'),

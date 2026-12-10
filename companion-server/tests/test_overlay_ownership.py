@@ -1,8 +1,12 @@
-"""S5: per-app ownership of overlay week-plan slots (eng-review gym-supreme-programs B3/B4). Contract: OVERLAY_API.md."""
+"""S5: per-app ownership of overlay week-plan slots (eng-review gym-supreme-programs B3/B4). Contract: OVERLAY_API.md.
+
+Token scoping (fitness-score-link plan) refuses the week-plan route to a gym token (404). Gym's rows are still written
+through the service with app "gym", so the ownership rules below stay tested for when Gym is given the route."""
 import sqlite3
 from datetime import timedelta
 
 from companion import db
+from companion.overlay import WeekPlanIn
 from conftest import auth
 from test_overlay import enrol_app, on, oc, q, today_of, frozen_clock  # noqa: F401  (fixtures)
 
@@ -13,7 +17,13 @@ def mon_of(oc):
 
 
 def put(oc, token, slots, mon=None):
-    r = oc.put("/v1/overlay/week-plan", json={"monday": (mon or mon_of(oc)).isoformat(), "slots": slots}, headers=auth(token))
+    body = {"monday": (mon or mon_of(oc)).isoformat(), "slots": slots}
+    r = oc.put("/v1/overlay/week-plan", json=body, headers=auth(token))
+    uid, app = oc.svc.authenticate_device(token)
+    if app == "gym":   # refused at the route (token scope); written as Gym through the service
+        assert r.status_code == 404, r.text
+        assert oc.svc.overlay.put_week_plan(uid, WeekPlanIn(**body), "gym") == len(slots)
+        return r
     assert r.status_code == 200, r.text
     return r
 
