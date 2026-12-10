@@ -7,6 +7,7 @@ import '../app/identity_display.dart';
 import '../app/quest_sync.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
+import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/live_context.dart';
 import '../state/progress_snapshot.dart';
@@ -324,7 +325,11 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                       estimates: race,
                       showVo2: false,
                       note: services.live
-                          ?.effortNote(units: settings.units)
+                          ?.effortNote(
+                            units: settings.units == Units.mi
+                                ? engine.Units.mi
+                                : engine.Units.km,
+                          )
                           ?.line,
                     ),
                   );

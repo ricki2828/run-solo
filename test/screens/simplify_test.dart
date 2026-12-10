@@ -57,10 +57,14 @@ void main() {
     Future<void> open(
       WidgetTester tester, {
       required bool on,
-      bool fetch = true,
+      bool replies = true,
     }) async {
       await tester.runAsync(() async {
-        rig = await overlayRig(switchedOn: on, fetch: fetch, memoryStore: true);
+        rig = await overlayRig(
+          server: FakeOverlayServer()..overlayStatus = replies ? 200 : 500,
+          switchedOn: on,
+          memoryStore: true,
+        );
       });
       await pumpApp(
         tester,
