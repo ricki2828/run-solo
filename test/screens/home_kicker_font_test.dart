@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/screens/progress_screen.dart';
 
 import '../helpers.dart';
 import 'home_hero_support.dart';
@@ -18,6 +19,14 @@ void main() {
     final hero = tester
         .widget<Text>(find.byKey(const ValueKey('hero-kicker')).first)
         .style!;
+    // The figures cards are on Progress.
+    await pumpApp(
+      tester,
+      heroServices(reducedMotion: true),
+      home: underLedger(const ProgressScreen()),
+    );
+    await useTallPhoneView(tester);
+    await pumpTimes(tester, 8);
     final card = tester
         .widget<Text>(
           find.descendant(

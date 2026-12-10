@@ -6,6 +6,7 @@ import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
 import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
+import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 import 'block_chip.dart';
 
@@ -174,10 +175,22 @@ class PackHero extends StatelessWidget {
         decoration: BoxDecoration(
           color: t.bgRaised,
           borderRadius: BorderRadius.circular(Ledger.radiusCard),
+          border: SupremeTheme.cardBorder(context),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Day one: the mascot, not a card of empty chart words.
+            if (p == null && runCount == 0) ...[
+              Image.asset(
+                'assets/art/run_mascot_ready.webp',
+                key: const ValueKey('pack-mascot'),
+                width: 96,
+                height: 96,
+                excludeFromSemantics: true,
+              ),
+              const SizedBox(height: Space.x8),
+            ],
             Row(
               children: [
                 Expanded(
@@ -258,7 +271,7 @@ class PackHero extends StatelessWidget {
                     bins: p?.histogram ?? PackHistogram.placeholder,
                     youBin: p?.youBin,
                     crowd: t.inkMuted.withValues(alpha: 0.45),
-                    you: Ledger.hero,
+                    you: SupremeTheme.maybeOf(context)?.accent ?? Ledger.hero,
                     height: compact ? 56 : 64,
                   ),
                   SizedBox(height: compact ? Space.x4 : Space.x8),

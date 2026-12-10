@@ -310,3 +310,17 @@ Future<void> readyAndGo(WidgetTester tester) async {
   await settleAnimations(tester);
   await goFromReady(tester);
 }
+
+/// Progress keeps each score's evidence closed: open it.
+Future<void> openCompare(WidgetTester tester) async {
+  final toggle = find.byKey(const ValueKey('compare-toggle'));
+  await tester.scrollUntilVisible(
+    toggle,
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.ensureVisible(toggle);
+  await tester.pump();
+  await tester.tap(toggle);
+  await pumpTimes(tester, 4);
+}

@@ -8,7 +8,9 @@ import 'home_hero_support.dart';
 
 /// Home answers one thing: what to run next. The figures live on Progress.
 void main() {
-  testWidgets('Home keeps the hero, the pack and the week only', (tester) async {
+  testWidgets('Home keeps the hero, the pack and the week only', (
+    tester,
+  ) async {
     await pumpApp(
       tester,
       heroServices(reducedMotion: true),

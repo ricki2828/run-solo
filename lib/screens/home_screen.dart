@@ -19,9 +19,8 @@ import '../state/sessions.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
-import '../widgets/home_data_cards.dart';
+import '../theme/supreme.dart';
 import '../widgets/home_hero.dart';
-import '../widgets/home_scores.dart' show laneUnlockApply;
 import 'start_screen.dart' show StartArgs;
 import '../widgets/two_tone_line.dart';
 import '../widgets/week_strip.dart';
@@ -34,18 +33,15 @@ import '../widgets/home_b/home_b.dart';
 import '../widgets/pace_nudge_line.dart';
 import '../widgets/readiness_line.dart';
 import '../widgets/load_warning.dart';
-import '../widgets/recent_activity.dart';
 import '../widgets/section_card.dart';
 import 'companion_screen.dart';
 import 'progress_screen.dart';
 import 'cooper_suggest_card.dart';
 
-/// Direction B Home: the pack hero first, then the next session, the weekly
-/// streak, the four scores as lane blocks, the last-month ghost and the weekly
-/// story. The reusable pieces live in `widgets/home_b/home_b.dart`.
+/// Home answers one thing: what to run next. The hero, the pack and the week;
+/// the figures live on Progress. The reusable pieces live in `widgets/home_b/home_b.dart`.
 ///
-/// Scores-first Home. Start opens setup with the saved session unchanged;
-/// results and recent activity remain history-backed, never synthetic.
+/// Start opens setup with the saved session unchanged.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -53,21 +49,16 @@ class HomeScreen extends StatefulWidget {
     this.onShowHistory,
     this.onShowProgress,
     this.snapshot,
-    this.onOpenStory,
   });
 
   /// Injected for tests and goldens; defaults to [buildProgressSnapshot] over
   /// the runs Home loaded.
   final ProgressSnapshot? snapshot;
 
-  /// Opens the weekly story screen. Until that screen lands Home shows the
-  /// week's headline in a sheet.
-  final void Function(WeeklyStory story)? onOpenStory;
-
   /// Injected for tests; defaults to the wall clock.
   final DateTime Function()? now;
 
-  /// "All activity" switches the shell to the History tab.
+  /// The week page switches the shell to the History tab.
   final VoidCallback? onShowHistory;
 
   /// Switches the shell to Progress. Standalone Home pushes Progress.
@@ -80,7 +71,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<List<RunSummary>>? _runs;
   Future<engine.HomeEstimates?>? _estimates;
-  Future<String?>? _raceLine;
   Future<String?>? _trendLine;
 
   /// The trend line has landed once: later re-reads keep the old one shown.
@@ -142,6 +132,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _runs = services.history.list();
     _loadEstimates();
     final runs = _runs!, scores = _scores;
+    // Cached map cards of deleted runs go.
+    unawaited(
+      runs.then(
+        (r) => services.maps.pruneCards({
+          for (final run in r)
+            if (!run.missing) run.id,
+        }),
+      ),
+    );
     final settings = services.settings.settings;
     _data = _load(
       runs,
@@ -220,10 +219,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           .prepare()
           .then<String?>((_) => live.effortNote(units: units)?.line)
           .catchError((_) => null);
-      _raceLine = live
-          .prepare()
-          .then<String?>((_) => live.raceEstimates()?.homeLine)
-          .catchError((_) => null);
       _trendLine = live
           .prepare()
           .then<String?>((_) => live.vo2TrendLine())
@@ -301,6 +296,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) setState(_refresh);
   }
 
+  /// An empty week is one line, not a card of grey ticks.
+  Widget _week(BuildContext context, _HomeData data, AppServices services) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final ran = groupByWeek([
+      for (final r in data.runs)
+        if (!r.missing) r,
+    ], _now).first.runs.isNotEmpty;
+    if (ran) {
+      return WeekStrip(runs: data.runs, zones: services.hrZones, now: _now);
+    }
+    return Row(
+      key: const ValueKey('week-empty'),
+      children: [
+        Text(
+          'YOUR WEEK',
+          style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
+        ),
+        const SizedBox(width: Space.x8),
+        Expanded(
+          child: Text(
+            'No runs yet this week',
+            textAlign: TextAlign.end,
+            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+
   static String _capitalised(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
@@ -321,12 +345,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       RecordMode.cooper => '12-minute test',
       RecordMode.intervals => picked.name,
     };
-  }
-
-  void _openStory(WeeklyStory story) {
-    final open = widget.onOpenStory;
-    if (open != null) return open(story);
-    Navigator.of(context).pushNamed(Routes.weeklyStory, arguments: story);
   }
 
   void _openProgress() {
@@ -395,7 +413,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// As the lane blocks below spell it.
+  /// As Progress's lane blocks spell it.
   static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
 
   /// The hero's pages, each only when it has something real: the next
@@ -414,6 +432,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required engine.LoadCheck? load,
     required bool warned,
     required String? trendLine,
+    required String? reason,
+    required String? target,
   }) {
     RunSummary? last;
     for (final r in data?.runs ?? const <RunSummary>[]) {
@@ -433,8 +453,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
         title: _capitalised(nextTitle),
         counts: false,
-        chip: _voiceChip(settings),
-        lines: _sessionLines(_capitalised(nextTitle), nextSpec),
+        // Why this session, said once, on the card that starts it.
+        lines: [
+          ..._sessionLines(_capitalised(nextTitle), nextSpec),
+          ?reason,
+          ?target,
+        ],
       ),
       if (last case final run?)
         HeroPage(
@@ -474,13 +498,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       held: trendPending ? 1 : 0,
     );
   }
-
-  /// What the voice will do on the next run, from Settings → Voice.
-  static String _voiceChip(AppSettings s) => !s.cues
-      ? 'VOICE: OFF'
-      : s.voiceCoaching
-      ? 'VOICE: COACH'
-      : 'VOICE: CUES';
 
   /// The next session's shape and rough length, for a session with work reps
   /// only: a free or goal run has neither. The picker's own words and
@@ -563,7 +580,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Strongest, weakest and what unlocks next; the four blocks stay below.
+  /// Strongest, weakest and what unlocks next; the four blocks are on
+  /// Progress.
   /// Without an age band there is nothing to rank, so no page.
   HeroPage? _lanePage(
     Map<engine.IdentityLane, engine.IdentityScore> scores,
@@ -620,447 +638,348 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final services = AppServices.of(context);
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        services.settings,
-        services.plans,
-        services.targetPaces,
-      ]),
-      builder: (context, _) {
-        final settings = services.settings.settings;
-        final perms = _perms;
-        return Scaffold(
-          appBar: RunAppBar(
-            title: 'RUN SUPREME',
-            showBack: false,
-            trailing: FutureBuilder<_HomeData>(
-              future: _data,
-              builder: (context, snap) {
-                final data = snap.data;
-                final view = data == null || data.failed
-                    ? null
-                    : PlanContext(
-                        runs: data.runs,
-                        scores: data.scores,
-                        now: _now,
-                        maxHr: services.maxHr.maxHr,
-                      ).view(
-                        services.plans.plan,
-                        loadDismissed: LoadDismissal.dismissed(settings, _now),
-                      );
-                return Text(
-                  view == null ? Fmt.dayDate(_now) : PlanText.barLine(view),
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                );
-              },
-            ),
-          ),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.screenGutter,
+    return SupremeSurface(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          services.settings,
+          services.plans,
+          services.targetPaces,
+        ]),
+        builder: (context, _) {
+          final settings = services.settings.settings;
+          final perms = _perms;
+          return Scaffold(
+            appBar: RunAppBar(
+              title: 'RUN SUPREME',
+              showBack: false,
+              trailing: FutureBuilder<_HomeData>(
+                future: _data,
+                builder: (context, snap) {
+                  final data = snap.data;
+                  final view = data == null || data.failed
+                      ? null
+                      : PlanContext(
+                          runs: data.runs,
+                          scores: data.scores,
+                          now: _now,
+                          maxHr: services.maxHr.maxHr,
+                        ).view(
+                          services.plans.plan,
+                          loadDismissed: LoadDismissal.dismissed(
+                            settings,
+                            _now,
+                          ),
+                        );
+                  return Text(
+                    view == null ? Fmt.dayDate(_now) : PlanText.barLine(view),
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  );
+                },
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: Space.x16),
-                  FutureBuilder<_HomeData>(
-                    future: _data,
-                    builder: (context, snap) {
-                      final data = snap.data;
-                      final age = settings.birthYear == null
-                          ? null
-                          : _now.year - settings.birthYear!;
-                      final rec = data == null || data.failed
-                          ? null
-                          : Recommendation.of(
-                              data.scores,
-                              data.runs,
-                              now: _now,
-                              sex: settings.profileSex,
-                              age: age,
-                              presetEdits: settings.allPresetEdits,
-                              midNote: data.midNote,
-                            );
-                      // The running plan, if any: judged from History's index
-                      // rows and the same scores as the hero.
-                      final planCtx = data == null
-                          ? null
-                          : PlanContext(
-                              runs: data.runs,
-                              scores: data.scores,
-                              now: _now,
-                              maxHr: services.maxHr.maxHr,
-                            );
-                      final planView = planCtx?.view(
-                        services.plans.plan,
-                        loadDismissed: LoadDismissal.dismissed(settings, _now),
-                      );
-                      final next = planView?.finished == false
-                          ? planView!.next
-                          : null;
-                      final warned =
-                          planCtx?.loadCheck.flag != null &&
-                          !LoadDismissal.dismissed(settings, _now);
-                      // While the warning says an easy run is the safer
-                      // choice, Start is the easy run; the planned hard
-                      // session stays one tap away. A plan already eases its
-                      // own next session, and a free run is already easy.
-                      final hardPick =
-                          next == null &&
-                          warned &&
-                          (rec == null
-                              ? settings.lastMode != RecordMode.free &&
-                                    settings.lastMode != RecordMode.trail
-                              : rec.lane != engine.IdentityLane.long);
-                      final plannedApply = next == null
-                          ? rec?.apply
-                          : PlanStart.apply(next.session);
-                      final plannedName =
-                          rec?.sessionName ??
-                          _lastUsedName(settings, services.pickedSession);
-                      // What Start would set up, for the hero's description.
-                      // Start and Change never wait on the scores: until they
-                      // load (or if they fail) it is the last run type.
-                      final startApply = hardPick
-                          ? PlanStart.easyRun
-                          : plannedApply;
-                      final startSettings =
-                          startApply?.call(settings) ?? settings;
-                      final nextSpec =
-                          startSettings.recordMode == RecordMode.intervals &&
-                              !startSettings.goalRun
-                          ? startSettings.session(services.sessions.sessions)
-                          : null;
-                      // What the next session is called.
-                      final nextName = hardPick
-                          ? 'Easy run'
-                          : next?.session.name ?? plannedName;
-                      final snap0 =
-                          widget.snapshot ??
-                          data?.snapshot ??
-                          ProgressSnapshot.empty;
-                      final firstRun = data == null || data.runs.isEmpty
-                          ? null
-                          : data.runs
-                                .map((r) => r.start)
-                                .reduce((a, b) => a.isBefore(b) ? a : b);
-                      final weekN = firstRun == null
-                          ? 1
-                          : _now.difference(firstRun).inDays ~/ 7 + 1;
-                      // No name is held in the app, so no greeting: the chip
-                      // sits alone on the right.
-                      return Column(
-                        children: [
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: BlockChip(
-                              key: const ValueKey('home-week-chip'),
-                              label: snap0.streak.weeks >= 2
-                                  ? '${snap0.streak.weeks} WK STREAK'
-                                  : 'WEEK $weekN',
-                              fill: t.inkPrimary,
-                              ink: t.bgBase,
-                            ),
-                          ),
-                          const SizedBox(height: Space.x8),
-                          FutureBuilder<engine.HomeEstimates?>(
-                            future: _estimates,
-                            builder: (context, estimates) =>
-                                FutureBuilder<String?>(
-                                  future: _trendLine,
-                                  builder: (context, trend) => HomeHero(
-                                    pages: _heroPages(
-                                      load: planCtx?.loadCheck,
-                                      warned: warned,
-                                      trendLine: trend.data,
-                                      nextTitle: nextName,
-                                      planned: next != null,
-                                      nextSpec: nextSpec,
-                                      data: data,
-                                      estimates: estimates.data,
-                                      settings: settings,
-                                      age: age,
-                                      better: rec?.lane,
-                                    ),
-                                    footer: (page) => _HeroFooter(
-                                      // Why the next session is an easy run,
-                                      // beside Start; the full warning is in
-                                      // the card below.
-                                      why: hardPick
-                                          ? 'Easy today: this week is well above '
-                                                'your usual.'
-                                          : null,
-                                      // The next page's title names the
-                                      // session; elsewhere only Start can.
-                                      startLabel: page.id == 'next'
-                                          ? 'Start ›'
-                                          : '${_capitalised(nextName)} ›',
-                                      onStart: () =>
-                                          _start(startApply, ready: true),
-                                      onChange: () => _start(null),
-                                    ),
-                                  ),
-                                ),
-                          ),
-                          // The daily check-in (about yesterday) and the week
-                          // strip sit above the coach's card; nothing at all
-                          // unless the overlay is on (opt-in, owner-only).
-                          if (services.overlay != null) ...[
-                            OverlayHomeSlot(
-                              host: services.overlay!,
-                              part: OverlayPart.checkin,
-                            ),
-                            OverlayHomeSlot(
-                              host: services.overlay!,
-                              part: OverlayPart.week,
-                            ),
-                          ],
-                          // Coach "next session" sits right under the hero
-                          // (UI review finding 11); empty when there is none.
-                          if (services.companion != null)
-                            ListenableBuilder(
-                              listenable: services.companion!,
-                              builder: (context, _) => _CoachSlot(
-                                controller: services.companion!,
+            ),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.screenGutter,
+                ),
+                child: Column(
+                  children: [
+                    const SizedBox(height: Space.x16),
+                    FutureBuilder<_HomeData>(
+                      future: _data,
+                      builder: (context, snap) {
+                        final data = snap.data;
+                        final age = settings.birthYear == null
+                            ? null
+                            : _now.year - settings.birthYear!;
+                        final rec = data == null || data.failed
+                            ? null
+                            : Recommendation.of(
+                                data.scores,
+                                data.runs,
                                 now: _now,
-                              ),
-                            ),
-                          if (services.overlay != null)
-                            OverlayHomeSlot(
-                              host: services.overlay!,
-                              part: OverlayPart.health,
-                            ),
-                          const SizedBox(height: Space.x16),
-                          _GetBetter(
-                            warning: warned
-                                ? LoadWarning(
-                                    flag: planCtx!.loadCheck.flag!,
-                                    now: _now,
-                                  )
-                                : null,
-                            summary: next == null || planView == null
-                                ? null
-                                : PlanText.homeLine(planView, _now),
-                            reason: next?.session.reason ?? rec?.reason,
-                            target: next == null
-                                ? null
-                                : PlanText.targetLine(
-                                    next.session,
-                                    planCtx?.vdot,
-                                    settings.units,
-                                    paces: services.currentTargetPaces(),
+                                sex: settings.profileSex,
+                                age: age,
+                                presetEdits: settings.allPresetEdits,
+                                midNote: data.midNote,
+                              );
+                        // The running plan, if any: judged from History's index
+                        // rows and the same scores as the hero.
+                        final planCtx = data == null
+                            ? null
+                            : PlanContext(
+                                runs: data.runs,
+                                scores: data.scores,
+                                now: _now,
+                                maxHr: services.maxHr.maxHr,
+                              );
+                        final planView = planCtx?.view(
+                          services.plans.plan,
+                          loadDismissed: LoadDismissal.dismissed(
+                            settings,
+                            _now,
+                          ),
+                        );
+                        final next = planView?.finished == false
+                            ? planView!.next
+                            : null;
+                        final warned =
+                            planCtx?.loadCheck.flag != null &&
+                            !LoadDismissal.dismissed(settings, _now);
+                        // While the warning says an easy run is the safer
+                        // choice, Start is the easy run; the planned hard
+                        // session stays one tap away. A plan already eases its
+                        // own next session, and a free run is already easy.
+                        final hardPick =
+                            next == null &&
+                            warned &&
+                            (rec == null
+                                ? settings.lastMode != RecordMode.free &&
+                                      settings.lastMode != RecordMode.trail
+                                : rec.lane != engine.IdentityLane.long);
+                        final plannedApply = next == null
+                            ? rec?.apply
+                            : PlanStart.apply(next.session);
+                        final plannedName =
+                            rec?.sessionName ??
+                            _lastUsedName(settings, services.pickedSession);
+                        // What Start would set up, for the hero's description.
+                        // Start and Change never wait on the scores: until they
+                        // load (or if they fail) it is the last run type.
+                        final startApply = hardPick
+                            ? PlanStart.easyRun
+                            : plannedApply;
+                        final startSettings =
+                            startApply?.call(settings) ?? settings;
+                        final nextSpec =
+                            startSettings.recordMode == RecordMode.intervals &&
+                                !startSettings.goalRun
+                            ? startSettings.session(services.sessions.sessions)
+                            : null;
+                        // What the next session is called.
+                        final nextName = hardPick
+                            ? 'Easy run'
+                            : next?.session.name ?? plannedName;
+                        final snap0 =
+                            widget.snapshot ??
+                            data?.snapshot ??
+                            ProgressSnapshot.empty;
+                        return Column(
+                          children: [
+                            FutureBuilder<engine.HomeEstimates?>(
+                              future: _estimates,
+                              builder: (context, estimates) =>
+                                  FutureBuilder<String?>(
+                                    future: _trendLine,
+                                    builder: (context, trend) => HomeHero(
+                                      pages: _heroPages(
+                                        load: planCtx?.loadCheck,
+                                        warned: warned,
+                                        trendLine: trend.data,
+                                        nextTitle: nextName,
+                                        planned: next != null,
+                                        nextSpec: nextSpec,
+                                        reason:
+                                            next?.session.reason ?? rec?.reason,
+                                        target: next == null
+                                            ? null
+                                            : PlanText.targetLine(
+                                                next.session,
+                                                planCtx?.vdot,
+                                                settings.units,
+                                                paces: services
+                                                    .currentTargetPaces(),
+                                              ),
+                                        data: data,
+                                        estimates: estimates.data,
+                                        settings: settings,
+                                        age: age,
+                                        better: rec?.lane,
+                                      ),
+                                      footer: (page) => _HeroFooter(
+                                        // Why the next session is an easy run,
+                                        // beside Start; the full warning is in
+                                        // the card below.
+                                        why: hardPick
+                                            ? 'Easy today: this week is well above '
+                                                  'your usual.'
+                                            : null,
+                                        // The next page's title names the
+                                        // session; elsewhere only Start can.
+                                        startLabel: page.id == 'next'
+                                            ? 'Start ›'
+                                            : '${_capitalised(nextName)} ›',
+                                        onStart: () =>
+                                            _start(startApply, ready: true),
+                                        onChange: () => _start(null),
+                                      ),
+                                    ),
                                   ),
-                            anywayLabel: hardPick
-                                ? 'Do the $plannedName anyway'
-                                : null,
-                            onAnyway: () => _start(plannedApply, ready: true),
-                            planLabel: planView == null
-                                ? (data == null || data.failed
-                                      ? null
-                                      : 'Build a 4-week plan around your scores')
-                                : planView.finished
-                                ? 'Plan done: ${planView.doneCount} of '
-                                      '${planView.totalCount}. Build the next 4 weeks'
-                                : 'See the plan',
-                            onPlan: _openPlan,
-                          ),
-                          const SizedBox(height: Space.x16),
-                          // Where you sit in your age band: a card now, the
-                          // screen's one pastel is the hero above.
-                          PackHero(
-                            compact: MediaQuery.sizeOf(context).height < 720,
-                            level: snap0.level,
-                            pack: snap0.pack,
-                            runCount: snap0.runCount,
-                            noNorms:
-                                settings.profileSex == ProfileSex.preferNot,
-                            needsBirthYear: settings.birthYear == null,
-                            needsProfile:
-                                settings.profileSex == ProfileSex.notSet ||
-                                settings.birthYear == null,
-                            onAddProfile: () =>
-                                Navigator.of(context)
-                                    .pushNamed(Routes.settings),
-                          ),
-                          const SizedBox(height: Space.x16),
-                          StreakCard(
-                            streak: snap0.streak,
-                            firstsDone: snap0.firstsDone,
-                            firstsTotal: kFirstsTotal,
-                            now: _now,
-                            undoable: {
-                              for (final b in const [0, 1])
-                                if (data?.localPaused.contains(
-                                      engine.ProgressMath.weekIndex(_now) - b,
-                                    ) ??
-                                    false)
-                                  b,
-                            },
-                            onPause: (back) => _setPause(back, paused: true),
-                            onUndoPause: (back) =>
-                                _setPause(back, paused: false),
-                          ),
-                          const SizedBox(height: Space.x16),
-                          if (data == null || data.failed) ...[
-                            Text(
-                              data == null
-                                  ? ProgressHeadline.loading.line
-                                  : ProgressHeadline.failed.line,
-                              style: RunSoloType.body15.copyWith(
-                                color: t.inkSecondary,
-                              ),
                             ),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (data != null && !data.failed) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: Space.x8),
-                              child: Text(
-                                data.scores.isEmpty
-                                    ? 'SET YOUR SCORES'
-                                    : 'YOUR FOUR SCORES',
-                                style: RunSoloType.kicker.copyWith(
-                                  color: t.inkSecondary,
-                                  fontWeight: FontWeight.w700,
+                            // The daily check-in (about yesterday) and the week
+                            // strip sit above the coach's card; nothing at all
+                            // unless the overlay is on (opt-in, owner-only).
+                            if (services.overlay != null) ...[
+                              OverlayHomeSlot(
+                                host: services.overlay!,
+                                part: OverlayPart.checkin,
+                              ),
+                              OverlayHomeSlot(
+                                host: services.overlay!,
+                                part: OverlayPart.week,
+                              ),
+                            ],
+                            // Coach "next session" sits right under the hero
+                            // (UI review finding 11); empty when there is none.
+                            if (services.companion != null)
+                              ListenableBuilder(
+                                listenable: services.companion!,
+                                builder: (context, _) => _CoachSlot(
+                                  controller: services.companion!,
+                                  now: _now,
                                 ),
                               ),
-                            ),
-                            HomeLaneBlocks(
-                              scores: data.scores,
-                              profileSex: settings.profileSex,
-                              age: age,
-                              onOpen: _openProgress,
-                              onUnlock: _start,
-                            ),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (snap0.ghost != null) ...[
-                            GhostCard(ghost: snap0.ghost!),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (snap0.story != null) ...[
-                            StoryButton(
-                              story: snap0.story!,
-                              units: settings.units,
-                              onTap: () => _openStory(snap0.story!),
-                            ),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (data != null) ...[
-                            // An empty week is one line, not a card of grey
-                            // ticks (UI review 24-Oct #6).
-                            SectionCard(
-                              child:
-                                  groupByWeek([
-                                    for (final r in data.runs)
-                                      if (!r.missing) r,
-                                  ], _now).first.runs.isNotEmpty
-                                  ? WeekStrip(
-                                      runs: data.runs,
-                                      zones: services.hrZones,
+                            if (services.overlay != null)
+                              OverlayHomeSlot(
+                                host: services.overlay!,
+                                part: OverlayPart.health,
+                              ),
+                            _PlanBlock(
+                              warning: warned
+                                  ? LoadWarning(
+                                      flag: planCtx!.loadCheck.flag!,
                                       now: _now,
                                     )
-                                  : Row(
-                                      key: const ValueKey('week-empty'),
-                                      children: [
-                                        Text(
-                                          'YOUR WEEK',
-                                          style: RunSoloType.kicker.copyWith(
-                                            color: t.inkSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(width: Space.x8),
-                                        Expanded(
-                                          child: Text(
-                                            'No runs yet this week',
-                                            textAlign: TextAlign.end,
-                                            style: RunSoloType.label13.copyWith(
-                                              color: t.inkSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  : null,
+                              summary: next == null || planView == null
+                                  ? null
+                                  : PlanText.homeLine(planView, _now),
+                              anywayLabel: hardPick
+                                  ? 'Do the $plannedName anyway'
+                                  : null,
+                              onAnyway: () => _start(plannedApply, ready: true),
+                              planLabel: planView == null
+                                  ? (data == null || data.failed
+                                        ? null
+                                        : 'Build a plan ›')
+                                  : planView.finished
+                                  ? 'Plan done: ${planView.doneCount} of '
+                                        '${planView.totalCount}. Build the next 4 weeks'
+                                  : 'See the plan',
+                              onPlan: _openPlan,
                             ),
-                            const SizedBox(height: Space.x16),
+                            const SizedBox(height: Space.x12),
+                            // Where you sit in your age band.
+                            PackHero(
+                              compact: true,
+                              level: snap0.level,
+                              pack: snap0.pack,
+                              runCount: snap0.runCount,
+                              noNorms:
+                                  settings.profileSex == ProfileSex.preferNot,
+                              needsBirthYear: settings.birthYear == null,
+                              needsProfile:
+                                  settings.profileSex == ProfileSex.notSet ||
+                                  settings.birthYear == null,
+                              onAddProfile: () =>
+                                  Navigator.of(context)
+                                      .pushNamed(Routes.settings),
+                            ),
+                            const SizedBox(height: Space.x12),
+                            if (data == null || data.failed) ...[
+                              Text(
+                                data == null
+                                    ? ProgressHeadline.loading.line
+                                    : ProgressHeadline.failed.line,
+                                style: RunSoloType.body15.copyWith(
+                                  color: t.inkSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: Space.x12),
+                            ],
+                            // The week and the streak, one card.
+                            SectionCard(
+                              key: const ValueKey('home-week'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (data != null) ...[
+                                    _week(context, data, services),
+                                    const SizedBox(height: Space.x12),
+                                  ],
+                                  StreakCard(
+                                    bare: true,
+                                    streak: snap0.streak,
+                                    firstsDone: snap0.firstsDone,
+                                    firstsTotal: kFirstsTotal,
+                                    now: _now,
+                                    undoable: {
+                                      for (final b in const [0, 1])
+                                        if (data?.localPaused.contains(
+                                              engine.ProgressMath.weekIndex(
+                                                    _now,
+                                                  ) -
+                                                  b,
+                                            ) ??
+                                            false)
+                                          b,
+                                    },
+                                    onPause: (back) =>
+                                        _setPause(back, paused: true),
+                                    onUndoPause: (back) =>
+                                        _setPause(back, paused: false),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: Space.x12),
                           ],
-                        ],
-                      );
-                    },
-                  ),
-                  if (settings.recordMode != RecordMode.treadmill &&
-                      perms != null &&
-                      !perms.canRecord)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Space.x16),
-                      child: InkWell(
-                        onTap: () => _start(null),
-                        child: Text(
-                          perms.coarseOnly
-                              ? 'Location is approximate. Precise is needed for pace.'
-                              : 'Location permission needed before you can record.',
-                          style: text.labelLarge?.copyWith(color: t.semDanger),
+                        );
+                      },
+                    ),
+                    if (settings.recordMode != RecordMode.treadmill &&
+                        perms != null &&
+                        !perms.canRecord)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Space.x16),
+                        child: InkWell(
+                          onTap: () => _start(null),
+                          child: Text(
+                            perms.coarseOnly
+                                ? 'Location is approximate. Precise is needed for pace.'
+                                : 'Location permission needed before you can record.',
+                            style: text.labelLarge?.copyWith(
+                              color: t.semDanger,
+                            ),
+                          ),
                         ),
                       ),
+                    FutureBuilder<List<RunSummary>>(
+                      future: _runs,
+                      builder: (context, snap) {
+                        final runs =
+                            (snap.data ?? const <RunSummary>[])
+                                .where((r) => !r.missing)
+                                .toList()
+                              ..sort((a, b) => b.start.compareTo(a.start));
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            PaceNudgeLine(runs: runs, now: _now),
+                            ReadinessLine(runs: runs, now: _now),
+                            CooperHomeLine(runs: runs, onOpen: _openRun),
+                          ],
+                        );
+                      },
                     ),
-                  // The last run by km, the VO2 and 5K figures, and the
-                  // training paces: each only when it has something real.
-                  if ((_data, _runs) case (final load?, final runs?))
-                    HomeDataCards(
-                      // Keyed: a line appearing above must not drop its cache.
-                      key: const ValueKey('home-data-cards'),
-                      onTest: () =>
-                          _start(laneUnlockApply(engine.IdentityLane.aerobic)),
-                      load: load,
-                      runs: runs,
-                      units: settings.units,
-                      now: _now,
-                      onOpenRun: _openRun,
-                      onOpenProgress: _openProgress,
-                    ),
-                  FutureBuilder<List<RunSummary>>(
-                    future: _runs,
-                    builder: (context, snap) {
-                      final runs =
-                          (snap.data ?? const <RunSummary>[])
-                              .where((r) => !r.missing)
-                              .toList()
-                            ..sort((a, b) => b.start.compareTo(a.start));
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          PaceNudgeLine(runs: runs, now: _now),
-                          ReadinessLine(runs: runs, now: _now),
-                          CooperHomeLine(runs: runs, onOpen: _openRun),
-                          FutureBuilder<engine.HomeEstimates?>(
-                            future: _estimates,
-                            builder: (context, estimateSnap) =>
-                                FutureBuilder<String?>(
-                                  future: _raceLine,
-                                  builder: (context, raceSnap) =>
-                                      RecentActivity(
-                                        runs: runs,
-                                        units: settings.units,
-                                        now: _now,
-                                        onOpen: _openRun,
-                                        onShowAll: widget.onShowHistory,
-                                        estimates: estimateSnap.data,
-                                        moreLine: raceSnap.data,
-                                        onMore: _openProgress,
-                                      ),
-                                ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: Space.x8),
-                ],
+                    const SizedBox(height: Space.x8),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1168,8 +1087,8 @@ class _HeroFooter extends StatelessWidget {
           child: FilledButton(
             key: const ValueKey('home-start'),
             style: FilledButton.styleFrom(
-              backgroundColor: Ledger.heroInk,
-              foregroundColor: Ledger.hero,
+              backgroundColor: SupremeColors.run,
+              foregroundColor: SupremeColors.bgCard,
               minimumSize: const Size(48, 56),
               shape: shape,
             ),
@@ -1212,24 +1131,20 @@ class _HeroFooter extends StatelessWidget {
   }
 }
 
-class _GetBetter extends StatelessWidget {
-  const _GetBetter({
-    required this.reason,
+/// What sits right under the hero when there is something to act on: the
+/// plan, the "don't overdo it" notice and the way past it.
+class _PlanBlock extends StatelessWidget {
+  const _PlanBlock({
     this.summary,
-    this.target,
     this.planLabel,
     this.onPlan,
     this.warning,
     this.anywayLabel,
     this.onAnyway,
   });
-  final String? reason;
 
   /// The plan's "This week: 2 of 3 done · Next: ..." line, when one runs.
   final String? summary;
-
-  /// The pace the session aims at, when there is an estimate.
-  final String? target;
 
   /// The link to the Plan screen (or to build a plan).
   final String? planLabel;
@@ -1243,81 +1158,38 @@ class _GetBetter extends StatelessWidget {
   final VoidCallback? onAnyway;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    // Nothing to say (still loading): no empty card.
-    if (reason == null &&
-        summary == null &&
-        target == null &&
-        warning == null &&
-        anywayLabel == null &&
-        planLabel == null) {
-      return const SizedBox.shrink();
-    }
-    // A plain Ledger card: the hero is the screen's one block of colour.
-    return Container(
-      key: const ValueKey('home-get-better'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(Ledger.cardPad),
-      decoration: BoxDecoration(
-        color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Ledger.radiusCard),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (reason != null)
-            Text(
-              'HOW TO GET BETTER',
-              style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('home-plan-block'),
+    padding: const EdgeInsets.only(top: Space.x8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (warning != null) ...[const SizedBox(height: Space.x4), warning!],
+        if (anywayLabel != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('home-do-anyway'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onAnyway,
+              child: Text(anywayLabel!),
             ),
-          if (summary != null) ...[
-            const SizedBox(height: Space.x4),
-            TwoToneLine(summary!, key: const ValueKey('home-plan-line')),
-          ],
-          if (reason != null) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              reason!,
-              key: const ValueKey('home-recommendation'),
-              style: RunSoloType.body15.copyWith(
-                color: summary == null ? t.inkPrimary : t.inkSecondary,
-              ),
-            ),
-          ],
-          if (target != null) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              target!,
-              key: const ValueKey('home-plan-target'),
-              style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-            ),
-          ],
-          if (warning != null) ...[const SizedBox(height: Space.x12), warning!],
-          if (anywayLabel != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const ValueKey('home-do-anyway'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: onAnyway,
-                child: Text(anywayLabel!),
-              ),
-            ),
-          if (planLabel != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const ValueKey('home-plan-link'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: Space.x12),
-                ),
-                onPressed: onPlan,
-                child: Text(planLabel!),
-              ),
-            ),
+          ),
+        if (summary != null) ...[
+          const SizedBox(height: Space.x4),
+          TwoToneLine(summary!, key: const ValueKey('home-plan-line')),
         ],
-      ),
-    );
-  }
+        if (planLabel != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('home-plan-link'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onPlan,
+              child: Text(planLabel!),
+            ),
+          ),
+      ],
+    ),
+  );
 }

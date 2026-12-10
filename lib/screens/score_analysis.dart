@@ -16,6 +16,9 @@ import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/home_b/home_b.dart';
+import '../widgets/home_data_cards.dart';
+import '../widgets/home_scores.dart' show laneUnlockApply;
 import '../widgets/pack_panel.dart';
 import '../widgets/quests_section.dart';
 import '../widgets/race_estimates_card.dart';
@@ -23,8 +26,8 @@ import 'boards_overview.dart';
 import 'counted_runs_screen.dart';
 
 /// The Progress tab body: QUESTS, YOUR PACK (age band from published norms),
-/// BOARDS & RECORDS, then the four earned identities with the evidence and
-/// the qualified age-group context separate from the app's own display score.
+/// the four scores, the runner's own figures, BOARDS & RECORDS, then, closed
+/// until asked, each score's evidence and its age-group context.
 class ScoreAnalysis extends StatefulWidget {
   const ScoreAnalysis({super.key, this.snapshot, this.questBoard});
 
@@ -44,7 +47,12 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
   Future<engine.RaceEstimates?>? _race;
   Future<ProgressSnapshot>? _snap;
   Future<QuestBoard>? _board;
+  Future<List<RunSummary>>? _runs;
   AppServices? _services;
+
+  /// Each score's evidence, and the published sources: closed by default.
+  bool _compare = false;
+  bool _sources = false;
 
   @override
   void didChangeDependencies() {
@@ -60,7 +68,9 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
       _race = null;
       _snap = null;
       _board = null;
+      _runs = null;
     }
+    _runs ??= services.history.list();
     _snap ??= _loadSnapshot(services);
     _board ??= _loadBoard(services);
     final live = services.live;
@@ -127,6 +137,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
     if (!mounted) return;
     final live = _services?.live;
     setState(() {
+      _runs = _services!.history.list();
       _snap = _loadSnapshot(_services!);
       _board = _loadBoard(_services!);
       _scores = live == null
@@ -209,7 +220,68 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                         ),
                 ),
               ),
-              const SizedBox(height: Space.x32),
+              const SizedBox(height: Space.x24),
+              Text(
+                scores.isEmpty ? 'SET YOUR SCORES' : 'YOUR FOUR SCORES',
+                style: RunSoloType.kicker.copyWith(
+                  color: t.inkSecondary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: Space.x8),
+              HomeLaneBlocks(
+                scores: scores,
+                profileSex: settings.profileSex,
+                age: age,
+                onOpen: () => setState(() => _compare = true),
+                onUnlock: (apply) =>
+                    Navigator.of(context)
+                        .pushNamed(Routes.start, arguments: apply),
+              ),
+              const SizedBox(height: Space.x12),
+              // The last run by km, VO2, 5K best and training paces: each
+              // only when it has something real.
+              HomeDataCards(
+                load: _runs!,
+                runs: _runs!,
+                units: settings.units,
+                now: services.now(),
+                onOpenRun: (r) => Navigator.of(context).pushNamed(
+                  r.isFourByFour ? Routes.verdict : Routes.runDetail,
+                  arguments: r.id,
+                ),
+                onTest: () => Navigator.of(context).pushNamed(
+                  Routes.start,
+                  arguments: laneUnlockApply(engine.IdentityLane.aerobic),
+                ),
+              ),
+              FutureBuilder<ProgressSnapshot>(
+                future: _snap,
+                initialData: widget.snapshot,
+                builder: (context, snap) {
+                  final ghost = snap.data?.ghost;
+                  final story = snap.data?.story;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (ghost != null) ...[
+                        GhostCard(ghost: ghost),
+                        const SizedBox(height: Space.x12),
+                      ],
+                      if (story != null) ...[
+                        StoryButton(
+                          story: story,
+                          units: settings.units,
+                          onTap: () => Navigator.of(context)
+                              .pushNamed(Routes.weeklyStory, arguments: story),
+                        ),
+                        const SizedBox(height: Space.x12),
+                      ],
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: Space.x12),
               Text(
                 'BOARDS & RECORDS',
                 style: RunSoloType.title28.copyWith(color: t.inkPrimary),
@@ -232,44 +304,53 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                   );
                 },
               ),
-              Text(
-                'HOW YOU COMPARE',
-                style: RunSoloType.heading19.copyWith(color: t.inkPrimary),
+              _Disclosure(
+                key: const ValueKey('compare-toggle'),
+                title: 'HOW YOU COMPARE',
+                open: _compare,
+                onTap: () => setState(() => _compare = !_compare),
               ),
-              const SizedBox(height: Space.x8),
-              Text(
-                'Based on your best qualifying run in the last 42 days, or '
-                'an older one marked rough. Each one compares with a '
-                'different group.',
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-              ),
-              const SizedBox(height: Space.x24),
-              for (final lane in engine.IdentityLane.values) ...[
-                _LaneAnalysis(
-                  lane: lane,
-                  score: scores[lane],
-                  age: age,
-                  profileSex: settings.profileSex,
+              if (_compare) ...[
+                Text(
+                  'Your best qualifying run in the last 42 days, or an older '
+                  'one marked rough.',
+                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                 ),
                 const SizedBox(height: Space.x12),
+                for (final lane in engine.IdentityLane.values) ...[
+                  _LaneAnalysis(
+                    lane: lane,
+                    score: scores[lane],
+                    age: age,
+                    profileSex: settings.profileSex,
+                  ),
+                  const SizedBox(height: Space.x12),
+                ],
+                _Disclosure(
+                  key: const ValueKey('sources-toggle'),
+                  title: 'SOURCES',
+                  open: _sources,
+                  onTap: () => setState(() => _sources = !_sources),
+                ),
+                if (_sources) ...[
+                  Text(
+                    engine.FriendFitnessNorms.caveat,
+                    style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                  ),
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    'MID/LONG: ${engine.RacePercentileNorms.source}. '
+                    'runrepeat.com/how-do-you-masure-up-the-runners-percentile-calculator',
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  ),
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    '${engine.FriendFitnessNorms.source}. '
+                    'Kaminsky et al., Mayo Clinic Proceedings 2022;97:285-293, Table 3. doi.org/10.1016/j.mayocp.2021.08.020',
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  ),
+                ],
               ],
-              const SizedBox(height: Space.x12),
-              Text(
-                engine.FriendFitnessNorms.caveat,
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-              ),
-              const SizedBox(height: Space.x8),
-              Text(
-                'MID/LONG: ${engine.RacePercentileNorms.source}. '
-                'runrepeat.com/how-do-you-masure-up-the-runners-percentile-calculator',
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-              ),
-              const SizedBox(height: Space.x8),
-              Text(
-                '${engine.FriendFitnessNorms.source}. '
-                'Kaminsky et al., Mayo Clinic Proceedings 2022;97:285-293, Table 3. doi.org/10.1016/j.mayocp.2021.08.020',
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-              ),
               if (scores.isNotEmpty) ...[
                 const SizedBox(height: Space.x16),
                 OutlinedButton(
@@ -289,6 +370,48 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// A section title that opens and closes what is under it.
+class _Disclosure extends StatelessWidget {
+  const _Disclosure({
+    super.key,
+    required this.title,
+    required this.open,
+    required this.onTap,
+  });
+  final String title;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: RunSoloType.heading19.copyWith(color: t.inkPrimary),
+                ),
+              ),
+              Icon(
+                open ? Icons.expand_less : Icons.expand_more,
+                color: t.inkSecondary,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

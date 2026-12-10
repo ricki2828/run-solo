@@ -231,46 +231,6 @@ void main() {
     await golden(tester, 'record_lap_ring');
   });
 
-  testWidgets('home: ESTIMATED TIMES, closed and with the band (PD2)', (
-    tester,
-  ) async {
-    final e = engine.RunBestEfforts(
-      efforts: {
-        engine.BestEffortDistance.k5: engine.BestEffort(
-          distance: engine.BestEffortDistance.k5,
-          elapsedMs: 1470000,
-          startMs: 0,
-          startOffsetM: 0,
-          splitsMs: const [],
-          avgHr: 170,
-        ),
-      },
-      fromStartSplitsMs: const [],
-    );
-    final services = fakeServices(
-      live: LiveContextSource.prepared([
-        engine.LiveCandidate(
-          engine.BoardInput(
-            runId: 'a',
-            date: DateTime(2026, 9, 12, 12).toUtc(),
-            mode: engine.RunMode.free,
-            efforts: e.efforts,
-            heatFraction: 0,
-          ),
-          engine.RunDerived(bestEfforts: e),
-        ),
-      ], now: now),
-    );
-    await pumpApp(tester, services, home: HomeScreen(now: now));
-    await pumpTimes(tester, 4);
-    await golden(tester, 'home_estimates');
-    await tester.ensureVisible(find.text('ESTIMATED TIMES'));
-    await tester.tap(find.text('ESTIMATED TIMES'));
-    await pumpTimes(tester, 4);
-    await settleAnimations(tester);
-    await golden(tester, 'home_estimates_band');
-  });
-
   testWidgets('home: empty and with a last run', (tester) async {
     await pumpApp(tester, fakeServices(), home: HomeScreen(now: now));
     await pumpTimes(tester, 4);
@@ -2026,47 +1986,6 @@ void main() {
       tenK(2, 300, 330),
       tenK(3, 300, 332),
     ];
-
-    testWidgets('Scores-first Home estimated times at 360 x 640', (
-      tester,
-    ) async {
-      final efforts = engine.RunBestEfforts(
-        efforts: {
-          engine.BestEffortDistance.k5: engine.BestEffort(
-            distance: engine.BestEffortDistance.k5,
-            elapsedMs: 1470000,
-            startMs: 0,
-            startOffsetM: 0,
-            splitsMs: const [],
-            avgHr: 170,
-          ),
-        },
-        fromStartSplitsMs: const [],
-      );
-      final services = fakeServices(
-        files: fading(),
-        live: LiveContextSource.prepared([
-          engine.LiveCandidate(
-            engine.BoardInput(
-              runId: 'a',
-              date: DateTime(2026, 9, 12, 12).toUtc(),
-              mode: engine.RunMode.free,
-              efforts: efforts.efforts,
-            ),
-            engine.RunDerived(bestEfforts: efforts),
-          ),
-        ], now: now),
-      );
-      await pumpApp(tester, services, home: HomeScreen(now: now));
-      tester.view.physicalSize = const Size(1080, 1920);
-      await pumpTimes(tester, 8);
-      await Scrollable.ensureVisible(
-        tester.element(find.text('ESTIMATED TIMES')),
-      );
-      await pumpTimes(tester, 2);
-      expect(find.text('ESTIMATED TIMES').hitTestable(), findsOneWidget);
-      await golden(tester, 'home_try_next_360x640');
-    });
 
     for (final h in [800, 640]) {
       testWidgets('verdict with the coaching section at 360 x $h', (

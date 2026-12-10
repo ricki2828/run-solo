@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+
+/// The system's outline icons with a light fill, drawn from the 24 x 24 SVG
+/// paths (no SVG package). Add a glyph when a screen needs it.
+enum SupremeGlyph { home, history, progress, settings }
+
+/// Colour and size follow the surrounding [IconTheme], like [Icon].
+class SupremeIcon extends StatelessWidget {
+  const SupremeIcon(this.glyph, {super.key, this.size, this.color});
+  final SupremeGlyph glyph;
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    final s = size ?? theme.size ?? 24;
+    return CustomPaint(
+      size: Size.square(s),
+      painter: _GlyphPainter(glyph, color ?? theme.color!),
+    );
+  }
+}
+
+class _GlyphPainter extends CustomPainter {
+  const _GlyphPainter(this.glyph, this.color);
+  final SupremeGlyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    final line = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final tint = Paint()..color = color.withValues(alpha: color.a * 0.18);
+    const c = Offset(12, 12);
+    const r15 = Radius.circular(1.5);
+    switch (glyph) {
+      case SupremeGlyph.home:
+        canvas.drawPath(
+          Path()
+            ..moveTo(4.5, 11.2)
+            ..lineTo(12, 4.8)
+            ..lineTo(19.5, 11.2)
+            ..lineTo(19.5, 19)
+            ..arcToPoint(const Offset(18, 20.5), radius: r15)
+            ..lineTo(6, 20.5)
+            ..arcToPoint(const Offset(4.5, 19), radius: r15)
+            ..close(),
+          tint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(3.5, 11.5)
+            ..lineTo(12, 4.5)
+            ..lineTo(20.5, 11.5)
+            ..moveTo(5.5, 10.2)
+            ..lineTo(5.5, 19)
+            ..arcToPoint(const Offset(7, 20.5), radius: r15, clockwise: false)
+            ..lineTo(17, 20.5)
+            ..arcToPoint(const Offset(18.5, 19), radius: r15, clockwise: false)
+            ..lineTo(18.5, 10.2)
+            ..moveTo(10, 20.5)
+            ..lineTo(10, 15.5)
+            ..arcToPoint(
+              const Offset(14, 15.5),
+              radius: const Radius.circular(2),
+            )
+            ..lineTo(14, 20.5),
+          line,
+        );
+      case SupremeGlyph.history:
+        canvas.drawCircle(c, 8.5, tint);
+        canvas.drawCircle(c, 8.5, line);
+        canvas.drawPath(
+          Path()
+            ..moveTo(12, 7.5)
+            ..lineTo(12, 12.3)
+            ..lineTo(15.2, 14.3),
+          line,
+        );
+      case SupremeGlyph.progress:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(3.5, 4.5, 17, 15),
+            const Radius.circular(3.5),
+          ),
+          tint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(4, 18.5)
+            ..lineTo(20, 18.5)
+            ..moveTo(5, 14.5)
+            ..lineTo(9.5, 10)
+            ..lineTo(13, 13)
+            ..lineTo(19, 6.5)
+            ..moveTo(15.5, 6.5)
+            ..lineTo(19, 6.5)
+            ..lineTo(19, 10),
+          line,
+        );
+      case SupremeGlyph.settings:
+        canvas.drawCircle(c, 7.5, tint);
+        canvas.drawCircle(c, 3.2, line);
+        const ticks = [
+          (Offset(12, 3.2), Offset(12, 5.3)),
+          (Offset(12, 18.7), Offset(12, 20.8)),
+          (Offset(4.4, 7.6), Offset(6.2, 8.7)),
+          (Offset(17.8, 15.3), Offset(19.6, 16.4)),
+          (Offset(4.4, 16.4), Offset(6.2, 15.3)),
+          (Offset(17.8, 8.7), Offset(19.6, 7.6)),
+        ];
+        for (final (a, b) in ticks) {
+          canvas.drawLine(a, b, line);
+        }
+        // The cog's rim: dashes of 3.2 with gaps of 4.35 round r = 7.2.
+        final rim = Rect.fromCircle(center: c, radius: 7.2);
+        for (var i = 0; i < 6; i++) {
+          canvas.drawArc(rim, i * 7.55 / 7.2, 3.2 / 7.2, false, line);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) =>
+      old.glyph != glyph || old.color != color;
+}

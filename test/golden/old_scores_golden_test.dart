@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
-import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/progress_screen.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/live_context.dart';
@@ -51,11 +50,11 @@ void main() {
   );
 
   for (final (age, days) in [('fresh', 3), ('10w', 70), ('6mo', 185)]) {
-    testWidgets('old scores: Home $age', (tester) async {
+    testWidgets('old scores: blocks $age', (tester) async {
       await pumpApp(
         tester,
         fakeServices(runs: [run(days)], live: cooper(days), settings: settings),
-        home: HomeScreen(now: now),
+        home: underLedger(const ProgressScreen()),
       );
       tester.view.physicalSize = const Size(1080, 800 * 3);
       await pumpTimes(tester, 8);
@@ -66,7 +65,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/old_scores_home_$age.png'),
+        matchesGoldenFile('goldens/old_scores_blocks_$age.png'),
       );
     });
 
@@ -91,8 +90,8 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/old_scores_vo2_$age.png'),
       );
+      await openCompare(tester);
       final compare = find.text('HOW YOU COMPARE');
-      await tester.scrollUntilVisible(compare, 300, scrollable: list);
       await tester.ensureVisible(compare);
       await pumpTimes(tester, 4);
       await tester.drag(list, const Offset(0, -400));

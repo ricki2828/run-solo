@@ -57,6 +57,7 @@ flutter:
     - assets/topo/glyphs/
     - assets/topo/glyphs/NotoSans/
     - assets/plans/
+    - assets/art/
     - assets/fonts/OFL-SairaExtraCondensed.txt
     - assets/fonts/OFL-SchibstedGrotesk.txt
     - assets/fonts/OFL-JetBrainsMono.txt

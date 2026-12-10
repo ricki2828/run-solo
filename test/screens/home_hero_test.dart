@@ -24,11 +24,9 @@ void main() {
     expect(find.text('NEXT SESSION'), findsOneWidget);
   });
 
-  testWidgets('the next page says the voice, the shape and the length', (
-    tester,
-  ) async {
+  testWidgets('the next page says the shape and the length', (tester) async {
     await pumpHome(tester, fakeServices());
-    expect(find.text('VOICE: COACH'), findsOneWidget);
+    expect(find.textContaining('VOICE:'), findsNothing);
     expect(find.textContaining(' jog'), findsOneWidget);
     expect(
       find.textContaining(RegExp(r'^About \d+ min in total$')),
@@ -53,16 +51,6 @@ void main() {
         .map((w) => w.data)
         .join();
     expect(heroCase(label.replaceAll(' ›', '')), session);
-  });
-
-  testWidgets('voice off says so', (tester) async {
-    await pumpHome(
-      tester,
-      fakeServices(
-        settings: const AppSettings(onboardingDone: true, cues: false),
-      ),
-    );
-    expect(find.text('VOICE: OFF'), findsOneWidget);
   });
 
   testWidgets('swiping visits every page and Start stays', (tester) async {

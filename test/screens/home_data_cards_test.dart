@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/app/services.dart';
 import 'package:run_solo/platform/gateway.dart';
-import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/screens/progress_screen.dart';
 import 'package:run_solo/screens/start_screen.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/widgets/home_data_cards.dart';
@@ -30,7 +30,7 @@ void main() {
   final paces = find.byKey(const ValueKey('home-paces'));
 
   Future<void> pump(WidgetTester tester, AppServices services) async {
-    await pumpApp(tester, services, home: HomeScreen(now: now));
+    await pumpApp(tester, services, home: underLedger(const ProgressScreen()));
     await useTallPhoneView(tester);
     await pumpTimes(tester, 8);
   }

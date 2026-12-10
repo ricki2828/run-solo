@@ -5,7 +5,9 @@ import '../brand/track_bend.dart';
 import '../brand/track_bend_paths.dart';
 import '../theme/lanes.dart' show readableOn;
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
+import 'supreme_icon.dart';
 import 'count_up_text.dart';
 
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
@@ -239,7 +241,7 @@ class BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    Widget tab(AppTab tab, String label, IconData icon, IconData active) {
+    Widget tab(AppTab tab, String label, SupremeGlyph glyph) {
       final on = tab == current;
       return Expanded(
         child: Semantics(
@@ -253,10 +255,10 @@ class BottomNav extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    on ? active : icon,
+                  SupremeIcon(
+                    glyph,
                     size: 24,
-                    color: on ? t.inkPrimary : t.inkMuted,
+                    color: on ? SupremeColors.run : t.inkMuted,
                   ),
                   const SizedBox(height: Space.x4),
                   Text(
@@ -285,25 +287,10 @@ class BottomNav extends StatelessWidget {
         top: false,
         child: Row(
           children: [
-            tab(AppTab.home, 'HOME', Icons.home_outlined, Icons.home),
-            tab(
-              AppTab.history,
-              'HISTORY',
-              Icons.list_alt_outlined,
-              Icons.list_alt,
-            ),
-            tab(
-              AppTab.trend,
-              'PROGRESS',
-              Icons.emoji_events_outlined,
-              Icons.emoji_events,
-            ),
-            tab(
-              AppTab.settings,
-              'SETTINGS',
-              Icons.settings_outlined,
-              Icons.settings,
-            ),
+            tab(AppTab.home, 'HOME', SupremeGlyph.home),
+            tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
+            tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
+            tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
           ],
         ),
       ),
