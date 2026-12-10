@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/screens/custom_builder_screen.dart';
+import 'package:run_solo/screens/history_screen.dart';
+import 'package:run_solo/state/progress_snapshot.dart';
+import 'package:run_solo/state/sessions.dart';
+import 'package:run_solo/widgets/home_b/home_b.dart';
+
+import '../helpers.dart';
+
+/// Running-shoe rep slider, streak stamp and the empty-History mascot.
+void main() {
+  // 800 m is the 15th of the stepper's 115 distances (index 14).
+  Future<Offset Function(double)> openBuilder(WidgetTester tester) async {
+    await pumpApp(
+      tester,
+      fakeServices(),
+      home: const CustomBuilderScreen(
+        initial: CustomSession(
+          id: 'b1',
+          name: '',
+          reps: 6,
+          workTarget: engine.TargetKind.distance,
+          workValue: 800,
+          recoveryValue: 120,
+        ),
+      ),
+    );
+    await pumpTimes(tester, 4);
+    final slider = find.byKey(const ValueKey('builder-rep-slider'));
+    expect(slider, findsOneWidget);
+    await tester.ensureVisible(slider);
+    await tester.pump();
+    final r = tester.getRect(slider);
+    return (frac) => Offset(r.left + 24 + frac * (r.width - 48), r.center.dy);
+  }
+
+  double index(WidgetTester tester) =>
+      tester.widget<Slider>(find.byType(Slider)).value;
+
+  testWidgets('rep slider: a tap or a scroll never changes the value', (
+    tester,
+  ) async {
+    final at = await openBuilder(tester);
+    expect(index(tester), 14);
+    await tester.tapAt(at(0.8));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(index(tester), 14);
+    for (final frac in [0.8, 14 / 114]) {
+      final g = await tester.startGesture(at(frac));
+      await tester.pump(const Duration(milliseconds: 200));
+      await g.moveBy(const Offset(0, -40));
+      await g.moveBy(const Offset(0, -80));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(index(tester), 14, reason: 'scroll from $frac');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('builder-rep-slider')),
+      );
+      await tester.pump();
+    }
+  });
+
+  testWidgets('rep slider: dragging the shoe sets a stepper distance', (
+    tester,
+  ) async {
+    final at = await openBuilder(tester);
+    final g = await tester.startGesture(at(14 / 114));
+    await g.moveBy(const Offset(30, 0));
+    await g.moveBy(const Offset(60, 0));
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(index(tester), greaterThan(14));
+    final i = index(tester).round();
+    final metres = i <= 30 ? 100 + i * 50 : 1600 + (i - 30) * 100;
+    expect(find.text(SessionText.metres(metres)), findsWidgets);
+  });
+
+  WeeklyStreak streak({required bool done}) => WeeklyStreak(
+    weeks: done ? 3 : 2,
+    thisWeekDone: done,
+    freezesReady: 0,
+    recent: [
+      for (var i = 0; i < 7; i++) engine.StreakWeek.ran,
+      done ? engine.StreakWeek.ran : engine.StreakWeek.missed,
+    ],
+  );
+
+  double stamp(WidgetTester tester) => tester
+      .widget<Transform>(find.byKey(const ValueKey('streak-stamp')))
+      .transform
+      .storage[0];
+
+  for (final (name, from, stamps) in [
+    ('the week is first run', streak(done: false), true),
+    ('Home only finished loading', ProgressSnapshot.empty.streak, false),
+  ]) {
+    testWidgets('streak stamp when $name: $stamps', (tester) async {
+      final state = ValueNotifier(from);
+      await pumpApp(
+        tester,
+        fakeServices(),
+        home: Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: state,
+            builder: (context, s, _) =>
+                StreakCard(streak: s, firstsDone: 0, firstsTotal: 15),
+          ),
+        ),
+      );
+      state.value = streak(done: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(stamp(tester), stamps ? greaterThan(1.1) : 1.0);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(stamp(tester), closeTo(1.0, 0.001));
+    });
+  }
+
+  testWidgets('History with no runs shows the shoe mascot', (tester) async {
+    await pumpApp(tester, fakeServices(), home: const HistoryScreen());
+    await pumpTimes(tester, 4);
+    expect(find.byKey(const ValueKey('run-mascot')), findsOneWidget);
+  });
+}
