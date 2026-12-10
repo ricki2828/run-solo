@@ -80,7 +80,7 @@ class CoachNextCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'YOUR COACH',
-                  style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                  style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
                 ),
               ),
               if (session != null && session.moved)
@@ -103,7 +103,7 @@ class CoachNextCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Text(
                         'MOVED BY YOUR COACH',
-                        style: RunSoloType.micro11.copyWith(
+                        style: RunSoloType.kicker.copyWith(
                           color: t.bgBase,
                           fontWeight: FontWeight.w700,
                         ),
@@ -117,7 +117,7 @@ class CoachNextCard extends StatelessWidget {
             const SizedBox(height: Space.x8),
             Text(
               'NEXT SESSION',
-              style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+              style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
             ),
             const SizedBox(height: Space.x4),
             IntrinsicHeight(

@@ -88,7 +88,7 @@ class HomeScores extends StatelessWidget {
         children: [
           Text(
             'YOUR SCORES',
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x8),
           for (var i = 0; i < earned.length; i += 2) ...[
