@@ -2594,13 +2594,18 @@ class _FreeFigures extends StatelessWidget {
         if (i == 0 && odometer != null)
           KeyedSubtree(key: valueKeys[i], child: odometer!(style))
         else
-          Text(
-            figures[i].value,
-            key: valueKeys[i],
-            softWrap: false,
-            maxLines: 1,
-            overflow: TextOverflow.visible,
-            style: style,
+          // At a large text scale a figure scales down rather than run into
+          // its neighbour (33:20 over 4:30 at 1.3).
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              figures[i].value,
+              key: valueKeys[i],
+              softWrap: false,
+              maxLines: 1,
+              style: style,
+            ),
           ),
       ],
     );
