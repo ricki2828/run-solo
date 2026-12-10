@@ -748,7 +748,11 @@ class _MapSlotState extends State<_MapSlot> {
           reveal: reveal,
           route: widget.route,
           plan: widget.plan,
-          color: widget.plan == null ? null : widget.routeColor,
+          // The line that is underneath: the real map draws it in the run
+          // colour, the stand-in shape only does so over a followed route.
+          color: AppServices.of(context).maps.available || widget.plan != null
+              ? widget.routeColor
+              : null,
         ),
       ],
     );

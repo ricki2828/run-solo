@@ -68,7 +68,9 @@ class AfterRunRevealState extends State<AfterRunReveal>
   }
 
   void skip() {
-    skipped.value = true;
+    // Only a tap during the reveal rests the chips: a best that lands after
+    // it still flashes.
+    if (main.value < 1) skipped.value = true;
     main.value = 1;
     _zones.value = 1;
   }
