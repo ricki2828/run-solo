@@ -212,11 +212,13 @@ def test_habits_schema_is_strict(oc):
         assert oc.post("/v1/overlay/habits", json=b, headers=auth(oc.token)).status_code == 422, b
 
 
-def test_gym_device_edits_are_source_gym(oc):
+def test_gym_device_edits_are_refused_and_the_service_still_stamps_source_gym(oc):
     on(oc)
     g = enrol_app(oc, "gym")
     y = today_of(oc) - timedelta(days=1)
-    r = oc.post("/v1/overlay/habits", json={"edits": [edit("op-hhhh01", y, "food", "yes")]}, headers=auth(g)).json()
+    r = oc.post("/v1/overlay/habits", json={"edits": [edit("op-hhhh01", y, "food", "yes")]}, headers=auth(g))
+    assert r.status_code == 404 and q(oc, "SELECT COUNT(*) n FROM daily_habits")[0]["n"] == 0   # token scope: Gym reads only
+    r = oc.svc.overlay.apply_edits(oc.uid, [overlay_mod.HabitEdit(**edit("op-hhhh01", y, "food", "yes"))], "gym")
     assert r["habits"][0]["source"] == "gym"
 
 
@@ -420,14 +422,15 @@ def test_b1_a_gym_confirm_leaves_runs_token_and_consent_intact(oc):
     assert oc.put("/v1/me/settings", json={"weather": True}, headers=h).status_code == 200
     g = enrol_app(oc, "gym")
     assert oc.get("/v1/me", headers=h).status_code == 200              # Run's token still works
-    assert oc.get("/v1/me", headers=auth(g)).status_code == 200        # and Gym's
+    assert oc.get("/v1/me", headers=auth(g)).status_code == 404        # Gym's works, but not on account routes (token scope)
+    assert oc.get("/v1/overlay", headers=auth(g)).status_code != 401
     u = q(oc, "SELECT checkin_consent, weather_optin FROM users")[0]
     assert u == {"checkin_consent": 2, "weather_optin": 1}
     assert sorted(r["app"] for r in q(oc, "SELECT app FROM devices")) == ["gym", "run"]
     # a second Gym enrol rotates Gym's token only
     g2 = enrol_app(oc, "gym")
     assert oc.get("/v1/me", headers=auth(g)).status_code == 401
-    assert oc.get("/v1/me", headers=auth(g2)).status_code == 200 and oc.get("/v1/me", headers=h).status_code == 200
+    assert oc.get("/v1/me", headers=auth(g2)).status_code == 404 and oc.get("/v1/me", headers=h).status_code == 200   # 404 = known
 
 
 def test_b1_a_run_reenrol_still_rotates_runs_token_and_resets_consent(oc):
@@ -436,7 +439,7 @@ def test_b1_a_run_reenrol_still_rotates_runs_token_and_resets_consent(oc):
     g = enrol_app(oc, "gym")
     r2 = enrol(oc)
     assert oc.get("/v1/me", headers=h).status_code == 401
-    assert oc.get("/v1/me", headers=auth(r2)).status_code == 200 and oc.get("/v1/me", headers=auth(g)).status_code == 200
+    assert oc.get("/v1/me", headers=auth(r2)).status_code == 200 and oc.get("/v1/me", headers=auth(g)).status_code == 404   # 404 = known token, other app
     assert q(oc, "SELECT checkin_consent FROM users")[0]["checkin_consent"] is None
 
 
