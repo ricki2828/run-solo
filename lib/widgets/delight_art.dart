@@ -205,7 +205,7 @@ class _StrideSliderState extends State<StrideSlider> {
               showValueIndicator: ShowValueIndicator.never,
             ),
             // The Slider only draws. Its own gestures start an interaction on
-            // a tap and can leave it open, which swallows the next drag.
+            // a tap and may never end it.
             child: LayoutBuilder(
               builder: (context, box) {
                 final track = box.maxWidth - _ShoeThumb.size.width;

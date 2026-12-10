@@ -38,8 +38,11 @@ void main() {
     expect(slider, findsOneWidget);
     await tester.ensureVisible(slider);
     await tester.pump();
-    final r = tester.getRect(slider);
-    return (frac) => Offset(r.left + 42 + frac * (r.width - 84), r.center.dy);
+    // Read afresh each time: the list can settle and move after a gesture.
+    return (frac) {
+      final r = tester.getRect(slider);
+      return Offset(r.left + 42 + frac * (r.width - 84), r.center.dy);
+    };
   }
 
   // The thumb's place is the square root of the stop's share of the ladder.
@@ -117,30 +120,21 @@ void main() {
   ) async {
     await tester.runAsync(DelightArt.load);
     final at = await openBuilder(tester);
-    final seen = <String>[];
-    void note(String step) => seen.add('$step ${index(tester)}');
-    note('open');
     final hold = await tester.startGesture(at(0.8));
     await tester.pump(const Duration(milliseconds: 200));
     expect(striding(tester), isNull, reason: 'a finger resting is no stride');
-    note('held');
     await hold.up();
     await tester.pumpAndSettle();
-    note('lifted');
     expect(striding(tester), isNull, reason: 'after a long tap');
     await tester.tapAt(at(0.8));
     await tester.pumpAndSettle();
-    note('tapped');
     expect(striding(tester), isNull, reason: 'after a tap');
     final drag = await tester.startGesture(at(0.5));
-    note('down');
     await drag.moveBy(const Offset(30, 0));
     await tester.pump();
-    note('moved30');
     await drag.moveBy(const Offset(40, 0));
     await tester.pump();
-    note('moved70');
-    expect(index(tester), greaterThan(14), reason: '$seen ${at(0)} ${at(1)}');
+    expect(index(tester), greaterThan(14), reason: 'a drag after taps moves');
     expect(striding(tester), isNotNull);
     await drag.up();
     await tester.pumpAndSettle();
