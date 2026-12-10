@@ -185,7 +185,7 @@ class PackHero extends StatelessWidget {
                     eyebrow,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: RunSoloType.micro11.copyWith(
+                    style: RunSoloType.kicker.copyWith(
                       color: t.inkSecondary,
                       fontWeight: FontWeight.w700,
                     ),

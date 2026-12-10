@@ -36,6 +36,7 @@ void _registerFontLicences() {
     for (final (name, file) in const [
       ('Saira Extra Condensed', 'OFL-SairaExtraCondensed.txt'),
       ('Schibsted Grotesk', 'OFL-SchibstedGrotesk.txt'),
+      ('JetBrains Mono', 'OFL-JetBrainsMono.txt'),
     ]) {
       yield LicenseEntryWithLineBreaks([
         name,

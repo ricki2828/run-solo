@@ -917,7 +917,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 data.scores.isEmpty
                                     ? 'SET YOUR SCORES'
                                     : 'YOUR FOUR SCORES',
-                                style: RunSoloType.micro11.copyWith(
+                                style: RunSoloType.kicker.copyWith(
                                   color: t.inkSecondary,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -963,15 +963,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       children: [
                                         Text(
                                           'YOUR WEEK',
-                                          style: RunSoloType.micro11.copyWith(
+                                          style: RunSoloType.kicker.copyWith(
                                             color: t.inkSecondary,
                                           ),
                                         ),
-                                        const Spacer(),
-                                        Text(
-                                          'No runs yet this week',
-                                          style: RunSoloType.label13.copyWith(
-                                            color: t.inkSecondary,
+                                        const SizedBox(width: Space.x8),
+                                        Expanded(
+                                          child: Text(
+                                            'No runs yet this week',
+                                            textAlign: TextAlign.end,
+                                            style: RunSoloType.label13.copyWith(
+                                              color: t.inkSecondary,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -1106,7 +1109,7 @@ class _CoachSlot extends StatelessWidget {
             children: [
               Text(
                 'YOUR COACH HAS NEW CHECK-INS',
-                style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(height: Space.x4),
               Text(
@@ -1264,7 +1267,7 @@ class _GetBetter extends StatelessWidget {
           if (reason != null)
             Text(
               'HOW TO GET BETTER',
-              style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+              style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
             ),
           if (summary != null) ...[
             const SizedBox(height: Space.x4),

@@ -118,7 +118,7 @@ class WeekStrip extends StatelessWidget {
             children: [
               Text(
                 'YOUR WEEK',
-                style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
               ),
               const Spacer(),
               Text(
