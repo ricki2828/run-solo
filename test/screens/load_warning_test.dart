@@ -72,6 +72,8 @@ void main() {
       expect(heroTitle(tester), 'EASY RUN');
       // The reason sits beside Start.
       expect(find.byKey(const ValueKey('home-hero-why')), findsOneWidget);
+      // Not the hard session's reason under an easy run.
+      expect(find.textContaining('A 4x4 builds it.'), findsNothing);
       final anyway = find.byKey(const ValueKey('home-do-anyway'));
       expect(anyway, findsOneWidget);
       expect(tester.getSize(anyway).height, greaterThanOrEqualTo(48));

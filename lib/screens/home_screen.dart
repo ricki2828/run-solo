@@ -779,8 +779,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         nextTitle: nextName,
                                         planned: next != null,
                                         nextSpec: nextSpec,
-                                        reason:
-                                            next?.session.reason ?? rec?.reason,
+                                        // An easy day gives its own reason
+                                        // beside Start, not the hard one's.
+                                        reason: hardPick
+                                            ? null
+                                            : next?.session.reason ??
+                                                  rec?.reason,
                                         target: next == null
                                             ? null
                                             : PlanText.targetLine(
