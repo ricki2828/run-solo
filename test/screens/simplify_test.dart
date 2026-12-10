@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/progress_screen.dart';
-import 'package:run_solo/state/live_context.dart';
-import 'package:run_engine/run_engine.dart' as engine;
 
 import '../helpers.dart';
 import '../overlay/overlay_support.dart';
