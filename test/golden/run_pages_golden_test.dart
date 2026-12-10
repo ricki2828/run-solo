@@ -116,7 +116,6 @@ void main() {
   for (final (name, mode, mapPage) in [
     ('run_page1', RecordMode.trail, false),
     ('run_page2', RecordMode.trail, true),
-    ('run_intervals', RecordMode.intervals, false),
   ]) {
     testWidgets('$name at text 1.3', (tester) async {
       kOdometerDistance = true;

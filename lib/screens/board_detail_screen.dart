@@ -554,7 +554,8 @@ class _Hero extends StatelessWidget {
                               1,
                               curve: MotionCurves.standard,
                             ).transform(animation.value);
-              return Row(
+              final hero = Row(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
@@ -578,6 +579,11 @@ class _Hero extends StatelessWidget {
                     ),
                   ],
                 ],
+              );
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: hero,
               );
             },
           ),

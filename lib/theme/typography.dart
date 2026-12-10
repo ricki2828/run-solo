@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 ///
 /// The sizes passed to [_display] and [runSize] date from the first Barlow
 /// build; the Saira build in between scaled them by 1.05. [_displayScale]
-/// keeps the cap height of that build (0.688 x 1.05 over Barlow's 0.700), so
-/// nothing got shorter. Only the 800 face is bundled: w700 renders as it.
+/// keeps the cap height of that build (0.688 x 1.05 over Barlow's 0.700).
+/// Barlow is wider, so figures fitted to a width can still come out smaller. Only the 800 face is bundled: w700 renders as it.
 abstract final class RunSoloType {
   static const String display = 'Barlow Condensed';
   static const String ui = 'Plus Jakarta Sans';
@@ -59,9 +59,11 @@ abstract final class RunSoloType {
   static final TextStyle heading26 = _display(26, FontWeight.w700);
   static final TextStyle heading19 = _display(19, FontWeight.w800);
   static final TextStyle timer120 = _display(120, FontWeight.w700);
-  static final TextStyle body17 = _ui(17, FontWeight.w400);
-  static final TextStyle body15 = _ui(15, FontWeight.w400);
-  static final TextStyle label13 = _ui(13, FontWeight.w500);
+  // Plus Jakarta Sans draws thin: one step up from the Schibsted weights, or
+  // small text fails the pixel contrast check.
+  static final TextStyle body17 = _ui(17, FontWeight.w500);
+  static final TextStyle body15 = _ui(15, FontWeight.w500);
+  static final TextStyle label13 = _ui(13, FontWeight.w600);
 
   /// The smallest text on the record screen (S1, design review 11-Oct): a
   /// caption or note is never under 16 sp, however short the phone.
@@ -71,7 +73,7 @@ abstract final class RunSoloType {
   ).copyWith(fontFeatures: tabular);
   static final TextStyle runNote = _ui(
     16,
-    FontWeight.w400,
+    FontWeight.w500,
   ).copyWith(fontFeatures: tabular);
 
   /// Kickers and small labels, uppercase (spec v2.1 section 10, which says

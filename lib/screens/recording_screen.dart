@@ -2322,20 +2322,21 @@ class _FreeRunBlock extends StatelessWidget {
   /// dial, not a size step, is what sets it apart.
   static double _dialPaceSize(double size) => size;
 
-  static double _textH(TextStyle style) {
+  static double _textH(TextStyle style, TextScaler scaler) {
     final p = TextPainter(
       text: TextSpan(text: '0', style: style),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
     )..layout();
     return p.height;
   }
 
   /// The RUN trio's height at [size]: distance, then time and average pace
   /// side by side, all at [size].
-  static double _trioH(double size) {
+  static double _trioH(double size, TextScaler scaler) {
     final row =
-        _textH(RunSoloType.runLabel) +
-        _textH(RunSoloType.display44.copyWith(fontSize: size));
+        _textH(RunSoloType.runLabel, scaler) +
+        _textH(RunSoloType.display44.copyWith(fontSize: size), scaler);
     return 2 * row + Space.x4;
   }
 
@@ -2385,7 +2386,8 @@ class _FreeRunBlock extends StatelessWidget {
               _FreePlan(RunSoloType.runSize(40), 96),
             ];
             double heightOf(_FreePlan p, {required double slot}) =>
-                _planH(p, width, minGap) + slot;
+                _planH(p, width, minGap, MediaQuery.textScalerOf(context)) +
+                slot;
             final full = minGap + cardH;
             final reserve =
                 reserveCard &&
@@ -2399,7 +2401,11 @@ class _FreeRunBlock extends StatelessWidget {
               }
             }
             final plan = fit ?? plans.last;
-            final size = EqualFigures.sizeFor(width, plan.trioCap);
+            final size = EqualFigures.sizeFor(
+              width,
+              plan.trioCap,
+              time: liveHero(s, ctl, units).figures[1].value,
+            );
             final dial = plan.big
                 ? Center(
                     child: SizedBox(
@@ -2509,27 +2515,37 @@ class _FreeRunBlock extends StatelessWidget {
     );
   }
 
-  double _planH(_FreePlan p, double width, double minGap) {
-    final size = EqualFigures.sizeFor(width, p.trioCap);
-    final label = _textH(RunSoloType.runLabel);
+  double _planH(_FreePlan p, double width, double minGap, TextScaler scaler) {
+    final size = EqualFigures.sizeFor(
+      width,
+      p.trioCap,
+      time: liveHero(s, ctl, units).figures[1].value,
+    );
+    final label = _textH(RunSoloType.runLabel, scaler);
     final double pace;
     if (p.big) {
       final w = width * 0.6;
       pace =
           w / 2 +
           Space.x4 +
-          _textH(AuxFigure.style.copyWith(fontSize: _dialPaceSize(size))) +
+          _textH(
+            AuxFigure.style.copyWith(fontSize: _dialPaceSize(size)),
+            scaler,
+          ) +
           label;
     } else {
       final paceCol =
           label +
-          _textH(AuxFigure.style.copyWith(fontSize: _dialPaceSize(size)));
+          _textH(
+            AuxFigure.style.copyWith(fontSize: _dialPaceSize(size)),
+            scaler,
+          );
       pace = paceCol > p.dialWidth / 2 ? paceCol : p.dialWidth / 2;
     }
     final ghost = trail == null
         ? 0.0
         : TrailGhostReadout.heightFor(trail!, size);
-    return ghost + _trioH(size) + minGap + pace;
+    return ghost + _trioH(size, scaler) + minGap + pace;
   }
 }
 
