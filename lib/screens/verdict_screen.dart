@@ -16,6 +16,7 @@ import '../state/spoken_summary.dart';
 import '../state/zone_histogram.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/after_run_reveal.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
@@ -1024,7 +1025,7 @@ class _SummaryScreen extends StatelessWidget {
     final suggestTrail =
         justFinished && trailSuggested(detail.run, detail.summary.mode);
     // The same Ledger ground as run detail, whose body it shows.
-    return Scaffold(
+    final screen = Scaffold(
       appBar: RunAppBar(title: title, showBack: justFinished ? false : null),
       body: SafeArea(
         child: Column(
@@ -1104,6 +1105,13 @@ class _SummaryScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!justFinished) return screen;
+    return AfterRunReveal(
+      still:
+          MediaQuery.disableAnimationsOf(context) ||
+          AppServices.of(context).settings.settings.reducedMotion,
+      child: screen,
     );
   }
 }

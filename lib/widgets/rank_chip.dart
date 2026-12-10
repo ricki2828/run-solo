@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'after_run_reveal.dart';
 
 /// A10.3 board chip: a hairline rank ("#2 of 4 tests"), a first entry
 /// ("First test on your board"), or a PB: a plain Bone text line led by one
@@ -17,6 +18,7 @@ class RankChip extends StatefulWidget {
     this.pb = false,
     this.celebrate = true,
     this.haptics = true,
+    this.still = false,
     this.onTap,
   });
 
@@ -26,6 +28,9 @@ class RankChip extends StatefulWidget {
   final bool pb;
   final bool celebrate;
   final bool haptics;
+
+  /// The app's reduced-motion setting: no flash or ring.
+  final bool still;
   final VoidCallback? onTap;
 
   @override
@@ -41,13 +46,26 @@ class _RankChipState extends State<RankChip>
     duration: const Duration(milliseconds: 900),
   );
   bool _started = false;
+  ValueNotifier<bool>? _skipped;
+
+  /// A tap past the after-run reveal ends the flash and ring too.
+  void _rest() {
+    if (_skipped?.value ?? false) _flash.value = 1;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final skipped = AfterRunReveal.maybeOf(context)?.skipped;
+    if (skipped != _skipped) {
+      _skipped?.removeListener(_rest);
+      _skipped = skipped?..addListener(_rest);
+    }
     if (_started || !widget.pb || !widget.celebrate) return;
     _started = true;
-    if (MediaQuery.of(context).disableAnimations) {
+    if (MediaQuery.of(context).disableAnimations ||
+        widget.still ||
+        (_skipped?.value ?? false)) {
       _flash.value = 1; // reduced motion: the resting marker, no movement
     } else {
       _flash.forward();
@@ -57,6 +75,7 @@ class _RankChipState extends State<RankChip>
 
   @override
   void dispose() {
+    _skipped?.removeListener(_rest);
     _flash.dispose();
     super.dispose();
   }
@@ -91,7 +110,7 @@ class _RankChipState extends State<RankChip>
                 // 0 outside the 600-900 ms window, a 0 -> 1 -> 0 pulse in it.
                 final w = ((_flash.value - 2 / 3) * 3).clamp(0.0, 1.0);
                 final pulse = math.sin(math.pi * w);
-                return Transform.scale(
+                final marker = Transform.scale(
                   scale: 1 + 0.9 * pulse,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -104,6 +123,13 @@ class _RankChipState extends State<RankChip>
                     ),
                     child: child,
                   ),
+                );
+                // One ring out from the marker, gone at rest.
+                if (w <= 0 || w >= 1) return marker;
+                return CustomPaint(
+                  key: const ValueKey('pb-ring'),
+                  painter: _RingPainter(t.accentArc, w),
+                  child: marker,
                 );
               },
               child: Transform.rotate(
@@ -152,4 +178,26 @@ class _RankChipState extends State<RankChip>
       ),
     );
   }
+}
+
+/// A ring that grows from the PB marker and fades; [t] runs 0 to 1.
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.colour, this.t);
+  final Color colour;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      4 + 18 * Curves.easeOut.transform(t),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = colour.withValues(alpha: 1 - t),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.t != t || old.colour != colour;
 }
