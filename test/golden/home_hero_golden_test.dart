@@ -17,6 +17,7 @@ void main() {
       isTrue,
       reason: 'golden $name.png missing: commit it from CI',
     );
+    await precacheArt(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/$name.png'),
