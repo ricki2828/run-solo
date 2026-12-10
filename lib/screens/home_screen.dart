@@ -23,6 +23,7 @@ import '../widgets/home_data_cards.dart';
 import '../widgets/home_hero.dart';
 import '../widgets/home_scores.dart' show laneUnlockApply;
 import 'start_screen.dart' show StartArgs;
+import '../widgets/two_tone_line.dart';
 import '../widgets/week_strip.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
@@ -1271,11 +1272,7 @@ class _GetBetter extends StatelessWidget {
             ),
           if (summary != null) ...[
             const SizedBox(height: Space.x4),
-            Text(
-              summary!,
-              key: const ValueKey('home-plan-line'),
-              style: RunSoloType.body15.copyWith(color: t.inkPrimary),
-            ),
+            TwoToneLine(summary!, key: const ValueKey('home-plan-line')),
           ],
           if (reason != null) ...[
             const SizedBox(height: Space.x4),
