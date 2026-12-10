@@ -29,6 +29,8 @@ void main() {
     for (final page in ['next', 'last', 'lanes', 'race']) {
       await golden(tester, 'home_hero_$page');
       await swipeHero(tester);
+      // The page's figure counts up for 900 ms once it shows.
+      await settleAnimations(tester);
     }
   });
 
