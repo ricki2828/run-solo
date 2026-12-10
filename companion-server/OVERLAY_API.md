@@ -13,8 +13,22 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 | on | available AND `users.overlay_optin = 1` | every other overlay route, the Telegram `habits` slot, the coach `habits` block |
 
 - **Every gate miss answers `404 {"detail":"not found"}`, never 403** (B6: the app wipes its token on 401/403).
-- 401 only for a missing or unknown device token (same `current_user` as `/v1/runs`). The package client hands 401 to the host's
-  `onUnauthorized` and never wipes the token itself.
+- 401 only for a missing or unknown device token. The package client hands 401 to the host's `onUnauthorized` and never wipes
+  the token itself.
+- **Token scope** (fitness-score-link plan): a known token of an app not allowed on a route also answers `404 {"detail":"not
+  found"}` with `no-store`, before the body is read (so never a 422) and before the rate limit (so it spends no calls).
+
+| Route | run | health | gym |
+|---|---|---|---|
+| `/v1/runs*`, `/v1/me*`, `DELETE /v1/overlay` | yes | 404 | 404 |
+| `GET /v1/overlay` | yes | yes | yes |
+| `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
+| `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
+| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots` | 404 | yes | 404 |
+| `DELETE /v1/overlay/app`, `POST /v1/devices/self/revoke` | yes | yes | yes |
+
+  The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
+  Run and Health clients' real calls.
 - Rate limit: 120 overlay calls per hour per runner, all overlay routes together except `DELETE /v1/overlay` (never limited). Over it: `429 {"detail":"slow down"}`.
   The client treats 429 like 5xx: keep the queue and retry with backoff.
 - Body cap 8 KB (all of `/v1`): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
@@ -52,7 +66,7 @@ Body: `{}` or no body. Gate: available. Sets `overlay_optin=1`. Reply: 200, the 
 ### `DELETE /v1/overlay` (turn off)
 No body. Gate: none beyond the token (switching off always works, even with the flag off). Deletes the runner's rows in
 `daily_habits`, `week_slots`, `overlay_profile`, `health_age_daily` and sets `overlay_optin=0`. Reply: 200 `{"status":"off"}`.
-Idempotent.
+Idempotent. Run's token only (it wipes every app's rows); the hub and Gym use `DELETE /v1/overlay/app`.
 
 ### `GET /v1/overlay`
 Gate: on. Reply 200:
@@ -134,6 +148,7 @@ Gate: on. Body: this week's and next week's planned sessions; the latest call re
   stays). A PUT deletes and replaces only `app_plan` rows owned by that app: a Gym PUT never touches Run's rows and vice versa.
   The server stores `slot_id` as `<app>:<id>` (the client's ids have no colon, so the prefix is unambiguous) with `owner_app` and
   `filled_by` = the token's app. The same client id from both apps is two rows. Rows with no owner (`coach` / `manual`, none today) are never deleted by a PUT.
+  Under the token scope only Run's token may call this route today (Gym's gets 404); the ownership rules stand for when Gym does.
 - Reply 200 `{"status": "ok", "slots": N}`.
 
 ### `DELETE /v1/overlay/app` (S5)
@@ -196,7 +211,7 @@ Everything here keeps `v: 1`. Same gate (404), rate limit (120/h, shared), body 
 
 ### Enrolment and the hub token
 `app: "health"` joins `run` and `gym`; the same chat is the same runner, and a `health` confirm rotates only the hub's token.
-Habit edits from it have `source: "health"`. It cannot `PUT /v1/overlay/week-plan` (`422`): it uses fixed slots.
+Habit edits from it have `source: "health"`. It cannot `PUT /v1/overlay/week-plan` (`404`, token scope; was `422`): it uses fixed slots.
 
 ### Health Age, `formula_v: 2`
 A new series: v1 snapshots stay stored and are not shown. Factor statuses stay `ok | estimated | missing`; each factor with a
@@ -237,7 +252,7 @@ One day from one source per call:
 
 `DELETE /v1/overlay/activities/{op_id}` -> `{"status": "deleted"}`. Leaves a tombstone, also for an `op_id` not yet received.
 
-`GET /v1/overlay/activities?from=YYYY-MM-DD&to=YYYY-MM-DD` (local days, at most 62 apart; any app's token):
+`GET /v1/overlay/activities?from=YYYY-MM-DD&to=YYYY-MM-DD` (local days, at most 62 apart; the hub's token only, else `404`):
 ```json
 {"v": 1, "from": "2026-11-23", "to": "2026-11-29",
  "sessions": [{"day": "2026-11-24", "op_id": null, "run_id": "abc", "start": "2026-11-24T07:00:00Z",
@@ -250,7 +265,7 @@ One day from one source per call:
 - One session per overlapping window: `run` > `slot_confirm` > `manual` > `strap_auto`.
 - `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
 
-### `PUT /v1/overlay/fixed-slots` (hub token only, else `422`)
+### `PUT /v1/overlay/fixed-slots` (hub token only, else `404`; was `422`)
 ```json
 {"slots": [{"slot_id": "match", "weekday": 6, "time": "11:00", "title": "Hockey match", "match": true}]}
 ```
@@ -271,6 +286,12 @@ nothing else. After its own app-delete the hub **drops its outbox** (queued meas
 slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 
 ## Changelog
+
+- Token scoping (fitness-score-link plan, phase 1): each app's token reaches only its routes (table under "Gate"); a refused app
+  gets 404. Changes for existing callers: a `health` or `gym` token loses `/v1/me*`, `/v1/runs*` and `DELETE /v1/overlay`;
+  `run` loses the hub's routes (measured, activities, fixed-slots); `gym` loses every overlay write (it reads only until Gym
+  gets its link). Neither app calls a route it lost (checked against both clients). Hub week-plan and non-hub fixed-slots
+  answer 404 instead of 422.
 
 - Health Supreme (S1-S4): Health Age `formula_v` 2 **resets every series**: v1 snapshots stay stored, are not shown, and
   nothing is recomputed. Accepted by the lead: `health_age_daily` had 0 rows on 2-Dec-2026 and the overlay allowlist is the
