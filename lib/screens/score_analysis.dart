@@ -220,23 +220,38 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                         ),
                 ),
               ),
-              const SizedBox(height: Space.x24),
-              Text(
-                scores.isEmpty ? 'SET YOUR SCORES' : 'YOUR FOUR SCORES',
-                style: RunSoloType.kicker.copyWith(
-                  color: t.inkSecondary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: Space.x8),
-              HomeLaneBlocks(
-                scores: scores,
-                profileSex: settings.profileSex,
-                age: age,
-                onOpen: () => setState(() => _compare = true),
-                onUnlock: (apply) =>
-                    Navigator.of(context)
-                        .pushNamed(Routes.start, arguments: apply),
+              // Day one the pack above already lists what unlocks each score.
+              FutureBuilder<ProgressSnapshot>(
+                future: _snap,
+                initialData: widget.snapshot,
+                builder: (context, snap) =>
+                    scores.isEmpty && snap.data?.pack == null
+                    ? const SizedBox.shrink()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: Space.x24),
+                          Text(
+                            scores.isEmpty
+                                ? 'SET YOUR SCORES'
+                                : 'YOUR FOUR SCORES',
+                            style: RunSoloType.kicker.copyWith(
+                              color: t.inkSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: Space.x8),
+                          HomeLaneBlocks(
+                            scores: scores,
+                            profileSex: settings.profileSex,
+                            age: age,
+                            onOpen: () => setState(() => _compare = true),
+                            onUnlock: (apply) =>
+                                Navigator.of(context)
+                                    .pushNamed(Routes.start, arguments: apply),
+                          ),
+                        ],
+                      ),
               ),
               const SizedBox(height: Space.x12),
               // The last run by km, VO2, 5K best and training paces: each
