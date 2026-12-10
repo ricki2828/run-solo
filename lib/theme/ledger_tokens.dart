@@ -11,6 +11,9 @@ abstract final class Ledger {
   static const Color divider = Color(0xFFE1E3E8);
   static const Color text = Color(0xFF14161B);
   static const Color text2 = Color(0xFF4A4F5C);
+
+  /// The quiet half of a two-tone line: readable grey, 4.9:1 on a card.
+  static const Color textQuiet = Color(0xFF6B7080);
   static const Color text3 = Color(0xFF626878);
   static const Color success = Color(0xFF1B7A44);
   static const Color warning = Color(0xFF8A6100);

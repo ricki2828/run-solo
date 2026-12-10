@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// The lead-ins of Home's plan line; everything else is a fact.
 final RegExp _quietParts = RegExp(r'^This week: | · Next(?: week)?: ');
-
-/// Readable grey, 4.9:1 on a white card (Ricki, 10-Dec).
-const Color _quiet = Color(0xFF6B7080);
 
 /// One sentence in two tones (spec v2.1 section 10): the facts in full ink,
 /// the words between them in grey.
@@ -25,7 +23,7 @@ class TwoToneLine extends StatelessWidget {
       spans.add(
         TextSpan(
           text: m[0],
-          style: const TextStyle(color: _quiet, fontWeight: FontWeight.w500),
+          style: const TextStyle(color: Ledger.textQuiet, fontWeight: FontWeight.w500),
         ),
       );
       at = m.end;
