@@ -123,11 +123,13 @@ class StrideSlider extends StatefulWidget {
 }
 
 class _StrideSliderState extends State<StrideSlider> {
-  /// The value has moved under a finger that is still down. Not the slider's
-  /// onChangeStart/End: a tap starts it and may never end it.
+  /// A sideways drag is moving the shoe.
   bool _dragging = false;
 
-  void _lift(PointerEvent _) {
+  /// Where the finger has taken the shoe along the track, 0 to 1.
+  double _at = 0;
+
+  void _stop() {
     if (_dragging) setState(() => _dragging = false);
   }
 
@@ -202,17 +204,29 @@ class _StrideSliderState extends State<StrideSlider> {
               overlayColor: Colors.transparent,
               showValueIndicator: ShowValueIndicator.never,
             ),
-            child: Listener(
-              onPointerUp: _lift,
-              onPointerCancel: _lift,
-              child: Slider(
-                value: math.sqrt(index / last),
-                allowedInteraction: SliderInteraction.slideOnly,
-                onChanged: (v) {
-                  if (!_dragging) setState(() => _dragging = true);
-                  pick((v * v * last).round());
-                },
-              ),
+            // The Slider only draws. Its own gestures start an interaction on
+            // a tap and can leave it open, which swallows the next drag.
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final track = box.maxWidth - _ShoeThumb.size.width;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (_) => _at = math.sqrt(index / last),
+                  onHorizontalDragUpdate: (d) {
+                    _at = (_at + d.primaryDelta! / track).clamp(0.0, 1.0);
+                    if (!_dragging) setState(() => _dragging = true);
+                    pick((_at * _at * last).round());
+                  },
+                  onHorizontalDragEnd: (_) => _stop(),
+                  onHorizontalDragCancel: _stop,
+                  child: IgnorePointer(
+                    child: Slider(
+                      value: math.sqrt(index / last),
+                      onChanged: (_) {},
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),

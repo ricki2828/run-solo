@@ -39,7 +39,7 @@ void main() {
     await tester.ensureVisible(slider);
     await tester.pump();
     final r = tester.getRect(slider);
-    return (frac) => Offset(r.left + 43 + frac * (r.width - 86), r.center.dy);
+    return (frac) => Offset(r.left + 42 + frac * (r.width - 84), r.center.dy);
   }
 
   // The thumb's place is the square root of the stop's share of the ladder.
@@ -131,6 +131,7 @@ void main() {
     await drag.moveBy(const Offset(40, 0));
     await tester.pump();
     expect(striding(tester), isNotNull);
+    expect(index(tester), greaterThan(14), reason: 'a drag after taps moves');
     await drag.up();
     await tester.pumpAndSettle();
     expect(striding(tester), isNull, reason: 'after the drag');
