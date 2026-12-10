@@ -1,28 +1,27 @@
 import 'package:flutter/material.dart';
 
-/// Type scale (design brief §2.2 / §5, brand build 7-Oct-2026). Saira Extra
-/// Condensed for display, Schibsted Grotesk for UI. No Inter, no Roboto.
+/// Type scale (design brief §2.2 / §5). Barlow Condensed ExtraBold for display,
+/// Plus Jakarta Sans for UI (10-Dec-2026). No Inter, no Roboto.
 /// Display never below 28 px. Numbers always tabular.
 ///
-/// Saira Extra Condensed is narrower than the Barlow Condensed it replaced
-/// (digit advance 0.37 em vs 0.42) with a slightly lower cap height (0.688 vs
-/// 0.700), so every display size is scaled by [_displayScale] to land at or
-/// above the old cap height. Nothing got smaller. Saira has no 600, so the
-/// old 600 -> 700 and 700 -> 800.
+/// The sizes passed to [_display] and [runSize] date from the first Barlow
+/// build; the Saira build in between scaled them by 1.05. [_displayScale]
+/// keeps the cap height of that build (0.688 x 1.05 over Barlow's 0.700), so
+/// nothing got shorter. Only the 800 face is bundled: w700 renders as it.
 abstract final class RunSoloType {
-  static const String display = 'Saira Extra Condensed';
-  static const String ui = 'Schibsted Grotesk';
+  static const String display = 'Barlow Condensed';
+  static const String ui = 'Plus Jakarta Sans';
 
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
-  static const double _displayScale = 1.05;
+  static const double _displayScale = 1.032;
 
-  /// An in-run number's explicit size, scaled for Saira the same way: the
+  /// An in-run number's explicit size, scaled the same way: the
   /// readability rule is that no in-run number gets shorter, and a hand-set
   /// `fontSize` skips [_display]'s scale. Pass the old Barlow size.
   static double runSize(double base) => (base * _displayScale).roundToDouble();
 
-  /// A display style at the old Barlow size [base], scaled for Saira.
+  /// A display style at the old Barlow size [base], scaled.
   static TextStyle _display(double base, FontWeight weight) {
     final size = (base * _displayScale).roundToDouble();
     return TextStyle(
@@ -40,13 +39,13 @@ abstract final class RunSoloType {
     fontSize: size,
     fontWeight: weight,
     height: 1.35,
-    // No tnum here: Schibsted's tnum also widens , . : and %, which opens a
-    // gap before punctuation in prose. Number columns pass [tabular] explicitly.
+    // No tnum here: prose keeps proportional digits. Number columns and the
+    // run-screen styles below pass [tabular].
   );
 
   static final TextStyle display96 = _display(96, FontWeight.w800);
 
-  /// Home's plain-words statement ("7 in 10"), Saira 800 at ~56 sp.
+  /// Home's plain-words statement ("7 in 10"), Barlow 800 at ~56 sp.
   static final TextStyle statement56 = _display(54, FontWeight.w800);
   static final TextStyle display64 = _display(64, FontWeight.w800);
   static final TextStyle display44 = _display(44, FontWeight.w700);
@@ -66,8 +65,14 @@ abstract final class RunSoloType {
 
   /// The smallest text on the record screen (S1, design review 11-Oct): a
   /// caption or note is never under 16 sp, however short the phone.
-  static final TextStyle runCaption = _ui(16, FontWeight.w600);
-  static final TextStyle runNote = _ui(16, FontWeight.w400);
+  static final TextStyle runCaption = _ui(
+    16,
+    FontWeight.w600,
+  ).copyWith(fontFeatures: tabular);
+  static final TextStyle runNote = _ui(
+    16,
+    FontWeight.w400,
+  ).copyWith(fontFeatures: tabular);
 
   /// Kickers and small labels, uppercase (spec v2.1 section 10, which says
   /// 10.5: at that size the thin mono strokes fail the pixel contrast check).
@@ -95,6 +100,7 @@ abstract final class RunSoloType {
     fontWeight: FontWeight.w600,
     letterSpacing: 17 * 0.05,
     height: 1.15,
+    fontFeatures: tabular,
   );
 
   static TextTheme textTheme(Color ink, Color inkSecondary) => TextTheme(

@@ -58,8 +58,8 @@ flutter:
     - assets/topo/glyphs/NotoSans/
     - assets/plans/
     - assets/art/
-    - assets/fonts/OFL-SairaExtraCondensed.txt
-    - assets/fonts/OFL-SchibstedGrotesk.txt
+    - assets/fonts/OFL-BarlowCondensed.txt
+    - assets/fonts/OFL-PlusJakartaSans.txt
     - assets/fonts/OFL-JetBrainsMono.txt
 
   # Fonts are bundled (OFL, see assets/fonts/OFL-*.txt). Nothing is fetched at runtime:
@@ -69,14 +69,10 @@ flutter:
       fonts:
         - asset: assets/fonts/JetBrainsMono-Medium.ttf
           weight: 500
-    - family: Saira Extra Condensed
+    - family: Barlow Condensed
       fonts:
-        - asset: assets/fonts/SairaExtraCondensed-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/SairaExtraCondensed-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/SairaExtraCondensed-ExtraBold.ttf
+        - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
           weight: 800
-    - family: Schibsted Grotesk
+    - family: Plus Jakarta Sans
       fonts:
-        - asset: assets/fonts/SchibstedGrotesk-Variable.ttf
+        - asset: assets/fonts/PlusJakartaSans-Variable.ttf
