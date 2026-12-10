@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
@@ -33,11 +35,14 @@ void main() {
     await tester.ensureVisible(slider);
     await tester.pump();
     final r = tester.getRect(slider);
-    return (frac) => Offset(r.left + 24 + frac * (r.width - 48), r.center.dy);
+    return (frac) => Offset(r.left + 30 + frac * (r.width - 60), r.center.dy);
   }
 
-  double index(WidgetTester tester) =>
-      tester.widget<Slider>(find.byType(Slider)).value;
+  // The thumb's place is the square root of the stop's share of the ladder.
+  int index(WidgetTester tester) {
+    final v = tester.widget<Slider>(find.byType(Slider)).value;
+    return (v * v * 114).round();
+  }
 
   testWidgets('rep slider: a tap or a scroll never changes the value', (
     tester,
@@ -47,7 +52,7 @@ void main() {
     await tester.tapAt(at(0.8));
     await tester.pump(const Duration(milliseconds: 300));
     expect(index(tester), 14);
-    for (final frac in [0.8, 14 / 114]) {
+    for (final frac in [0.8, math.sqrt(14 / 114)]) {
       final g = await tester.startGesture(at(frac));
       await tester.pump(const Duration(milliseconds: 200));
       await g.moveBy(const Offset(0, -40));
@@ -66,13 +71,13 @@ void main() {
     tester,
   ) async {
     final at = await openBuilder(tester);
-    final g = await tester.startGesture(at(14 / 114));
+    final g = await tester.startGesture(at(math.sqrt(14 / 114)));
     await g.moveBy(const Offset(30, 0));
     await g.moveBy(const Offset(60, 0));
     await g.up();
     await tester.pump(const Duration(milliseconds: 300));
     expect(index(tester), greaterThan(14));
-    final i = index(tester).round();
+    final i = index(tester);
     final metres = i <= 30 ? 100 + i * 50 : 1600 + (i - 30) * 100;
     expect(find.text(SessionText.metres(metres)), findsWidgets);
   });

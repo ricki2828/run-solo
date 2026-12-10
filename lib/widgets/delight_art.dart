@@ -98,7 +98,8 @@ class _DelightMascotState extends State<DelightMascot>
 /// A slider whose thumb is a running shoe, beside a stepper: it picks from
 /// the stepper's own [values] and reports the absolute value. Only a sideways
 /// drag moves it (from where it is, never jumping to the finger), so a tap or
-/// a page scroll never does.
+/// a page scroll never does. The short values get more of the track (square
+/// law), since most reps are far below the stepper's limit.
 /// The shoe strides with the distance dragged; reduced motion keeps it still.
 class StrideSlider extends StatefulWidget {
   const StrideSlider({
@@ -147,44 +148,51 @@ class _StrideSliderState extends State<StrideSlider> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final last = widget.values.length - 1;
+    final values = widget.values;
+    final last = values.length - 1;
     final index = _index;
     final still = MediaQuery.disableAnimationsOf(context);
-    String at(double v) => widget.format(widget.values[v.round()]);
+    void pick(int i) {
+      if (i == index) return;
+      HapticFeedback.selectionClick();
+      widget.onChanged(values[i]);
+    }
+
+    // Screen readers step one stepper value at a time.
     return Semantics(
+      container: true,
+      slider: true,
       label: widget.label,
-      child: SizedBox(
-        height: 56,
-        child: SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 6,
-            activeTrackColor: t.laneFill(engine.IdentityLane.long),
-            inactiveTrackColor: t.lineHair,
-            thumbShape: _ShoeThumb(
-              idle: DelightArt.of(DelightArt.shoe),
-              stride: _dragging && !still
-                  ? DelightArt.of(DelightArt.shoeStep)
-                  : null,
-              fallback: t.inkPrimary,
+      value: widget.format(values[index]),
+      increasedValue: widget.format(values[math.min(index + 1, last)]),
+      decreasedValue: widget.format(values[math.max(index - 1, 0)]),
+      onIncrease: () => pick(math.min(index + 1, last)),
+      onDecrease: () => pick(math.max(index - 1, 0)),
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: _ShoeThumb.side,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 6,
+              activeTrackColor: t.laneFill(engine.IdentityLane.long),
+              inactiveTrackColor: t.lineHair,
+              thumbShape: _ShoeThumb(
+                idle: DelightArt.of(DelightArt.shoe),
+                stride: _dragging && !still
+                    ? DelightArt.of(DelightArt.shoeStep)
+                    : null,
+                fallback: t.inkPrimary,
+              ),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 30),
+              showValueIndicator: ShowValueIndicator.never,
             ),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 24),
-            tickMarkShape: SliderTickMarkShape.noTickMark,
-            showValueIndicator: ShowValueIndicator.never,
-          ),
-          child: Slider(
-            value: index.toDouble(),
-            max: last.toDouble(),
-            divisions: last,
-            allowedInteraction: SliderInteraction.slideOnly,
-            semanticFormatterCallback: at,
-            onChangeStart: (_) => setState(() => _dragging = true),
-            onChangeEnd: (_) => setState(() => _dragging = false),
-            onChanged: (v) {
-              final i = v.round();
-              if (i == index) return;
-              HapticFeedback.selectionClick();
-              widget.onChanged(widget.values[i]);
-            },
+            child: Slider(
+              value: math.sqrt(index / last),
+              allowedInteraction: SliderInteraction.slideOnly,
+              onChangeStart: (_) => setState(() => _dragging = true),
+              onChangeEnd: (_) => setState(() => _dragging = false),
+              onChanged: (v) => pick((v * v * last).round()),
+            ),
           ),
         ),
       ),
@@ -205,7 +213,7 @@ class _ShoeThumb extends SliderComponentShape {
   final ui.Image? stride;
   final Color fallback;
 
-  static const double side = 44;
+  static const double side = 60;
 
   /// Pixels of travel per stride frame.
   static const double step = 16;

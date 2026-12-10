@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +46,7 @@ void main() {
     await pumpTimes(tester, 4);
     final r = tester.getRect(find.byKey(const ValueKey('builder-rep-slider')));
     final g = await tester.startGesture(
-      Offset(r.left + 24 + (r.width - 48) * 14 / 114, r.center.dy),
+      Offset(r.left + 30 + (r.width - 60) * math.sqrt(14 / 114), r.center.dy),
     );
     await g.moveBy(const Offset(30, 0));
     await g.moveBy(const Offset(90, 0));
@@ -85,7 +86,7 @@ void main() {
       fakeServices(),
       home: underLedger(
         Scaffold(
-          body: Padding(
+          body: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ValueListenableBuilder(
               valueListenable: state,
