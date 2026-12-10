@@ -967,11 +967,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             color: t.inkSecondary,
                                           ),
                                         ),
-                                        const Spacer(),
-                                        Text(
-                                          'No runs yet this week',
-                                          style: RunSoloType.label13.copyWith(
-                                            color: t.inkSecondary,
+                                        const SizedBox(width: Space.x8),
+                                        Expanded(
+                                          child: Text(
+                                            'No runs yet this week',
+                                            textAlign: TextAlign.end,
+                                            style: RunSoloType.label13.copyWith(
+                                              color: t.inkSecondary,
+                                            ),
                                           ),
                                         ),
                                       ],
