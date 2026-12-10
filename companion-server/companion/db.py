@@ -549,6 +549,20 @@ CREATE TABLE IF NOT EXISTS overlay_fixed_slots (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, slot_id)
 );
+-- Health Supreme's daily Progress score (fitness-score-link plan): one row per local day, written by the hub only
+-- (PUT /v1/overlay/progress), shown to Run and Gym as `progress` in GET /v1/overlay for today only. The score (0-100, null =
+-- too little data that day), how many parts scored out of how many, the hub's formula version and its computed_at. Never a
+-- part value, never logged. Last write wins on computed_at. parts_of is "of" on the wire (OF is an SQL keyword).
+CREATE TABLE IF NOT EXISTS overlay_progress (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  score INTEGER CHECK (score IS NULL OR score BETWEEN 0 AND 100),
+  parts INTEGER NOT NULL CHECK (parts >= 0),
+  parts_of INTEGER NOT NULL CHECK (parts_of >= 1 AND parts <= parts_of),
+  formula_v INTEGER NOT NULL,
+  computed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
 -- lose them. A week and a number only, never an id. stop_counts counts STOP messages that paused a runner.

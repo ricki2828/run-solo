@@ -421,7 +421,7 @@ EXPORTED_TABLES = {
     "coach_memory": "coach_memory", "coach_proposals": "coach_proposals",
     "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
     "overlay_measured": "measured",
-    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots",
+    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_progress": "progress",
 }
 NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message content of its own
     "devices": "hashed device tokens", "enrolments": "short-lived sign-up nonces", "outbox": "send queue, ids only",
