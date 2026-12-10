@@ -24,7 +24,7 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 | `GET /v1/overlay` | yes | yes | yes |
 | `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
 | `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
-| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots` | 404 | yes | 404 |
+| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots`, `PUT /v1/overlay/progress` | 404 | yes | 404 |
 | `DELETE /v1/overlay/app`, `POST /v1/devices/self/revoke` | yes | yes | yes |
 
   The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
