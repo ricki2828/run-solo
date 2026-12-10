@@ -135,12 +135,14 @@ void main() {
 
   testWidgets('the route waits until the map is on screen', (tester) async {
     final geometry = RouteBuilder.build(run);
+    var done = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: ledgerTheme(ThemeData()),
         home: Scaffold(
           body: AfterRunReveal(
             still: false,
+            onDone: () => done++,
             child: ListView(
               children: [
                 const SizedBox(height: 700),
@@ -168,8 +170,10 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
     expect(below, findsOneWidget, reason: 'not drawn while unseen');
+    expect(done, 1, reason: 'an unseen map holds nothing up');
     await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     expect(below, findsNothing);

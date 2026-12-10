@@ -5,14 +5,24 @@ import '../map/map_surface.dart';
 import '../map/route_builder.dart';
 import '../theme/motion.dart';
 
-/// The one-time reveal on a run that has just finished: the route draws
-/// itself, the figures count up, and the zone bars fill when they are first
-/// on screen. A tap anywhere (not a scroll) skips to the final state; with
+/// The one-time reveal on a run that has just finished: the figures count up,
+/// and the route draws itself and the zone bars fill when each is first on
+/// screen. A tap anywhere (not a scroll) skips to the final state; with
 /// [still] (reduced motion) it starts there. Nothing above it in the tree
 /// means nothing animates, so history views are untouched.
 class AfterRunReveal extends StatefulWidget {
-  const AfterRunReveal({super.key, required this.still, required this.child});
+  const AfterRunReveal({
+    super.key,
+    required this.still,
+    this.onDone,
+    required this.child,
+  });
   final bool still;
+
+  /// Called once, when the figures have counted and any route draw that has
+  /// started has ended (or a tap skipped them). A map nobody has scrolled to
+  /// does not hold it up. May be called during a build.
+  final VoidCallback? onDone;
   final Widget child;
 
   static AfterRunRevealState? maybeOf(BuildContext context) =>
@@ -30,10 +40,17 @@ class AfterRunRevealState extends State<AfterRunReveal>
   /// [CountUpText]'s own run.
   static const int countMs = 900;
 
+  /// The figures counting.
   late final AnimationController main = AnimationController(
     vsync: this,
+    duration: const Duration(milliseconds: countMs),
+  )..addStatusListener(_checkDone);
+
+  /// The route draw and its fade, from when the map is first seen.
+  late final AnimationController route = AnimationController(
+    vsync: this,
     duration: const Duration(milliseconds: totalMs),
-  );
+  )..addStatusListener(_checkDone);
   late final AnimationController _zones = AnimationController(
     vsync: this,
     duration: MotionDurations.base,
@@ -46,21 +63,33 @@ class AfterRunRevealState extends State<AfterRunReveal>
   /// True once the runner has tapped past the reveal.
   final ValueNotifier<bool> skipped = ValueNotifier(false);
 
-  bool get counting => main.value * totalMs < countMs;
+  bool get counting => main.value < 1;
 
   bool _started = false;
+  bool _done = false;
   Offset? _down;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (widget.still) {
+      route.value = 1;
       main.value = 1;
       _zones.value = 1;
     } else if (!_started) {
       main.forward();
     }
     _started = true;
+  }
+
+  void _checkDone(AnimationStatus _) {
+    if (_done || !main.isCompleted || route.isAnimating) return;
+    _done = true;
+    widget.onDone?.call();
+  }
+
+  void seeRoute() {
+    if (route.value == 0 && !route.isAnimating) route.forward();
   }
 
   void seeZones() {
@@ -70,7 +99,9 @@ class AfterRunRevealState extends State<AfterRunReveal>
   void skip() {
     // Only a tap during the reveal rests the chips: a best that lands after
     // it still flashes.
-    if (main.value < 1) skipped.value = true;
+    if (main.value < 1 || route.isAnimating) skipped.value = true;
+    // The route first: [main] completing then finds nothing still running.
+    route.value = 1;
     main.value = 1;
     _zones.value = 1;
   }
@@ -78,6 +109,7 @@ class AfterRunRevealState extends State<AfterRunReveal>
   @override
   void dispose() {
     main.dispose();
+    route.dispose();
     _zones.dispose();
     skipped.dispose();
     super.dispose();
@@ -121,12 +153,15 @@ class AfterRunRouteDraw extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: reveal.main,
+  Widget build(BuildContext context) =>
+      WhenSeen(onSeen: reveal.seeRoute, child: _drawing());
+
+  Widget _drawing() => AnimatedBuilder(
+    animation: reveal.route,
     builder: (context, _) {
-      if (reveal.main.value >= 1) return const SizedBox.shrink();
+      if (reveal.route.value >= 1) return const SizedBox.shrink();
       const draw = AfterRunRevealState.drawMs;
-      final ms = reveal.main.value * AfterRunRevealState.totalMs;
+      final ms = reveal.route.value * AfterRunRevealState.totalMs;
       final fade = ((ms - draw) / (AfterRunRevealState.totalMs - draw)).clamp(
         0.0,
         1.0,
@@ -171,11 +206,15 @@ class _WhenSeenState extends State<WhenSeen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _position?.removeListener(_check);
+    _position?.removeListener(_checkAfterLayout);
     _position = Scrollable.maybeOf(context)?.position;
-    if (!_seen) _position?.addListener(_check);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+    if (!_seen) _position?.addListener(_checkAfterLayout);
+    _checkAfterLayout();
   }
+
+  // A scroll tells its listeners before the list has moved its children.
+  void _checkAfterLayout() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _check());
 
   void _check() {
     if (_seen || !mounted) return;
@@ -185,13 +224,13 @@ class _WhenSeenState extends State<WhenSeen> {
     final top = box.localToGlobal(Offset.zero, ancestor: view).dy;
     if (top > view.size.height - _peek) return;
     _seen = true;
-    _position?.removeListener(_check);
+    _position?.removeListener(_checkAfterLayout);
     widget.onSeen();
   }
 
   @override
   void dispose() {
-    _position?.removeListener(_check);
+    _position?.removeListener(_checkAfterLayout);
     super.dispose();
   }
 
