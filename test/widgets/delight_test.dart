@@ -7,6 +7,7 @@ import 'package:run_solo/screens/custom_builder_screen.dart';
 import 'package:run_solo/screens/history_screen.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/state/sessions.dart';
+import 'package:run_solo/widgets/delight_art.dart';
 import 'package:run_solo/widgets/home_b/home_b.dart';
 
 import '../helpers.dart';
@@ -80,6 +81,45 @@ void main() {
     final i = index(tester);
     final metres = i <= 30 ? 100 + i * 50 : 1600 + (i - 30) * 100;
     expect(find.text(SessionText.metres(metres)), findsWidgets);
+  });
+
+  // The thumb shape holds the stride sprite only while the shoe is moving.
+  Object? striding(WidgetTester tester) {
+    final data = tester
+        .widget<SliderTheme>(
+          find
+              .ancestor(
+                of: find.byType(Slider),
+                matching: find.byType(SliderTheme),
+              )
+              .first,
+        )
+        .data;
+    return (data.thumbShape as dynamic).stride as Object?;
+  }
+
+  testWidgets('rep slider: the shoe strides only while it is dragged', (
+    tester,
+  ) async {
+    await tester.runAsync(DelightArt.load);
+    final at = await openBuilder(tester);
+    final hold = await tester.startGesture(at(0.8));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(striding(tester), isNull, reason: 'a finger resting is no stride');
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(striding(tester), isNull, reason: 'after a long tap');
+    await tester.tapAt(at(0.8));
+    await tester.pumpAndSettle();
+    expect(striding(tester), isNull, reason: 'after a tap');
+    final drag = await tester.startGesture(at(0.5));
+    await drag.moveBy(const Offset(30, 0));
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(striding(tester), isNotNull);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(striding(tester), isNull, reason: 'after the drag');
   });
 
   WeeklyStreak streak({required bool done}) => WeeklyStreak(
