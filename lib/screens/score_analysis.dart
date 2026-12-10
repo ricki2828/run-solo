@@ -56,6 +56,23 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
   bool _compare = false;
   bool _sources = false;
 
+  /// Where a tapped score block scrolls to.
+  final _compareKey = GlobalKey();
+
+  void _showCompare() {
+    setState(() => _compare = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _compareKey.currentContext;
+      if (!mounted || target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+      );
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -209,6 +226,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                 initialData: widget.snapshot,
                 builder: (context, snap) => PackPanel(
                   snapshot: snap.data ?? ProgressSnapshot.empty,
+                  loaded: snap.data != null,
                   units: settings.units,
                   onOpenSettings: () =>
                       Navigator.of(context).pushNamed(Routes.settings),
@@ -247,7 +265,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                             scores: scores,
                             profileSex: settings.profileSex,
                             age: age,
-                            onOpen: () => setState(() => _compare = true),
+                            onOpen: _showCompare,
                             onUnlock: (apply) =>
                                 Navigator.of(context)
                                     .pushNamed(Routes.start, arguments: apply),
@@ -335,11 +353,14 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
                   );
                 },
               ),
-              _Disclosure(
-                key: const ValueKey('compare-toggle'),
-                title: 'HOW YOU COMPARE',
-                open: _compare,
-                onTap: () => setState(() => _compare = !_compare),
+              KeyedSubtree(
+                key: _compareKey,
+                child: _Disclosure(
+                  key: const ValueKey('compare-toggle'),
+                  title: 'HOW YOU COMPARE',
+                  open: _compare,
+                  onTap: () => setState(() => _compare = !_compare),
+                ),
               ),
               if (_compare) ...[
                 Text(

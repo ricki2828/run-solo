@@ -83,7 +83,11 @@ class PackHero extends StatelessWidget {
     this.slowerLabel = 'Slower',
     this.fasterLabel = 'Faster',
     this.compact = false,
+    this.loaded = true,
   });
+
+  /// False until the runs are read: no day-one art on a guess.
+  final bool loaded;
 
   final CalibratedLevel level;
   final PackStanding? pack;
@@ -181,7 +185,7 @@ class PackHero extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Day one: the mascot, not a card of empty chart words.
-            if (p == null && runCount == 0) ...[
+            if (loaded && p == null && runCount == 0) ...[
               Image.asset(
                 'assets/art/run_mascot_ready.webp',
                 key: const ValueKey('pack-mascot'),

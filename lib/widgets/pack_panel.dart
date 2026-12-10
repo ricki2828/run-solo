@@ -20,7 +20,11 @@ class PackPanel extends StatefulWidget {
     this.units = Units.km,
     this.onOpenSettings,
     this.onShare,
+    this.loaded = true,
   });
+
+  /// False until the runs are read: no day-one art on a guess.
+  final bool loaded;
 
   final ProgressSnapshot snapshot;
 
@@ -85,6 +89,7 @@ class _PackPanelState extends State<PackPanel> {
             _ =>
               pack == null
                   ? _NoPack(
+                      loaded: widget.loaded,
                       snapshot: snap,
                       onOpenSettings: widget.onOpenSettings,
                     )
@@ -602,7 +607,12 @@ class _Distance extends StatelessWidget {
 /// Day 1, or a runner the app cannot place yet: still coloured, and it says
 /// what the first runs unlock.
 class _NoPack extends StatelessWidget {
-  const _NoPack({required this.snapshot, this.onOpenSettings});
+  const _NoPack({
+    required this.snapshot,
+    required this.loaded,
+    this.onOpenSettings,
+  });
+  final bool loaded;
   final ProgressSnapshot snapshot;
   final VoidCallback? onOpenSettings;
 
@@ -625,7 +635,7 @@ class _NoPack extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Day one: the mascot, as on Home.
-        if (!ran) ...[
+        if (loaded && !ran) ...[
           Image.asset(
             'assets/art/run_mascot_ready.webp',
             key: const ValueKey('pack-panel-mascot'),

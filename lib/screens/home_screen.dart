@@ -574,7 +574,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       id: 'zone2',
       kicker: 'THIS WEEK',
       title: '${(zone2 / 60).round()} min',
-      // The streak is on the chip above the hero.
+      // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
     );
@@ -876,6 +876,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             // Where you sit in your age band.
                             PackHero(
                               compact: true,
+                              loaded: widget.snapshot != null || data != null,
                               level: snap0.level,
                               pack: snap0.pack,
                               runCount: snap0.runCount,

@@ -15,9 +15,22 @@ class OverlayHomeSlot extends StatelessWidget {
   final OverlayHost host;
   final OverlayPart part;
 
-  /// Whether the overlay's week strip is showing, so Home's own is not.
-  static bool hasWeek(OverlayHost? host) =>
-      host != null && host.on && host.overlay.visible;
+  /// Whether the overlay holds this week's plan: its strip shows and Home's
+  /// own does not. An older reply (offline since last week) leaves Home's.
+  static bool hasWeek(OverlayHost? host) {
+    if (host == null || !host.on || !host.overlay.visible) return false;
+    final monday = host.overlay.snapshot?.week?.monday;
+    if (monday == null) return false;
+    final today = host.overlay.today;
+    final now = DateTime(
+      today.year,
+      today.month,
+      today.day - today.weekday + 1,
+    );
+    return monday.year == now.year &&
+        monday.month == now.month &&
+        monday.day == now.day;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +42,7 @@ class OverlayHomeSlot extends StatelessWidget {
         final child = switch (part) {
           OverlayPart.checkin =>
             CheckinCard.shows(c) ? CheckinCard(controller: c) : null,
-          OverlayPart.week => WeekStrip(controller: c),
+          OverlayPart.week => hasWeek(host) ? WeekStrip(controller: c) : null,
           OverlayPart.health => HealthAgeTile(controller: c),
         };
         if (child == null) return const SizedBox.shrink();
