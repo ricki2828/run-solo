@@ -258,11 +258,8 @@ class _PageBody extends StatelessWidget {
   const _PageBody(this.page);
   final HeroPage page;
 
-  // Full ink and 12 sp on the pastel: at 10.5 sp muted, the thin mono strokes
-  // read 2.6:1 to the pixel contrast check.
+  // Full ink on the pastel, for the pixel contrast check.
   static final TextStyle _kicker = RunSoloType.kicker.copyWith(
-    fontSize: 12,
-    letterSpacing: 12 * 0.1,
     color: Ledger.heroInk,
   );
 

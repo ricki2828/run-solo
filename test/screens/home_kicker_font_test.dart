@@ -35,9 +35,8 @@ void main() {
     for (final style in [hero, card]) {
       expect(style.fontFamily, 'JetBrains Mono');
       expect(style.fontWeight, FontWeight.w500);
+      expect(style.fontSize, 12);
+      expect(style.letterSpacing, closeTo(1.2, 0.001));
     }
-    expect(card.fontSize, 10.5);
-    // Larger on the pastel hero, for contrast.
-    expect(hero.fontSize, 12);
   });
 }

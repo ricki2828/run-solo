@@ -69,12 +69,13 @@ abstract final class RunSoloType {
   static final TextStyle runCaption = _ui(16, FontWeight.w600);
   static final TextStyle runNote = _ui(16, FontWeight.w400);
 
-  /// Kickers and small labels, uppercase (spec v2.1 section 10).
+  /// Kickers and small labels, uppercase (spec v2.1 section 10, which says
+  /// 10.5: at that size the thin mono strokes fail the pixel contrast check).
   static const TextStyle kicker = TextStyle(
     fontFamily: 'JetBrains Mono',
-    fontSize: 10.5,
+    fontSize: 12,
     fontWeight: FontWeight.w500,
-    letterSpacing: 10.5 * 0.14,
+    letterSpacing: 12 * 0.1,
     height: 1.4,
   );
   static final TextStyle micro11 = TextStyle(
