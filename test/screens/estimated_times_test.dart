@@ -4,6 +4,8 @@ import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/platform/gateway.dart' show LiveTarget, RecordMode;
 import 'package:run_solo/platform/session_codec.dart';
 
+import '../helpers.dart';
+
 /// The Start target built into the live context from the index's derived data.
 
 void main() {

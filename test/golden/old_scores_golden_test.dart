@@ -58,10 +58,10 @@ void main() {
       );
       tester.view.physicalSize = const Size(1080, 800 * 3);
       await pumpTimes(tester, 8);
-      await tester.ensureVisible(
+      await scrollProgressTo(
+        tester,
         find.byKey(const ValueKey('home-score-aerobic')),
       );
-      await pumpTimes(tester, 4);
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byType(MaterialApp),

@@ -324,3 +324,19 @@ Future<void> openCompare(WidgetTester tester) async {
   await tester.tap(toggle);
   await pumpTimes(tester, 4);
 }
+
+/// Progress builds lazily and finders skip what is off screen: scroll to it.
+Future<void> scrollProgressTo(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    300,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const ValueKey('score-analysis')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(target);
+  await pumpTimes(tester, 4);
+}

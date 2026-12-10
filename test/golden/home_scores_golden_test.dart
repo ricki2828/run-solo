@@ -273,6 +273,10 @@ void main() {
       tester.view.physicalSize = Size(1080, height * 3);
       await pumpTimes(tester, 8);
       expect(tester.takeException(), isNull);
+      await scrollProgressTo(
+        tester,
+        find.byKey(const ValueKey('home-score-aerobic')),
+      );
       // Four earned lanes: all four blocks carry a number.
       for (final lane in engine.IdentityLane.values) {
         expect(find.byKey(ValueKey('home-score-${lane.name}')), findsOneWidget);

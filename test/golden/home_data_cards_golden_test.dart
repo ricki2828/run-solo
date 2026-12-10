@@ -21,8 +21,7 @@ void main() {
     await pumpHome(tester, services);
     await tester.tap(find.text('PROGRESS'));
     await pumpTimes(tester, 8);
-    await tester.ensureVisible(find.byKey(ValueKey(card)));
-    await pumpTimes(tester, 4);
+    await scrollProgressTo(tester, find.byKey(ValueKey(card)));
     expect(tester.takeException(), isNull);
     expect(
       File('test/golden/goldens/$name.png').existsSync() ||
