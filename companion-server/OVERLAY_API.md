@@ -281,7 +281,10 @@ purge, are in the nightly backup, and are exported as `measured`, `activities`, 
 **not** count as overlay use for the idle purge. A client that gets the gate's 404 drops its queue and does not backfill by
 itself when the overlay is switched on again. These values are never logged or put in a model prompt.
 
-`DELETE /v1/overlay/app` with the hub's token removes all three (reply adds `measured`, `activities`, `fixed_slots` counts) and
+`overlay_progress` (the daily Progress score, see below) goes the same ways and is exported as `progress`
+(`[{day, score, parts, of, formula_v, computed_at}]`).
+
+`DELETE /v1/overlay/app` with the hub's token removes all four (reply adds `measured`, `activities`, `fixed_slots`, `progress` counts) and
 nothing else. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
 slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 

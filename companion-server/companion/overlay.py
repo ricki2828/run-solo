@@ -41,12 +41,13 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
-                  "overlay_activities", "overlay_fixed_slots")
+                  "overlay_activities", "overlay_fixed_slots", "overlay_progress")
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
 # written by the hub only: what its DELETE /v1/overlay/app removes (reply key, table)
-HUB_TABLES = (("measured", "overlay_measured"), ("activities", "overlay_activities"), ("fixed_slots", "overlay_fixed_slots"))
+HUB_TABLES = (("measured", "overlay_measured"), ("activities", "overlay_activities"), ("fixed_slots", "overlay_fixed_slots"),
+              ("progress", "overlay_progress"))
 OP_KEEP_DAYS = 8   # an applied op_id is remembered this long: past the editable window (M-3) plus the 4-day clamp
 
 _SAFE_TEXT = re.compile(r"^[^\x00-\x1f\x7f<>]*$")
@@ -674,5 +675,8 @@ class Overlay:
             "fixed_slots": [dict(r) for r in c.execute(
                 "SELECT slot_id, weekday, time, title, is_match, updated_at FROM overlay_fixed_slots WHERE user_id=? "
                 "ORDER BY weekday, time", (uid,))],
+            "progress": [dict(r) for r in c.execute(
+                'SELECT day, score, parts, parts_of AS "of", formula_v, computed_at FROM overlay_progress WHERE user_id=? '
+                "ORDER BY day", (uid,))],
         }
 

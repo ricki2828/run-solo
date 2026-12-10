@@ -203,11 +203,11 @@ def test_the_hubs_app_delete_purges_its_rows_only(hub):
     fill_every_overlay_table(hub)
     r = hub.delete("/v1/overlay/app", headers=auth(hub.token))          # Run's switch-off leaves the hub's rows
     assert "measured" not in r.json()
-    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots")).values())
+    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
     r = hub.delete("/v1/overlay/app", headers=auth(hub.hub))
     assert r.json() == {"status": "ok", "app": "health", "slots": 0, "workout_summaries": 0, "measured": 1, "activities": 1,
-                        "fixed_slots": 2}
-    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots")).values())
+                        "fixed_slots": 2, "progress": 1}
+    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
     assert all(counts(hub, ("daily_habits", "overlay_profile", "health_age_daily")).values())
 
 
@@ -239,6 +239,8 @@ def fill_every_overlay_table(c):
     with db.tx(c.svc.s.db_path) as con:
         con.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, offset_y, factors_json, computed_at) "
                     "VALUES (?,'2026-11-23',2,0,'[]','t')", (c.uid,))
+        con.execute("INSERT INTO overlay_progress (user_id, day, score, parts, parts_of, formula_v, computed_at) "
+                    "VALUES (?,'2026-11-23',70,3,3,1,'t')", (c.uid,))
 
 
 def counts(c, tables):
