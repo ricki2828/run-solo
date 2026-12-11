@@ -10,6 +10,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'count_up_text.dart';
+import 'home_motion/motion_kit.dart';
 
 /// One page of the hero. [lines] sit under the title.
 class HeroPage {
@@ -20,7 +21,16 @@ class HeroPage {
     this.lines = const [],
     this.onTap,
     this.counts = true,
+    this.rises = false,
+    this.motion,
   });
+
+  /// The title rises out of its line when the page first shows (a figure
+  /// that does not count up: "5K 23:03").
+  final bool rises;
+
+  /// The page's own move, played once when it first shows.
+  final HeroMotion? motion;
 
   /// False where the title is a name that holds a number ("Yasso 800s").
   final bool counts;
@@ -58,6 +68,40 @@ List<HeroPage> heroSlots({
 }
 
 const int heroExtraPages = 3;
+
+/// A hero page's move (the companion's loops): it plays once, the first time
+/// the page is on screen, and rests on its last frame. Each is drawn from
+/// figures the page already states, never invented.
+sealed class HeroMotion {
+  const HeroMotion();
+
+  /// Inside the hero's turn ([Ledger.heroAdvance]), so a page never turns
+  /// mid-move.
+  static const Duration duration = Duration(milliseconds: 800);
+  static const double height = 40;
+}
+
+/// Seven day bars, oldest first, today last (the week loop).
+class HeroDayBars extends HeroMotion {
+  const HeroDayBars({required this.values, required this.letters});
+  final List<double> values;
+
+  /// "M", "T"... under each bar.
+  final List<String> letters;
+}
+
+/// Time in Z1..Z5 sweeping across (the loops' zone strip).
+class HeroZoneSweep extends HeroMotion {
+  const HeroZoneSweep({required this.seconds, required this.colors});
+  final List<double> seconds;
+  final List<Color> colors;
+}
+
+/// Places on a 0-100 track, strongest first (the lanes' percentiles).
+class HeroTrackDots extends HeroMotion {
+  const HeroTrackDots(this.dots);
+  final List<(int, Color)> dots;
+}
 
 class HomeHero extends StatefulWidget {
   const HomeHero({super.key, required this.pages, required this.footer});
@@ -189,7 +233,8 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
       key: _stack,
       index: index,
       children: [
-        for (final p in pages) _PageBody(p, shown: p == page && p.counts),
+        for (final p in pages)
+          _PageBody(p, shown: p == page && p.counts, visible: p == page),
       ],
     );
     if (!_still && _stepped) {
@@ -272,8 +317,11 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
 }
 
 class _PageBody extends StatelessWidget {
-  const _PageBody(this.page, {required this.shown});
+  const _PageBody(this.page, {required this.shown, required this.visible});
   final bool shown;
+
+  /// The page is the one showing (its move may play).
+  final bool visible;
   final HeroPage page;
 
   // Full ink on the pastel, for the pixel contrast check.
@@ -288,7 +336,18 @@ class _PageBody extends StatelessWidget {
     children: [
       Text(page.kicker, key: const ValueKey('hero-kicker'), style: _kicker),
       const SizedBox(height: Space.x8),
-      _FittedTitle(heroCase(page.title), play: shown),
+      if (page.rises)
+        PlayOnce(
+          key: ValueKey('hero-rise-${page.id}'),
+          play: visible,
+          duration: HeroMotion.duration,
+          builder: (context, t) => RiseReveal(
+            p: seg(t, 0, 0.6),
+            child: _FittedTitle(heroCase(page.title), play: false),
+          ),
+        )
+      else
+        _FittedTitle(heroCase(page.title), play: shown),
       for (final line in page.lines) ...[
         const SizedBox(height: Space.x8),
         Text(
@@ -296,8 +355,93 @@ class _PageBody extends StatelessWidget {
           style: RunSoloType.body15.copyWith(color: Ledger.heroInkMuted),
         ),
       ],
+      if (page.motion case final motion?) ...[
+        const SizedBox(height: Space.x12),
+        ExcludeSemantics(
+          child: PlayOnce(
+            key: ValueKey('hero-motion-${page.id}'),
+            play: visible,
+            duration: HeroMotion.duration,
+            builder: (context, t) => _Motion(motion, t: t),
+          ),
+        ),
+      ],
     ],
   );
+}
+
+class _Motion extends StatelessWidget {
+  const _Motion(this.motion, {required this.t});
+  final HeroMotion motion;
+  final double t;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = Ledger.heroInkMuted.withValues(alpha: 0.45);
+    return switch (motion) {
+      HeroDayBars(:final values, :final letters) => Column(
+        key: const ValueKey('hero-day-bars'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: HeroMotion.height - 16,
+            child: CustomPaint(
+              painter: DayBarsPainter(
+                values: values,
+                highlight: values.length - 1,
+                color: Ledger.heroInk,
+                quiet: quiet,
+                stub: quiet,
+                t: t,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              for (final (i, l) in letters.indexed)
+                Expanded(
+                  child: Text(
+                    l,
+                    textAlign: TextAlign.center,
+                    style: RunSoloType.kicker.copyWith(
+                      color: i == letters.length - 1
+                          ? Ledger.heroInk
+                          : Ledger.heroInkMuted,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+      HeroZoneSweep(:final seconds, :final colors) => SizedBox(
+        key: const ValueKey('hero-zone-sweep'),
+        height: 10,
+        child: CustomPaint(
+          painter: ZoneSweepPainter(
+            seconds: seconds,
+            colors: colors,
+            track: quiet,
+            t: t,
+          ),
+        ),
+      ),
+      HeroTrackDots(:final dots) => SizedBox(
+        key: const ValueKey('hero-track-dots'),
+        height: 20,
+        child: CustomPaint(
+          painter: TrackDotsPainter(
+            dots: dots,
+            track: quiet,
+            ring: SupremeTheme.maybeOf(context)?.accentSoft ?? Ledger.hero,
+            t: t,
+          ),
+        ),
+      ),
+    };
+  }
 }
 
 /// A title that wraps between words and shrinks until its longest word fits:

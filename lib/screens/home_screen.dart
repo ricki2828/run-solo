@@ -9,6 +9,7 @@ import '../app/quest_sync.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/block_plan.dart';
+import '../state/boards.dart';
 import '../state/companion.dart';
 import '../state/history_store.dart';
 import '../state/history_weeks.dart' show groupByWeek;
@@ -28,7 +29,10 @@ import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../state/home_progress.dart';
 import '../theme/theme.dart';
+import '../theme/lanes.dart';
+import '../theme/zones.dart';
 import '../state/progress_snapshot.dart';
+import '../widgets/home_motion/last_run_card.dart';
 import '../widgets/home_b/home_b.dart';
 import '../widgets/pace_nudge_line.dart';
 import '../widgets/readiness_line.dart';
@@ -37,6 +41,7 @@ import '../widgets/section_card.dart';
 import 'companion_screen.dart';
 import 'progress_screen.dart';
 import 'cooper_suggest_card.dart';
+import 'home_last_run.dart';
 
 /// Home answers one thing: what to run next. The hero, the pack and the week;
 /// the figures live on Progress. The reusable pieces live in `widgets/home_b/home_b.dart`.
@@ -81,6 +86,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   PermissionSnapshot? _perms;
   HistoryStore? _history;
   BlockPlanController? _plans;
+
+  /// The last run's file, read once per run (its route and splits), and the
+  /// boards (its best), re-folded with every refresh.
+  String? _detailFor;
+  Future<RunDetail?>? _detail;
+  Future<Boards?>? _boards;
+
+  /// The last run card's story, kept while its inputs are the same: building
+  /// it walks the run's samples.
+  (Object?, Object?, Object?, Object?, Object?)? _storyKey;
+  LastRunStory? _story;
 
   /// The event row shows only once a course exists (A10.4, K1).
   static bool _hasEventCourse(LiveContextSource live) => live.hasEventCourse;
@@ -130,6 +146,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _refresh() {
     final services = AppServices.of(context);
     _runs = services.history.list();
+    // A failed fold only means no best on the last run card.
+    _boards = services.history.boards().then<Boards?>(
+      (b) => b,
+      onError: (_) => null,
+    );
     _loadEstimates();
     final runs = _runs!, scores = _scores;
     // Cached map cards of deleted runs go.
@@ -406,6 +427,60 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// The last run card; nothing before the first run.
+  Widget _lastRun(_HomeData data, AppSettings settings) {
+    final last = lastRunOf(data.runs);
+    if (last == null) return const SizedBox.shrink();
+    final services = AppServices.of(context);
+    if (_detailFor != last.id) {
+      _detailFor = last.id;
+      // A file that cannot be read only means no picture.
+      _detail = services.history
+          .load(last.id)
+          .then<RunDetail?>((d) => d, onError: (_) => null);
+    }
+    final theme = Theme.of(context);
+    final t = theme.extension<RunSoloTokens>()!;
+    // Zones from a made-up max heart rate are not the runner's.
+    final zones = services.maxHr.source == MaxHrSource.fallback
+        ? null
+        : services.hrZones;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.x12),
+      child: FutureBuilder<RunDetail?>(
+        future: _detail,
+        builder: (context, detail) => FutureBuilder<Boards?>(
+          future: _boards,
+          builder: (context, boards) {
+            final loading = detail.connectionState != ConnectionState.done;
+            final key = (
+              last,
+              detail.data,
+              boards.data,
+              (zones, settings.units, loading),
+              (t, data.runs.length),
+            );
+            if (_storyKey != key) {
+              _storyKey = key;
+              _story = buildLastRunStory(
+                run: last,
+                runs: data.runs,
+                detail: detail.data,
+                loading: loading,
+                boards: boards.data,
+                zones: zones,
+                units: settings.units,
+                t: t,
+                brightness: theme.brightness,
+              );
+            }
+            return LastRunCard(story: _story!, onTap: () => _openRun(last));
+          },
+        ),
+      ),
+    );
+  }
+
   void _openRun(RunSummary r) {
     Navigator.of(context).pushNamed(
       r.isFourByFour ? Routes.verdict : Routes.runDetail,
@@ -435,11 +510,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required String? reason,
     required String? target,
   }) {
-    RunSummary? last;
-    for (final r in data?.runs ?? const <RunSummary>[]) {
-      if (r.missing) continue;
-      if (last == null || r.start.isAfter(last.start)) last = r;
-    }
     final lanes = data == null || data.failed
         ? null
         : _lanePage(data.scores, settings.profileSex, age, better);
@@ -460,17 +530,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ?target,
         ],
       ),
-      if (last case final run?)
-        HeroPage(
-          id: 'last',
-          kicker: 'LAST RUN · ${Fmt.dayDate(run.localStart).toUpperCase()}',
-          // A run with no distance (some treadmill runs) leads with time.
-          title: run.distanceM > 0
-              ? Fmt.distance(run.distanceM, settings.units)
-              : Fmt.clock(run.durationMs),
-          lines: [if (run.distanceM > 0) Fmt.clock(run.durationMs)],
-          onTap: () => _openRun(run),
-        ),
+      // The last run has its own card under the hero (_lastRun).
     ];
     final race = times.isEmpty
         ? null
@@ -478,6 +538,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             id: 'race',
             kicker: 'RACE ESTIMATE',
             title: '${times.first.label} ${times.first.time}',
+            rises: true,
             lines: [
               for (final r in times.skip(1).take(2)) '${r.label} ${r.time}',
               ...?estimates?.sourceLines.take(1),
@@ -490,7 +551,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       lead: lead,
       insights: [
         // The warning card already says it, and louder.
-        if (ready && !warned) _weekPage(load, settings.units),
+        if (ready && !warned) _weekPage(load, settings.units, data.runs),
         _trendPage(trendLine),
         if (ready) _zonePage(data),
       ],
@@ -517,16 +578,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Distance in the last 7 days against the usual week: the load check's own
   /// figures, so it needs the same history.
-  HeroPage? _weekPage(engine.LoadCheck? load, Units units) {
+  HeroPage? _weekPage(
+    engine.LoadCheck? load,
+    Units units,
+    List<RunSummary> runs,
+  ) {
     final km = load?.acuteKm;
     final ratio = load?.distanceRatio;
     if (km == null || ratio == null || km <= 0) return null;
+    final (days, letters) = lastSevenDays(runs, _now);
     return HeroPage(
       id: 'week',
       kicker: 'LAST 7 DAYS',
       title: Fmt.distance1(km * 1000, units),
       lines: [_vsUsual(ratio)],
       onTap: widget.onShowHistory,
+      motion: HeroDayBars(values: days, letters: letters),
     );
   }
 
@@ -562,10 +629,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (services.maxHr.source == MaxHrSource.fallback) return null;
     final days = WeekStrip.daysOf(data.runs, services.hrZones, _now);
     var zone2 = 0.0, all = 0.0;
+    final byZone = List<double>.filled(5, 0);
     for (final day in days) {
       zone2 += day[2];
       for (var z = 1; z <= 5; z++) {
         all += day[z];
+        byZone[z - 1] += day[z];
       }
     }
     // "0 min" is no insight: the slot goes to a page that says something.
@@ -577,6 +646,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
+      motion: HeroZoneSweep(
+        seconds: byZone,
+        colors: [
+          for (var z = 1; z <= 5; z++)
+            HrZones.distribution(z, Theme.of(context).brightness),
+        ],
+      ),
     );
   }
 
@@ -612,6 +688,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (ranked.isEmpty) return null;
     ranked.sort((a, b) => b.$2.compareTo(a.$2));
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final best = ranked.first;
     final worst = ranked.last;
     return HeroPage(
@@ -630,6 +707,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}',
       ],
       onTap: _openProgress,
+      motion: HeroTrackDots([for (final (l, p) in ranked) (p, t.laneFill(l))]),
     );
   }
 
@@ -820,6 +898,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                   ),
                             ),
+                            // The last run, on the first screen: what was
+                            // just done, under what to do next.
+                            if (data != null) _lastRun(data, settings),
                             // The daily check-in (about yesterday) and the week
                             // strip sit above the coach's card; nothing at all
                             // unless the overlay is on (opt-in, owner-only).

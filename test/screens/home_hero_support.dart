@@ -17,6 +17,8 @@ AppServices heroServices({
   bool lockedLane = false,
   List<engine.RunFile> files = const [],
   Duration age = const Duration(days: 1),
+  bool intervalSummary = true,
+  RunStore? history,
 }) {
   final derived = engine.RunBestEfforts(
     efforts: {
@@ -52,20 +54,22 @@ AppServices heroServices({
       );
   return fakeServices(
     files: files,
+    history: history,
     runs: [
-      RunSummary(
-        id: 'interval',
-        mode: RecordMode.intervals,
-        start: testNow,
-        durationMs: 2400000,
-        distanceM: 6000,
-        laps: 4,
-        row: const IndexRow(
-          lapCount: 4,
-          eligibleAsPrior: true,
-          workPaceSecPerKm: 262,
+      if (intervalSummary)
+        RunSummary(
+          id: 'interval',
+          mode: RecordMode.intervals,
+          start: testNow,
+          durationMs: 2400000,
+          distanceM: 6000,
+          laps: 4,
+          row: const IndexRow(
+            lapCount: 4,
+            eligibleAsPrior: true,
+            workPaceSecPerKm: 262,
+          ),
         ),
-      ),
     ],
     live: LiveContextSource.prepared([
       candidate('interval', engine.RunMode.intervals),

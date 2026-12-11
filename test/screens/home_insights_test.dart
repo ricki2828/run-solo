@@ -73,11 +73,11 @@ void main() {
     });
   });
 
-  testWidgets('three insights: next, last and the three', (tester) async {
+  // The last run is its own card under the hero, not a page of it.
+  testWidgets('three insights: next and the three', (tester) async {
     await pumpHome(tester, insightServices());
     expect(await kickers(tester), [
       'NEXT SESSION',
-      'LAST RUN',
       'LAST 7 DAYS',
       'VO2 TREND',
       'THIS WEEK',
@@ -86,7 +86,6 @@ void main() {
 
   testWidgets('each insight says its figure', (tester) async {
     await pumpHome(tester, insightServices());
-    await swipeHero(tester);
     await swipeHero(tester);
     expect(find.text('22.5 km'), findsOneWidget);
     expect(find.text('11% more than your usual week.'), findsOneWidget);
@@ -119,7 +118,6 @@ void main() {
     await pumpHome(tester, insightServices(effortDaysAgo: 100));
     await swipeHero(tester);
     await swipeHero(tester);
-    await swipeHero(tester);
     expect(inHero('From your '), findsOneWidget);
     expect(inHero('weeks ago.'), findsOneWidget);
   });
@@ -129,8 +127,8 @@ void main() {
   ) async {
     await pumpHome(tester, insightServices(trend: false, zones: false));
     final shown = await kickers(tester);
-    expect(shown.take(3), ['NEXT SESSION', 'LAST RUN', 'LAST 7 DAYS']);
-    expect(shown.skip(3), ['YOUR STRONGEST LANE', 'RACE ESTIMATE']);
+    expect(shown.take(2), ['NEXT SESSION', 'LAST 7 DAYS']);
+    expect(shown.skip(2), ['YOUR STRONGEST LANE', 'RACE ESTIMATE']);
   });
 
   testWidgets('a short history has no 7-day page', (tester) async {
