@@ -166,7 +166,7 @@ void main() {
     final c = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('zone-background')),
     );
-    expect(c.duration, const Duration(milliseconds: 400));
+    expect(c.duration, const Duration(milliseconds: 600));
   });
 
   testWidgets(
