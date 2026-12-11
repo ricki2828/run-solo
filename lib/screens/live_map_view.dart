@@ -91,25 +91,53 @@ class EqualFigures extends StatelessWidget {
   ///
   /// [time] is the time on show: hours are only reserved for once it has
   /// them (Barlow's tabular digits are too wide to reserve them always).
+  /// With [pace] given (time and pace side by side), the row is then shared
+  /// by what each needs ([splitFor]) rather than halved, so the size holds
+  /// past one hour.
   static double sizeFor(
     double maxWidth,
     double cap, {
     required String time,
     bool stacked = false,
+    String? pace,
   }) {
     const ref = 100.0;
-    final base = RunSoloType.display44.copyWith(
-      fontSize: ref,
-      fontWeight: FontWeight.w700,
-    );
+    final base = _refStyle(ref);
     final half = (maxWidth - _gap) / 2;
+    final split = pace == null ? null : _splitWidths(time, pace, base);
     final fit = [
-      (stacked ? maxWidth : half) /
-          _width(time.length > 5 ? '8:88:88' : '88:88', base) *
-          ref,
+      if (split != null)
+        (maxWidth - _gap) / (split.$1 + split.$2) * ref
+      else
+        (stacked ? maxWidth : half) /
+            _width(time.length > 5 ? '8:88:88' : '88:88', base) *
+            ref,
       maxWidth / _width('88.88 mi', base) * ref,
     ].reduce((a, b) => a < b ? a : b);
     return fit.clamp(floor, cap).floorToDouble();
+  }
+
+  static TextStyle _refStyle(double size) => RunSoloType.display44.copyWith(
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// The widths time and pace reserve once the time has hours; null before.
+  static (double, double)? _splitWidths(
+    String time,
+    String pace,
+    TextStyle style,
+  ) => time.length > 5
+      ? (
+          _width('8:88:88', style),
+          _width(pace.length > 4 ? '88:88' : '8:88', style),
+        )
+      : null;
+
+  /// Flex of the time and pace columns: halves, until the time has hours.
+  static (int, int) splitFor(String time, String pace) {
+    final w = _splitWidths(time, pace, _refStyle(100));
+    return w == null ? (1, 1) : (w.$1.round(), w.$2.round());
   }
 
   /// The height these figures need at their own size in a column [width]

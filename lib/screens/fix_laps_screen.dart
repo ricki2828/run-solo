@@ -62,6 +62,10 @@ class _FixLapsScreenState extends State<FixLapsScreen> {
     final ledger = ledgerTheme(Theme.of(context));
     final action = await showModalBottomSheet<_LapAction>(
       context: context,
+      // As tall as its content (past the default 9/16); the sheet scrolls
+      // if even the screen is too short.
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Ledger.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
@@ -404,7 +408,7 @@ class _LapSheetState extends State<_LapSheet> {
       ),
     );
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           Space.screenGutter,
           Space.x24,
