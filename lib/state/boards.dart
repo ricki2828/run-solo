@@ -132,12 +132,29 @@ class Boards {
   late final Map<String, engine.Leaderboard> byActual =
       engine.Leaderboards.fold(_inputs.values, trueRanked: false);
 
-  /// The boards as the switch has them.
-  Map<String, engine.Leaderboard> ranked({required bool actual}) =>
-      actual ? byActual : byKey;
+  /// The boards as the switch has them. A board whose two figures print the
+  /// same stays on its True Pace ranking.
+  Map<String, engine.Leaderboard> ranked({
+    required bool actual,
+    required Units units,
+  }) => !actual
+      ? byKey
+      : {
+          for (final e in byKey.entries)
+            e.key: e.value.hasTwinsIn(_engineUnits(units))
+                ? byActual[e.key]!
+                : e.value,
+        };
+
+  static engine.Units _engineUnits(Units units) =>
+      units == Units.mi ? engine.Units.mi : engine.Units.km;
+
+  /// [key]'s board offers the switch, printed in [units].
+  bool offers(String key, Units units) =>
+      byKey[key]?.hasTwinsIn(_engineUnits(units)) ?? false;
 
   /// Switching changes a value on some board.
-  bool get hasTwins => byKey.values.any((b) => b.hasTwins);
+  bool hasTwins(Units units) => byKey.keys.any((k) => offers(k, units));
 
   /// A11.6 "PB seen", per figure: on Actual the best can be another run. A
   /// best seen on True Pace counts as seen on Actual too.

@@ -254,7 +254,10 @@ class CourseBoard {
 
   /// Switching between True Pace and actual changes some time here.
   bool get hasTwins => ranked.any(
-    (e) => e.trueSeconds != null && e.trueSeconds != e.finishSeconds,
+    // The course screen prints whole seconds, rounded.
+    (e) =>
+        e.trueSeconds != null &&
+        e.trueSeconds!.round() != e.finishSeconds.round(),
   );
 
   /// 1-based rank of [runId], or null when it is not on the board.

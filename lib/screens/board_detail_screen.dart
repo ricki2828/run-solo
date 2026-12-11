@@ -169,10 +169,13 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
                 ),
               );
             }
-            final offered =
-                data.boards.byKey[widget.boardKey]?.hasTwins ?? false;
+            final units = services.settings.settings.units;
+            final offered = data.boards.offers(widget.boardKey, units);
             _actual = offered && services.settings.settings.boardsActual;
-            final board = data.boards.ranked(actual: _actual)[widget.boardKey];
+            final board = data.boards.ranked(
+              actual: _actual,
+              units: units,
+            )[widget.boardKey];
             if (board == null || board.pb == null) {
               return Center(
                 child: Text(
@@ -181,7 +184,6 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
                 ),
               );
             }
-            final units = services.settings.settings.units;
             final labels = CourseLabels(data.runs, services.courseNames);
             final view = _BoardView.of(
               widget.boardKey,

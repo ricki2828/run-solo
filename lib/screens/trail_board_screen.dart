@@ -165,7 +165,7 @@ class _Body extends StatelessWidget {
         const SizedBox(height: Space.x4),
         Text(
           'Compared on pace over ${Fmt.distance1(group.refDistanceM, units)}, '
-          '${actual ? 'actual time, heat left in' : 'heat taken out'}.',
+          '${actual ? 'heat left in' : 'heat taken out'}.',
           key: const ValueKey('trail-board-basis'),
           style: RunSoloType.body15.copyWith(color: t.inkSecondary),
         ),

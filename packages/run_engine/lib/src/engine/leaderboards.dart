@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../model/run_file.dart';
 import '../model/session_spec.dart';
 import '../run_mode.dart';
 import 'best_efforts.dart';
@@ -228,7 +229,10 @@ class Leaderboard {
 
   /// Switching between True Pace and actual changes some value here.
   /// The Cooper board has one figure: the heat-adjusted one.
-  bool get hasTwins =>
+  bool get hasTwins => hasTwinsIn(Units.km);
+
+  /// [hasTwins] as printed in [units]: a difference that rounds away is none.
+  bool hasTwinsIn(Units units) =>
       kind != BoardKind.cooper &&
       ranked.any((r) => r.adjMetric != null && r.adjMetric != r.metric);
 

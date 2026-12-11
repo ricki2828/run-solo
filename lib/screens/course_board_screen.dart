@@ -456,7 +456,7 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
                   ),
                 const SizedBox(height: Space.x24),
                 _Eyebrow('ALL'),
-                _BoardHeader(actual: actual),
+                const _BoardHeader(),
                 for (final (i, e) in board.ranked.indexed)
                   _BoardRow(
                     rank: i + 1,
@@ -553,10 +553,7 @@ class _OfficialTag extends StatelessWidget {
 }
 
 class _BoardHeader extends StatelessWidget {
-  const _BoardHeader({required this.actual});
-
-  /// The board ranks on the TIME column, not TRUE PACE.
-  final bool actual;
+  const _BoardHeader();
 
   @override
   Widget build(BuildContext context) {
@@ -573,7 +570,7 @@ class _BoardHeader extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(width: 40, child: Text('#', style: s)),
-          Expanded(child: Text(actual ? 'ACTUAL' : 'TIME', style: s)),
+          Expanded(child: Text('TIME', style: s)),
           Expanded(child: Text('DATE', style: s)),
           Expanded(
             child: Text('TRUE PACE', style: s, textAlign: TextAlign.right),

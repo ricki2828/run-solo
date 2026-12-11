@@ -92,9 +92,10 @@ class _BoardsOverviewState extends State<BoardsOverview> {
         final units = services.settings.settings.units;
         // A11.2 + A11.4: NEW marks a fresh best the runner has not opened.
         final seen = services.settings.settings.pbSeen;
-        final canSwitch = boards.hasTwins || trails.any((g) => g.hasTwins);
+        final canSwitch =
+            boards.hasTwins(units) || trails.any((g) => g.hasTwins);
         final actual = services.settings.settings.boardsActual;
-        final shown = boards.ranked(actual: actual);
+        final shown = boards.ranked(actual: actual, units: units);
         bool unseen(_CardData c) {
           final pb = c.board.pb;
           return pb != null &&
@@ -105,7 +106,8 @@ class _BoardsOverviewState extends State<BoardsOverview> {
         final labels = CourseLabels(data.runs, services.courseNames);
         String titleOf(String key) => _titleOf(boards, labels, key);
         final sections = _sections(shown, titleOf);
-        final strip = _latestBest(shown, titleOf, now);
+        // A new best is a True Pace one, whatever the switch shows.
+        final strip = _latestBest(boards.byKey, titleOf, now);
         return ListView(
           key: const ValueKey('boards-overview'),
           shrinkWrap: widget.embedded,
@@ -134,6 +136,8 @@ class _BoardsOverviewState extends State<BoardsOverview> {
               _LatestBestStrip(
                 spot: strip,
                 units: units,
+                // Say so where the cards below are on the clock.
+                labelTrue: actual && boards.offers(strip.card.key, units),
                 onTap: () => _openBoard(strip.card.key),
               ),
               const SizedBox(height: Space.x24),
@@ -324,10 +328,12 @@ class _LatestBestStrip extends StatelessWidget {
   const _LatestBestStrip({
     required this.spot,
     required this.units,
+    required this.labelTrue,
     required this.onTap,
   });
   final _SpotData spot;
   final Units units;
+  final bool labelTrue;
   final VoidCallback onTap;
 
   @override
@@ -351,7 +357,8 @@ class _LatestBestStrip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'NEW BEST · ${spot.card.title.toUpperCase()}',
+            'NEW BEST · ${spot.card.title.toUpperCase()}'
+            '${labelTrue ? ' · TRUE PACE' : ''}',
             style: RunSoloType.micro11.copyWith(color: t.accentArc),
           ),
           const SizedBox(height: Space.x4),
