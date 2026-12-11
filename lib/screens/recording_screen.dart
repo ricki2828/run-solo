@@ -20,6 +20,7 @@ import '../state/true_pace_smoother.dart';
 import '../state/voice_coach_plan.dart' show CoachTarget;
 import '../theme/caps_text.dart';
 import '../theme/grade_band.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
 import '../widgets/compare_card.dart';
@@ -2035,7 +2036,7 @@ class GradeFigure extends StatelessWidget {
             key: ValueKey('live-grade-chip-${band.name}'),
             decoration: BoxDecoration(
               color: band.fill,
-              borderRadius: BorderRadius.circular(Radii.chip),
+              borderRadius: BorderRadius.circular(SupremeShapes.rSm),
               border: Border.all(color: valueColor, width: 2),
             ),
             child: Padding(
@@ -2760,13 +2761,13 @@ class PageSwitchButton extends StatelessWidget {
       child: Material(
         color: t.bgRaised,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
+          borderRadius: BorderRadius.circular(SupremeShapes.rPill),
           side: BorderSide(color: t.inkPrimary, width: 2),
         ),
         child: InkWell(
           key: buttonKey,
           customBorder: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
           ),
           onTap: onTap,
           child: SizedBox(
@@ -3252,7 +3253,7 @@ class _Banner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.chip),
+        borderRadius: BorderRadius.circular(SupremeShapes.rSm),
         border: Border(left: BorderSide(color: color, width: 4)),
       ),
       child: Text(
@@ -3276,12 +3277,12 @@ class _PauseButton extends StatelessWidget {
       label: paused ? 'Resume' : 'Pause',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: Container(
           height: 56,
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             border: Border.all(color: t.lineHair),
           ),
           child: Row(
@@ -3346,12 +3347,12 @@ class _StopButton extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('stop'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: Container(
           height: 56,
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             border: Border.all(color: t.lineHair),
           ),
           child: Row(
@@ -3443,6 +3444,9 @@ class _FinishScreen extends StatelessWidget {
               FilledButton(
                 key: const ValueKey('finish-save'),
                 style: FilledButton.styleFrom(
+                  backgroundColor: SupremePalette.run,
+                  foregroundColor: SupremePalette.bgCard,
+                  shape: const StadiumBorder(),
                   minimumSize: const Size.fromHeight(96),
                   textStyle: RunSoloType.display44,
                 ),
@@ -3454,9 +3458,7 @@ class _FinishScreen extends StatelessWidget {
                 key: const ValueKey('finish-resume'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(64),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Radii.button),
-                  ),
+                  shape: const StadiumBorder(),
                   textStyle: RunSoloType.title28,
                 ),
                 onPressed: onResume,
@@ -3718,6 +3720,7 @@ class _PausedPanel extends StatelessWidget {
                 FilledButton(
                   key: const ValueKey('resume'),
                   style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
                     minimumSize: Size.fromHeight(compact ? 80 : 96),
                     textStyle: RunSoloType.display44,
                   ),
@@ -3746,7 +3749,10 @@ class _RecoveryRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(2);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(24));
+    final rrect = RRect.fromRectAndRadius(
+      rect,
+      const Radius.circular(SupremeShapes.rLg),
+    );
     canvas.drawRRect(
       rrect,
       Paint()
@@ -3793,7 +3799,7 @@ class _WaitingForGps extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: t.bgRaised,
-          borderRadius: BorderRadius.circular(Radii.lap),
+          borderRadius: BorderRadius.circular(SupremeShapes.rLg),
           border: Border.all(color: t.semWarn, width: 2),
         ),
         child: Column(
@@ -4138,7 +4144,7 @@ class GoalDoneBlock extends StatelessWidget {
             vertical: Space.x8,
           ),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(SupremeShapes.rMd),
             border: Border.all(color: muted),
           ),
           child: Column(
@@ -4210,7 +4216,7 @@ class MuteTipsButton extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('mute-tips'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: ExcludeSemantics(
           // Icon only, 56 dp like Pause and Hold to stop beside it.
           child: Container(
@@ -4218,7 +4224,7 @@ class MuteTipsButton extends StatelessWidget {
             height: 56,
             decoration: BoxDecoration(
               color: t.bgRaised,
-              borderRadius: BorderRadius.circular(Radii.button),
+              borderRadius: BorderRadius.circular(SupremeShapes.rPill),
               border: Border.all(color: t.lineHair),
             ),
             child: Icon(Icons.volume_off, size: 22, color: t.inkPrimary),
@@ -4627,7 +4633,7 @@ class _RepDoneBlock extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: primary,
-                      borderRadius: BorderRadius.circular(Radii.card),
+                      borderRadius: BorderRadius.circular(SupremeShapes.rMd),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,

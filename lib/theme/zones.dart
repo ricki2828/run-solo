@@ -6,23 +6,23 @@ import 'tokens.dart';
 /// Instrument palette, 7-Oct-2026). Zones are shares of the resolved max HR:
 /// Z1 < 60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 ≥ 90; zone 0 = no strap / no
 /// signal (the flood takes the run type's colour, see [RunFlood]). The fills
-/// are clean and flat. Z1, Z2 and Z5 are deep (blue, green, red) and carry
-/// Bone foreground at 7:1 or better (Z1 8.8, Z2 7.1, Z5 8.8). Z3 and Z4 are
-/// bright true yellow and orange (Ricki, 11-Oct, D1) and carry INK (near-
-/// black) foreground instead, 12.9 and 7.6:1. Colour is reinforcement only:
-/// the label, the gauge and the right-edge ladder stay.
+/// are clean and flat. Z1 (deep blue) and Z5 (red) carry white; Z2, Z3 and
+/// Z4 (cobalt, gold, orange) carry INK (near-black). Every pair is 4.5:1 or
+/// better. Colour is reinforcement only: the label, the gauge and the
+/// right-edge ladder stay.
 abstract final class HrZones {
   static const int count = 5;
 
-  /// Z2 is darkened from the brief's #17603A to reach 7.1:1 Bone. Z3 and Z4
-  /// are bright (they were the muddy #624806 and #863210) and take ink.
+  /// The design system's live washes. Z2 is the lighter cobalt of its live
+  /// screen (ink at 7.9:1; the swatch #2E6BE6 would only give 4.1:1). Z1
+  /// keeps the deep blue so it never reads as Z2 at a glance.
   static const List<Color> backgrounds = [
     NightSession.bgBase, // 0: no HR
-    Color(0xFF2F6DB5), // 1: blue, white foreground
-    Color(0xFF2E9E5B), // 2: green, ink foreground
-    Color(0xFFBE8500), // 3: deep gold, ink foreground
-    Color(0xFFE86A1C), // 4: orange, ink foreground
-    Color(0xFFD6283B), // 5: red, white foreground
+    Color(0xFF2F6DB5), // 1: deep blue, white foreground
+    Color(0xFF64A6FF), // 2: light cobalt, ink foreground
+    Color(0xFFC98A16), // 3: gold, ink foreground
+    Color(0xFFE86320), // 4: orange, ink foreground
+    Color(0xFFD43838), // 5: red, white foreground
   ];
 
   static const List<String> words = [

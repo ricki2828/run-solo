@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform/gateway.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
 
@@ -258,12 +259,12 @@ class _PromptButton extends StatelessWidget {
       child: Material(
         color: filled ? fill : Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: BorderRadius.circular(SupremeShapes.rLg),
           side: BorderSide(color: filled ? fill : bone, width: 3),
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: BorderRadius.circular(SupremeShapes.rLg),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
