@@ -127,6 +127,46 @@ class Boards {
 
   bool get isEmpty => byKey.isEmpty;
 
+  /// The same boards ranked on the clock. Only the board screens read it
+  /// (their switch); chips, PBs and Home stay on [byKey].
+  late final Map<String, engine.Leaderboard> byActual =
+      engine.Leaderboards.fold(_inputs.values, trueRanked: false);
+
+  /// The boards as the switch has them. A board whose two figures print the
+  /// same stays on its True Pace ranking.
+  Map<String, engine.Leaderboard> ranked({
+    required bool actual,
+    required Units units,
+  }) => !actual
+      ? byKey
+      : {
+          for (final e in byKey.entries)
+            e.key: e.value.hasTwinsIn(_engineUnits(units))
+                ? byActual[e.key]!
+                : e.value,
+        };
+
+  static engine.Units _engineUnits(Units units) =>
+      units == Units.mi ? engine.Units.mi : engine.Units.km;
+
+  /// [key]'s board offers the switch, printed in [units].
+  bool offers(String key, Units units) =>
+      byKey[key]?.hasTwinsIn(_engineUnits(units)) ?? false;
+
+  /// Switching changes a value on some board.
+  bool hasTwins(Units units) => byKey.keys.any((k) => offers(k, units));
+
+  /// A11.6 "PB seen", per figure: on Actual the best can be another run. A
+  /// best seen on True Pace counts as seen on Actual too.
+  static bool pbIsSeen(
+    Map<String, String> seen,
+    String key,
+    String runId, {
+    required bool actual,
+  }) => seen[key] == runId || (actual && seen[pbKey(key, true)] == runId);
+
+  static String pbKey(String key, bool actual) => actual ? '$key|actual' : key;
+
   /// The companion's `pb`: `half`, `10k` or `5k` (the longest that applies)
   /// with that best effort's own time in seconds (it can be a stretch inside
   /// a longer run). Only when all of these hold, so the coach and the result

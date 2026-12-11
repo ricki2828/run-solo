@@ -11,6 +11,7 @@ import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
+import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/recent_bars_chart.dart';
@@ -84,11 +85,29 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
   /// best, so the overview's NEW tag clears.
   void _markSeen(engine.BoardRun pb) {
     final settings = AppServices.of(context).settings;
-    if (settings.settings.pbSeen[widget.boardKey] == pb.runId) return;
-    settings.update(
-      (s) => s.copyWith(pbSeen: {...s.pbSeen, widget.boardKey: pb.runId}),
-    );
+    final actual = _actual;
+    if (Boards.pbIsSeen(
+      settings.settings.pbSeen,
+      widget.boardKey,
+      pb.runId,
+      actual: actual,
+    )) {
+      return;
+    }
+    final key = Boards.pbKey(widget.boardKey, actual);
+    settings.update((s) => s.copyWith(pbSeen: {...s.pbSeen, key: pb.runId}));
   }
+
+  /// The figure this board is showing: Actual only where it differs.
+  bool _actual = false;
+
+  /// The switch: the other figure, with no replay and no stale selection.
+  void _switched() => setState(() {
+    _pbMoment = false;
+    _selected = null;
+    _pb.stop();
+    _pb.value = 1;
+  });
 
   /// Decides, once per opening, whether this visit replays the PB
   /// (A11.4). Runs inside the first build so the hero never flashes the
@@ -100,10 +119,18 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
     final pb = board.pb;
     if (pb == null) return;
     final settings = AppServices.of(context).settings.settings;
-    if (settings.pbSeen[widget.boardKey] == pb.runId) return;
+    if (Boards.pbIsSeen(
+      settings.pbSeen,
+      widget.boardKey,
+      pb.runId,
+      actual: _actual,
+    )) {
+      return;
+    }
     final reduced =
         settings.reducedMotion || MediaQuery.disableAnimationsOf(context);
-    if (board.length < 2 || reduced) {
+    // The replay is the True Pace best only.
+    if (board.length < 2 || reduced || _actual) {
       // No replay: the end state shows straight away (A11.4).
       _pb.value = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) => _markSeen(pb));
@@ -111,7 +138,9 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
     }
     _pbMoment = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _pb.forward().whenComplete(() => _markSeen(pb));
+      if (mounted && _pbMoment) {
+        _pb.forward().whenComplete(() => _markSeen(pb));
+      }
     });
   }
 
@@ -140,7 +169,13 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
                 ),
               );
             }
-            final board = data.boards.byKey[widget.boardKey];
+            final units = services.settings.settings.units;
+            final offered = data.boards.offers(widget.boardKey, units);
+            _actual = offered && services.settings.settings.boardsActual;
+            final board = data.boards.ranked(
+              actual: _actual,
+              units: units,
+            )[widget.boardKey];
             if (board == null || board.pb == null) {
               return Center(
                 child: Text(
@@ -149,7 +184,6 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
                 ),
               );
             }
-            final units = services.settings.settings.units;
             final labels = CourseLabels(data.runs, services.courseNames);
             final view = _BoardView.of(
               widget.boardKey,
@@ -159,8 +193,17 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
               units,
             );
             _checkPbMoment(board);
+            // Switched to a best this runner has not opened: it is seen now.
+            if (!_pbMoment && _seenChecked) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !_pb.isAnimating) _markSeen(board.pb!);
+              });
+            }
             return _DetailBody(
               view: view,
+              paceSwitch: offered
+                  ? BoardPaceSwitch(onChanged: _switched)
+                  : null,
               boards: data.boards,
               units: units,
               now: services.now(),
@@ -297,6 +340,7 @@ class _BoardView {
 class _DetailBody extends StatelessWidget {
   const _DetailBody({
     required this.view,
+    required this.paceSwitch,
     required this.boards,
     required this.units,
     required this.now,
@@ -307,6 +351,7 @@ class _DetailBody extends StatelessWidget {
   });
 
   final _BoardView view;
+  final Widget? paceSwitch;
   final Boards boards;
   final Units units;
   final DateTime now;
@@ -344,6 +389,16 @@ class _DetailBody extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: Space.x32),
       children: [
         _LanesHeader(title: view.title, count: n, noun: view.noun),
+        if (paceSwitch != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.screenGutter,
+              Space.x12,
+              Space.screenGutter,
+              0,
+            ),
+            child: paceSwitch,
+          ),
         _Hero(
           view: view,
           boards: boards,
@@ -384,7 +439,7 @@ class _DetailBody extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                 horizontal: Space.screenGutter,
               ),
-              child: const _Legend(),
+              child: _Legend(actual: !board.trueRanked),
             ),
           ],
         ],
@@ -526,7 +581,7 @@ class _Hero extends StatelessWidget {
         ? 'Your first ${view.title} on the board · ${Fmt.dayDate(pbRun.date)}'
         : board.kind == engine.BoardKind.cooper
         ? 'Your best estimate · ${Fmt.dayDate(pbRun.date)}'
-        : 'Your best true ${view.board.kind == engine.BoardKind.interval
+        : 'Your best ${board.trueRanked ? 'true' : 'actual'} ${view.board.kind == engine.BoardKind.interval
               ? 'pace'
               : view.board.kind == engine.BoardKind.distanceInTime
               ? 'distance'
@@ -797,6 +852,10 @@ class _BoardChart extends StatelessWidget {
   static bool hasTwin(engine.BoardRun e) =>
       e.adjMetric != null && e.adjMetric != e.metric;
 
+  /// The figure the board is not ranking by; only read where [hasTwin].
+  double _other(engine.BoardRun e) =>
+      view.board.trueRanked ? e.metric : e.adjMetric!;
+
   /// Two runs level on the best: neither is the PB.
   static bool _tiedBest(engine.Leaderboard b) =>
       b.ranked.length > 1 &&
@@ -824,12 +883,12 @@ class _BoardChart extends StatelessWidget {
       },
       points: [
         for (final e in shown)
-          // The bar is the true value the board ranks; the tick is the
-          // actual one, only where hills or heat moved it.
+          // The bar is the value the board ranks; the tick is the other
+          // one, only where hills or heat moved it.
           BarPoint(
             date: e.date,
             value: board.rankValue(e),
-            twin: hasTwin(e) ? e.metric : null,
+            twin: hasTwin(e) ? _other(e) : null,
           ),
       ],
       lowerIsBetter: view.lower,
@@ -865,11 +924,12 @@ class _BoardChart extends StatelessWidget {
         final gap = e.runId == pbRun.runId && e.metric == pbRun.metric
             ? 'your best'
             : '${view.gap(board.rankValue(e), units).replaceFirst('+', '')} off your best';
-        final actual = e.adjMetric == null || e.adjMetric == e.metric
+        final other = !hasTwin(e)
             ? ''
-            : ' (actual ${view.fmt(e.metric, units)})';
+            : ' (${board.trueRanked ? 'actual' : 'true pace'} '
+                  '${view.fmt(_other(e), units)})';
         return '${Fmt.dayDate(e.date)} · '
-            '${view.fmt(board.rankValue(e), units)}$actual · $gap';
+            '${view.fmt(board.rankValue(e), units)}$other · $gap';
       },
       moment: pbMoment && board.length >= 2 ? animation : null,
       previousBest: pbMoment && board.length >= 2
@@ -879,10 +939,13 @@ class _BoardChart extends StatelessWidget {
   }
 }
 
-/// The chart's one key: the tick for the actual value (the bars are true
-/// pace). The PB and the best line are labelled on the chart itself.
+/// The chart's one key: the tick for the figure the bars are not. The PB and
+/// the best line are labelled on the chart itself.
 class _Legend extends StatelessWidget {
-  const _Legend();
+  const _Legend({required this.actual});
+
+  /// The bars are actual, so the tick is true pace.
+  final bool actual;
 
   @override
   Widget build(BuildContext context) {
@@ -899,7 +962,7 @@ class _Legend extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            'actual',
+            actual ? 'true pace' : 'actual',
             style: RunSoloType.label13.copyWith(color: t.inkSecondary),
           ),
         ],
@@ -930,6 +993,7 @@ class _AllTable extends StatelessWidget {
     final board = view.board;
     final valueHeader = switch (board.kind) {
       engine.BoardKind.cooper => 'VO2 est.',
+      _ when !board.trueRanked => 'ACTUAL',
       engine.BoardKind.distanceInTime =>
         units == Units.mi ? 'TRUE MI' : 'TRUE KM',
       engine.BoardKind.interval => 'TRUE PACE',
@@ -944,8 +1008,9 @@ class _AllTable extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(width: 22, child: Text('#', style: _head(t))),
-                SizedBox(width: 74, child: Text(valueHeader, style: _head(t))),
-                SizedBox(width: 60, child: Text('BEHIND', style: _head(t))),
+                // One line each at large text: shrink, never wrap or touch.
+                _headCell(74, valueHeader, t),
+                _headCell(60, 'BEHIND', t),
                 Expanded(child: Text('DATE', style: _head(t))),
                 InkWell(
                   key: const ValueKey('board-heat-info'),
@@ -955,7 +1020,17 @@ class _AllTable extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Text('ACTUAL', style: _head(t)),
+                        // At large text "ACTUAL" and its (i) outgrow the
+                        // column by a few points: the word gives way.
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              board.trueRanked ? 'ACTUAL' : 'TRUE',
+                              style: _head(t),
+                            ),
+                          ),
+                        ),
                         const SizedBox(width: Space.x4),
                         Icon(
                           Icons.info_outline,
@@ -975,6 +1050,16 @@ class _AllTable extends StatelessWidget {
       ),
     );
   }
+
+  Widget _headCell(double width, String text, RunSoloTokens t) => Container(
+    width: width,
+    padding: const EdgeInsets.only(right: Space.x4),
+    alignment: Alignment.centerLeft,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, style: _head(t)),
+    ),
+  );
 
   TextStyle _head(RunSoloTokens t) =>
       RunSoloType.micro11.copyWith(color: t.inkSecondary);
@@ -1061,7 +1146,11 @@ class _AllTable extends StatelessWidget {
           SizedBox(
             width: 70,
             child: Text(
-              view.fmt(r.metric, units),
+              view.board.trueRanked
+                  ? view.fmt(r.metric, units)
+                  : r.adjMetric == null
+                  ? '–'
+                  : view.fmt(r.adjMetric!, units),
               style: RunSoloType.label13.copyWith(
                 fontSize: 14,
                 color: t.inkSecondary,

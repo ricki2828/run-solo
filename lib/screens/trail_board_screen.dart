@@ -8,6 +8,7 @@ import '../state/history_store.dart';
 import '../state/trails.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/run_card.dart';
 import '../widgets/trail_override_controls.dart';
@@ -95,6 +96,10 @@ class _TrailBoardScreenState extends State<TrailBoardScreen> {
                 )
               : _Body(
                   group: group,
+                  actual:
+                      group.hasTwins &&
+                      AppServices.of(context).settings.settings.boardsActual,
+                  onSwitched: () => setState(() {}),
                   units: units,
                   onNotThisTrail: (r) => _notThisTrail(group, r),
                 ),
@@ -107,24 +112,27 @@ class _TrailBoardScreenState extends State<TrailBoardScreen> {
 class _Body extends StatelessWidget {
   const _Body({
     required this.group,
+    required this.actual,
+    required this.onSwitched,
     required this.units,
     required this.onNotThisTrail,
   });
   final engine.TrailGroup group;
+  final bool actual;
+  final VoidCallback onSwitched;
   final Units units;
   final void Function(engine.TrailRunFacts run) onNotThisTrail;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final best = group.best;
+    int ms(engine.TrailRunFacts r) => group.timeMs(r, actual: actual);
+    final best = group.bestBy(actual: actual);
     // Only a best nobody ties is Best; level runs are just on the board.
-    final uniqueBest =
-        group.runs.where((r) => group.normMs(r) == group.normMs(best)).length ==
-        1;
+    final uniqueBest = group.runs.where((r) => ms(r) == ms(best)).length == 1;
     final ranked = [...group.runs]
       ..sort((a, b) {
-        final c = group.normMs(a).compareTo(group.normMs(b));
+        final c = ms(a).compareTo(ms(b));
         return c != 0 ? c : a.start.compareTo(b.start);
       });
     final last = group.runs.last;
@@ -138,13 +146,14 @@ class _Body extends StatelessWidget {
         Space.x32,
       ),
       children: [
+        if (group.hasTwins) BoardPaceSwitch(onChanged: onSwitched),
         Text(
           'BEST ON THIS TRAIL',
           style: RunSoloType.micro11.copyWith(color: t.accentArc),
         ),
         const SizedBox(height: Space.x4),
         Text(
-          Fmt.clock(group.normMs(best)),
+          Fmt.clock(ms(best)),
           key: const ValueKey('trail-board-best'),
           style: RunSoloType.display44.copyWith(color: t.inkPrimary),
         ),
@@ -156,7 +165,7 @@ class _Body extends StatelessWidget {
         const SizedBox(height: Space.x4),
         Text(
           'Compared on pace over ${Fmt.distance1(group.refDistanceM, units)}, '
-          'heat taken out.',
+          '${actual ? 'heat left in' : 'heat taken out'}.',
           key: const ValueKey('trail-board-basis'),
           style: RunSoloType.body15.copyWith(color: t.inkSecondary),
         ),
@@ -165,6 +174,7 @@ class _Body extends StatelessWidget {
           group: group,
           chartKey: const ValueKey('trail-board-chart'),
           showValues: false,
+          actual: actual,
         ),
         const SizedBox(height: Space.x24),
         for (var i = 0; i < ranked.length; i++)
@@ -173,6 +183,7 @@ class _Body extends StatelessWidget {
             run: ranked[i],
             best: best,
             group: group,
+            actual: actual,
             units: units,
             uniqueBest: uniqueBest,
             onNotThisTrail: () => onNotThisTrail(ranked[i]),
@@ -193,6 +204,7 @@ class _RunRow extends StatelessWidget {
     required this.run,
     required this.best,
     required this.group,
+    required this.actual,
     required this.units,
     required this.uniqueBest,
     required this.onNotThisTrail,
@@ -202,6 +214,7 @@ class _RunRow extends StatelessWidget {
   final engine.TrailRunFacts run;
   final engine.TrailRunFacts best;
   final engine.TrailGroup group;
+  final bool actual;
   final Units units;
 
   /// Only a best nobody ties gets the cyan accent and the word Best.
@@ -212,8 +225,8 @@ class _RunRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final norm = group.normMs(run);
-    final off = norm - group.normMs(best);
+    final norm = group.timeMs(run, actual: actual);
+    final off = norm - group.timeMs(best, actual: actual);
     // A run of another length says so, since its time is worked out on pace.
     final ref = group.refDistanceM;
     final gapM = run.distanceM - ref;

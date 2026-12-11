@@ -208,7 +208,11 @@ class CourseBoardEntry {
     required this.finishSeconds,
     required this.official,
     this.trueSeconds,
+    this.byActual = false,
   });
+
+  /// The board's switch is on Actual.
+  final bool byActual;
   final RunSummary run;
 
   /// Official when entered and used, else the GPS finish.
@@ -220,7 +224,8 @@ class CourseBoardEntry {
   final double? trueSeconds;
 
   /// The time this entry ranks by: the true time, else the actual finish.
-  double get rankSeconds => trueSeconds ?? finishSeconds;
+  double get rankSeconds =>
+      byActual ? finishSeconds : trueSeconds ?? finishSeconds;
 }
 
 /// One course's board (plan §7 K1: best, last 5, trend, true column). A fold
@@ -247,6 +252,14 @@ class CourseBoard {
 
   CourseBoardEntry? get best => ranked.isEmpty ? null : ranked.first;
 
+  /// Switching between True Pace and actual changes some time here.
+  bool get hasTwins => ranked.any(
+    // The course screen prints whole seconds, rounded.
+    (e) =>
+        e.trueSeconds != null &&
+        e.trueSeconds!.round() != e.finishSeconds.round(),
+  );
+
   /// 1-based rank of [runId], or null when it is not on the board.
   int? rankOf(String runId) {
     final i = ranked.indexWhere((e) => e.run.id == runId);
@@ -257,6 +270,7 @@ class CourseBoard {
     List<RunSummary> runs,
     String courseId, {
     required DateTime now,
+    bool actual = false,
   }) {
     final entries = <CourseBoardEntry>[];
     for (final r in runs) {
@@ -274,6 +288,7 @@ class CourseBoard {
       entries.add(
         CourseBoardEntry(
           run: r,
+          byActual: actual,
           finishSeconds: finish,
           official:
               r.indexedOfficialTime ??

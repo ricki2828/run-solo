@@ -150,6 +150,7 @@ class AppSettings {
     this.sessionId = engine.SessionSpec.norwegian4x4Id,
     this.presetEdits = const {},
     this.pbSeen = const {},
+    this.boardsActual = false,
     this.autoSend = const {},
     this.autoSendSince = const {},
     this.pastRunsSent = const {},
@@ -391,6 +392,9 @@ class AppSettings {
   /// index field.
   final Map<String, String> pbSeen;
 
+  /// The boards' "True pace | Actual" switch is on Actual. Boards only.
+  final bool boardsActual;
+
   /// Settings → Send runs to: ids of the export targets switched on for
   /// automatic sending after each run. All off by default; a run is sent
   /// only to services the runner switched on (or by the Send button).
@@ -537,6 +541,7 @@ class AppSettings {
     String? sessionId,
     Map<String, PresetEdit>? presetEdits,
     Map<String, String>? pbSeen,
+    bool? boardsActual,
     Set<String>? autoSend,
     Map<String, DateTime>? autoSendSince,
     Map<String, PastRunsSent>? pastRunsSent,
@@ -597,6 +602,7 @@ class AppSettings {
     sessionId: sessionId ?? this.sessionId,
     presetEdits: presetEdits ?? this.presetEdits,
     pbSeen: pbSeen ?? this.pbSeen,
+    boardsActual: boardsActual ?? this.boardsActual,
     autoSend: autoSend ?? this.autoSend,
     autoSendSince: autoSendSince ?? this.autoSendSince,
     pastRunsSent: pastRunsSent ?? this.pastRunsSent,
@@ -653,6 +659,7 @@ class AppSettings {
       for (final e in presetEdits.entries) e.key: e.value.toJson(),
     },
     'pbSeen': pbSeen,
+    'boardsActual': boardsActual,
     if (autoSend.isNotEmpty) 'autoSend': autoSend.toList()..sort(),
     if (autoSendSince.isNotEmpty)
       'autoSendSince': {
@@ -805,6 +812,7 @@ class AppSettings {
       sessionId: pick('sessionId', d.sessionId),
       presetEdits: _edits(j['presetEdits']),
       pbSeen: _seen(j['pbSeen']),
+      boardsActual: pick('boardsActual', d.boardsActual),
       autoSend: j['autoSend'] is List
           ? {
               for (final v in j['autoSend'] as List)
