@@ -320,7 +320,7 @@ void main() {
       );
     });
 
-    test('Home estimates and Start targets ignore easy runs', () {
+    test('Home estimates ignore easy runs; Start races them as run', () {
       final easy = fiveK('easy', 3, 30 * 60, hr: 140);
       final h = HomeEstimates.of(
         [easy],
@@ -340,6 +340,8 @@ void main() {
         ).rows,
         isNotEmpty,
       );
+      // A Start target with no hard effort in the window races the fastest
+      // recent run as run (11-Dec), never an old reading.
       final parkrun = SessionSpec.parkrun('parkrun');
       expect(
         StartTarget.forSession(
@@ -348,8 +350,8 @@ void main() {
           now: now,
           names: EventNames.generic,
           hr: hr,
-        ),
-        isNull,
+        )?.liveTargetMs,
+        30 * 60 * 1000,
       );
     });
 

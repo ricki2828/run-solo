@@ -36,6 +36,7 @@ import 'start_target.dart';
 class FitnessHero {
   const FitnessHero._({
     required this.vo2,
+    required this.vdot,
     required this.asOf,
     required this.sourceLabel,
     required this.runId,
@@ -47,8 +48,15 @@ class FitnessHero {
   /// From [latest]: older than the window.
   final bool stale;
 
-  /// The headline estimate, ml/kg/min, one decimal when shown.
+  /// The headline estimate, ml/kg/min, one decimal when shown. A Cooper
+  /// test shows its own figure (Cooper's formula).
   final double vo2;
+
+  /// The same reading on the Daniels VDOT scale: what race times, training
+  /// paces and the effort gate read (11-Dec). Equal to [vo2] for a run; for
+  /// a Cooper test it is [cooperVdot], several points lower, since Cooper's
+  /// formula reads the same effort higher than the VDOT race tables do.
+  final double vdot;
 
   /// The date of the observation that set the headline.
   final DateTime asOf;
@@ -95,6 +103,7 @@ class FitnessHero {
     );
     return FitnessHero._(
       vo2: hero.vo2,
+      vdot: hero.vdot,
       asOf: hero.date,
       sourceLabel: hero.label,
       runId: hero.runId,
@@ -131,6 +140,7 @@ class FitnessHero {
     }
     return FitnessHero._(
       vo2: hero.vo2,
+      vdot: hero.vdot,
       asOf: hero.date,
       sourceLabel: hero.label,
       runId: hero.runId,
@@ -139,10 +149,10 @@ class FitnessHero {
     );
   }
 
-  /// Race-equivalent seconds over [metres] for this figure, or null when the
-  /// pace tables cannot place it.
+  /// Race-equivalent seconds over [metres] for this figure ([vdot], never a
+  /// Cooper figure), or null when the pace tables cannot place it.
   double? raceSeconds(double metres) {
-    final pace = BlockPaces.race(vo2, metres);
+    final pace = BlockPaces.race(vdot, metres);
     return pace == null ? null : pace * metres / 1000;
   }
 
@@ -156,6 +166,22 @@ class FitnessHero {
     return '$sourceLabel on ${asOf.day} ${months[asOf.month - 1]}'
         '${stale ? ', ${ageText(asOf, now)}' : ''}';
   }
+
+  /// "Cooper test on 27 Sep": [carriedFrom] without the age, which is what
+  /// the server keeps as a goal's source (letters, digits, spaces, dots).
+  String get carriedSource {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '$sourceLabel on ${asOf.day} ${months[asOf.month - 1]}';
+  }
+
+  /// A Cooper test VO2 (Cooper's 1968 formula, metres minus 504.9 over 44.73) on
+  /// the VDOT scale: the distance it stands for, run in 12 minutes, through
+  /// [vdot]. A heat-adjusted figure converts the same way.
+  static double cooperVdot(double cooperVo2) =>
+      vdot(cooperVo2 * 44.73 + 504.9, 12 * 60000);
 
   /// "10 weeks ago", "6 months ago": the age label on a [stale] reading.
   static String ageText(DateTime asOf, DateTime now) {
@@ -258,13 +284,15 @@ class FitnessHero {
     for (final c in runs) {
       final raw = c.input.cooperVo2;
       if (c.input.comparisonKey == ComparisonKey.cooper && raw != null) {
+        final prime = c.input.cooperVo2Adj ?? raw;
         out.add(
           _Obs(
             RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
-            c.input.cooperVo2Adj ?? raw,
+            prime,
             'Cooper test',
             c.input.runId,
             cooper: true,
+            vdot: cooperVdot(prime),
           ),
         );
       }
@@ -349,7 +377,8 @@ class _Obs implements EffortEvidence {
     this.avgHr,
     this.hrSpans = const [],
     this.input,
-  });
+    double? vdot,
+  }) : vdot = vdot ?? vo2;
   @override
   final DateTime date;
   final double vo2;
@@ -361,8 +390,14 @@ class _Obs implements EffortEvidence {
   final double? avgHr;
   @override
   final List<HrSpan> hrSpans;
+
+  /// [vo2] on the VDOT scale (differs only for a Cooper test).
+  final double vdot;
+
+  /// The gate compares on the VDOT scale, so a Cooper test does not set a
+  /// bar its own effort would not meet on a road run.
   @override
-  double get vdotValue => vo2;
+  double get vdotValue => vdot;
 
   /// The prediction input behind this reading (null for Cooper and Trail).
   final PredictionInput? input;
