@@ -494,7 +494,7 @@ class FollowRouteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final r = route;
-    if (r != null) return _picked(t, r);
+    if (r != null) return _picked(context, t, r);
     if (savedCount > 0) return _offer(context, t);
     return _quiet(t);
   }
@@ -590,12 +590,14 @@ class FollowRouteRow extends StatelessWidget {
     );
   }
 
-  Widget _picked(RunSoloTokens t, engine.SavedRoute r) {
+  Widget _picked(BuildContext context, RunSoloTokens t, engine.SavedRoute r) {
     return Container(
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        borderRadius: SupremeTheme.card(context, Radii.card),
+        border:
+            SupremeTheme.cardBorder(context) ??
+            (onLedger(t) ? null : Border.all(color: t.lineHair)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
