@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// "Left turn in 120 m" (miles users: "in 130 yd"), "Left turn now" under 15 m.
@@ -233,7 +234,7 @@ class RouteEndCard extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(Radii.chip),
+          borderRadius: BorderRadius.circular(SupremeShapes.rSm),
           border: Border.all(color: ink, width: 3),
         ),
         child: Row(
