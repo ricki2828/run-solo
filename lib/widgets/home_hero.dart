@@ -19,6 +19,7 @@ class HeroPage {
     required this.kicker,
     required this.title,
     this.lines = const [],
+    this.shortLines,
     this.onTap,
     this.counts = true,
     this.rises = false,
@@ -39,7 +40,19 @@ class HeroPage {
   final String kicker;
   final String title;
   final List<String> lines;
+
+  /// What a short phone ([HeroPage.isShort]) shows instead of [lines], so
+  /// the last run card under the hero still shows on the first screen; null
+  /// shows [lines] everywhere.
+  final List<String>? shortLines;
   final VoidCallback? onTap;
+
+  /// A phone this short or shorter (logical px) gets [shortLines]: a
+  /// 360x640 phone does, a 360x800 one does not.
+  static const double shortHeight = 700;
+
+  static bool isShort(BuildContext context) =>
+      MediaQuery.sizeOf(context).height <= shortHeight;
 }
 
 /// Capitals for a hero title, keeping units and the "x" of "4x4" lower case:
@@ -233,8 +246,17 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
       key: _stack,
       index: index,
       children: [
+        // Keyed by page: when an insight lands and the pages shift, each
+        // page keeps its own played-once state.
         for (final p in pages)
-          _PageBody(p, shown: p == page && p.counts, visible: p == page),
+          KeyedSubtree(
+            key: ValueKey('hero-page-${p.id}'),
+            child: _PageBody(
+              p,
+              shown: p == page && p.counts,
+              visible: p == page,
+            ),
+          ),
       ],
     );
     if (!_still && _stepped) {
@@ -348,7 +370,10 @@ class _PageBody extends StatelessWidget {
         )
       else
         _FittedTitle(heroCase(page.title), play: shown),
-      for (final line in page.lines) ...[
+      for (final line
+          in HeroPage.isShort(context)
+              ? page.shortLines ?? page.lines
+              : page.lines) ...[
         const SizedBox(height: Space.x8),
         Text(
           line,

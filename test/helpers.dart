@@ -294,8 +294,12 @@ String? heroTitle(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const ValueKey('hero-title'))).data;
 
 /// Settle without `pumpAndSettle` (the record screen keeps a periodic timer).
-/// Lets Home's last run card play to its rest frame (1.6 s; inside the
-/// hero's 3 s turn), so a golden shows the card and not its first frame.
+/// Lets Home's last run card play to its rest frame, so a golden shows the
+/// card and not its first frame. 1.8 s covers the card's 1.6 s and the
+/// picture's 1.4 s, both counted from Home's first frames (the picture's
+/// read is in-memory and lands within them). Call it straight after those
+/// frames: the hero turns 3 s after its own first frame, so 1.8 s more is
+/// still inside that turn only when nothing else has waited before.
 Future<void> restHome(WidgetTester tester) =>
     tester.pump(const Duration(milliseconds: 1800));
 

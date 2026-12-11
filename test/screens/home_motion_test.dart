@@ -5,10 +5,12 @@ import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/home_last_run.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/state/history_store.dart';
-import 'package:run_solo/theme/zones.dart';
+import 'package:run_solo/widgets/chrome.dart' show BottomNav;
+import 'package:run_solo/widgets/home_motion/last_run_card.dart';
 import 'package:run_solo/widgets/home_motion/motion_kit.dart';
 
 import '../helpers.dart';
+import '../run_fixtures.dart';
 import 'home_hero_support.dart';
 import 'home_motion_support.dart';
 
@@ -79,43 +81,52 @@ void main() {
       expect(bestOf(boards, files.first.id, units: Units.km), isNull);
     });
 
-    test('the route keeps its zones, and is one colour without them', () {
+    test('the route keeps its zones, and has none without them', () {
       final file = zonedLoop();
       final zones = engine.HrZones.percentMax(176);
-      Color zoneColor(int z) => HrZones.distribution(z, Brightness.light);
-      const plain = Color(0xFF123456);
-      final zoned = routeOf(
-        file,
-        zones: zones,
-        zoneColor: zoneColor,
-        plain: plain,
-      )!;
+      final zoned = routeOf(file, zones: zones)!;
       expect(zoned.byZone, isTrue);
-      expect(zoned.route.points.length, lessThanOrEqualTo(maxRoutePoints + 1));
-      final used = zoned.route.colors.toSet();
+      expect(zoned.points.length, lessThanOrEqualTo(maxRoutePoints + 1));
+      expect(zoned.zones.length, zoned.points.length - 1);
+      final used = zoned.zones.toSet();
       expect(used.length, greaterThanOrEqualTo(2), reason: 'easy, hard, easy');
-      expect(
-        used,
-        everyElement(isIn([for (var z = 1; z <= 5; z++) zoneColor(z)])),
-      );
-      final flat = routeOf(
-        file,
-        zones: null,
-        zoneColor: zoneColor,
-        plain: plain,
-      )!;
+      expect(used, everyElement(inInclusiveRange(1, 5)));
+      final flat = routeOf(file, zones: null)!;
       expect(flat.byZone, isFalse);
-      expect(flat.route.colors.toSet(), {plain});
+      expect(flat.zones.toSet(), {0});
       // No fixes: no route.
+      expect(routeOf(beltNoDistance(), zones: zones), isNull);
+    });
+
+    test('the picture comes back from the store as plain numbers', () async {
+      final store = MemoryRunStore(files: [zonedLoop()], now: now);
+      final zones = engine.HrZones.percentMax(176);
+      final shape = await store.readRun(
+        runId(900),
+        (run, a) => shapeOf(run, a, intervals: false, zones: zones),
+      );
+      expect(shape, isA<RouteVisual>());
+      expect(await store.readRun('gone', (run, a) => 1), isNull);
+      // A throwing worker is a null, not a crash.
       expect(
-        routeOf(
-          beltNoDistance(),
-          zones: zones,
-          zoneColor: zoneColor,
-          plain: plain,
-        ),
+        await store.readRun<int>(runId(900), (run, a) => throw StateError('x')),
         isNull,
       );
+    });
+
+    test('the picture place is decided from the index row', () {
+      RunSummary row(RecordMode mode, double m) => RunSummary(
+        id: 'r',
+        mode: mode,
+        start: testNow,
+        durationMs: 1800000,
+        distanceM: m,
+        laps: 0,
+      );
+      expect(pictureSlotOf(row(RecordMode.free, 5000)), isTrue);
+      expect(pictureSlotOf(row(RecordMode.treadmill, 0)), isFalse);
+      expect(pictureSlotOf(row(RecordMode.treadmill, 1500)), isFalse);
+      expect(pictureSlotOf(row(RecordMode.treadmill, 5000)), isTrue);
     });
   });
 
@@ -251,9 +262,166 @@ void main() {
       await settleAnimations(tester);
       expect(find.byType(RunDetailScreen), findsOneWidget);
     });
+
+    testWidgets('no runs, or only missing ones: no card', (tester) async {
+      await pump(tester, []);
+      expect(card, findsNothing);
+      await pumpHome(
+        tester,
+        fakeServices(
+          runs: [
+            RunSummary(
+              id: 'gone',
+              mode: RecordMode.free,
+              start: testNow,
+              durationMs: 1800000,
+              distanceM: 5000,
+              laps: 0,
+              missing: true,
+            ),
+          ],
+        ),
+      );
+      await pumpTimes(tester, 4);
+      expect(card, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a file that cannot be read: figures, an empty picture', (
+      tester,
+    ) async {
+      // An index row with no file behind it.
+      await pumpHome(
+        tester,
+        fakeServices(
+          runs: [
+            RunSummary(
+              id: 'lost',
+              mode: RecordMode.free,
+              start: testNow,
+              durationMs: 1800000,
+              distanceM: 5000,
+              laps: 0,
+            ),
+          ],
+        ),
+      );
+      tester.view.physicalSize = const Size(1080, 2400);
+      await pumpTimes(tester, 4);
+      await tester.pump(const Duration(seconds: 2));
+      expect(card, findsOneWidget);
+      expect(find.text('5.00 km'), findsOneWidget);
+      // The place is kept (no jump), with nothing drawn in it.
+      expect(visual, findsOneWidget);
+      expect(
+        find.descendant(of: visual, matching: find.byType(CustomPaint)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a failed read is tried again; a good one is not re-read', (
+      tester,
+    ) async {
+      final store = _FlakyStore(files: [zonedLoop()], failFirst: true);
+      final services = heroServices(history: store, intervalSummary: false);
+      await pumpHome(tester, services);
+      await pumpTimes(tester, 4);
+      expect(store.reads, greaterThanOrEqualTo(1));
+      // Anything that refreshes the card (here a settings change).
+      Future<void> nudge() async {
+        await services.settings.update(
+          (s) => s.copyWith(units: s.units == Units.km ? Units.mi : Units.km),
+        );
+        await pumpTimes(tester, 4);
+      }
+
+      final failed = store.reads == 1;
+      await nudge();
+      if (failed) expect(store.reads, 2, reason: 'the failure was not kept');
+      await tester.pump(const Duration(seconds: 2));
+      expect(
+        find.descendant(
+          of: visual,
+          matching: find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is RouteReplayPainter,
+          ),
+        ),
+        findsOneWidget,
+      );
+      final read = store.reads;
+      await nudge();
+      expect(store.reads, read, reason: 'same file, same zones: no new read');
+    });
+
+    testWidgets('at 360x640 the distance clears the tabs with a long hero', (
+      tester,
+    ) async {
+      await pumpHome(tester, motionServices([zonedLoop()]));
+      tester.view.physicalSize = const Size(1080, 640 * 3.0);
+      await pumpTimes(tester, 4);
+      await tester.pump(const Duration(seconds: 2));
+      // The default next session: a two-line title.
+      expect(find.text('NORWEGIAN 4x4'), findsOneWidget);
+      final figure = find.byKey(const ValueKey('last-run-figure'));
+      final tabs = tester.getRect(find.byType(BottomNav)).top;
+      expect(tester.getRect(figure).bottom, lessThanOrEqualTo(tabs));
+    });
+
+    testWidgets('a taller phone keeps the next session\'s why', (tester) async {
+      await pumpHome(tester, motionServices([zonedLoop()]));
+      tester.view.physicalSize = const Size(1080, 800 * 3.0);
+      await pumpTimes(tester, 4);
+      final long = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(const ValueKey('home-hero')),
+              matching: find.byType(Text),
+            ),
+          )
+          .length;
+      tester.view.physicalSize = const Size(1080, 640 * 3.0);
+      await pumpTimes(tester, 4);
+      final short = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byKey(const ValueKey('home-hero')),
+              matching: find.byType(Text),
+            ),
+          )
+          .length;
+      expect(short, lessThan(long));
+    });
   });
 
   group('kit', () {
+    testWidgets('PlayOnce waits while hidden (muted tickers still tick)', (
+      tester,
+    ) async {
+      final seen = <double>[];
+      Widget app(bool shown) => MaterialApp(
+        home: TickerMode(
+          enabled: shown,
+          child: PlayOnce(
+            play: true,
+            duration: const Duration(milliseconds: 500),
+            builder: (context, t) {
+              seen.add(t);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(false));
+      await tester.pump(const Duration(seconds: 1));
+      expect(seen.last, 0, reason: 'nothing played unseen');
+      await tester.pumpWidget(app(true));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(seen.last, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(seen.last, 1);
+    });
+
     testWidgets('PlayOnce: once from the first play, held at the end', (
       tester,
     ) async {
@@ -295,4 +463,21 @@ void main() {
       }
     });
   });
+}
+
+/// Counts [readRun]; the first read can fail (gives nothing).
+class _FlakyStore extends MemoryRunStore {
+  _FlakyStore({super.files, this.failFirst = false}) : super(now: now);
+  final bool failFirst;
+  int reads = 0;
+
+  @override
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) async {
+    reads++;
+    if (failFirst && reads == 1) return null;
+    return super.readRun(id, work);
+  }
 }

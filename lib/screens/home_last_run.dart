@@ -1,10 +1,11 @@
 /// What Home's "Last run" card shows, from data already on the phone: the
-/// run's index row, its file (read once) and the boards. Pure: the same inputs
-/// give the same story.
+/// run's index row, its file (read in a background isolate, see [shapeOf])
+/// and the boards. Pure: the same inputs give the same story. Colours are
+/// left to the card (zones as numbers), so nothing here needs the theme.
 library;
 
 import 'dart:math' as math;
-import 'dart:ui' show Brightness, Color, Offset;
+import 'dart:ui' show Offset;
 
 import 'package:run_engine/run_engine.dart' as engine;
 
@@ -13,13 +14,9 @@ import '../app/format.dart';
 import '../platform/gateway.dart';
 import '../state/boards.dart';
 import '../state/history_store.dart';
-import '../theme/theme.dart';
-import '../theme/zones.dart';
 import '../widgets/home_motion/last_run_card.dart';
-import '../widgets/home_motion/motion_kit.dart';
-import '../widgets/run_type_color.dart';
-import 'run_detail_screen.dart' show splitBarsOf, splitUnitsOf;
-import 'verdict_screen.dart' show repBarData;
+import '../state/zone_histogram.dart';
+import 'run_detail_screen.dart' show splitBarsOf;
 
 /// The companion's milestone touches (touches.py MILESTONE_RUNS / _KM) and
 /// their lines (convo/engine.py MILESTONE_LINE), word for word.
@@ -111,6 +108,7 @@ LastRunMilestone? milestoneOf(
       final k = crossed.last;
       return LastRunMilestone(
         value: k,
+        from: km0.floor(),
         unit: 'KM',
         line: milestoneLines['km:$k'] ?? '',
       );
@@ -120,6 +118,7 @@ LastRunMilestone? milestoneOf(
   if (!milestoneRuns.contains(n)) return null;
   return LastRunMilestone(
     value: n,
+    from: n - 1,
     unit: 'RUNS',
     line: milestoneLines['runs:$n'] ?? '',
   );
@@ -160,14 +159,9 @@ LastRunBest? bestOf(Boards boards, String runId, {required Units units}) {
 const int maxRoutePoints = 240;
 
 /// The route from the file's accepted fixes (as the run detail map takes
-/// them), each segment coloured by the zone of its heart rate; null when there
-/// is no line to draw. [zones] null: one colour, [plain].
-RouteVisual? routeOf(
-  engine.RunFile run, {
-  required engine.HrZones? zones,
-  required Color Function(int zone) zoneColor,
-  required Color plain,
-}) {
+/// them), each segment given the zone of its heart rate (0 without one);
+/// null when there is no line to draw. [zones] null: no zones.
+RouteVisual? routeOf(engine.RunFile run, {required engine.HrZones? zones}) {
   final fixes = [
     for (final s in run.samples)
       if (s.hasFix && (s.accM == null || s.accM! <= 25)) s,
@@ -191,32 +185,90 @@ RouteVisual? routeOf(
   // A segment takes the zone of the heart rate at its end; a gap in the
   // strap keeps the last zone.
   final z = kept.any((s) => s.hr != null) ? zones : null;
-  int? zone;
-  final colors = <Color>[];
+  var zone = 0;
+  final segZones = <int>[];
   for (var i = 1; i < kept.length; i++) {
     final hr = kept[i].hr ?? kept[i - 1].hr;
     if (z != null && hr != null) zone = z.zoneOf(hr);
-    colors.add(zone == null ? plain : zoneColor(zone));
+    segZones.add(zone);
   }
-  return RouteVisual(RouteReplay(points, colors), byZone: z != null);
+  return RouteVisual(points: points, zones: segZones, byZone: z != null);
 }
 
-/// The card's story for [run]. [detail] is its file once read (null while
-/// [loading], or when it cannot be read); [boards] null skips the best.
-/// [zones] null when the max heart rate is made up: no zone colours then.
+/// Whether the card keeps a place for a picture, from the index row alone,
+/// so the card does not change shape when the file has been read: a run
+/// with a distance outdoors (a route, or reps), or two full splits on a
+/// belt. A file that then gives nothing leaves the place empty.
+bool pictureSlotOf(RunSummary run) =>
+    run.distanceM > 0 &&
+    (run.mode != RecordMode.treadmill || run.distanceM >= 2000);
+
+/// The card's picture from the run file, in the background isolate
+/// ([RunStore.readRun]): an interval session's reps, else the route (not
+/// indoors), else the splits. Null when none has two bars or a line.
+LastRunVisual? shapeOf(
+  engine.RunFile run,
+  engine.RunAnalysis a, {
+  required bool intervals,
+  required engine.HrZones? zones,
+}) {
+  final m = a.intervals;
+  if (intervals && m != null) {
+    final reps = m.reps;
+    final paces = [for (final r in reps) r.paceSecPerKm];
+    final known = paces.nonNulls;
+    if (known.length >= 2) {
+      return PaceBarsVisual(
+        reps: true,
+        paces: paces,
+        zones: [
+          for (final r in reps)
+            zones == null
+                ? 0
+                : dominantZoneOf(
+                        run,
+                        zones,
+                        (s) => s.tMs >= r.trimmedT0Ms && s.tMs < r.trimmedT1Ms,
+                      ) ??
+                      0,
+        ],
+        avg: known.reduce((x, y) => x + y) / known.length,
+      );
+    }
+  }
+  if (!a.indoor) {
+    final route = routeOf(run, zones: zones);
+    if (route != null) return route;
+  }
+  final splits = splitBarsOf(
+    a.freeRun,
+    run.units == engine.Units.mi ? Units.mi : Units.km,
+    Units.km,
+    run: run,
+    zones: zones,
+  );
+  if (splits.where((s) => s.paceSecPerKm != null).length < 2) return null;
+  return PaceBarsVisual(
+    reps: false,
+    paces: [for (final s in splits) s.paceSecPerKm],
+    zones: [for (final s in splits) s.zone ?? 0],
+    avg: a.freeRun.avgPaceSecPerKm,
+  );
+}
+
+/// The card's story for [run]. [visual] is its picture once the file has
+/// been read (null while [loading], or when there is none); [boards] null
+/// skips the best. [zones] null when the max heart rate is made up: no zone
+/// colours then.
 LastRunStory buildLastRunStory({
   required RunSummary run,
   required List<RunSummary> runs,
-  required RunDetail? detail,
+  required LastRunVisual? visual,
   required bool loading,
   required Boards? boards,
   required engine.HrZones? zones,
   required Units units,
-  required RunSoloTokens t,
-  Brightness brightness = Brightness.light,
 }) {
-  final plain = runTypeColor(run, t);
-  Color zoneColor(int z) => HrZones.distribution(z, brightness);
   final title = runTitle(run);
   final time = Fmt.clock(run.durationMs);
   final hasDistance = run.distanceM > 0;
@@ -227,49 +279,6 @@ LastRunStory buildLastRunStory({
   final figure = hasDistance ? Fmt.distance(run.distanceM, units) : time;
   final stats = [title, if (hasDistance) time, ?pace];
 
-  LastRunVisual? visual;
-  final d = detail;
-  if (d != null) {
-    if (run.mode == RecordMode.intervals) {
-      final reps = repBarData(d, null, zones: zones);
-      if (reps.where((r) => r.paceSecPerKm != null).length >= 2) {
-        final paces = [for (final r in reps) r.paceSecPerKm];
-        final known = paces.nonNulls;
-        visual = PaceBarsVisual(
-          reps: true,
-          paces: paces,
-          colors: [
-            for (final r in reps) r.zone == null ? plain : zoneColor(r.zone!),
-          ],
-          avg: known.reduce((a, b) => a + b) / known.length,
-        );
-      }
-    }
-    if (visual == null && !d.analysis.indoor) {
-      visual = routeOf(d.run, zones: zones, zoneColor: zoneColor, plain: plain);
-    }
-    if (visual == null) {
-      final splits = splitBarsOf(
-        d.analysis.freeRun,
-        splitUnitsOf(d),
-        units,
-        run: d.run,
-        zones: zones,
-      );
-      if (splits.where((s) => s.paceSecPerKm != null).length >= 2) {
-        final paces = [for (final s in splits) s.paceSecPerKm];
-        visual = PaceBarsVisual(
-          reps: false,
-          paces: paces,
-          colors: [
-            for (final s in splits) s.zone == null ? plain : zoneColor(s.zone!),
-          ],
-          avg: d.analysis.freeRun.avgPaceSecPerKm,
-        );
-      }
-    }
-  }
-
   List<double>? zoneSeconds;
   if (zones != null) {
     final z = run.hrHist?.zoneSeconds(zones);
@@ -278,15 +287,19 @@ LastRunStory buildLastRunStory({
   final best = boards == null ? null : bestOf(boards, run.id, units: units);
   final milestone = milestoneOf(runs, run, units: units);
   final date = Fmt.dayDate(run.localStart);
+  final slot = pictureSlotOf(run);
   return LastRunStory(
     runId: run.id,
     kicker: 'LAST RUN · ${date.toUpperCase()}',
+    // Large text on a narrow phone: the date without its day name.
+    kickerShort: 'LAST RUN · ${Fmt.dayMonth(run.localStart).toUpperCase()}',
     figure: figure,
     stats: stats,
-    visual: visual,
-    loading: loading && visual == null,
+    run: run,
+    slot: slot,
+    visual: slot ? visual : null,
+    loading: slot && loading && visual == null,
     zoneSeconds: zoneSeconds,
-    zoneColors: [for (var z = 1; z <= 5; z++) zoneColor(z)],
     best: best,
     milestone: milestone,
     semantics: [

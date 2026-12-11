@@ -85,18 +85,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<_HomeData>? _data;
   PermissionSnapshot? _perms;
   HistoryStore? _history;
+  Listenable? _settings;
   BlockPlanController? _plans;
 
-  /// The last run's file, read once per run (its route and splits), and the
-  /// boards (its best), re-folded with every refresh.
-  String? _detailFor;
-  Future<RunDetail?>? _detail;
+  /// The boards (the last run's best), re-folded with every refresh.
   Future<Boards?>? _boards;
 
-  /// The last run card's story, kept while its inputs are the same: building
-  /// it walks the run's samples.
-  (Object?, Object?, Object?, Object?, Object?)? _storyKey;
+  /// The last run card: its picture, read off the UI isolate once per run
+  /// file version ([_pictureKey]: id, file stamp, zones), and its story,
+  /// built when an input lands, never in build.
+  String? _pictureKey;
+  LastRunVisual? _picture;
+  bool _pictureLoading = false;
   LastRunStory? _story;
+  int _lastRunGen = 0;
 
   /// The event row shows only once a course exists (A10.4, K1).
   static bool _hasEventCourse(LiveContextSource live) => live.hasEventCourse;
@@ -126,6 +128,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _history?.derivedChanged.removeListener(_onDerivedChanged);
       _history = history..derivedChanged.addListener(_onDerivedChanged);
     }
+    // Units or heart-rate zones changed: the last run card says it again.
+    final settings = AppServices.of(context).settings;
+    if (_settings != settings) {
+      _settings?.removeListener(_onSettingsChanged);
+      _settings = settings..addListener(_onSettingsChanged);
+    }
     // A changed plan goes to the overlay's week strip (when it is on).
     final plans = AppServices.of(context).plans;
     if (_plans != plans) {
@@ -140,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _history?.derivedChanged.removeListener(_onDerivedChanged);
     _plans?.removeListener(_onPlansChanged);
+    _settings?.removeListener(_onSettingsChanged);
     super.dispose();
   }
 
@@ -152,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onError: (_) => null,
     );
     _loadEstimates();
+    unawaited(_loadLastRun(services));
     final runs = _runs!, scores = _scores;
     // Cached map cards of deleted runs go.
     unawaited(
@@ -427,57 +437,93 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// The last run card; nothing before the first run.
-  Widget _lastRun(_HomeData data, AppSettings settings) {
-    final last = lastRunOf(data.runs);
-    if (last == null) return const SizedBox.shrink();
-    final services = AppServices.of(context);
-    if (_detailFor != last.id) {
-      _detailFor = last.id;
-      // A file that cannot be read only means no picture.
-      _detail = services.history
-          .load(last.id)
-          .then<RunDetail?>((d) => d, onError: (_) => null);
+  void _onSettingsChanged() {
+    if (mounted) unawaited(_loadLastRun(AppServices.of(context)));
+  }
+
+  /// Works out the last run card off the build: the runs and boards of this
+  /// refresh, then (when the run, its file or the zones changed) its picture
+  /// from [RunStore.readRun]. A read that gives nothing is not kept, so the
+  /// next refresh tries again.
+  Future<void> _loadLastRun(AppServices services) async {
+    final gen = ++_lastRunGen;
+    final List<RunSummary> runs;
+    try {
+      runs = await _runs!;
+    } catch (_) {
+      return;
     }
-    final theme = Theme.of(context);
-    final t = theme.extension<RunSoloTokens>()!;
+    if (!mounted || gen != _lastRunGen) return;
+    Boards? boards;
+    final settings = services.settings.settings;
     // Zones from a made-up max heart rate are not the runner's.
     final zones = services.maxHr.source == MaxHrSource.fallback
         ? null
         : services.hrZones;
+    final last = lastRunOf(runs);
+    LastRunStory? story() => last == null
+        ? null
+        : buildLastRunStory(
+            run: last,
+            runs: runs,
+            // Never another run's picture.
+            visual: _pictureKey?.startsWith('${last.id}@') ?? false
+                ? _picture
+                : null,
+            loading: _pictureLoading,
+            boards: boards,
+            zones: zones,
+            units: settings.units,
+          );
+    // The figures first; the best lands with the boards (a fold can take a
+    // moment on a long history).
+    setState(() => _story = story());
+    boards = await _boards;
+    if (!mounted || gen != _lastRunGen) return;
+    if (last == null || !pictureSlotOf(last)) {
+      _pictureKey = null;
+      _picture = null;
+      _pictureLoading = false;
+      setState(() => _story = story());
+      return;
+    }
+    final history = services.history;
+    String? stamp;
+    try {
+      stamp = await history.changeKey(last.id);
+    } catch (_) {
+      stamp = null;
+    }
+    if (!mounted || gen != _lastRunGen) return;
+    final key = '${last.id}@$stamp@$zones';
+    if (key == _pictureKey) {
+      setState(() => _story = story());
+      return;
+    }
+    _pictureKey = key;
+    _picture = null;
+    _pictureLoading = true;
+    setState(() => _story = story());
+    final intervals = last.mode == RecordMode.intervals;
+    final picture = await history.readRun(
+      last.id,
+      (run, a) => shapeOf(run, a, intervals: intervals, zones: zones),
+    );
+    // A newer read owns the card now.
+    if (!mounted || _pictureKey != key) return;
+    if (picture == null) _pictureKey = null;
+    _picture = picture;
+    _pictureLoading = false;
+    if (gen == _lastRunGen) setState(() => _story = story());
+  }
+
+  /// The last run card; nothing before the first run.
+  Widget _lastRun() {
+    final story = _story;
+    if (story == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: Space.x12),
-      child: FutureBuilder<RunDetail?>(
-        future: _detail,
-        builder: (context, detail) => FutureBuilder<Boards?>(
-          future: _boards,
-          builder: (context, boards) {
-            final loading = detail.connectionState != ConnectionState.done;
-            final key = (
-              last,
-              detail.data,
-              boards.data,
-              (zones, settings.units, loading),
-              (t, data.runs.length),
-            );
-            if (_storyKey != key) {
-              _storyKey = key;
-              _story = buildLastRunStory(
-                run: last,
-                runs: data.runs,
-                detail: detail.data,
-                loading: loading,
-                boards: boards.data,
-                zones: zones,
-                units: settings.units,
-                t: t,
-                brightness: theme.brightness,
-              );
-            }
-            return LastRunCard(story: _story!, onTap: () => _openRun(last));
-          },
-        ),
-      ),
+      child: LastRunCard(story: story, onTap: () => _openRun(story.run)),
     );
   }
 
@@ -527,6 +573,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         lines: [
           ..._sessionLines(_capitalised(nextTitle), nextSpec),
           ?reason,
+          ?target,
+        ],
+        // A short phone drops the why so the last run still shows under the
+        // hero (a planned session's why is also on setup's Today card).
+        shortLines: [
+          ..._sessionLines(_capitalised(nextTitle), nextSpec),
           ?target,
         ],
       ),
@@ -900,7 +952,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                             // The last run, on the first screen: what was
                             // just done, under what to do next.
-                            if (data != null) _lastRun(data, settings),
+                            if (data != null) _lastRun(),
                             // The daily check-in (about yesterday) and the week
                             // strip sit above the coach's card; nothing at all
                             // unless the overlay is on (opt-in, owner-only).

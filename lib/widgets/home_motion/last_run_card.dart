@@ -7,39 +7,65 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../../state/history_store.dart' show RunSummary;
 import '../../theme/lanes.dart';
 import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
+import '../../theme/zones.dart';
+import '../run_type_color.dart';
 import '../section_card.dart';
 import 'motion_kit.dart';
 
 /// The picture beside the figures; null when the run has nothing honest to
-/// draw (no GPS, no splits, no reps).
+/// draw (no GPS, no splits, no reps). Worked out in a background isolate,
+/// so it holds plain numbers: a zone is 1..5, 0 when unknown (drawn in the
+/// run type's colour); the card picks the colours.
 sealed class LastRunVisual {
   const LastRunVisual();
 }
 
-/// The route, each segment in the zone it was run in (or the run type's
-/// colour without a heart rate).
+/// The route, unit-free (x east, y south), each segment in the zone it was
+/// run in.
 class RouteVisual extends LastRunVisual {
-  const RouteVisual(this.route, {required this.byZone});
-  final RouteReplay route;
+  RouteVisual({
+    required this.points,
+    required this.zones,
+    required this.byZone,
+  });
+  final List<Offset> points;
+
+  /// One per segment (`points[i]` to `points[i + 1]`).
+  final List<int> zones;
   final bool byZone;
+
+  RouteReplay? _replay;
+  List<Color>? _colors;
+
+  /// The replay in [colors] (one per segment); its fitted paths are kept
+  /// while the colours stay the same.
+  RouteReplay replayIn(List<Color> colors) {
+    if (_replay == null || !listEquals(colors, _colors)) {
+      _colors = colors;
+      _replay = RouteReplay(points, colors);
+    }
+    return _replay!;
+  }
 }
 
 /// One bar per rep or per km/mile, taller = faster, in its zone colour.
 class PaceBarsVisual extends LastRunVisual {
   const PaceBarsVisual({
     required this.paces,
-    required this.colors,
+    required this.zones,
     required this.reps,
     this.avg,
   });
   final List<double?> paces;
-  final List<Color> colors;
+  final List<int> zones;
   final double? avg;
 
   /// Reps (an interval session) rather than splits.
@@ -70,10 +96,14 @@ class LastRunBest {
 class LastRunMilestone {
   const LastRunMilestone({
     required this.value,
+    required this.from,
     required this.unit,
     required this.line,
   });
   final int value;
+
+  /// Where the count starts climbing: the total before this run.
+  final int from;
 
   /// "RUNS" or "KM".
   final String unit;
@@ -86,21 +116,33 @@ class LastRunStory {
   const LastRunStory({
     required this.runId,
     required this.kicker,
+    required this.kickerShort,
     required this.figure,
     required this.stats,
     required this.semantics,
+    required this.run,
+    this.slot = false,
     this.visual,
     this.loading = false,
     this.zoneSeconds,
-    this.zoneColors = const [],
     this.best,
     this.milestone,
   });
 
   final String runId;
 
+  /// The run (its type's colour draws a picture without zones).
+  final RunSummary run;
+
   /// "LAST RUN · THU 24 SEP".
   final String kicker;
+
+  /// "LAST RUN · 24 SEP", when [kicker] would wrap.
+  final String kickerShort;
+
+  /// The card keeps a place for a picture (decided from the index row, so
+  /// reading the file never changes the card's shape).
+  final bool slot;
 
   /// "6.00 km", or the time for a run with no distance.
   final String figure;
@@ -115,7 +157,6 @@ class LastRunStory {
 
   /// Z1..Z5 seconds; null without a heart rate (or zones from a made-up max).
   final List<double>? zoneSeconds;
-  final List<Color> zoneColors;
   final LastRunBest? best;
   final LastRunMilestone? milestone;
 }
@@ -138,7 +179,11 @@ class LastRunCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final s = story;
-    final showVisual = s.visual != null || s.loading;
+    final showVisual = s.slot;
+    final zoneColors = [
+      for (var z = 1; z <= 5; z++)
+        HrZones.distribution(z, Theme.of(context).brightness),
+    ];
     final radius = BorderRadius.circular(
       SupremeTheme.maybeOf(context) == null ? 14 : SupremeShapes.rMd,
     );
@@ -186,7 +231,7 @@ class LastRunCard extends StatelessWidget {
                           child: CustomPaint(
                             painter: ZoneSweepPainter(
                               seconds: zs,
-                              colors: s.zoneColors,
+                              colors: zoneColors,
                               track: t.bgSunken,
                               t: seg(p, 0.1, 0.45),
                             ),
@@ -221,6 +266,12 @@ class _Visual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visual = story.visual;
+    final plain = runTypeColor(story.run, t);
+    final brightness = Theme.of(context).brightness;
+    List<Color> colorsOf(List<int> zones) => [
+      for (final z in zones)
+        z == 0 ? plain : HrZones.distribution(z, brightness),
+    ];
     return ClipRRect(
       borderRadius: BorderRadius.circular(SupremeShapes.rSm),
       child: Container(
@@ -239,17 +290,17 @@ class _Visual extends StatelessWidget {
                 duration: LastRunCard.drawDuration,
                 builder: (context, p) => CustomPaint(
                   painter: switch (visual) {
-                    RouteVisual(:final route) => RouteReplayPainter(
-                      route: route,
+                    final RouteVisual route => RouteReplayPainter(
+                      route: route.replayIn(colorsOf(route.zones)),
                       t: p,
                       ground: t.lineHair,
                       head: t.inkPrimary,
                       headRing: t.bgRaised,
                     ),
-                    PaceBarsVisual(:final paces, :final colors, :final avg) =>
+                    PaceBarsVisual(:final paces, :final zones, :final avg) =>
                       PaceBarsPainter(
                         paces: paces,
-                        colors: colors,
+                        colors: colorsOf(zones),
                         avg: avg,
                         avgColor: t.inkPrimary,
                         t: p,
@@ -276,11 +327,10 @@ class _Figures extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        _FitKicker([
           s.kicker,
-          key: const ValueKey('last-run-kicker'),
-          style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
-        ),
+          s.kickerShort,
+        ], style: RunSoloType.kicker.copyWith(color: t.inkSecondary)),
         const SizedBox(height: Space.x4),
         RiseReveal(
           p: seg(p, 0.25, 0.6),
@@ -304,6 +354,43 @@ class _Figures extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The first of [texts] that fits on one line; the last one ellipsised
+/// when none does (large text on a narrow phone).
+class _FitKicker extends StatelessWidget {
+  const _FitKicker(this.texts, {required this.style});
+  final List<String> texts;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      var pick = texts.last;
+      for (final text in texts) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final fits = painter.width <= box.maxWidth;
+        painter.dispose();
+        if (fits) {
+          pick = text;
+          break;
+        }
+      }
+      return Text(
+        pick,
+        key: const ValueKey('last-run-kicker'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    },
+  );
 }
 
 /// One line that shrinks to fit rather than wrap or clip.
@@ -433,9 +520,11 @@ class _Milestone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final q = seg(p, 0.2, 0.85);
+    // From the total before this run, never from 0.
+    final from = milestone.from;
     final count = q >= 1
         ? milestone.value
-        : (milestone.value * (1 - math.pow(1 - q, 4))).round();
+        : (from + (milestone.value - from) * (1 - math.pow(1 - q, 4))).round();
     final colour = t.laneFill(engine.IdentityLane.mid);
     return Column(
       key: const ValueKey('last-run-milestone'),

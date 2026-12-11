@@ -72,6 +72,10 @@ class _PlayOnceState extends State<PlayOnce>
 
   void _maybeStart() {
     if (_started || !widget.play) return;
+    // Hidden (a route on top, an offstage tab): wait to be seen. A muted
+    // ticker still runs the clock, so the move would end unseen, and the run
+    // just finished is the moment it is for.
+    if (!TickerMode.valuesOf(context).enabled) return;
     _started = true;
     if (MediaQuery.disableAnimationsOf(context)) {
       _c.value = 1;
@@ -558,7 +562,8 @@ class BurstPainter extends CustomPainter {
       if (p <= 0 || p >= 1) continue;
       canvas.drawCircle(
         c,
-        8 + outCubic(p) * (60 + k * 16),
+        // Small: the rings stay around the bar's end, off the text beside it.
+        4 + outCubic(p) * (18 + k * 6),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5 - k * 0.6
