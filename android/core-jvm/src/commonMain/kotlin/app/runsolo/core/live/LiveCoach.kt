@@ -386,9 +386,44 @@ class LiveCoach(
         val board = context.boards.firstOrNull { it.kind == LiveBoardKind.distance && it.targetM == boardM } ?: return null
         val r = LiveCompare.distance(board, km, active) ?: return null
         if (!claim(r)) return null
-        // With a Start choice the chase line speaks for the compare and the overlay card steps aside: two different
-        // "best" figures on one run would be the wrong comparison, so only one is ever shown or said.
-        return Fire(r, LiveWords.compare(r), overlay = chase == null, speak = !muted && mode == RunMode.free && kmSplits && !minimalVoice && chase == null)
+        // The place line rides a km split of up to 7 words. With "steady" chosen at Start nothing compares, so the
+        // card steps aside too; with "chase" the place line is the one line for the km ([placeKm]).
+        val placed = placeAllowed
+        val speak = !muted && mode == RunMode.free && kmSplits && !minimalVoice && placed
+        val text = LiveWords.compare(r, room = CueComposer.MAX_WORDS - KM_SPLIT_WORDS)
+        if (speak) placeLine = PlaceLine(km, r, KM_SPLIT_WORDS, push = true)
+        return Fire(r, text, overlay = placed, speak = speak)
+    }
+
+    /** No Start choice, or "chase": the place line may speak ("steady" asked for no comparison). */
+    private val placeAllowed: Boolean get() = chase == null || chase.choice == CoachChoice.chase
+
+    /** A place line said at [km]: its compare, the words of the km cue it rides, and whether it may push. */
+    private class PlaceLine(val km: Int, val result: CompareResult, val baseWords: Int, val push: Boolean)
+
+    /**
+     * The place line said at a km, so the chase line for that km does not say a second gap: in chase mode the runner
+     * hears one line a km, and it names the next place, not the all-time best.
+     */
+    private var placeLine: PlaceLine? = null
+
+    /**
+     * The chase line [cue] at [km] once the place line has spoken there: the gap lines (vs the best) go; the last 2 km
+     * line keeps its "2 k to go." and carries the place line, re-worded to fit beside it (bare when nothing fits).
+     */
+    private fun withPlace(cue: ChaseCue?, km: Int): ChaseCue? {
+        val p = placeLine ?: return cue
+        if (cue == null || p.km != km) return cue
+        return when (cue.kind) {
+            ChaseKind.ahead, ChaseKind.behind, ChaseKind.slipping -> null
+            ChaseKind.last2k -> {
+                val bare = cue.shortText ?: cue.text
+                val room = CueComposer.MAX_WORDS - p.baseWords - CueComposer.words(bare)
+                val text = LiveWords.compare(p.result, room = room, push = p.push)
+                if (CueComposer.words(text) > room) ChaseCue(ChaseKind.last2k, km, bare) else ChaseCue(ChaseKind.last2k, km, "$bare $text", shortText = bare)
+            }
+            ChaseKind.furthest -> cue
+        }
     }
 
     /** A Free run's board for [km]: the 5K for km 1 to 5, the 10K for km 6 to 10. */
@@ -413,7 +448,7 @@ class LiveCoach(
         val gap = board?.takeIf { trustTime }?.let { ChaseCompare.vsBest(it, km, activeMs) }
         val chasing = c.choice == CoachChoice.chase
         kmFacts = KmFacts(km, gap?.deltaMs?.takeIf { chasing }, board?.pbSplitsLabel ?: board?.label, gap?.proxy == true, null, null, chasing)
-        return c.atKm(km, gap, board?.pbSplitsLabel ?: board?.label)
+        return withPlace(c.atKm(km, gap, board?.pbSplitsLabel ?: board?.label), km)
     }
 
     /**
@@ -496,7 +531,7 @@ class LiveCoach(
             index, gap?.deltaMs?.takeIf { chasing }, board?.pbSplitsLabel ?: board?.label, gap?.proxy == true,
             step.value.toDouble(), behind, chasing, goalTarget?.targetMs,
         )
-        return c.atKm(index, gap, board?.pbSplitsLabel ?: board?.label)
+        return withPlace(c.atKm(index, gap, board?.pbSplitsLabel ?: board?.label), index)
     }
 
     /**
@@ -549,18 +584,29 @@ class LiveCoach(
 
     /**
      * A whole km of a distance goal ([index] = the km, [activeMs] = active ms from Start: a goal
-     * has no warm-up) against the goal's board, by key ([GoalCoach.boardKey]): "3 k. Number 2 of
-     * 7, 12 seconds off your best." Entries without a split at this km sit it out. No board, no
-     * split, or muted: the cue keeps its own "On pace for …".
+     * has no warm-up) against the goal's board, by key ([GoalCoach.boardKey]): "3 k. 2nd. 12
+     * seconds off 1st, 5:20 takes it. 8 seconds clear of 3rd." Entries without a split at this
+     * km sit it out. No board, no split, or muted: the cue keeps its own "On pace for …". After
+     * an ease off only the place behind and the pace that holds it: never a pace to go faster.
      */
     private fun goalKm(kind: CueKind, index: Int?, s: SessionSpec, activeMs: Long): Fire? {
-        if (kind != CueKind.projection || index == null || index < 1 || goalReached || easeMode) return null
+        if (kind != CueKind.projection || index == null || index < 1 || goalReached) return null
         val step = s.steps.firstOrNull()?.takeIf { it.target == TargetKind.distance } ?: return null
         val key = GoalCoach.boardKey(step)
         val board = context?.boards?.firstOrNull { it.kind == LiveBoardKind.distance && it.key == key } ?: return null
         val r = LiveCompare.distance(board, index, activeMs) ?: return null
+        // Easing off: only a place to hold is news; with nobody behind there is nothing to say.
+        if (easeMode && r.place?.downGapMs == null) return null
         if (!claim(r)) return null
-        return Fire(r, LiveWords.compare(r), overlay = chase == null, speak = !muted && !minimalVoice && chase == null, base = LiveWords.goalKm(index))
+        // Easing off, the cue keeps its own line (the projected finish) and the hold line rides it when it fits.
+        val base = if (easeMode) null else LiveWords.goalKm(index)
+        val room = if (easeMode) EASE_PLACE_WORDS else CueComposer.MAX_WORDS - CueComposer.words(base)
+        val text = LiveWords.compare(r, room = room, push = !easeMode)
+        val placed = placeAllowed
+        val speak = !muted && !minimalVoice && placed
+        if (speak) placeLine = PlaceLine(index, r, CueComposer.words(base), push = !easeMode)
+        // Easing off showed no card before; the hold line is voice only (the card would name the place above).
+        return Fire(r, text, overlay = placed && !easeMode, speak = speak, base = base)
     }
 
     private fun claim(r: CompareResult): Boolean = done.add(doneKey(r.boardKey, r.index))
@@ -568,6 +614,12 @@ class LiveCoach(
     private fun doneKey(key: String, index: Int) = "$key#$index"
 
     companion object {
+        /** The longest km split the place line rides ([LiveWords.kmSplit]: "12 k, 1 hour 4, pace 5:20."). */
+        const val KM_SPLIT_WORDS = 7
+
+        /** After an ease off the hold line is short ("2nd. 20 seconds clear of 3rd."), riding the cue's own line. */
+        const val EASE_PLACE_WORDS = 6
+
         /** A recovery shorter than this gets the compare in voice only, no overlay card (§3.2). */
         const val SHORT_RECOVERY_MS = 20_000L
 

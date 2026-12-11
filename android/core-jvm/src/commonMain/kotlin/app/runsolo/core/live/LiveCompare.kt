@@ -1,6 +1,7 @@
 package app.runsolo.core.live
 
 import app.runsolo.core.model.LiveBoard
+import app.runsolo.core.model.LiveEntry
 import app.runsolo.core.model.LiveTarget
 
 enum class CompareKind { distance, intervals, cooper, target }
@@ -24,8 +25,32 @@ data class CompareResult(
     val deltaSecPerKm: Double? = null,
     /** cooper: projected VO2 − the best past test; positive = better. */
     val deltaVo2: Double? = null,
-    /** cooper: the projected VO2; target: the target time in ms. */
+    /**
+     * cooper: the projected VO2; target: the target time in ms; distance: the gap in ms to the neighbouring place
+     * (2nd or lower: to the place above, >= 0; 1st: to 2nd, <= 0), null with no neighbour (the overlay card's line).
+     */
     val value: Double? = null,
+    /** distance: the places either side ([PlaceFacts]); null on every other kind. */
+    val place: PlaceFacts? = null,
+)
+
+/**
+ * Where the runner sits on their own board at a km, F1-timing style (B2, 5-Dec; restated 11-Dec): the gap to the
+ * next place up and the pace over the rest of the board's distance that takes it, the cushion over the place behind
+ * and the pace that holds it. Places are the board's own past runs at the same km; the pace is what beats that run's
+ * finish. A pace is null when there is no distance left, or none would do (the finish is already out of reach).
+ */
+data class PlaceFacts(
+    /** Live minus the next place up at this km, ms (>= 0); null when 1st. */
+    val upGapMs: Long? = null,
+    /** The pace (ms a km) over the rest that beats the next place up's finish; null as above. */
+    val upPaceMs: Long? = null,
+    /** The place behind at this km minus live, ms (>= 0); null when last. */
+    val downGapMs: Long? = null,
+    /** The slowest pace (ms a km) over the rest that still beats the place behind's finish. */
+    val downPaceMs: Long? = null,
+    /** The live run's average pace so far (ms a km): taking a place needing much more than this is not offered. */
+    val avgPaceMs: Long? = null,
 )
 
 /**
@@ -34,15 +59,52 @@ data class CompareResult(
  * model is needed and a fast start is never flattered.
  */
 object LiveCompare {
-    /** At km [km], live active time [activeMs] from Start vs each entry's `fromStartSplitsMs[km − 1]` (WARN-1). */
+    /**
+     * At km [km], live active time [activeMs] from Start vs each entry's `fromStartSplitsMs[km − 1]` (WARN-1), with
+     * the places either side ([PlaceFacts]): the paces read each neighbour's finish ([LiveEntry.finalMetric]) over
+     * what is left of the board's distance.
+     */
     fun distance(board: LiveBoard, km: Int, activeMs: Long): CompareResult? {
-        val priors = board.entries.mapNotNull { it.fromStartSplitsMs?.getOrNull(km - 1) }
+        // Places and paces on one clock, from Start: an entry's finish is its own split at the board's distance
+        // (scaled for a part km); only an entry whose splits stop short falls back to its board time
+        // ([LiveEntry.finalMetric], a best-effort window that may start after a warm-up, so quicker: conservative).
+        val boardM = board.targetM?.takeIf { it.isFinite() && it >= 1_000.0 }
+        fun finishOf(e: LiveEntry): Double {
+            val n = boardM?.let { (it / 1_000.0).toInt() } ?: return e.finalMetric
+            val at = e.fromStartSplitsMs?.getOrNull(n - 1) ?: return e.finalMetric
+            return at * boardM / (n * 1_000.0)
+        }
+        val priors = board.entries.mapNotNull { e -> e.fromStartSplitsMs?.getOrNull(km - 1)?.let { it to finishOf(e) } }
         if (priors.isEmpty()) return null
+        val up = priors.filter { it.first < activeMs }.maxByOrNull { it.first }
+        val down = priors.filter { it.first >= activeMs }.minByOrNull { it.first }
+        val leftKm = board.targetM?.takeIf { it.isFinite() }?.let { (it - km * 1_000.0) / 1_000.0 }?.takeIf { it >= MIN_LEFT_KM }
+        fun paceTo(finish: Double): Long? {
+            val left = leftKm ?: return null
+            val pace = ((finish - activeMs) / left).toLong()
+            return pace.takeIf { it in MIN_PACE_MS..MAX_PACE_MS }
+        }
+        val place = PlaceFacts(
+            upGapMs = up?.let { activeMs - it.first },
+            upPaceMs = up?.let { paceTo(it.second) },
+            downGapMs = down?.let { it.first - activeMs },
+            downPaceMs = down?.let { paceTo(it.second) },
+            avgPaceMs = if (km > 0) activeMs / km else null,
+        )
+        val neighbour = place.upGapMs ?: place.downGapMs?.let { -it }
         return CompareResult(
             board.key, board.label, CompareKind.distance, km,
-            rank = 1 + priors.count { it < activeMs }, of = priors.size + 1, deltaMs = activeMs - priors.min(),
+            rank = 1 + priors.count { it.first < activeMs }, of = priors.size + 1, deltaMs = activeMs - priors.minOf { it.first },
+            value = neighbour?.toDouble(), place = place,
         )
     }
+
+    /** Under this much of the board left (km), no pace is said: the place is settled by the clock. */
+    const val MIN_LEFT_KM = 0.2
+
+    /** A pace faster than this (2:00 a km) or slower than [MAX_PACE_MS] (20:00) is no pace to give. */
+    const val MIN_PACE_MS = 120_000L
+    const val MAX_PACE_MS = 1_200_000L
 
     /**
      * After rep [rep]: the mean of the live untrimmed rep paces over the clean reps 1..rep vs each
