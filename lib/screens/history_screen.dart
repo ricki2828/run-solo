@@ -125,12 +125,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 Radii.button,
                               ),
                               onTap: () => setState(() => _view = i),
-                              child: Container(
-                                alignment: Alignment.center,
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: Space.x8,
-                                ),
+                              child: Ink(
                                 decoration: BoxDecoration(
                                   color: _view == i ? t.bgRaised : null,
                                   borderRadius: SupremeTheme.pill(
@@ -138,14 +133,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     Radii.button,
                                   ),
                                 ),
-                                child: Text(
-                                  label,
-                                  maxLines: 1,
-                                  style: RunSoloType.label13.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: _view == i
-                                        ? t.inkPrimary
-                                        : t.inkSecondary,
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  height: 48,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: Space.x8,
+                                  ),
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    style: RunSoloType.label13.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: _view == i
+                                          ? t.inkPrimary
+                                          : t.inkSecondary,
+                                    ),
                                   ),
                                 ),
                               ),

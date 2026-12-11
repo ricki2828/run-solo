@@ -2214,7 +2214,7 @@ class _TestChoiceCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: SupremeTheme.card(context, Radii.button),
         child: Container(
-          height: 96,
+          height: tileHeight(context, 96),
           padding: EdgeInsets.symmetric(horizontal: Space.x16 + 2 - stroke),
           decoration: BoxDecoration(
             color: t.bgRaised,

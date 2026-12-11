@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/screens/history_screen.dart';
 import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/state/live_context.dart';
@@ -67,6 +68,27 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('History view tabs: the picked tab shows its press too', (
+    tester,
+  ) async {
+    await pumpApp(tester, fakeServices(), home: const HistoryScreen());
+    await pumpTimes(tester, 6);
+    // A filled Container paints over the highlight; an Ink fill sits under it.
+    Ink fill(int i) => tester.widget<Ink>(
+      find.descendant(
+        of: find.byKey(ValueKey('history-view-$i')),
+        matching: find.byType(Ink),
+      ),
+    );
+    final raised = Theme.of(
+      tester.element(find.byKey(const ValueKey('history-track'))),
+    ).extension<RunSoloTokens>()!.bgRaised;
+    // Chronological is the picked tab: its fill is the raised card; Trends,
+    // not picked, has none.
+    expect((fill(1).decoration! as BoxDecoration).color, raised);
+    expect((fill(2).decoration! as BoxDecoration).color, isNull);
   });
 
   testWidgets('Progress explains locked lanes without making up percentiles', (

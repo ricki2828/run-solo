@@ -202,11 +202,13 @@ class _FollowRouteSheetState extends State<FollowRouteSheet> {
         content: const Text('The route leaves this phone. Your runs stay.'),
         actions: [
           TextButton(
+            style: dialogButton(),
             key: const ValueKey('route-delete-cancel'),
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('KEEP'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.destructive),
             key: const ValueKey('route-delete-confirm'),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('DELETE'),

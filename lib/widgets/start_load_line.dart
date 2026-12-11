@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// The load notice on Start, squeezed to one 48 dp line so it never pushes
@@ -24,10 +25,12 @@ class StartLoadLine extends StatelessWidget {
         onTap: () => showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
+            scrollable: true,
             title: const Text('Why this warning?'),
             content: Text('${flag.message}\n\n${engine.LoadGuard.rules}'),
             actions: [
               TextButton(
+                style: dialogButton(),
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('Got it'),
               ),

@@ -210,11 +210,13 @@ class _SettingsScreenState extends State<SettingsScreen>
         content: const Text('Runs already there are updated, not doubled.'),
         actions: [
           TextButton(
+            style: dialogButton(),
             key: const ValueKey('backfill-cancel'),
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('CANCEL'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.primary),
             key: const ValueKey('backfill-confirm'),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('SEND'),

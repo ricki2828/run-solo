@@ -126,18 +126,13 @@ class RecoveryDialog extends StatelessWidget {
     }
     Widget textButton(String label, RecoveryChoice choice) => SizedBox(
       height: 56,
-      // The Ledger tertiary look: a filled step in the display face.
       child: TextButton(
+        // The receiver wins in ButtonStyle.merge: the size and display face
+        // here, the shared pill for the rest.
         style: TextButton.styleFrom(
           minimumSize: const Size(96, 56),
-          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
-          backgroundColor: Ledger.card2,
-          foregroundColor: t.inkPrimary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.button),
-          ),
           textStyle: RunSoloType.heading19,
-        ),
+        ).merge(dialogButton()),
         onPressed: () => Navigator.of(context).pop(choice),
         child: Text(label),
       ),
@@ -154,10 +149,6 @@ class RecoveryDialog extends StatelessWidget {
       ),
     );
     return AlertDialog(
-      backgroundColor: t.bgRaised,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.sheet),
-      ),
       title: Text(
         '${orphan.readable ? 'RECOVERED YOUR RUN' : 'UNREADABLE RUN'}$counter',
         style: RunSoloType.title28.copyWith(color: t.inkPrimary),

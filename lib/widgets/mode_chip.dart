@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:run_engine/run_engine.dart' as engine;
@@ -7,6 +9,14 @@ import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'structure_glyph.dart';
+
+/// A tile's [base] height at the text setting: it grows with the text, or a
+/// 13 sp subtitle runs out of tile.
+double tileHeight(BuildContext context, double base) =>
+    base * _textGrowth(context);
+
+double _textGrowth(BuildContext context) =>
+    math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
 
 /// The run types at Start and Home, in the founder's order (26-Sep, plan
 /// §G): FREE · TRAIL · LAPS · GOAL · INTERVALS, then TESTS as a run type alongside
@@ -202,6 +212,8 @@ class ModeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final stroke = SupremeTheme.edgeWidth(context, picked: selected);
+    // A compact tile at larger text: two subtitle lines, not an ellipsis.
+    final wraps = compact && _textGrowth(context) > 1;
     return Semantics(
       button: true,
       selected: selected,
@@ -212,7 +224,10 @@ class ModeChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: MotionDurations.quick,
           curve: MotionCurves.standard,
-          height: compact ? 76 : 96,
+          // Grows with the text setting, or a 13 sp subtitle runs out of tile.
+          // Larger text: a compact tile lets its subtitle wrap to a second
+          // line, and has the room for it.
+          height: tileHeight(context, compact ? 76 : 96) + (wraps ? 20 : 0),
           padding: EdgeInsets.all(Space.x12 + 2 - stroke),
           decoration: BoxDecoration(
             color: t.bgRaised,
@@ -264,7 +279,7 @@ class ModeChip extends StatelessWidget {
               // ellipsises, it never shrinks.
               Text(
                 subtitle,
-                maxLines: compact || glyph != null ? 1 : 2,
+                maxLines: (compact && !wraps) || glyph != null ? 1 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: RunSoloType.label13.copyWith(
                   color: t.inkSecondary,
