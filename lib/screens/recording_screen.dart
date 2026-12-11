@@ -44,7 +44,7 @@ import 'live_map_view.dart';
 /// Record screen (design brief §4.4, addendum A1/A2): three layouts on one
 /// screen. 4x4 = countdown + LAP; Laps run = count-up + LAP; Free run = no
 /// LAP, the 200 dp go to time / distance / pace / HR. The background follows
-/// the HR zone from the engine tracker (400 ms crossfade, instant reduced;
+/// the HR zone from the engine tracker (600 ms crossfade, instant reduced;
 /// never a black frame after a wake because the controller seeds the last
 /// zone). Timer counts down in a timed phase, up otherwise. No animation
 /// runs except M2 (LAP ring), M3 (rep-complete invert) and the zone fade.
@@ -1074,7 +1074,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                // Aurora: 400 ms zone crossfade, final state directly when
+                // Aurora: 600 ms zone crossfade, final state directly when
                 // motion is reduced. HR loss stays in its zone for five seconds with
                 // RECONNECTING, then the engine sends zone 0 (neutral).
                 AnimatedContainer(
@@ -2153,15 +2153,20 @@ class _Vitals extends StatelessWidget {
                             : number,
                       ),
                       const SizedBox(width: Space.x8),
+                      // Scaled down rather than faded off beside a TOTAL
+                      // past one hour.
                       Flexible(
-                        child: Text(
-                          hr == null ? 'reconnecting' : '$pct%',
-                          key: const ValueKey('vitals-hr-pct'),
-                          softWrap: false,
-                          overflow: TextOverflow.fade,
-                          style: hr == null
-                              ? RunSoloType.runNote.copyWith(color: t.semWarn)
-                              : AuxFigure.style.copyWith(color: secondary),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            hr == null ? 'reconnecting' : '$pct%',
+                            key: const ValueKey('vitals-hr-pct'),
+                            softWrap: false,
+                            style: hr == null
+                                ? RunSoloType.runNote.copyWith(color: t.semWarn)
+                                : AuxFigure.style.copyWith(color: secondary),
+                          ),
                         ),
                       ),
                     ],
@@ -3444,8 +3449,6 @@ class _FinishScreen extends StatelessWidget {
               FilledButton(
                 key: const ValueKey('finish-save'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: SupremePalette.run,
-                  foregroundColor: SupremePalette.bgCard,
                   shape: const StadiumBorder(),
                   minimumSize: const Size.fromHeight(96),
                   textStyle: RunSoloType.display44,

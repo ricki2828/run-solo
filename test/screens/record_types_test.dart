@@ -161,7 +161,7 @@ void main() {
     expect(c.duration, Duration.zero);
   });
 
-  testWidgets('default zone crossfade is 400 ms', (tester) async {
+  testWidgets('default zone crossfade is 600 ms', (tester) async {
     await open(tester, mode: RecordMode.free, hr: 140);
     final c = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('zone-background')),
