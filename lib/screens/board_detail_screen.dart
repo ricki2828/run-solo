@@ -1017,9 +1017,16 @@ class _AllTable extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Text(
-                          board.trueRanked ? 'ACTUAL' : 'TRUE',
-                          style: _head(t),
+                        // At large text "ACTUAL" and its (i) outgrow the
+                        // column by a few points: the word gives way.
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              board.trueRanked ? 'ACTUAL' : 'TRUE',
+                              style: _head(t),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: Space.x4),
                         Icon(
