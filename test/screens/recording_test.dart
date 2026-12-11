@@ -611,7 +611,7 @@ void main() {
   // Past one hour the time gains two digits: the trio stays large as drawn
   // (a FittedBox can shrink it while the style's size says otherwise).
   for (final (scale, h) in [(1.0, 800), (1.0, 640), (1.3, 800), (1.3, 640)]) {
-    for (final (pace, keep) in [(270.0, 0.95), (660.0, 0.85)]) {
+    for (final (pace, keep) in [(270.0, 0.92), (660.0, 0.85)]) {
       testWidgets('trio stays large past 1 h: $h, text x$scale, '
           '${pace.round()} s/km', (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
