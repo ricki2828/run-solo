@@ -498,6 +498,7 @@ class _HeaderState extends State<_Header> {
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        actionsOverflowButtonSpacing: Space.x8,
         title: const Text('Name this run'),
         content: TextField(
           key: const ValueKey('rename-field'),
@@ -509,15 +510,18 @@ class _HeaderState extends State<_Header> {
         ),
         actions: [
           TextButton(
+            style: dialogButton(),
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
           if (current != null)
             TextButton(
+              style: dialogButton(),
               onPressed: () => Navigator.pop(context, ''),
               child: const Text('Use automatic name'),
             ),
           TextButton(
+            style: dialogButton(DialogAction.primary),
             key: const ValueKey('rename-save'),
             onPressed: () => Navigator.pop(context, controller.text),
             child: const Text('Save'),

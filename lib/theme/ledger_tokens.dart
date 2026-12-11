@@ -107,6 +107,8 @@ ThemeData ledgerTheme(ThemeData base) {
     // Pickers and dialogs match the Ledger sheets.
     dialogTheme: base.dialogTheme.copyWith(
       backgroundColor: Ledger.card,
+      titleTextStyle: RunSoloType.title28.copyWith(color: Ledger.text),
+      contentTextStyle: RunSoloType.body15.copyWith(color: Ledger.text2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(SupremeShapes.rLg),
       ),
@@ -167,3 +169,25 @@ ButtonStyle? ledgerSecondary(RunSoloTokens t) => onLedger(t)
         shape: const StadiumBorder(),
       )
     : null;
+
+/// What a dialog button does: [primary] is the affirmative, [destructive]
+/// loses something.
+enum DialogAction { quiet, primary, destructive }
+
+/// A dialog's pill button. Per button, not a theme entry: a TextButton theme
+/// would repaint every text link in the app.
+ButtonStyle dialogButton([DialogAction action = DialogAction.quiet]) =>
+    TextButton.styleFrom(
+      backgroundColor: action == DialogAction.primary
+          ? SupremePalette.run
+          : Ledger.card2,
+      foregroundColor: switch (action) {
+        DialogAction.quiet => Ledger.text,
+        DialogAction.primary => SupremePalette.bgCard,
+        DialogAction.destructive => Ledger.error,
+      },
+      minimumSize: const Size(64, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      shape: const StadiumBorder(),
+      textStyle: RunSoloType.body15.copyWith(fontWeight: FontWeight.w700),
+    );

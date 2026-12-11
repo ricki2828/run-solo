@@ -65,40 +65,27 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
   Future<void> _confirmDelete(PackManager m, PackRegion r) async {
     // The State's context is above the screen's wrap: theme the dialog here.
     final ledger = ledgerTheme(Theme.of(context));
-    final t = ledger.extension<RunSoloTokens>()!;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => Theme(
         data: ledger,
         child: AlertDialog(
-          backgroundColor: t.bgRaised,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.sheet),
-          ),
-          title: Text(
-            'DELETE ${r.name.toUpperCase()}?',
-            style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-          ),
+          title: Text('DELETE ${r.name.toUpperCase()}?'),
           content: Text(
             'This frees ${formatPackBytes(r.totalBytes)}. You can download '
             'it again any time.',
-            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
           ),
           actions: [
             TextButton(
+              style: dialogButton(),
               onPressed: () => Navigator.of(context).pop(false),
-              child: Text(
-                'KEEP',
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-              ),
+              child: const Text('KEEP'),
             ),
             TextButton(
+              style: dialogButton(DialogAction.destructive),
               key: const ValueKey('confirm-delete'),
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(
-                'DELETE',
-                style: RunSoloType.body15.copyWith(color: t.semDanger),
-              ),
+              child: const Text('DELETE'),
             ),
           ],
         ),
@@ -115,14 +102,7 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
       builder: (context) => Theme(
         data: ledger,
         child: AlertDialog(
-          backgroundColor: t.bgRaised,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.sheet),
-          ),
-          title: Text(
-            'MAP DATA',
-            style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-          ),
+          title: const Text('MAP DATA'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -154,11 +134,9 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> {
           ),
           actions: [
             TextButton(
+              style: dialogButton(),
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'CLOSE',
-                style: RunSoloType.body15.copyWith(color: t.inkPrimary),
-              ),
+              child: const Text('CLOSE'),
             ),
           ],
         ),

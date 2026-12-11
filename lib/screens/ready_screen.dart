@@ -13,6 +13,7 @@ import '../state/settings.dart';
 import '../state/voice_warning.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../widgets/coach_choice_row.dart';
 import '../widgets/surface_choice_row.dart';
@@ -463,14 +464,12 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
                     ? null
                     : _tapStart,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _ink,
-                  foregroundColor: _onInk,
+                  backgroundColor: SupremePalette.run,
+                  foregroundColor: SupremePalette.bgCard,
                   disabledBackgroundColor: Ledger.card2,
                   disabledForegroundColor: Ledger.text3,
                   minimumSize: Size.fromHeight(compact ? (big ? 72 : 88) : 104),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Radii.card),
-                  ),
+                  shape: const StadiumBorder(),
                   textStyle: RunSoloType.display96,
                 ),
                 // Already 96 sp: growing it with the text setting would only

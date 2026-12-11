@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:run_engine/run_engine.dart' as engine;
@@ -7,6 +9,11 @@ import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'structure_glyph.dart';
+
+/// A tile's [base] height at the text setting: it grows with the text, or a
+/// 13 sp subtitle runs out of tile.
+double tileHeight(BuildContext context, double base) =>
+    base * math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
 
 /// The run types at Start and Home, in the founder's order (26-Sep, plan
 /// §G): FREE · TRAIL · LAPS · GOAL · INTERVALS, then TESTS as a run type alongside
@@ -212,7 +219,8 @@ class ModeChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: MotionDurations.quick,
           curve: MotionCurves.standard,
-          height: compact ? 76 : 96,
+          // Grows with the text setting, or a 13 sp subtitle runs out of tile.
+          height: tileHeight(context, compact ? 76 : 96),
           padding: EdgeInsets.all(Space.x12 + 2 - stroke),
           decoration: BoxDecoration(
             color: t.bgRaised,

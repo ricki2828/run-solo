@@ -5,6 +5,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../state/history_store.dart';
 import '../state/target_pace.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 final ButtonStyle _tap = TextButton.styleFrom(minimumSize: const Size(48, 48));
@@ -200,6 +201,7 @@ class _Line extends StatelessWidget {
                 onPressed: () => showDialog<void>(
                   context: context,
                   builder: (ctx) => AlertDialog(
+                    scrollable: true,
                     title: const Text('Why this change?'),
                     content: Text(
                       '${nudge.why}\n\n'
@@ -208,6 +210,7 @@ class _Line extends StatelessWidget {
                     ),
                     actions: [
                       TextButton(
+                        style: dialogButton(),
                         onPressed: () => Navigator.of(ctx).pop(),
                         child: const Text('Got it'),
                       ),

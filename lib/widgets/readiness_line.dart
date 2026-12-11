@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../state/history_store.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'section_card.dart';
 
@@ -56,6 +57,7 @@ class ReadinessLine extends StatelessWidget {
                     content: Text(r.detail),
                     actions: [
                       TextButton(
+                        style: dialogButton(),
                         onPressed: () => Navigator.of(context).pop(),
                         child: const Text('OK'),
                       ),

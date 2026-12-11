@@ -412,10 +412,12 @@ class _PlanBody extends StatelessWidget {
         content: const Text('Your runs stay. Only the plan goes.'),
         actions: [
           TextButton(
+            style: dialogButton(),
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Keep plan'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.destructive),
             key: const ValueKey('plan-end-confirm'),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('End plan'),
