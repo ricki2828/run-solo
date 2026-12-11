@@ -360,6 +360,16 @@ class _EmptyList extends StatelessWidget {
       key: const ValueKey('maps-empty'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // No art on a failure.
+        if (error == null) ...[
+          Image.asset(
+            'assets/art/run_route_flag.webp',
+            width: 96,
+            height: 96,
+            excludeFromSemantics: true,
+          ),
+          const SizedBox(height: Space.x12),
+        ],
         Text(
           error ?? 'No maps listed yet. Get the list to see what is on offer.',
           style: RunSoloType.body15.copyWith(

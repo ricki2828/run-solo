@@ -50,6 +50,25 @@ void main() {
     },
   );
 
+  testWidgets('History view tabs: the press shows on the pill track', (
+    tester,
+  ) async {
+    await pumpApp(tester, fakeServices(), home: const HistoryScreen());
+    await pumpTimes(tester, 6);
+    // The tab's press highlight paints on the nearest Material: it has to be
+    // inside the track's fill, not the page underneath it.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('history-track')),
+        matching: find.ancestor(
+          of: find.byKey(const ValueKey('history-view-1')),
+          matching: find.byType(Material),
+        ),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Progress explains locked lanes without making up percentiles', (
     tester,
   ) async {

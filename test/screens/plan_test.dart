@@ -7,6 +7,7 @@ import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/theme.dart';
+import 'package:run_solo/widgets/section_card.dart';
 
 import '../helpers.dart';
 
@@ -143,6 +144,25 @@ void main() {
     expect(services.plans.plan!.sessions.first.presetId, 'tempo');
     expect(services.plans.plan!.sessions.first.swapped, isTrue);
     expect(find.textContaining('You swapped this in.'), findsOneWidget);
+  });
+
+  testWidgets('a plan row\'s press shows on its week card, not under it', (
+    tester,
+  ) async {
+    final services = fakeServices(plan: planAt(testNow));
+    await pumpApp(tester, services, home: PlanScreen(now: now));
+    // The nearest Material above the row is where its press highlight paints:
+    // it must sit inside the card, or the card's fill hides it.
+    expect(
+      find.descendant(
+        of: find.byType(SectionCard),
+        matching: find.ancestor(
+          of: find.byKey(const ValueKey('plan-row-w1s1')),
+          matching: find.byType(Material),
+        ),
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('the test session has no swap', (tester) async {

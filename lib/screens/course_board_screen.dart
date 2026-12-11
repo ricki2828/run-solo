@@ -381,12 +381,22 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
             key: const ValueKey('course-board'),
             padding: const EdgeInsets.all(Space.screenGutter),
             children: [
-              if (best == null)
+              if (best == null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Image.asset(
+                    'assets/art/run_route_flag.webp',
+                    width: 96,
+                    height: 96,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                const SizedBox(height: Space.x12),
                 Text(
                   'No finished ${kEventNames.parkrun} on this course yet.',
                   style: RunSoloType.body17.copyWith(color: t.inkSecondary),
-                )
-              else ...[
+                ),
+              ] else ...[
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,

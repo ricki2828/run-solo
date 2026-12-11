@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// The system's outline icons with a light fill, drawn from the 24 x 24 SVG
 /// paths (no SVG package). Add a glyph when a screen needs it.
-enum SupremeGlyph { home, history, progress, settings }
+enum SupremeGlyph { home, history, progress, settings, route, heart, swap }
 
 /// Colour and size follow the surrounding [IconTheme], like [Icon].
 class SupremeIcon extends StatelessWidget {
@@ -123,6 +123,50 @@ class _GlyphPainter extends CustomPainter {
         for (var i = 0; i < 6; i++) {
           canvas.drawArc(rim, i * 7.55 / 7.2, 3.2 / 7.2, false, line);
         }
+      case SupremeGlyph.route:
+        const from = Offset(6, 18);
+        const to = Offset(18, 6);
+        const r3 = Radius.circular(3);
+        for (final end in [from, to]) {
+          canvas.drawCircle(end, 2.6, tint);
+          canvas.drawCircle(end, 2.3, line);
+        }
+        canvas.drawPath(
+          Path()
+            ..moveTo(8.3, 18)
+            ..lineTo(12.5, 18)
+            ..arcToPoint(const Offset(12.5, 12), radius: r3, clockwise: false)
+            ..lineTo(11.5, 12)
+            ..arcToPoint(const Offset(11.5, 6), radius: r3)
+            ..lineTo(15.7, 6),
+          line,
+        );
+      case SupremeGlyph.heart:
+        const lobe = Radius.circular(4.3);
+        final heart = Path()
+          ..moveTo(12, 20)
+          ..cubicTo(12, 20, 4.5, 15.3, 4.5, 9.7)
+          ..arcToPoint(const Offset(12, 6.8), radius: lobe)
+          ..arcToPoint(const Offset(19.5, 9.7), radius: lobe)
+          ..cubicTo(19.5, 15.3, 12, 20, 12, 20)
+          ..close();
+        canvas.drawPath(heart, tint);
+        canvas.drawPath(heart, line);
+      case SupremeGlyph.swap:
+        canvas.drawPath(
+          Path()
+            ..moveTo(5, 8.5)
+            ..lineTo(18.5, 8.5)
+            ..moveTo(15.2, 5.2)
+            ..lineTo(18.8, 8.5)
+            ..lineTo(15.2, 11.8)
+            ..moveTo(19, 15.5)
+            ..lineTo(5.5, 15.5)
+            ..moveTo(8.8, 12.2)
+            ..lineTo(5.2, 15.5)
+            ..lineTo(8.8, 18.8),
+          line,
+        );
     }
   }
 

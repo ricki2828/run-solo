@@ -5,6 +5,7 @@ import '../app/event_names.dart';
 import '../platform/gateway.dart';
 import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// The GOAL chip's subtitle: the picked goal ("10K", "30 min", "12.3 km",
@@ -297,7 +298,7 @@ class _Choice extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.x16),
           decoration: BoxDecoration(
             color: selected ? t.inkPrimary : t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: SupremeTheme.pill(context, Radii.button),
             border: onLedger(t)
                 ? null
                 : Border.all(color: selected ? t.inkPrimary : t.lineHair),

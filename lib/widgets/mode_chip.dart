@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../platform/gateway.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'structure_glyph.dart';
 
@@ -200,6 +201,7 @@ class ModeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final stroke = SupremeTheme.edgeWidth(context, picked: selected);
     return Semantics(
       button: true,
       selected: selected,
@@ -211,19 +213,20 @@ class ModeChip extends StatelessWidget {
           duration: MotionDurations.quick,
           curve: MotionCurves.standard,
           height: compact ? 76 : 96,
-          padding: const EdgeInsets.all(Space.x12),
+          padding: EdgeInsets.all(Space.x12 + 2 - stroke),
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.card),
-            // Ledger: only the picked tile is outlined. Same width either
-            // way, so picking does not shift the text.
+            borderRadius: SupremeTheme.card(context, Radii.card),
+            // The picked tile is outlined in ink; the others carry the
+            // system's hairline (nothing on a plain Ledger page).
             border: Border.all(
               color: selected
                   ? t.inkPrimary
-                  : onLedger(t)
-                  ? Colors.transparent
-                  : t.lineHair,
-              width: 2,
+                  : SupremeTheme.edge(
+                      context,
+                      onLedger(t) ? Colors.transparent : t.lineHair,
+                    ),
+              width: stroke,
             ),
           ),
           child: Column(
