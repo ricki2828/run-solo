@@ -183,8 +183,9 @@ class _LaneMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final colour = t.laneFill(lane);
-    if (set)
+    if (set) {
       return SupremeIcon(SupremeGlyph.check, size: size + 2, color: colour);
+    }
     return SizedBox(
       width: size + 2,
       height: size + 2,
