@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import '../util/days.dart';
 import 'habits.dart';
 import 'health_age.dart';
+import 'progress_score.dart';
 import 'week.dart';
 
 /// One `GET /v1/overlay` reply (contract v1). Unknown keys are ignored.
@@ -17,6 +18,8 @@ class OverlaySnapshot {
     required this.healthAge,
     required this.why,
     required this.formulaV,
+    this.hasProgress = false,
+    this.progress,
   });
 
   final DateTime? generatedAt;
@@ -32,6 +35,13 @@ class OverlaySnapshot {
   /// `need_run`. Unknown codes are kept and shown as a generic line.
   final List<String> why;
   final int formulaV;
+
+  /// The reply carried a `progress` key at all: an older server leaves it out,
+  /// which is not the same as "nothing for today" (null).
+  final bool hasProgress;
+
+  /// The score for the server's today; check its day against the phone's.
+  final ProgressScore? progress;
 
   /// Null when [j] is not a version-1 reply: the caller treats it as no data.
   static OverlaySnapshot? parse(Object? j) {
@@ -59,6 +69,8 @@ class OverlaySnapshot {
             if (w is String) w,
       ],
       formulaV: fv is int ? fv : 1,
+      hasProgress: j.containsKey('progress'),
+      progress: ProgressScore.fromJson(j['progress']),
     );
   }
 

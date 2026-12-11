@@ -23,6 +23,7 @@ export '../../theme/pack_look.dart';
 export 'block_chip.dart';
 export 'coach_next_card.dart';
 export 'ghost_card.dart';
+export 'health_score_chip.dart';
 export 'home_lane_blocks.dart';
 export 'lane_block.dart';
 export 'pack_hero.dart';

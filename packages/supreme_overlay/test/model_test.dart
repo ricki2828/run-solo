@@ -23,6 +23,24 @@ void main() {
     expect(s.healthAge!.factors.last.status, FactorStatus.missing);
   });
 
+  test('progress: absent, null and a score are three different things', () {
+    final old = OverlaySnapshot.parse(overlayJson())!;
+    expect((old.hasProgress, old.progress), (false, null));
+    final none = OverlaySnapshot.parse({...overlayJson(), 'progress': null})!;
+    expect((none.hasProgress, none.progress), (true, null));
+    final s = OverlaySnapshot.parse({
+      ...overlayJson(),
+      'progress': {'day': '2026-11-24', 'score': null, 'delta': null},
+    })!;
+    expect(s.progress!.day, DateTime(2026, 11, 24));
+    expect((s.progress!.score, s.progress!.delta), (null, null));
+    expect(ProgressScore.fromJson({'score': 70}), isNull);
+    expect(
+      ProgressScore.fromJson({'day': '2026-11-24', 'score': 101})!.score,
+      isNull,
+    );
+  });
+
   test('v other than 1 is no data', () {
     expect(OverlaySnapshot.parse({...overlayJson(), 'v': 2}), isNull);
     expect(OverlaySnapshot.parse({...overlayJson()}..remove('v')), isNull);
