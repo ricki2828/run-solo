@@ -14,7 +14,9 @@ import '../platform/transfer_gateway.dart' show RouteFileTooBig;
 import '../state/history_store.dart';
 import '../state/route_library.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
+import '../widgets/supreme_icon.dart';
 import '../widgets/chrome.dart';
 import '../widgets/route_preview.dart';
 import 'watch_sheet.dart';
@@ -493,7 +495,7 @@ class FollowRouteRow extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final r = route;
     if (r != null) return _picked(t, r);
-    if (savedCount > 0) return _offer(t);
+    if (savedCount > 0) return _offer(context, t);
     return _quiet(t);
   }
 
@@ -519,20 +521,22 @@ class FollowRouteRow extends StatelessWidget {
     ),
   );
 
-  Widget _offer(RunSoloTokens t) {
+  Widget _offer(BuildContext context, RunSoloTokens t) {
     final edge = accent ?? t.inkSecondary;
     return Material(
       color: t.bgRaised,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.card),
-        side: onLedger(t)
+        borderRadius: SupremeTheme.card(context, Radii.card),
+        side: SupremeTheme.maybeOf(context) != null
+            ? const BorderSide(color: SupremePalette.line200)
+            : onLedger(t)
             ? BorderSide.none
             : BorderSide(color: edge, width: accent == null ? 1 : 2),
       ),
       child: InkWell(
         key: const ValueKey('follow-route-row'),
         customBorder: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: SupremeTheme.card(context, Radii.card),
         ),
         onTap: onChoose,
         child: ConstrainedBox(
@@ -544,7 +548,11 @@ class FollowRouteRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.route, size: 28, color: accent ?? t.inkPrimary),
+                SupremeIcon(
+                  SupremeGlyph.route,
+                  size: 28,
+                  color: accent ?? t.inkPrimary,
+                ),
                 const SizedBox(width: Space.x12),
                 Expanded(
                   child: Column(

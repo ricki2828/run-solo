@@ -11,6 +11,7 @@ import '../theme/supreme.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/supreme_icon.dart';
 import '../widgets/chrome.dart';
 import '../widgets/section_card.dart';
 
@@ -502,15 +503,19 @@ class _SessionRow extends StatelessWidget {
             Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
           ],
           if (open && !s.isTest)
-            Icon(Icons.swap_horiz, size: 20, color: t.inkMuted),
+            SupremeIcon(SupremeGlyph.swap, size: 20, color: t.inkMuted),
         ],
       ),
     );
     if (!open || s.isTest) return body;
-    return InkWell(
-      key: ValueKey('plan-row-${s.id}'),
-      onTap: () => _swap(context),
-      child: body,
+    // Its own Material, or the press highlight paints under the week card.
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: ValueKey('plan-row-${s.id}'),
+        onTap: () => _swap(context),
+        child: body,
+      ),
     );
   }
 

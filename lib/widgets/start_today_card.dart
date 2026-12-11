@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// Start's planned session: "Today: Norwegian 4x4 · 4 reps" and the plan's
@@ -31,7 +32,7 @@ class StartTodayCard extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         key: const ValueKey('start-today'),
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
@@ -41,13 +42,14 @@ class StartTodayCard extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: SupremeTheme.card(context, Radii.card),
             border: Border.all(
               color: selected
                   ? t.inkPrimary
-                  : onLedger(t)
-                  ? Colors.transparent
-                  : t.lineHair,
+                  : SupremeTheme.edge(
+                      context,
+                      onLedger(t) ? Colors.transparent : t.lineHair,
+                    ),
               width: 2,
             ),
           ),

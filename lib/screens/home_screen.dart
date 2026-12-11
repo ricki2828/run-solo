@@ -1107,9 +1107,7 @@ class _HeroFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(Ledger.radiusButton),
-    );
+    const shape = StadiumBorder();
     final buttons = Row(
       children: [
         Expanded(

@@ -42,6 +42,16 @@ class SupremeTheme extends ThemeExtension<SupremeTheme> {
         maybeOf(context) == null ? otherwise : SupremeShapes.rPill,
       );
 
+  /// A flat card or choice tile's corners; [otherwise] outside the system.
+  static BorderRadius card(BuildContext context, double otherwise) =>
+      BorderRadius.circular(
+        maybeOf(context) == null ? otherwise : SupremeShapes.rMd,
+      );
+
+  /// An unpicked tile's hairline; [otherwise] outside the system.
+  static Color edge(BuildContext context, Color otherwise) =>
+      maybeOf(context) == null ? otherwise : SupremePalette.line200;
+
   /// A soft-tint hero's outline, as Home's.
   static ShapeBorder heroShape(BuildContext context, double otherwise) {
     final system = maybeOf(context) != null;

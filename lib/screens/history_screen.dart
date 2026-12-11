@@ -105,46 +105,54 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     color: t.bgSunken,
                     borderRadius: SupremeTheme.pill(context, Radii.button),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final (i, label) in const [
-                        (1, 'CHRONOLOGICAL'),
-                        (2, 'TRENDS'),
-                      ])
-                        Semantics(
-                          button: true,
-                          selected: _view == i,
-                          child: InkWell(
-                            key: ValueKey('history-view-$i'),
-                            onTap: () => setState(() => _view = i),
-                            child: Container(
-                              alignment: Alignment.center,
-                              height: 48,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: Space.x8,
+                  // Its own Material, or the press paints under the track.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (i, label) in const [
+                          (1, 'CHRONOLOGICAL'),
+                          (2, 'TRENDS'),
+                        ])
+                          Semantics(
+                            button: true,
+                            selected: _view == i,
+                            child: InkWell(
+                              key: ValueKey('history-view-$i'),
+                              borderRadius: SupremeTheme.pill(
+                                context,
+                                Radii.button,
                               ),
-                              decoration: BoxDecoration(
-                                color: _view == i ? t.bgRaised : null,
-                                borderRadius: SupremeTheme.pill(
-                                  context,
-                                  Radii.button,
+                              onTap: () => setState(() => _view = i),
+                              child: Container(
+                                alignment: Alignment.center,
+                                height: 48,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: Space.x8,
                                 ),
-                              ),
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                style: RunSoloType.label13.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: _view == i
-                                      ? t.inkPrimary
-                                      : t.inkSecondary,
+                                decoration: BoxDecoration(
+                                  color: _view == i ? t.bgRaised : null,
+                                  borderRadius: SupremeTheme.pill(
+                                    context,
+                                    Radii.button,
+                                  ),
+                                ),
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  style: RunSoloType.label13.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: _view == i
+                                        ? t.inkPrimary
+                                        : t.inkSecondary,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

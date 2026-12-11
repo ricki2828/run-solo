@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../platform/gateway.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'structure_glyph.dart';
 
@@ -214,15 +215,16 @@ class ModeChip extends StatelessWidget {
           padding: const EdgeInsets.all(Space.x12),
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: SupremeTheme.card(context, Radii.card),
             // Ledger: only the picked tile is outlined. Same width either
             // way, so picking does not shift the text.
             border: Border.all(
               color: selected
                   ? t.inkPrimary
-                  : onLedger(t)
-                  ? Colors.transparent
-                  : t.lineHair,
+                  : SupremeTheme.edge(
+                      context,
+                      onLedger(t) ? Colors.transparent : t.lineHair,
+                    ),
               width: 2,
             ),
           ),

@@ -32,6 +32,7 @@ import '../state/today_target.dart';
 import '../state/voice_coach_plan.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
@@ -39,6 +40,7 @@ import '../widgets/mode_chip.dart';
 import '../widgets/start_load_line.dart';
 import '../widgets/start_today_card.dart';
 import '../widgets/structure_glyph.dart';
+import '../widgets/supreme_icon.dart';
 import '../widgets/today_target_line.dart';
 import '../widgets/value_stepper.dart';
 import 'custom_builder_screen.dart';
@@ -1688,7 +1690,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                         Row(
                           children: [
                             if (HostCaps.strapPairing) ...[
-                              Icon(Icons.favorite, size: 16, color: t.hrZone),
+                              SupremeIcon(
+                                SupremeGlyph.heart,
+                                size: 16,
+                                color: t.hrZone,
+                              ),
                               const SizedBox(width: Space.x8),
                               Text(
                                 s.strap == null
@@ -2109,14 +2115,14 @@ class _Choice extends StatelessWidget {
         selected: selected,
         child: InkWell(
           key: ValueKey('choice-$text'),
-          borderRadius: BorderRadius.circular(Radii.chip),
+          borderRadius: SupremeTheme.pill(context, Radii.chip),
           onTap: selected ? null : onTap,
           child: Container(
             height: 48,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? t.inkPrimary : t.bgRaised,
-              borderRadius: BorderRadius.circular(Radii.chip),
+              borderRadius: SupremeTheme.pill(context, Radii.chip),
               border: onLedger(t) ? null : Border.all(color: t.lineHair),
             ),
             child: Text(
@@ -2201,19 +2207,20 @@ class _TestChoiceCard extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: SupremeTheme.card(context, Radii.button),
         child: Container(
           height: 96,
           padding: const EdgeInsets.symmetric(horizontal: Space.x16),
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: SupremeTheme.card(context, Radii.button),
             border: Border.all(
               color: selected
                   ? t.inkPrimary
-                  : onLedger(t)
-                  ? Colors.transparent
-                  : t.inkSecondary,
+                  : SupremeTheme.edge(
+                      context,
+                      onLedger(t) ? Colors.transparent : t.inkSecondary,
+                    ),
               // Same width either way on Ledger, so picking does not shift
               // the text.
               width: selected || onLedger(t) ? 2 : 1,
@@ -2258,7 +2265,8 @@ class _FirstRunCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: SupremeTheme.card(context, Radii.card),
+        border: SupremeTheme.cardBorder(context),
       ),
       padding: const EdgeInsets.all(Space.x16),
       child: Column(

@@ -546,6 +546,13 @@ class _Empty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Image.asset(
+              'assets/art/shared_trophy_streak.webp',
+              width: 96,
+              height: 96,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(height: Space.x16),
             Text(
               'Nothing to rank yet',
               style: RunSoloType.title28.copyWith(color: t.inkPrimary),
