@@ -29,7 +29,8 @@ class IdentityScore {
     this.priorSource,
     this.stale = false,
     this.uncertaintyPct = 0,
-  });
+    double? paceVdot,
+  }) : paceVdot = paceVdot ?? vdot;
 
   /// How far the true figure may now sit from a [stale] reading, plus or
   /// minus: [pctPerWeek] for each week (or part) past the six-week window, up
@@ -53,6 +54,11 @@ class IdentityScore {
 
   /// Run-derived VDOT estimate underlying the app-specific 0-99 display.
   final double vdot;
+
+  /// [vdot] on the race-table scale, for paces and plans: differs only when
+  /// a Cooper test set the aerobic lane (its figure is on Cooper's scale,
+  /// which reads the same effort several points higher).
+  final double paceVdot;
   final int? changeVs6Weeks;
 
   /// The same lane's reading six weeks ago (VDOT and what set it), so a
@@ -89,6 +95,7 @@ abstract final class IdentityScores {
         lane: IdentityLane.aerobic,
         score: displayScore(aerobic.vo2),
         vdot: aerobic.vo2,
+        paceVdot: aerobic.raceVdot,
         changeVs6Weeks: aerobic.deltaVs6wks == null
             ? null
             : displayScore(aerobic.vo2) -

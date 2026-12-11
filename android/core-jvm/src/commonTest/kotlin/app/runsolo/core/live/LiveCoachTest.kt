@@ -51,7 +51,8 @@ class LiveCoachTest {
         val f = assertNotNull(k.fire)
         assertEquals(listOf(2, 7), listOf(f.result.rank, f.result.of))
         assertEquals(875_000L - 870_000L, f.result.deltaMs)
-        assertEquals("2nd of 7, 5 seconds off your best.", f.text)
+        // The next place up and the pace over the last 2 km that beats its finish; no room for the place behind.
+        assertEquals("2nd. 5 seconds off 1st, 4:48 takes it.", f.text)
         assertTrue(f.speak)
         assertNull(cross(coach, 3, 876_000), "each km once")
         assertEquals("4 k, 19 minutes 30, pace 4:55.", cross(coach, 4, 1_170_000)!!.base)
@@ -60,7 +61,8 @@ class LiveCoachTest {
     @Test
     fun `free km 5 - best of 7 so far`() {
         val coach = LiveCoach(ctx(six), RunMode.free, null)
-        assertEquals("Fastest yet, 10 seconds up on your best.", cross(coach, 5, 1_440_000)!!.fire!!.text)
+        // The board's last km: no distance left, so no pace.
+        assertEquals("1st. 10 seconds clear of 2nd.", cross(coach, 5, 1_440_000)!!.fire!!.text)
     }
 
     @Test
@@ -68,7 +70,7 @@ class LiveCoachTest {
         val coach = LiveCoach(ctx(fiveK(split(300_000, 600_000, 912_000, 1_210_000, 1_512_000))), RunMode.laps, null)
         val k = assertNotNull(cross(coach, 3, 900_000))
         assertNull(k.base)
-        assertEquals("12 seconds up on last time.", k.fire!!.text)
+        assertEquals("12 seconds up on your best, 5:06 holds it.", k.fire!!.text)
         assertFalse(k.fire!!.speak)
         assertNull(cross(LiveCoach(null, RunMode.laps, null), 3, 900_000))
     }

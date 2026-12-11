@@ -229,7 +229,7 @@ void main() {
       now: morning,
       hr: const EffortHr(190),
     );
-    expect(paces?.vdot, scores[IdentityLane.aerobic]!.vdot);
+    expect(paces?.vdot, scores[IdentityLane.aerobic]!.paceVdot);
     final estimates = RaceEstimates.of(
       history,
       now: morning,

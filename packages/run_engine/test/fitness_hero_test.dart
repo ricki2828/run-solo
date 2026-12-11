@@ -340,6 +340,7 @@ void main() {
         ).rows,
         isNotEmpty,
       );
+      // A run its own heart rate calls easy is a jog: never a Start target.
       final parkrun = SessionSpec.parkrun('parkrun');
       expect(
         StartTarget.forSession(

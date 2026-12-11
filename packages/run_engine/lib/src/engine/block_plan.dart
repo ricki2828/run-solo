@@ -1131,7 +1131,7 @@ abstract final class BlockBaselines {
     return BlockBaseline(
       typicalRunMin: mins.isEmpty ? null : mins[mins.length ~/ 2].round(),
       longestRunMin: mins.isEmpty ? null : mins.last.round(),
-      vdot: BlockPaces.medianVdot([for (final s in scores.values) s.vdot]),
+      vdot: BlockPaces.medianVdot([for (final s in scores.values) s.paceVdot]),
     );
   }
 }
