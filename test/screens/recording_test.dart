@@ -637,6 +637,14 @@ void main() {
             reason: '$k drawn smaller past 1 h',
           );
         }
+        // An absolute floor too: dividing by the text scale is lenient.
+        for (final k in keys) {
+          expect(
+            at(k).height,
+            greaterThanOrEqualTo(pace < 600 ? 55 : 51),
+            reason: '$k below the floor past 1 h',
+          );
+        }
         expect(at('timer').right, lessThanOrEqualTo(at('run-average').left));
         expect(at('run-average').right, lessThanOrEqualTo(360));
         expect(tester.takeException(), isNull);
@@ -656,6 +664,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  // Scaled to fit is not enough: on the short large-text phone the numbers
+  // still draw at 36 sp or more, with a last lap showing and paused.
+  testWidgets('laps 360 x 640 at text x1.3: numbers stay at 36 sp or more', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final (fake, _) = await openRecording(tester, mode: RecordMode.laps);
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    fake.advance(const Duration(seconds: 95));
+    await settle(tester);
+    double drawn(String k) {
+      final f = find.byKey(ValueKey(k));
+      final shrink = tester.getRect(f).height / tester.getSize(f).height;
+      return tester.widget<Text>(f).style!.fontSize! * 1.3 * shrink;
+    }
+
+    expect(drawn('timer'), greaterThanOrEqualTo(36));
+    await tester.tap(find.byType(LapButton));
+    await tester.pump(const Duration(milliseconds: 400));
+    fake.advance(const Duration(seconds: 70));
+    await settle(tester);
+    expect(drawn('timer'), greaterThanOrEqualTo(36));
+    expect(drawn('ghost-pace'), greaterThanOrEqualTo(36));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('PAUSE'));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
 
   group('elevation (secondary figures)', () {
     testWidgets(
