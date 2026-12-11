@@ -128,6 +128,7 @@ void main() {
     expect(find.textContaining('typed in Settings'), findsOneWidget);
     final button = find.byKey(const ValueKey('how-hard-health'));
     await tester.ensureVisible(button);
+    await tester.pump();
     await tester.tap(button);
     await pumpTimes(tester, 8);
     expect(

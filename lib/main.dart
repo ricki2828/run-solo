@@ -28,6 +28,7 @@ import 'screens/weekly_story_screen.dart';
 import 'state/progress_snapshot.dart' show WeeklyStory;
 import 'splash/intro_gate.dart';
 import 'splash/intro_host.dart';
+import 'theme/ledger_tokens.dart';
 import 'theme/theme.dart';
 
 /// The bundled fonts' OFL texts, on Flutter's licence page.
@@ -138,8 +139,8 @@ class RunSoloApp extends StatelessWidget {
           return MaterialApp(
             title: 'Run Supreme',
             debugShowCheckedModeBanner: false,
-            theme: runSoloTheme(brightness: Brightness.light),
-            darkTheme: runSoloTheme(brightness: Brightness.light),
+            theme: ledgerTheme(runSoloTheme()),
+            darkTheme: ledgerTheme(runSoloTheme()),
             themeMode: ThemeMode.light,
             builder: (context, child) {
               // Dark status and navigation icons on the light ground (spec v2

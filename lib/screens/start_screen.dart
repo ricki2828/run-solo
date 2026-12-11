@@ -1855,14 +1855,7 @@ class _Toggle extends StatelessWidget {
               style: RunSoloType.body17.copyWith(color: t.inkPrimary),
             ),
           ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: t.bgBase,
-            activeTrackColor: t.inkPrimary,
-            inactiveThumbColor: t.inkSecondary,
-            inactiveTrackColor: t.bgRaised,
-          ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );
