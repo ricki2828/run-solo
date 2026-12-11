@@ -96,7 +96,7 @@ abstract final class IdentityScores {
         lane: IdentityLane.aerobic,
         score: displayScore(aerobic.vo2),
         vdot: aerobic.vo2,
-        paceVdot: aerobic.vdot,
+        paceVdot: aerobic.raceVdot,
         changeVs6Weeks: aerobic.deltaVs6wks == null
             ? null
             : displayScore(aerobic.vo2) -

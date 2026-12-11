@@ -159,7 +159,7 @@ class TargetPaces {
     if (hero == null) return null;
     // The VDOT scale: a Cooper figure read as VDOT made every pace fast.
     return fromVdot(
-      hero.vdot,
+      hero.raceVdot,
       sourceLine: hero.stale
           ? '${_sourceLine(hero)} · ${FitnessHero.ageText(hero.asOf, now)}'
           : _sourceLine(hero),

@@ -36,7 +36,7 @@ import 'start_target.dart';
 class FitnessHero {
   const FitnessHero._({
     required this.vo2,
-    required this.vdot,
+    required this.raceVdot,
     required this.asOf,
     required this.sourceLabel,
     required this.runId,
@@ -56,7 +56,7 @@ class FitnessHero {
   /// paces and the effort gate read (11-Dec). Equal to [vo2] for a run; for
   /// a Cooper test it is [cooperVdot], several points lower, since Cooper's
   /// formula reads the same effort higher than the VDOT race tables do.
-  final double vdot;
+  final double raceVdot;
 
   /// The date of the observation that set the headline.
   final DateTime asOf;
@@ -103,7 +103,7 @@ class FitnessHero {
     );
     return FitnessHero._(
       vo2: hero.vo2,
-      vdot: hero.vdot,
+      raceVdot: hero.vdot,
       asOf: hero.date,
       sourceLabel: hero.label,
       runId: hero.runId,
@@ -140,7 +140,7 @@ class FitnessHero {
     }
     return FitnessHero._(
       vo2: hero.vo2,
-      vdot: hero.vdot,
+      raceVdot: hero.vdot,
       asOf: hero.date,
       sourceLabel: hero.label,
       runId: hero.runId,
@@ -149,10 +149,10 @@ class FitnessHero {
     );
   }
 
-  /// Race-equivalent seconds over [metres] for this figure ([vdot], never a
+  /// Race-equivalent seconds over [metres] for this figure ([raceVdot], never a
   /// Cooper figure), or null when the pace tables cannot place it.
   double? raceSeconds(double metres) {
-    final pace = BlockPaces.race(vdot, metres);
+    final pace = BlockPaces.race(raceVdot, metres);
     return pace == null ? null : pace * metres / 1000;
   }
 
