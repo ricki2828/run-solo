@@ -12,6 +12,7 @@ import '../state/settings.dart';
 import '../state/trails.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/board_pace_switch.dart';
 import '../widgets/board_spark.dart';
 import '../widgets/run_card.dart';
 import 'board_detail_screen.dart';
@@ -91,12 +92,20 @@ class _BoardsOverviewState extends State<BoardsOverview> {
         final units = services.settings.settings.units;
         // A11.2 + A11.4: NEW marks a fresh best the runner has not opened.
         final seen = services.settings.settings.pbSeen;
-        bool unseen(_CardData c) => seen[c.key] != c.board.pb?.runId;
+        final canSwitch = boards.hasTwins || trails.any((g) => g.hasTwins);
+        final actual = services.settings.settings.boardsActual;
+        final shown = boards.ranked(actual: actual);
+        bool unseen(_CardData c) {
+          final pb = c.board.pb;
+          return pb != null &&
+              !Boards.pbIsSeen(seen, c.key, pb.runId, actual: actual);
+        }
+
         final now = services.now();
         final labels = CourseLabels(data.runs, services.courseNames);
         String titleOf(String key) => _titleOf(boards, labels, key);
-        final sections = _sections(boards, titleOf);
-        final strip = _latestBest(boards, titleOf, now);
+        final sections = _sections(shown, titleOf);
+        final strip = _latestBest(shown, titleOf, now);
         return ListView(
           key: const ValueKey('boards-overview'),
           shrinkWrap: widget.embedded,
@@ -112,6 +121,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                   Space.x32,
                 ),
           children: [
+            if (canSwitch) const BoardPaceSwitch(),
             if (boards.updating)
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.x12),
@@ -146,6 +156,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
               for (final g in trails) ...[
                 _TrailCard(
                   group: g,
+                  actual: actual,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => TrailBoardScreen(trailKey: g.key),
@@ -218,9 +229,12 @@ class _SectionData {
   final List<_CardData> cards;
 }
 
-List<_SectionData> _sections(Boards boards, String Function(String) titleOf) {
+List<_SectionData> _sections(
+  Map<String, engine.Leaderboard> boards,
+  String Function(String) titleOf,
+) {
   final bySection = <_Section, List<_CardData>>{};
-  for (final e in boards.byKey.entries) {
+  for (final e in boards.entries) {
     if (e.value.length == 0) continue;
     bySection
         .putIfAbsent(_sectionOf(e.key), () => [])
@@ -264,12 +278,12 @@ class _SpotData {
 }
 
 _SpotData? _latestBest(
-  Boards boards,
+  Map<String, engine.Leaderboard> boards,
   String Function(String) titleOf,
   DateTime now,
 ) {
   _SpotData? found;
-  for (final e in boards.byKey.entries) {
+  for (final e in boards.entries) {
     final b = e.value;
     if (b.length < 2) continue;
     final card = _CardData(key: e.key, title: titleOf(e.key), board: b);
@@ -457,20 +471,24 @@ class _BoardCard extends StatelessWidget {
 /// One trail's card on the Boards tab: its best time (heat-adjusted pace over
 /// the trail's distance), how the last run stood, the bars of the last 8.
 class _TrailCard extends StatelessWidget {
-  const _TrailCard({required this.group, required this.onTap});
+  const _TrailCard({
+    required this.group,
+    required this.actual,
+    required this.onTap,
+  });
   final engine.TrailGroup group;
+  final bool actual;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final best = group.best;
+    int ms(engine.TrailRunFacts r) => group.timeMs(r, actual: actual);
+    final best = group.bestBy(actual: actual);
     final last = group.runs.last;
     final n = group.runs.length;
-    final rank =
-        1 +
-        group.runs.where((r) => group.normMs(r) < group.normMs(last)).length;
-    final off = group.normMs(last) - group.normMs(best);
+    final rank = 1 + group.runs.where((r) => ms(r) < ms(last)).length;
+    final off = ms(last) - ms(best);
     final sub = rank == 1
         ? '$n runs · last was your best'
         : '$n runs · last #$rank, ${Fmt.clock(off)} off';
@@ -490,16 +508,16 @@ class _TrailCard extends StatelessWidget {
           ),
           const SizedBox(height: Space.x4),
           Text(
-            Fmt.clock(group.normMs(best)),
+            Fmt.clock(ms(best)),
             style: RunSoloType.display44.copyWith(color: t.inkPrimary),
           ),
           const SizedBox(height: Space.x4),
           Text(sub, style: RunSoloType.body15.copyWith(color: t.inkSecondary)),
           const SizedBox(height: Space.x12),
           BoardSpark(
-            values: [for (final r in shown) group.normMs(r) / 1000],
+            values: [for (final r in shown) ms(r) / 1000],
             lowerBetter: true,
-            best: group.normMs(best) / 1000,
+            best: ms(best) / 1000,
             bestColor: t.accentArc,
             newestColor: t.inkPrimary,
             barColor: t.inkMuted,

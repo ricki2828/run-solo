@@ -227,7 +227,10 @@ class Leaderboard {
   int get length => ranked.length;
 
   /// Switching between True Pace and actual changes some value here.
-  bool get hasTwins => false;
+  /// The Cooper board has one figure: the heat-adjusted one.
+  bool get hasTwins =>
+      kind != BoardKind.cooper &&
+      ranked.any((r) => r.adjMetric != null && r.adjMetric != r.metric);
 
   BoardRun? get pb => ranked.isEmpty ? null : ranked.first;
 
