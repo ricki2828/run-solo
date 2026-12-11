@@ -96,7 +96,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// built when an input lands, never in build.
   String? _pictureKey;
   LastRunVisual? _picture;
-  bool _pictureLoading = false;
 
   /// The run whose picture has been read (or found to have none).
   String? _pictureReadFor;
@@ -485,7 +484,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _pictureKey = null;
       _picture = null;
       _pictureReadFor = last?.id;
-      _pictureLoading = false;
       setState(() => _story = story());
       return;
     }
@@ -503,7 +501,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     _pictureKey = key;
-    _pictureLoading = true;
     setState(() => _story = story());
     final intervals = last.mode == RecordMode.intervals;
     final picture = await history.readRun(
@@ -515,7 +512,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (picture == null) _pictureKey = null;
     _picture = picture;
     _pictureReadFor = last.id;
-    _pictureLoading = false;
     if (gen == _lastRunGen) setState(() => _story = story());
   }
 
