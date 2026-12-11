@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
@@ -9,6 +10,23 @@ import 'screens_golden_test.dart' show golden;
 
 /// The record screen past one hour, at the default and 1.3 text sizes: the
 /// widest figures it draws, so a restyle can be compared figure for figure.
+/// The figure under [key] is drawn inside its own box: not run into its
+/// neighbour, not faded off.
+void expectUncut(WidgetTester tester, String key) {
+  final text = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.byType(RichText),
+      matchRoot: true,
+    ),
+  );
+  expect(
+    text.getMaxIntrinsicWidth(double.infinity),
+    lessThanOrEqualTo(text.size.width + 0.5),
+    reason: key,
+  );
+}
+
 void main() {
   for (final scale in [1.0, 1.3]) {
     final tag = scale == 1.0 ? 'text10' : 'text13';
@@ -34,11 +52,14 @@ void main() {
         }
         await settleAnimations(tester);
         await tester.pump(const Duration(milliseconds: 700));
+        if (mode == RecordMode.laps) expectUncut(tester, 'vitals-hr-pct');
         await golden(tester, 'record_hour_${name}_${tag}_360x640');
 
         await services.recording.pause();
         await pumpTimes(tester, 5);
         await settleAnimations(tester);
+        expectUncut(tester, 'paused-time');
+        expectUncut(tester, 'paused-pace');
         await golden(tester, 'record_hour_${name}_paused_${tag}_360x640');
 
         await tester.tap(find.byKey(const ValueKey('stop')));
