@@ -470,6 +470,31 @@ class ChaseCoachTest {
     }
 
     @Test
+    fun `free run on a board with past runs - no place line at a jumped km or the km it spills into`() {
+        val coach = LiveCoach(ctx("chase", fiveK(best, slower)), RunMode.free, null)
+        walk(coach, 1, 290_000)
+        val k2 = cross(coach, 2, 350_000)
+        assertTrue(k2?.fire == null || !k2.fire!!.speak, "km 2 in 60 s: a jump")
+        assertNull(k2?.chase)
+        val k3 = cross(coach, 3, 640_000)
+        assertTrue(k3?.fire == null || !k3.fire!!.speak, "km 3 is read against a wrong km 2")
+        assertNull(k3?.chase)
+        val k4 = assertNotNull(cross(coach, 4, 930_000))
+        assertTrue(k4.fire!!.speak, "km 4 is clean again: the place line speaks")
+    }
+
+    @Test
+    fun `goal run on a board with past runs - no place line at a jumped km or the km it spills into`() {
+        val spec = SessionSpec.goalDistance(5_000, "5K")
+        val coach = LiveCoach(ctx("chase", fiveK(best, slower)), RunMode.intervals, spec)
+        fun km(k: Int, ms: Long) = coach.atCue(CueKind.projection, k, 1.0, Phase.work, 0, ms, null)
+        assertNotNull(km(1, 290_000))
+        assertNull(km(2, 350_000), "a jump")
+        assertNull(km(3, 640_000), "spill")
+        assertTrue(assertNotNull(km(4, 930_000)).speak)
+    }
+
+    @Test
     fun `free run - the km after a jump is skipped too - the jump spills into it`() {
         // A board with the PB's splits but no runs to place against: the chase line itself speaks.
         val pbOnly = LiveBoard("be:5000", "5K", LiveBoardKind.distance, 5_000.0, emptyList(), pbSplitsMs = even(290_000))

@@ -623,9 +623,10 @@ class RecordingSession(
         // Free / Laps: a whole km crossed in this tick says its compare, if there is one.
         checkInTick(t, samples.last().hr)
         val kmCue = coach.onTick(coachPrevT, coachPrevD, t, ticker.distanceM, samples.last().hr, snap = { checkInSnapshot(t) }) { core.status(it).activeMs }
-        // A prompt decided at this km carries the gap and the distance to go itself: the chase line is not said as well.
+        // A prompt decided at this km carries the gap and the distance to go itself: neither the chase line nor the
+        // place line is said as well (two different gaps in one km); the overlay still shows the place.
         val prompted = promptDecide(t)
-        kmCue?.let { speakFire(null, it.base, it.fire, t, it.nudge, it.tail, it.slot, it.key, if (prompted) null else it.chase) }
+        kmCue?.let { speakFire(null, it.base, if (prompted) it.fire?.copy(speak = false) else it.fire, t, it.nudge, it.tail, it.slot, it.key, if (prompted) null else it.chase) }
         promptTick(t)
         trailMomentsTick(t)
         questTick(t)
@@ -1109,7 +1110,8 @@ class RecordingSession(
         val fire = if (km) coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next) else null
         val chase = if (km) coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs) else null
         val prompted = promptDecide(o.t)
-        speakFire(o.kind, cueText(o), fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
+        // A prompt at this km says its own gap: the place line goes quiet then (the overlay still shows it).
+        speakFire(o.kind, cueText(o), if (prompted) fire?.copy(speak = false) else fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
         RecorderEventBus.emit(CueEvent(kind = o.kind.toPigeon(), value = o.value))
     }
 

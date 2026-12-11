@@ -234,6 +234,8 @@ class LiveCoach(
             return half
         }
         val skipped = km > lastKm + 1
+        // Kms passed in one tick after an earlier km was seen: a GPS jump (from Start it is a catch-up, as before).
+        val jumped = skipped && lastKm > 0
         lastKm = km
         lastHalf = maxOf(lastHalf, halfIndex(d))
         val mark = km * 1_000.0
@@ -247,7 +249,7 @@ class LiveCoach(
         // A goal's open cool-down says km splits only: no compare, no nudge.
         val splitsOn = (mode == RunMode.free || mode == RunMode.trail || goalCooldown) && kmSplits
         val plan = checkIn?.takeIf { splitsOn && !goalCooldown }
-        val fire = if (goalCooldown) null else compareAtKm(km, active)
+        val fire = if (goalCooldown) null else compareAtKm(km, active, jumped, splitMs)
         // A catch-up past several kms (a GPS jump or dropout) interpolates the crossing: no gap is worth saying then.
         val chaseCue = if (goalCooldown) null else chaseAtKm(km, active, skipped, splitMs)
         val snapNow = if (plan != null && plan.level != VoiceLevel.minimal) snap?.invoke() else null
@@ -380,10 +382,16 @@ class LiveCoach(
     /** Voice detail Minimal: the km word and structure cues only, so no compare line is ever said (the overlay still shows it). */
     private val minimalVoice: Boolean get() = checkIn?.level == VoiceLevel.minimal
 
-    private fun compareAtKm(km: Int, active: Long): Fire? {
+    private fun compareAtKm(km: Int, active: Long, jumped: Boolean = false, splitMs: Long? = null): Fire? {
         if (context == null || km > 10) return null
         val boardM = if (km <= 5) 5_000.0 else 10_000.0
-        val board = context.boards.firstOrNull { it.kind == LiveBoardKind.distance && it.targetM == boardM } ?: return null
+        val board = context.boards.firstOrNull { it.kind == LiveBoardKind.distance && it.targetM == boardM }
+        // The chase's jump guard (a GPS jump, and the km it spills into): a place read off a jumped time is wrong,
+        // so nothing is compared at that km.
+        val distrust = jumped || (splitMs != null && !ChaseCompare.plausible(1, splitMs, board))
+        val trust = !distrust && !placeSpill
+        placeSpill = distrust
+        if (!trust || board == null) return null
         val r = LiveCompare.distance(board, km, active) ?: return null
         if (!claim(r)) return null
         // The place line rides a km split of up to 7 words. With "steady" chosen at Start nothing compares, so the
@@ -394,6 +402,13 @@ class LiveCoach(
         if (speak) placeLine = PlaceLine(km, r, KM_SPLIT_WORDS, push = true)
         return Fire(r, text, overlay = placed, speak = speak)
     }
+
+    /** The last km's time was distrusted (a jump): the next km's place is skipped too. */
+    private var placeSpill = false
+
+    /** The km and active ms of the last goal km the place line read (0, 0 = Start), for its jump guard. */
+    private var placeCueKm = 0
+    private var placeCueMs = 0L
 
     /** No Start choice, or "chase": the place line may speak ("steady" asked for no comparison). */
     private val placeAllowed: Boolean get() = chase == null || chase.choice == CoachChoice.chase
@@ -422,7 +437,8 @@ class LiveCoach(
                 val text = LiveWords.compare(p.result, room = room, push = p.push)
                 if (CueComposer.words(text) > room) ChaseCue(ChaseKind.last2k, km, bare) else ChaseCue(ChaseKind.last2k, km, "$bare $text", shortText = bare)
             }
-            ChaseKind.furthest -> cue
+            // One line a km: the place line spoke (and the furthest would be journaled as said without being heard).
+            ChaseKind.furthest -> null
         }
     }
 
@@ -594,6 +610,15 @@ class LiveCoach(
         val step = s.steps.firstOrNull()?.takeIf { it.target == TargetKind.distance } ?: return null
         val key = GoalCoach.boardKey(step)
         val board = context?.boards?.firstOrNull { it.kind == LiveBoardKind.distance && it.key == key } ?: return null
+        // A km already read (a repeat cue) says nothing and leaves the guard as it was.
+        if (index <= placeCueKm) return null
+        // The same jump guard as the chase: the span since the last km cue must be running pace.
+        val distrust = !ChaseCompare.plausible(index - placeCueKm, activeMs - placeCueMs, board)
+        val trust = !distrust && !placeSpill
+        placeSpill = distrust
+        placeCueKm = index
+        placeCueMs = activeMs
+        if (!trust) return null
         val r = LiveCompare.distance(board, index, activeMs) ?: return null
         // Easing off: only a place to hold is news; with nobody behind there is nothing to say.
         if (easeMode && r.place?.downGapMs == null) return null
