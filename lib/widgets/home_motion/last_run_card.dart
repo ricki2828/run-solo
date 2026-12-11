@@ -343,19 +343,46 @@ class _Best extends StatelessWidget {
   final double p;
   final RunSoloTokens t;
 
-  Widget _bar(String text, double fraction, Color color, double q) => Row(
+  Widget _bar(
+    String text,
+    double fraction,
+    Color color,
+    double q, {
+    bool burst = false,
+  }) => Row(
     children: [
       Expanded(
         child: LayoutBuilder(
           builder: (context, box) => Align(
             alignment: Alignment.centerLeft,
-            child: Container(
-              width: math.max(4.0, box.maxWidth * fraction * outCubic(q)),
-              height: 8,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(4),
-              ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: math.max(4.0, box.maxWidth * fraction * outCubic(q)),
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                // The rings open from the end of today's bar.
+                if (burst)
+                  Positioned(
+                    right: 0,
+                    top: 4,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        size: Size.zero,
+                        painter: BurstPainter(
+                          t: p,
+                          color: color,
+                          centre: Alignment.center,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -366,21 +393,10 @@ class _Best extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) => Column(
     key: const ValueKey('last-run-best'),
-    clipBehavior: Clip.none,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Positioned.fill(
-        child: IgnorePointer(
-          child: CustomPaint(
-            painter: BurstPainter(
-              t: p,
-              color: t.accentArc,
-              centre: const Alignment(0.6, 0.7),
-            ),
-          ),
-        ),
-      ),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -394,7 +410,13 @@ class _Best extends StatelessWidget {
           const SizedBox(height: Space.x4),
           _bar(best.oldText, best.oldFraction, t.inkMuted, seg(p, 0.2, 0.55)),
           const SizedBox(height: Space.x4),
-          _bar(best.newText, best.newFraction, t.accentArc, seg(p, 0.35, 0.7)),
+          _bar(
+            best.newText,
+            best.newFraction,
+            t.accentArc,
+            seg(p, 0.35, 0.7),
+            burst: true,
+          ),
         ],
       ),
     ],

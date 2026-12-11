@@ -357,12 +357,17 @@ class _PageBody extends StatelessWidget {
       ],
       if (page.motion case final motion?) ...[
         const SizedBox(height: Space.x12),
-        ExcludeSemantics(
-          child: PlayOnce(
-            key: ValueKey('hero-motion-${page.id}'),
-            play: visible,
-            duration: HeroMotion.duration,
-            builder: (context, t) => _Motion(motion, t: t),
+        // Full width: the page's column is start-aligned, and a painter
+        // given no width draws nothing.
+        SizedBox(
+          width: double.infinity,
+          child: ExcludeSemantics(
+            child: PlayOnce(
+              key: ValueKey('hero-motion-${page.id}'),
+              play: visible,
+              duration: HeroMotion.duration,
+              builder: (context, t) => _Motion(motion, t: t),
+            ),
           ),
         ),
       ],

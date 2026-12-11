@@ -278,6 +278,7 @@ void main() {
       home: HomeScreen(now: now),
     );
     await pumpTimes(tester, 4);
+    await restHome(tester);
     await golden(tester, 'home_last_run');
   });
 

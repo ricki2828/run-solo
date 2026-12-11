@@ -553,7 +553,8 @@ class BurstPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = centre.alongSize(size);
     for (var k = 0; k < 3; k++) {
-      final p = seg(t, 0.55 + k * 0.08, 0.95 + k * 0.05);
+      // Every ring is gone by t = 1: the rest frame is clean.
+      final p = seg(t, 0.55 + k * 0.08, 0.85 + k * 0.05);
       if (p <= 0 || p >= 1) continue;
       canvas.drawCircle(
         c,

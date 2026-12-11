@@ -27,6 +27,7 @@ void main() {
   testWidgets('home hero: every page', (tester) async {
     await pumpHome(tester, heroServices());
     await settleAnimations(tester);
+    await tester.pump(const Duration(seconds: 1));
     // The last run is its own card under the hero (home_motion goldens).
     for (final page in ['next', 'lanes', 'race']) {
       await golden(tester, 'home_hero_$page');

@@ -115,7 +115,7 @@ void main() {
       1000,
     );
     await pumpTimes(tester, 2);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 120));
     await golden(tester, 'home_motion_hero_${name}_mid');
     await tester.pump(const Duration(milliseconds: 700));
     await golden(tester, 'home_motion_hero_$name');
