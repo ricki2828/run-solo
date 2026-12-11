@@ -10,6 +10,7 @@ import 'package:run_solo/screens/trail_board_screen.dart';
 import 'package:run_solo/state/courses.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
+import 'package:run_solo/state/settings.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
@@ -151,6 +152,12 @@ void main() {
       });
     }
   }
+
+  test('the choice survives a restart; older settings read True pace', () {
+    final on = const AppSettings().copyWith(boardsActual: true);
+    expect(AppSettings.fromJson(on.toJson()).boardsActual, isTrue);
+    expect(AppSettings.fromJson(const {}).boardsActual, isFalse);
+  });
 
   testWidgets('a flat, cool board has no switch', (tester) async {
     await pumpApp(

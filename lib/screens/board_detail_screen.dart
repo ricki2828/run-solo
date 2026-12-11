@@ -1006,8 +1006,9 @@ class _AllTable extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(width: 22, child: Text('#', style: _head(t))),
-                SizedBox(width: 74, child: Text(valueHeader, style: _head(t))),
-                SizedBox(width: 60, child: Text('BEHIND', style: _head(t))),
+                // One line each at large text: shrink, never wrap or touch.
+                _headCell(74, valueHeader, t),
+                _headCell(60, 'BEHIND', t),
                 Expanded(child: Text('DATE', style: _head(t))),
                 InkWell(
                   key: const ValueKey('board-heat-info'),
@@ -1047,6 +1048,16 @@ class _AllTable extends StatelessWidget {
       ),
     );
   }
+
+  Widget _headCell(double width, String text, RunSoloTokens t) => Container(
+    width: width,
+    padding: const EdgeInsets.only(right: Space.x4),
+    alignment: Alignment.centerLeft,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, style: _head(t)),
+    ),
+  );
 
   TextStyle _head(RunSoloTokens t) =>
       RunSoloType.micro11.copyWith(color: t.inkSecondary);
