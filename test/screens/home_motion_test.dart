@@ -6,7 +6,6 @@ import 'package:run_solo/screens/home_last_run.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/theme/zones.dart';
-import 'package:run_solo/widgets/home_motion/last_run_card.dart';
 import 'package:run_solo/widgets/home_motion/motion_kit.dart';
 
 import '../helpers.dart';
