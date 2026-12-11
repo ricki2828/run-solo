@@ -82,7 +82,7 @@ class StartTarget {
       hr: hr,
       courseKey: courseKey,
     );
-    return t == null ? null : _guarded(t, runs, now: now, names: names);
+    return t == null ? null : _guarded(t, runs, now: now, names: names, hr: hr);
   }
 
   /// A target may not be more than this share faster than the runner's best
@@ -92,15 +92,21 @@ class StartTarget {
   /// "Near": an effort from half to twice the target distance.
   static const double guardNearRatio = 2.0;
 
-  /// Every road effort the runner has run, as run, judged or not: what the
-  /// fallback and the guard read.
+  /// Every road effort the runner has run, as run, whether the gate could
+  /// judge it or not (no HR, no usable max HR, a high Cooper as reference):
+  /// what the fallback and the guard read. A run its own heart rate calls
+  /// easy is a jog, never a target, so it is left out.
   static List<PredictionInput> _realInputs(
     Iterable<LiveCandidate> runs,
     DateTime now,
-  ) => [
-    for (final i in predictionInputsOf(runs.where(FitnessHero.setsVo2)))
-      if (!i.date.isAfter(now)) i,
-  ];
+    EffortHr hr,
+  ) {
+    final jogs = FitnessHero.hrEasyRunIds(runs, hr: hr);
+    return [
+      for (final i in predictionInputsOf(runs.where(FitnessHero.setsVo2)))
+        if (!i.date.isAfter(now) && !jogs.contains(i.runId)) i,
+    ];
+  }
 
   /// The fastest time over [metres] that the runner's own efforts near that
   /// distance (any age, as run, Riegel) support, less [guardMargin]; null
@@ -109,10 +115,11 @@ class StartTarget {
     double metres,
     Iterable<LiveCandidate> runs,
     DateTime now,
+    EffortHr hr,
   ) {
     PredictionInput? best;
     double? bestT;
-    for (final i in _realInputs(runs, now)) {
+    for (final i in _realInputs(runs, now, hr)) {
       if (i.distanceM < metres / guardNearRatio ||
           i.distanceM > metres * guardNearRatio) {
         continue;
@@ -140,12 +147,13 @@ class StartTarget {
     Iterable<LiveCandidate> runs, {
     required DateTime now,
     required EventNames names,
+    required EffortHr hr,
   }) {
     final metres = t.liveDistanceM, ms = t.liveTargetMs;
     // A course PB is a real result (its official time can beat any GPS
     // effort): never capped.
     if (metres == null || ms == null || !t.predicted) return t;
-    final floor = _floor(metres, runs, now);
+    final floor = _floor(metres, runs, now, hr);
     if (floor == null || ms / 1000 >= floor.seconds) return t;
     final i = floor.source;
     final from =
@@ -158,6 +166,9 @@ class StartTarget {
       sourceText: from,
       liveDistanceM: metres,
       liveTargetMs: (floor.seconds * 1000).round(),
+      // The other choice (a course PB) is still a tap away.
+      alternativeLine: t.alternativeLine,
+      alternative: t.alternative,
     );
   }
 
@@ -173,7 +184,7 @@ class StartTarget {
     // the fastest recent road effort as run (11-Dec): a real recent run
     // beats an old reading, which is used only with no recent run at all.
     final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
-    final real = _realInputs(runs, now);
+    final real = _realInputs(runs, now, hr);
     final predictor = Predictor(names: names);
     if (spec.templateId == SessionSpec.parkrunId) {
       Prediction? predictFrom(List<PredictionInput> from) => predictor.predict(

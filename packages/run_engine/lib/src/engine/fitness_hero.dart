@@ -37,13 +37,16 @@ class FitnessHero {
   const FitnessHero._({
     required this.vo2,
     required this.raceVdot,
+    String? raceSourceLabel,
+    DateTime? raceAsOf,
     required this.asOf,
     required this.sourceLabel,
     required this.runId,
     this.deltaVs6wks,
     this.spark = const [],
     this.stale = false,
-  });
+  }) : raceSourceLabel = raceSourceLabel ?? sourceLabel,
+       raceAsOf = raceAsOf ?? asOf;
 
   /// From [latest]: older than the window.
   final bool stale;
@@ -57,6 +60,11 @@ class FitnessHero {
   /// a Cooper test it is [cooperVdot], several points lower, since Cooper's
   /// formula reads the same effort higher than the VDOT race tables do.
   final double raceVdot;
+
+  /// What set [raceVdot] and when (the headline's own unless a better race
+  /// reading sits in the window).
+  final String raceSourceLabel;
+  final DateTime raceAsOf;
 
   /// The date of the observation that set the headline.
   final DateTime asOf;
@@ -96,6 +104,14 @@ class FitnessHero {
       now,
     );
     if (hero == null) return null;
+    // The race reading is the best on the VDOT scale, so a Cooper figure
+    // (read higher by its own formula) never beats a better run for paces.
+    final race = _best(
+      obs,
+      now.subtract(const Duration(days: windowDays)),
+      now,
+      byVdot: true,
+    )!;
     final prior = _best(
       obs,
       now.subtract(const Duration(days: windowDays * 2)),
@@ -103,7 +119,9 @@ class FitnessHero {
     );
     return FitnessHero._(
       vo2: hero.vo2,
-      raceVdot: hero.vdot,
+      raceVdot: race.vdot,
+      raceSourceLabel: race.label,
+      raceAsOf: race.date,
       asOf: hero.date,
       sourceLabel: hero.label,
       runId: hero.runId,
@@ -190,11 +208,17 @@ class FitnessHero {
     return '${days ~/ 30} months ago';
   }
 
-  static _Obs? _best(List<_Obs> obs, DateTime from, DateTime to) {
+  static _Obs? _best(
+    List<_Obs> obs,
+    DateTime from,
+    DateTime to, {
+    bool byVdot = false,
+  }) {
     _Obs? best;
     for (final o in obs) {
       if (o.date.isBefore(from) || !o.date.isBefore(to)) continue;
-      if (best == null || o.vo2 > best.vo2) best = o;
+      final v = byVdot ? o.vdot : o.vo2;
+      if (best == null || v > (byVdot ? best.vdot : best.vo2)) best = o;
     }
     return best;
   }
@@ -259,6 +283,17 @@ class FitnessHero {
       for (final id in r.easy.difference(r.counted))
         if (id != noted) id,
     };
+  }
+
+  /// Runs left out as easy on their own heart rate (a jog by HR), and not
+  /// counted for any other reading: never a race target (11-Dec). A run
+  /// without HR, or with no usable max HR, is never in it.
+  static Set<String> hrEasyRunIds(
+    Iterable<LiveCandidate> runs, {
+    required EffortHr hr,
+  }) {
+    final r = _observations(runs, EventNames.generic, hr);
+    return r.easy.difference(r.counted);
   }
 
   static const String trailNote = 'Trail run: not used for VO2';
