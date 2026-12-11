@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../state/sessions.dart';
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
@@ -107,8 +108,9 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
             Container(
               padding: const EdgeInsets.all(Space.x12),
               decoration: BoxDecoration(
-                color: t.bgSunken,
-                borderRadius: BorderRadius.circular(Radii.card),
+                color: t.bgRaised,
+                border: SupremeTheme.cardBorder(context),
+                borderRadius: BorderRadius.circular(SupremeShapes.rMd),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,14 +405,14 @@ class _Segmented<T> extends StatelessWidget {
                     enabled: !disabled.contains(v),
                     child: InkWell(
                       key: ValueKey('seg-$label-$text'),
-                      borderRadius: BorderRadius.circular(Radii.chip),
+                      borderRadius: SupremeTheme.pill(context, Radii.chip),
                       onTap: disabled.contains(v) ? null : () => onChanged(v),
                       child: Container(
                         height: 48,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: v == value ? t.inkPrimary : t.bgRaised,
-                          borderRadius: BorderRadius.circular(Radii.chip),
+                          borderRadius: SupremeTheme.pill(context, Radii.chip),
                           border: onLedger(t)
                               ? null
                               : Border.all(color: t.lineHair),

@@ -12,6 +12,7 @@ import '../state/history_store.dart';
 import '../state/max_hr.dart' show MaxHrSource;
 import '../state/send_runs.dart';
 import '../state/zone_histogram.dart';
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/activity_map.dart' show routeHasShape;
@@ -556,7 +557,7 @@ class _HeaderState extends State<_Header> {
     return Material(
       key: const ValueKey('detail-hero'),
       color: Ledger.hero,
-      borderRadius: BorderRadius.circular(Ledger.radiusHero),
+      shape: SupremeTheme.heroShape(context, Ledger.radiusHero),
       child: Padding(
         padding: const EdgeInsets.all(Ledger.cardPad),
         child: Column(

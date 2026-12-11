@@ -14,6 +14,7 @@ abstract final class SupremePalette {
 abstract final class SupremeShapes {
   static const double rMd = 20;
   static const double rLg = 28;
+  static const double rPill = 999;
 }
 
 /// Marks a subtree as drawn in the system.
@@ -34,6 +35,25 @@ class SupremeTheme extends ThemeExtension<SupremeTheme> {
   static Border? cardBorder(BuildContext context) => maybeOf(context) == null
       ? null
       : Border.all(color: SupremePalette.line200);
+
+  /// The system's pill; [otherwise] outside it (the dark live screen).
+  static BorderRadius pill(BuildContext context, double otherwise) =>
+      BorderRadius.circular(
+        maybeOf(context) == null ? otherwise : SupremeShapes.rPill,
+      );
+
+  /// A soft-tint hero's outline, as Home's.
+  static ShapeBorder heroShape(BuildContext context, double otherwise) {
+    final system = maybeOf(context) != null;
+    return RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(
+        system ? SupremeShapes.rLg : otherwise,
+      ),
+      side: system
+          ? BorderSide(color: SupremePalette.run.withValues(alpha: 0.18))
+          : BorderSide.none,
+    );
+  }
 
   @override
   SupremeTheme copyWith({Color? accent, Color? accentSoft}) => SupremeTheme(

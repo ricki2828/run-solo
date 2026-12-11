@@ -34,9 +34,6 @@ Future<void> _show(BuildContext context, Widget sheet) {
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: t.bgBase,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-    ),
     builder: (_) => sheet,
   );
 }

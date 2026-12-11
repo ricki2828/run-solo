@@ -1215,9 +1215,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: t.bgRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-      ),
       builder: (ctx) => SafeArea(
         child: ListenableBuilder(
           listenable: services.settings,
@@ -1319,9 +1316,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: t.bgRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1439,9 +1433,6 @@ Future<void> showPendingMaxSheet(BuildContext context) async {
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: t.bgRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-    ),
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(Space.screenGutter),

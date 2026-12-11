@@ -3,6 +3,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/services.dart';
 import '../state/companion.dart';
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
@@ -56,7 +57,7 @@ class _FeelRowState extends State<FeelRow> {
                   child: InkWell(
                     key: ValueKey('feel-${f.name}'),
                     onTap: () => _tap(f),
-                    borderRadius: BorderRadius.circular(Radii.button),
+                    borderRadius: SupremeTheme.pill(context, Radii.button),
                     child: Container(
                       height: 56,
                       alignment: Alignment.center,
@@ -66,7 +67,7 @@ class _FeelRowState extends State<FeelRow> {
                             : onLedger(t)
                             ? Ledger.card2
                             : t.bgRaised,
-                        borderRadius: BorderRadius.circular(Radii.button),
+                        borderRadius: SupremeTheme.pill(context, Radii.button),
                         border: onLedger(t)
                             ? null
                             : Border.all(

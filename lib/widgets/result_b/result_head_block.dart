@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/supreme.dart';
 import '../../theme/ledger_tokens.dart';
 
 /// The hero that opens a result screen: Ledger's one pastel card. [builder]
@@ -25,7 +26,7 @@ class ResultHeadBlock extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     key: const ValueKey('result-hero'),
     color: Ledger.hero,
-    borderRadius: BorderRadius.circular(Ledger.radiusHero),
+    shape: SupremeTheme.heroShape(context, Ledger.radiusHero),
     child: Stack(
       children: [
         Container(
