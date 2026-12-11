@@ -20,6 +20,7 @@ import '../state/true_pace_smoother.dart';
 import '../state/voice_coach_plan.dart' show CoachTarget;
 import '../theme/caps_text.dart';
 import '../theme/grade_band.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
 import '../widgets/compare_card.dart';
@@ -43,7 +44,7 @@ import 'live_map_view.dart';
 /// Record screen (design brief §4.4, addendum A1/A2): three layouts on one
 /// screen. 4x4 = countdown + LAP; Laps run = count-up + LAP; Free run = no
 /// LAP, the 200 dp go to time / distance / pace / HR. The background follows
-/// the HR zone from the engine tracker (400 ms crossfade, instant reduced;
+/// the HR zone from the engine tracker (600 ms crossfade, instant reduced;
 /// never a black frame after a wake because the controller seeds the last
 /// zone). Timer counts down in a timed phase, up otherwise. No animation
 /// runs except M2 (LAP ring), M3 (rep-complete invert) and the zone fade.
@@ -611,7 +612,7 @@ class _RecordingScreenState extends State<RecordingScreen>
           // it: the zone's fill, or the run type's colour with no HR (D3).
           final flood = RunFlood.of(s.zone, liveRunTypeColor(liveRunType(s)));
           final zoneBg = flood.background;
-          // Same-family fades (Bone to Bone, ink to ink) stay >= 7:1 at every
+          // Same-family fades (white to white, ink to ink) stay readable at every
           // frame; crossing families is instant so no frame is unreadable.
           final crossesFamily =
               _lastFloodInk != null && _lastFloodInk != flood.ink;
@@ -1073,7 +1074,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                // Aurora: 400 ms zone crossfade, final state directly when
+                // Aurora: 600 ms zone crossfade, final state directly when
                 // motion is reduced. HR loss stays in its zone for five seconds with
                 // RECONNECTING, then the engine sends zone 0 (neutral).
                 AnimatedContainer(
@@ -2035,7 +2036,7 @@ class GradeFigure extends StatelessWidget {
             key: ValueKey('live-grade-chip-${band.name}'),
             decoration: BoxDecoration(
               color: band.fill,
-              borderRadius: BorderRadius.circular(Radii.chip),
+              borderRadius: BorderRadius.circular(SupremeShapes.rSm),
               border: Border.all(color: valueColor, width: 2),
             ),
             child: Padding(
@@ -2061,9 +2062,8 @@ class GradeFigure extends StatelessWidget {
 }
 
 /// Heart rate and total time as a row of large tabular figures with small
-/// labels (founder, tester 0.2). Bone digits on every zone background
-/// (≥ 7:1, zone contrast test); a dropped strap reads "--" + reconnecting in
-/// warn, never 0.
+/// labels (founder, tester 0.2). The flood's foreground (white or ink, at
+/// least 4.5:1); a dropped strap reads "--" + "lost" in warn, never 0.
 class _Vitals extends StatelessWidget {
   const _Vitals({
     required this.s,
@@ -2152,15 +2152,20 @@ class _Vitals extends StatelessWidget {
                             : number,
                       ),
                       const SizedBox(width: Space.x8),
+                      // Scaled down rather than faded off beside a TOTAL
+                      // past one hour.
                       Flexible(
-                        child: Text(
-                          hr == null ? 'reconnecting' : '$pct%',
-                          key: const ValueKey('vitals-hr-pct'),
-                          softWrap: false,
-                          overflow: TextOverflow.fade,
-                          style: hr == null
-                              ? RunSoloType.runNote.copyWith(color: t.semWarn)
-                              : AuxFigure.style.copyWith(color: secondary),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            hr == null ? 'lost' : '$pct%',
+                            key: const ValueKey('vitals-hr-pct'),
+                            softWrap: false,
+                            style: hr == null
+                                ? RunSoloType.runNote.copyWith(color: t.semWarn)
+                                : AuxFigure.style.copyWith(color: secondary),
+                          ),
                         ),
                       ),
                     ],
@@ -2760,13 +2765,13 @@ class PageSwitchButton extends StatelessWidget {
       child: Material(
         color: t.bgRaised,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
+          borderRadius: BorderRadius.circular(SupremeShapes.rPill),
           side: BorderSide(color: t.inkPrimary, width: 2),
         ),
         child: InkWell(
           key: buttonKey,
           customBorder: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
           ),
           onTap: onTap,
           child: SizedBox(
@@ -3252,7 +3257,7 @@ class _Banner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.chip),
+        borderRadius: BorderRadius.circular(SupremeShapes.rSm),
         border: Border(left: BorderSide(color: color, width: 4)),
       ),
       child: Text(
@@ -3276,12 +3281,12 @@ class _PauseButton extends StatelessWidget {
       label: paused ? 'Resume' : 'Pause',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: Container(
           height: 56,
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             border: Border.all(color: t.lineHair),
           ),
           child: Row(
@@ -3346,12 +3351,12 @@ class _StopButton extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('stop'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: Container(
           height: 56,
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             border: Border.all(color: t.lineHair),
           ),
           child: Row(
@@ -3443,6 +3448,7 @@ class _FinishScreen extends StatelessWidget {
               FilledButton(
                 key: const ValueKey('finish-save'),
                 style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
                   minimumSize: const Size.fromHeight(96),
                   textStyle: RunSoloType.display44,
                 ),
@@ -3454,9 +3460,7 @@ class _FinishScreen extends StatelessWidget {
                 key: const ValueKey('finish-resume'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(64),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Radii.button),
-                  ),
+                  shape: const StadiumBorder(),
                   textStyle: RunSoloType.title28,
                 ),
                 onPressed: onResume,
@@ -3718,6 +3722,7 @@ class _PausedPanel extends StatelessWidget {
                 FilledButton(
                   key: const ValueKey('resume'),
                   style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
                     minimumSize: Size.fromHeight(compact ? 80 : 96),
                     textStyle: RunSoloType.display44,
                   ),
@@ -3746,7 +3751,10 @@ class _RecoveryRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(2);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(24));
+    final rrect = RRect.fromRectAndRadius(
+      rect,
+      const Radius.circular(SupremeShapes.rLg),
+    );
     canvas.drawRRect(
       rrect,
       Paint()
@@ -3793,7 +3801,7 @@ class _WaitingForGps extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: t.bgRaised,
-          borderRadius: BorderRadius.circular(Radii.lap),
+          borderRadius: BorderRadius.circular(SupremeShapes.rLg),
           border: Border.all(color: t.semWarn, width: 2),
         ),
         child: Column(
@@ -4138,7 +4146,7 @@ class GoalDoneBlock extends StatelessWidget {
             vertical: Space.x8,
           ),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(SupremeShapes.rMd),
             border: Border.all(color: muted),
           ),
           child: Column(
@@ -4210,7 +4218,7 @@ class MuteTipsButton extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('mute-tips'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: ExcludeSemantics(
           // Icon only, 56 dp like Pause and Hold to stop beside it.
           child: Container(
@@ -4218,7 +4226,7 @@ class MuteTipsButton extends StatelessWidget {
             height: 56,
             decoration: BoxDecoration(
               color: t.bgRaised,
-              borderRadius: BorderRadius.circular(Radii.button),
+              borderRadius: BorderRadius.circular(SupremeShapes.rPill),
               border: Border.all(color: t.lineHair),
             ),
             child: Icon(Icons.volume_off, size: 22, color: t.inkPrimary),
@@ -4627,7 +4635,7 @@ class _RepDoneBlock extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: primary,
-                      borderRadius: BorderRadius.circular(Radii.card),
+                      borderRadius: BorderRadius.circular(SupremeShapes.rMd),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
