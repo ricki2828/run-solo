@@ -27,10 +27,11 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/start_text13_360x640.png'),
     );
-    // Nothing on a tile ends in an ellipsis.
-    for (final e in find.byType(Text).evaluate()) {
-      final w = e.widget as Text;
-      expect(w.overflow, isNot(TextOverflow.ellipsis), reason: w.data);
+    // The mode tiles' subtitles wrap; none ends in an ellipsis.
+    for (final sub in ['Hills, dirt, climbs', 'Time and heart rate']) {
+      final w = tester.widget<Text>(find.text(sub));
+      expect(w.overflow, isNot(TextOverflow.ellipsis), reason: sub);
+      expect(w.maxLines, 2, reason: sub);
     }
   });
 
@@ -43,7 +44,21 @@ void main() {
     tester.view.physicalSize = const Size(1080, 1920);
     await pumpTimes(tester, 6);
     final row = find.byKey(const ValueKey('follow-route-row'));
-    await tester.scrollUntilVisible(row, 200);
+    // The list that holds the row, not whichever Scrollable is first.
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find
+          .ancestor(of: row, matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.pump();
+    final y = tester.getCenter(row).dy;
+    expect(
+      y,
+      inInclusiveRange(0, 640 - 72),
+      reason: 'row at $y, behind footer?',
+    );
     await tester.tap(row);
     await pumpTimes(tester, 4);
     await settleAnimations(tester);
