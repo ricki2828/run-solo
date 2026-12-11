@@ -6,10 +6,12 @@ import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/state/voice_coach_plan.dart' show CoachTarget;
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/theme/zones.dart';
 import 'package:run_solo/widgets/lap_button.dart';
 import 'package:run_solo/widgets/pace_dial.dart';
+import 'package:run_solo/widgets/target_band.dart';
 
 import '../helpers.dart';
 
@@ -712,6 +714,32 @@ void main() {
     await settle(tester);
     expect(tester.takeException(), isNull);
   });
+
+  // A fartlek on a plan day: laps with a target band.
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('laps with a coach target, 360 x 640 at text x$scale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final (fake, services) = await openRecording(
+        tester,
+        mode: RecordMode.laps,
+      );
+      services.recording.coachTarget = const CoachTarget(paceSecPerKm: 290);
+      tester.view.physicalSize = const Size(1080, 640 * 3.0);
+      fake.advance(const Duration(seconds: 95));
+      await settle(tester);
+      expect(find.byType(TargetBand), findsOneWidget);
+      final f = find.byKey(const ValueKey('timer'));
+      final shrink = tester.getRect(f).height / tester.getSize(f).height;
+      expect(
+        tester.widget<Text>(f).style!.fontSize! * scale * shrink,
+        greaterThanOrEqualTo(48),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   group('elevation (secondary figures)', () {
     testWidgets(

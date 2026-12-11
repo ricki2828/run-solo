@@ -982,12 +982,14 @@ class _RecordingScreenState extends State<RecordingScreen>
               // Only the countdown gives up size: it is by far the biggest
               // number; its caption and the figures stay as drawn.
               Expanded(
+                flex: 3,
                 child: _PausedHidden(
                   paused: s.paused,
                   child: _TimerBlock(s: s, ctl: ctl, fill: true),
                 ),
               ),
-              ?coach,
+              // No slot without a coach: an empty one would still take room.
+              if (coach != null) _CoachSlot(coach, flex: 1),
               CompareSlot(
                 link: _cardLink,
                 child: Visibility(
