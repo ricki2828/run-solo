@@ -720,6 +720,16 @@ class _RecordingScreenState extends State<RecordingScreen>
               (s.isCooper ||
                   (s.isPreset && !(s.phase == Phase.warmup || s.showEndRep)) ||
                   (!s.isPreset && !s.lapsEnabled));
+          // Laps on a short phone at large text: the fixed numbers are taller
+          // than the screen, so the countdown scales down.
+          final lapsTight =
+              compact &&
+              s.lapsEnabled &&
+              !s.isPreset &&
+              !s.isCooper &&
+              !isEventRun(s) &&
+              !s.isGoal &&
+              MediaQuery.textScalerOf(context).scale(100) > 100;
           const Widget gap = SizedBox.shrink();
           // Page 2: the map and every route readout (none of it is on page 1).
           final route = s.route;
@@ -824,7 +834,8 @@ class _RecordingScreenState extends State<RecordingScreen>
           );
           final page1 = <Widget>[
             // The Free / Trail block takes the room itself.
-            if (!freeBlock && !(s.isPreset && s.indoor)) const Spacer(),
+            if (!freeBlock && !(s.isPreset && s.indoor) && !lapsTight)
+              const Spacer(),
             if ((isEventRun(s) || s.isGoal) && s.phase == Phase.work) ...[
               // K1 / A10.10, G3 (A8): distance or time to go is
               // the biggest number, projected finish second;
@@ -967,6 +978,28 @@ class _RecordingScreenState extends State<RecordingScreen>
                     ),
                   ),
                 ),
+            ] else if (lapsTight) ...[
+              // Only the countdown gives up size: it is by far the biggest
+              // number; its caption and the figures stay as drawn.
+              Expanded(
+                flex: 3,
+                child: _PausedHidden(
+                  paused: s.paused,
+                  child: _TimerBlock(s: s, ctl: ctl, fill: true),
+                ),
+              ),
+              // No slot without a coach: an empty one would still take room.
+              if (coach != null) _CoachSlot(coach, flex: 1),
+              CompareSlot(
+                link: _cardLink,
+                child: Visibility(
+                  visible: !s.paused,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _Stats(s: s, units: settings.units),
+                ),
+              ),
             ] else if (s.lapsEnabled) ...[
               _PausedHidden(
                 paused: s.paused,
@@ -2406,6 +2439,7 @@ class _FreeRunBlock extends StatelessWidget {
               width,
               plan.trioCap,
               time: liveHero(s, ctl, units).figures[1].value,
+              pace: liveHero(s, ctl, units).figures[2].value,
             );
             final dial = plan.big
                 ? Center(
@@ -2521,6 +2555,7 @@ class _FreeRunBlock extends StatelessWidget {
       width,
       p.trioCap,
       time: liveHero(s, ctl, units).figures[1].value,
+      pace: liveHero(s, ctl, units).figures[2].value,
     );
     final label = _textH(RunSoloType.runLabel, scaler);
     final double pace;
@@ -2609,6 +2644,7 @@ class _FreeFigures extends StatelessWidget {
           ),
       ],
     );
+    final split = EqualFigures.splitFor(figures[1].value, figures[2].value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -2618,9 +2654,9 @@ class _FreeFigures extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(child: one(1)),
+            Expanded(flex: split.$1, child: one(1)),
             const SizedBox(width: Space.x16),
-            Expanded(child: one(2)),
+            Expanded(flex: split.$2, child: one(2)),
           ],
         ),
       ],
@@ -2804,6 +2840,7 @@ class _TimerBlock extends StatelessWidget {
     required this.ctl,
     this.style,
     this.captionBeside = false,
+    this.fill = false,
   });
   final RecordingSnapshot s;
   final RecordingController ctl;
@@ -2814,6 +2851,9 @@ class _TimerBlock extends StatelessWidget {
   /// Short phones with a next-step line: the caption sits beside the
   /// countdown, so it costs no height the line needs.
   final bool captionBeside;
+
+  /// The digits take (and scale down into) the height the caption leaves.
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -2895,7 +2935,7 @@ class _TimerBlock extends StatelessWidget {
     }
     return Column(
       children: [
-        figure,
+        if (fill) Expanded(child: figure) else figure,
         const SizedBox(height: Space.x4),
         caption,
       ],

@@ -35,6 +35,7 @@ Future<void> openRun(
   required bool mapPage,
   RecordMode mode = RecordMode.trail,
   int height = 800,
+  int seconds = 2000,
 }) async {
   final fake = FakeRecorderGateway(now: now)
     ..emitRoute = true
@@ -61,7 +62,7 @@ Future<void> openRun(
   tester.view.physicalSize = Size(1080, height * 3.0);
   await pumpTimes(tester, 4);
   // About 7.4 km at 4:30/km: one whole-km wheel on the odometer.
-  fake.advance(const Duration(seconds: 2000));
+  fake.advance(Duration(seconds: seconds));
   await pumpTimes(tester, 5);
   await settleAnimations(tester);
   await tester.pump(const Duration(milliseconds: 700));
@@ -125,6 +126,12 @@ void main() {
       await golden(tester, '${name}_text13_360x800');
     });
   }
+
+  testWidgets('run page 1 past one hour', (tester) async {
+    kOdometerDistance = true;
+    await openRun(tester, hr: zones['z3']!, mapPage: false, seconds: 3725);
+    await golden(tester, 'run_page1_past_hour_360x800');
+  });
 
   testWidgets('the flag drives the odometer', (tester) async {
     kOdometerDistance = true;

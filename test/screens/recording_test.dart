@@ -6,10 +6,12 @@ import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/state/voice_coach_plan.dart' show CoachTarget;
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/theme/zones.dart';
 import 'package:run_solo/widgets/lap_button.dart';
 import 'package:run_solo/widgets/pace_dial.dart';
+import 'package:run_solo/widgets/target_band.dart';
 
 import '../helpers.dart';
 
@@ -604,6 +606,137 @@ void main() {
       final zone = tester.getRect(find.byKey(const ValueKey('vitals-zone')));
       final total = tester.getRect(find.byKey(const ValueKey('vitals-total')));
       expect(zone.right, lessThanOrEqualTo(total.left));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // Past one hour the time gains two digits: the trio stays large as drawn
+  // (a FittedBox can shrink it while the style's size says otherwise).
+  for (final (scale, h) in [(1.0, 800), (1.0, 640), (1.3, 800), (1.3, 640)]) {
+    for (final (pace, keep) in [(270.0, 0.92), (660.0, 0.85)]) {
+      testWidgets('trio stays large past 1 h: $h, text x$scale, '
+          '${pace.round()} s/km', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final (fake, _) = await openRecording(
+          tester,
+          mode: RecordMode.free,
+          before: (f) => f.liveSecPerKm = pace,
+        );
+        tester.view.physicalSize = Size(1080, h * 3.0);
+        const keys = ['free-distance', 'timer', 'run-average'];
+        Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
+        fake.advance(const Duration(seconds: 600));
+        await settle(tester);
+        final before = {for (final k in keys) k: at(k).height};
+        fake.advance(const Duration(seconds: 3125));
+        await settle(tester);
+        expect(timer(tester), '1:02:05');
+        for (final k in keys) {
+          expect(
+            at(k).height,
+            greaterThanOrEqualTo(before[k]! / scale * keep),
+            reason: '$k drawn smaller past 1 h',
+          );
+        }
+        // An absolute floor too: dividing by the text scale is lenient.
+        for (final k in keys) {
+          expect(
+            at(k).height,
+            greaterThanOrEqualTo(pace < 600 ? 55 : 51),
+            reason: '$k below the floor past 1 h',
+          );
+        }
+        expect(at('timer').right, lessThanOrEqualTo(at('run-average').left));
+        expect(at('run-average').right, lessThanOrEqualTo(360));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  // The live laps screen fits 360 wide, short and tall, at large text.
+  for (final (scale, h) in [(1.0, 640), (1.0, 800), (1.3, 640), (1.3, 800)]) {
+    testWidgets('laps screen fits 360 x $h at text x$scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final (fake, _) = await openRecording(tester, mode: RecordMode.laps);
+      tester.view.physicalSize = Size(1080, h * 3.0);
+      fake.advance(const Duration(seconds: 95));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // Scaled to fit is not enough: on the short large-text phone the numbers
+  // still draw at 36 sp or more, with a last lap showing and paused.
+  testWidgets('laps 360 x 640 at text x1.3: numbers stay at 36 sp or more', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final (fake, _) = await openRecording(tester, mode: RecordMode.laps);
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    fake.advance(const Duration(seconds: 95));
+    await settle(tester);
+    double drawn(String k) {
+      final f = find.byKey(ValueKey(k));
+      final shrink = tester.getRect(f).height / tester.getSize(f).height;
+      return tester.widget<Text>(f).style!.fontSize! * 1.3 * shrink;
+    }
+
+    expect(drawn('timer'), greaterThanOrEqualTo(36));
+    await tester.tap(find.byType(LapButton));
+    await tester.pump(const Duration(milliseconds: 400));
+    fake.advance(const Duration(seconds: 70));
+    await settle(tester);
+    expect(drawn('timer'), greaterThanOrEqualTo(36));
+    expect(drawn('ghost-pace'), greaterThanOrEqualTo(36));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('PAUSE'));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  // The trial that first showed a 60 px overflow (font swap, PR 509):
+  // intervals with no spec, 360 x 800, text 1.3, zone 3.
+  testWidgets('intervals with no spec fits 360 x 800 at text x1.3', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final fake = FakeRecorderGateway(now: now)..scriptedHr = 140;
+    final services = fakeServices(recorder: fake);
+    await services.recording.start(RecordMode.intervals, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    tester.view.physicalSize = const Size(1080, 800 * 3.0);
+    await pumpTimes(tester, 4);
+    fake.advance(const Duration(seconds: 95));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  // A fartlek on a plan day: laps with a target band.
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('laps with a coach target, 360 x 640 at text x$scale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final (fake, services) = await openRecording(
+        tester,
+        mode: RecordMode.laps,
+      );
+      services.recording.coachTarget = const CoachTarget(paceSecPerKm: 290);
+      tester.view.physicalSize = const Size(1080, 640 * 3.0);
+      fake.advance(const Duration(seconds: 95));
+      await settle(tester);
+      expect(find.byType(TargetBand), findsOneWidget);
+      final f = find.byKey(const ValueKey('timer'));
+      final shrink = tester.getRect(f).height / tester.getSize(f).height;
+      expect(
+        tester.widget<Text>(f).style!.fontSize! * scale * shrink,
+        greaterThanOrEqualTo(48),
+      );
       expect(tester.takeException(), isNull);
     });
   }

@@ -220,6 +220,30 @@ void main() {
     await golden(tester, 'record_paused');
   });
 
+  testWidgets('record: laps, short phone at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final fake = FakeRecorderGateway(now: now);
+    final services = fakeServices(recorder: fake);
+    await services.recording.start(RecordMode.laps, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    await pumpTimes(tester, 4);
+    fake.advance(const Duration(seconds: 95));
+    await pumpTimes(tester, 5);
+    await tester.pump(const Duration(milliseconds: 500));
+    await golden(tester, 'record_laps_text13_360x640');
+    await tester.tap(find.byType(LapButton));
+    await tester.pump(const Duration(milliseconds: 400));
+    fake.advance(const Duration(seconds: 70));
+    await pumpTimes(tester, 5);
+    await tester.pump(const Duration(milliseconds: 500));
+    await golden(tester, 'record_laps_text13_lapped_360x640');
+    await fake.pause();
+    await pumpTimes(tester, 5);
+    await golden(tester, 'record_laps_text13_paused_360x640');
+  });
+
   testWidgets('record: LAP ring mid-flight (M2)', (tester) async {
     final fake = FakeRecorderGateway(now: now);
     final services = fakeServices(recorder: fake);
@@ -1042,6 +1066,22 @@ void main() {
     );
     await pumpTimes(tester, 6);
     await golden(tester, 'fix_laps');
+  });
+
+  testWidgets('fix laps: the lap sheet on a short phone', (tester) async {
+    final r = fourByFourFile(n: 2, start: d1);
+    await pumpApp(
+      tester,
+      fakeServices(files: [r]),
+      pushRoute: Routes.fixLaps,
+      pushArguments: r.id,
+    );
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    await pumpTimes(tester, 6);
+    await scrollTo(tester, find.text('REP 1'));
+    await tester.tap(find.text('REP 1'));
+    await settleAnimations(tester);
+    await golden(tester, 'fix_laps_sheet_360x640');
   });
 
   testWidgets('trend: 4x4 with five sessions', (tester) async {
