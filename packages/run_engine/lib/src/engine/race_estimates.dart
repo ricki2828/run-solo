@@ -129,6 +129,14 @@ class RaceEstimates {
             !i.date.isAfter(now))
           i,
     ];
+    // Recent runs as run (jogs by HR out): used for a row only when no hard
+    // effort gives it a time (11-Dec: recent runs beat an old reading).
+    final realRecent = [
+      for (final i in StartTarget.realInputs(runs, now: now, hr: hr))
+        if (i.distanceM >= Predictor.minInputM &&
+            !DateTime(i.date.year, i.date.month, i.date.day).isBefore(since))
+          i,
+    ];
     final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);
     // Runs in the window that only the gate left out.
     bool gated(bool Function(PredictionInput) test) =>
@@ -151,7 +159,9 @@ class RaceEstimates {
         ? hardShortWhyNot
         : shortWhyNot;
     RaceEstimateRow short(PredictionTarget t, String label) {
-      final p = predictor.predict(t, inputs, now: now);
+      final p =
+          predictor.predict(t, inputs, now: now) ??
+          predictor.predict(t, realRecent, now: now);
       if (p == null) {
         return RaceEstimateRow._(
           label: label,
@@ -172,10 +182,12 @@ class RaceEstimates {
     }
 
     RaceEstimateRow long(String label, double metres) {
-      final pool = [
-        for (final i in recent)
+      List<PredictionInput> longOf(List<PredictionInput> from) => [
+        for (final i in from)
           if (i.distanceM >= longInputM) i,
       ];
+      final hardPool = longOf(recent);
+      final pool = hardPool.isNotEmpty ? hardPool : longOf(realRecent);
       if (pool.isEmpty) {
         bool far(PredictionInput i) => i.distanceM >= longInputM;
         return RaceEstimateRow._(
@@ -235,7 +247,8 @@ class RaceEstimates {
     RaceEstimateRow carried(RaceEstimateRow row) {
       if (row.hasTime || reading == null) return row;
       if (row.metres > PredictionTarget.k10.metres &&
-          !inputs.any((i) => i.distanceM >= longInputM)) {
+          !inputs.any((i) => i.distanceM >= longInputM) &&
+          !realRecent.any((i) => i.distanceM >= longInputM)) {
         // A long run unlocks these at any age, so "in the last 6 weeks"
         // would be wrong: what is missing is a long run, ever.
         return RaceEstimateRow._(

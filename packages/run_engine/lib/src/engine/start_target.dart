@@ -100,7 +100,15 @@ class StartTarget {
     Iterable<LiveCandidate> runs,
     DateTime now,
     EffortHr hr,
-  ) {
+  ) => realInputs(runs, now: now, hr: hr);
+
+  /// The runner's own recent road efforts as run (jogs by heart rate left
+  /// out), for the Home and race-card estimates when no run counts as hard.
+  static List<PredictionInput> realInputs(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    required EffortHr hr,
+  }) {
     final jogs = FitnessHero.hrEasyRunIds(runs, hr: hr);
     return [
       for (final i in predictionInputsOf(runs.where(FitnessHero.setsVo2)))
@@ -404,11 +412,21 @@ class HomeEstimates {
     final note = EffortNote.latest(runs, now: now, units: units);
     final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
     final predictor = Predictor(names: names);
-    final all = predictor.predictAll(
+    var all = predictor.predictAll(
       inputs,
       now: now,
       includeParkrun: includeEvent,
     );
+    // No hard effort in the window: the runner's own recent runs, as run
+    // (11-Dec: estimates come from recent runs, not an old reading). An
+    // easy-by-HR jog never counts; the reading is the last resort.
+    if (all.isEmpty) {
+      all = predictor.predictAll(
+        StartTarget.realInputs(runs, now: now, hr: hr),
+        now: now,
+        includeParkrun: includeEvent,
+      );
+    }
     if (all.isEmpty) {
       // Never blank once there has been a result: the latest reading, with
       // its age.
