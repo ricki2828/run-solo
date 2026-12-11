@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/app/services.dart';
 import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/main.dart';
@@ -25,6 +26,7 @@ import 'package:run_solo/state/sessions.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/state/weather.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
+import 'package:run_solo/theme/tokens.dart';
 import 'package:run_solo/topo/pack_manager.dart';
 
 /// Fixed test clock so timer interpolation is zero and "3 days ago" is stable.
@@ -205,9 +207,16 @@ class _LauncherState extends State<_Launcher> {
     });
   }
 
+  // The pushed page lets a 1 px column of this one through. Under the record
+  // screen it keeps the colour it had before the app theme moved, so the live
+  // goldens stay byte-identical and only a record screen change can move them.
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: Text('launcher')));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: widget.route == Routes.recording
+        ? NightSessionLight.bgBase
+        : null,
+    body: const Center(child: Text('launcher')),
+  );
 }
 
 RunSummary summary({
