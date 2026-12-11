@@ -2200,6 +2200,11 @@ class _TestChoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final stroke = SupremeTheme.maybeOf(context) != null
+        ? SupremeTheme.edgeWidth(context, picked: selected)
+        : selected || onLedger(t)
+        ? 2.0
+        : 1.0;
     return Semantics(
       button: true,
       selected: selected,
@@ -2210,7 +2215,7 @@ class _TestChoiceCard extends StatelessWidget {
         borderRadius: SupremeTheme.card(context, Radii.button),
         child: Container(
           height: 96,
-          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+          padding: EdgeInsets.symmetric(horizontal: Space.x16 + 2 - stroke),
           decoration: BoxDecoration(
             color: t.bgRaised,
             borderRadius: SupremeTheme.card(context, Radii.button),
@@ -2221,9 +2226,7 @@ class _TestChoiceCard extends StatelessWidget {
                       context,
                       onLedger(t) ? Colors.transparent : t.inkSecondary,
                     ),
-              // Same width either way on Ledger, so picking does not shift
-              // the text.
-              width: selected || onLedger(t) ? 2 : 1,
+              width: stroke,
             ),
           ),
           child: Column(

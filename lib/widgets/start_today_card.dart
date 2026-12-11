@@ -25,6 +25,7 @@ class StartTodayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final stroke = SupremeTheme.edgeWidth(context, picked: selected);
     return Semantics(
       button: true,
       selected: selected,
@@ -36,9 +37,9 @@ class StartTodayCard extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.x12,
-            vertical: Space.x8,
+          padding: EdgeInsets.symmetric(
+            horizontal: Space.x12 + 2 - stroke,
+            vertical: Space.x8 + 2 - stroke,
           ),
           decoration: BoxDecoration(
             color: t.bgRaised,
@@ -50,7 +51,7 @@ class StartTodayCard extends StatelessWidget {
                       context,
                       onLedger(t) ? Colors.transparent : t.lineHair,
                     ),
-              width: 2,
+              width: stroke,
             ),
           ),
           child: Row(

@@ -52,6 +52,11 @@ class SupremeTheme extends ThemeExtension<SupremeTheme> {
   static Color edge(BuildContext context, Color otherwise) =>
       maybeOf(context) == null ? otherwise : SupremePalette.line200;
 
+  /// A choice tile's stroke: 2 picked, the system's 1 dp hairline at rest.
+  /// Add `2 - width` to the padding so picking does not shift the content.
+  static double edgeWidth(BuildContext context, {required bool picked}) =>
+      picked || maybeOf(context) == null ? 2 : 1;
+
   /// A soft-tint hero's outline, as Home's.
   static ShapeBorder heroShape(BuildContext context, double otherwise) {
     final system = maybeOf(context) != null;

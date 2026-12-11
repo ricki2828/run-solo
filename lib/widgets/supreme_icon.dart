@@ -152,16 +152,6 @@ class _GlyphPainter extends CustomPainter {
           ..close();
         canvas.drawPath(heart, tint);
         canvas.drawPath(heart, line);
-        canvas.drawPath(
-          Path()
-            ..moveTo(7.5, 12)
-            ..lineTo(9.7, 12)
-            ..lineTo(11.1, 9.4)
-            ..lineTo(13.1, 14.4)
-            ..lineTo(14.5, 12)
-            ..lineTo(16.5, 12),
-          line,
-        );
       case SupremeGlyph.swap:
         canvas.drawPath(
           Path()

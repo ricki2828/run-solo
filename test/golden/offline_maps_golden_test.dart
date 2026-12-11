@@ -17,6 +17,7 @@ Future<void> golden(WidgetTester tester, String name) async {
     isTrue,
     reason: 'golden $name.png missing: commit it from the CI goldens artifact',
   );
+  await precacheArt(tester);
   await expectLater(
     find.byType(MaterialApp),
     matchesGoldenFile('goldens/$name.png'),
