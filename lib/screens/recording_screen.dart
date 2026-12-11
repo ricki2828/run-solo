@@ -980,19 +980,11 @@ class _RecordingScreenState extends State<RecordingScreen>
                 ),
             ] else if (lapsTight) ...[
               // Only the countdown gives up size: it is by far the biggest
-              // number, and the figures under it stay as drawn.
+              // number; its caption and the figures stay as drawn.
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) => FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(
-                      width: box.maxWidth,
-                      child: _PausedHidden(
-                        paused: s.paused,
-                        child: _TimerBlock(s: s, ctl: ctl),
-                      ),
-                    ),
-                  ),
+                child: _PausedHidden(
+                  paused: s.paused,
+                  child: _TimerBlock(s: s, ctl: ctl, fill: true),
                 ),
               ),
               ?coach,
@@ -2846,6 +2838,7 @@ class _TimerBlock extends StatelessWidget {
     required this.ctl,
     this.style,
     this.captionBeside = false,
+    this.fill = false,
   });
   final RecordingSnapshot s;
   final RecordingController ctl;
@@ -2856,6 +2849,9 @@ class _TimerBlock extends StatelessWidget {
   /// Short phones with a next-step line: the caption sits beside the
   /// countdown, so it costs no height the line needs.
   final bool captionBeside;
+
+  /// The digits take (and scale down into) the height the caption leaves.
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -2937,7 +2933,7 @@ class _TimerBlock extends StatelessWidget {
     }
     return Column(
       children: [
-        figure,
+        if (fill) Expanded(child: figure) else figure,
         const SizedBox(height: Space.x4),
         caption,
       ],
