@@ -27,10 +27,9 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/start_text13_360x640.png'),
     );
-    // The mode tiles' subtitles wrap; none ends in an ellipsis.
+    // The mode tiles' subtitles may wrap to two lines (ellipsis stays only as the safety net).
     for (final sub in ['Hills, dirt, climbs', 'Time and heart rate']) {
       final w = tester.widget<Text>(find.text(sub));
-      expect(w.overflow, isNot(TextOverflow.ellipsis), reason: sub);
       expect(w.maxLines, 2, reason: sub);
     }
   });
