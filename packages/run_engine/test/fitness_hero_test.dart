@@ -309,15 +309,11 @@ void main() {
       // The easy run is faster: a time of 24:30 proves it was gated out.
       final both = RaceEstimates.of([easy, hard], now: now, hr: hr);
       expect(both.row('5K').time, '24:30');
-      // No HR: gated, but never called easy.
-      expect(
-        RaceEstimates.of(
-          [fiveK('x', 3, 1470)],
-          now: now,
-          hr: hr,
-        ).row('5K').whyNot,
-        RaceEstimates.hardShortWhyNot,
-      );
+      // No HR: not hard, never called easy, and (11-Dec) a recent run still
+      // gives a time, as run.
+      final noHr = RaceEstimates.of([fiveK('x', 3, 1470)], now: now, hr: hr);
+      expect(noHr.row('5K').time, '24:30');
+      expect(noHr.row('5K').whyNot, isNull);
     });
 
     test('Home estimates and Start targets ignore easy runs', () {
@@ -577,9 +573,11 @@ void main() {
         names: EventNames.generic,
         hr: hr,
       );
-      expect(only.message, HomeEstimates.hardEmptyLine);
+      // A recent run with no HR still gives a time, as run (11-Dec).
+      expect(only.message, isNull);
+      expect(only.rows.first.time, '30:00');
       final race = RaceEstimates.of([noHr], now: now, hr: hr);
-      expect(race.row('5K').whyNot, RaceEstimates.hardShortWhyNot);
+      expect(race.row('5K').time, '30:00');
     });
 
     test('the easy line never says 0 weeks or 1 weeks', () {
