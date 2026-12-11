@@ -127,12 +127,12 @@ class RecoveryDialog extends StatelessWidget {
     Widget textButton(String label, RecoveryChoice choice) => SizedBox(
       height: 56,
       child: TextButton(
-        style: dialogButton().merge(
-          TextButton.styleFrom(
-            minimumSize: const Size(96, 56),
-            textStyle: RunSoloType.heading19,
-          ),
-        ),
+        // The receiver wins in ButtonStyle.merge: the size and display face
+        // here, the shared pill for the rest.
+        style: TextButton.styleFrom(
+          minimumSize: const Size(96, 56),
+          textStyle: RunSoloType.heading19,
+        ).merge(dialogButton()),
         onPressed: () => Navigator.of(context).pop(choice),
         child: Text(label),
       ),
