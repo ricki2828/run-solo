@@ -67,6 +67,9 @@ void main() {
       expect(e.value.shape?.resolve({}), const StadiumBorder(), reason: e.key);
     }
     expect(s['DISCARD']!.foregroundColor!.resolve({}), Ledger.error);
+    // KEEP is the quiet pill: raised fill, plain text colour.
+    expect(s['KEEP']!.backgroundColor!.resolve({}), Ledger.card2);
+    expect(s['KEEP']!.foregroundColor!.resolve({}), Ledger.text);
   });
 
   testWidgets('record: treadmill distance at STOP', (tester) async {
@@ -81,5 +84,7 @@ void main() {
       expect(e.value.shape?.resolve({}), const StadiumBorder(), reason: e.key);
     }
     expect(s['SAVE']!.backgroundColor!.resolve({}), SupremePalette.run);
+    expect(s['CANCEL']!.backgroundColor!.resolve({}), Ledger.card2);
+    expect(s['CANCEL']!.foregroundColor!.resolve({}), Ledger.text);
   });
 }

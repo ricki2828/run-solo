@@ -280,7 +280,9 @@ class ModeChip extends StatelessWidget {
               // ellipsises, it never shrinks.
               Text(
                 subtitle,
-                maxLines: (compact && !wraps) || glyph != null ? 1 : 2,
+                maxLines: (compact && !wraps) || (glyph != null && !compact)
+                    ? 1
+                    : 2,
                 overflow: TextOverflow.ellipsis,
                 style: RunSoloType.label13.copyWith(
                   color: t.inkSecondary,

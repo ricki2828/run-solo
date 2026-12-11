@@ -377,8 +377,9 @@ abstract final class ChartArt {
   static const trophy = 'assets/art/shared_trophy_streak.webp';
 }
 
-/// Shared by 0 and 1 attempt on every chart: three faint outline bars and
-/// a line of plain words. Never a chart with fewer than two points.
+/// Shared by 0 and 1 attempt on every chart: a line of plain words over
+/// [art] (a bundled picture) when one is given, else three faint outline
+/// bars. Never a chart with fewer than two points.
 class ChartEmptyState extends StatelessWidget {
   const ChartEmptyState({super.key, required this.title, this.body, this.art});
   final String title;

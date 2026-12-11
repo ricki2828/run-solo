@@ -55,8 +55,8 @@ void main() {
     final y = tester.getCenter(row).dy;
     expect(
       y,
-      inInclusiveRange(0, 640 - 72),
-      reason: 'row at $y, behind footer?',
+      inInclusiveRange(0, 552 - 24),
+      reason: 'row at $y, behind READY UP (top 552)?',
     );
     await tester.tap(row);
     await pumpTimes(tester, 4);
