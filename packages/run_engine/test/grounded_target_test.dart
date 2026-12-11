@@ -25,7 +25,7 @@ void main() {
   );
 
   // A 5K with no heart rate (the case the effort gate cannot judge).
-  LiveCandidate fiveK(String id, int days, int seconds) {
+  LiveCandidate fiveK(String id, int days, int seconds, {double? avgHr}) {
     final e = RunBestEfforts(
       efforts: {
         BestEffortDistance.k5: BestEffort(
@@ -34,6 +34,7 @@ void main() {
           startMs: 0,
           startOffsetM: 0,
           splitsMs: const [],
+          avgHr: avgHr,
         ),
       },
       fromStartSplitsMs: const [],
@@ -147,6 +148,43 @@ void main() {
     )!;
     expect(t.predicted, isFalse);
     expect(t.liveTargetMs, 1420000);
+  });
+
+  test('a jog by heart rate is never the target; an unjudged run is', () {
+    const hr = EffortHr(190); // hard from an average of 161.5
+    final jog = fiveK('jog', 3, 1500, avgHr: 120); // quicker, but a jog
+    final unjudged = fiveK('nohr', 10, 1620); // no HR: the gate cannot judge
+    final t = StartTarget.forSession(
+      goal8k,
+      runs: [jog, unjudged],
+      now: now,
+      names: names,
+      hr: hr,
+    )!;
+    expect(t.liveTargetMs! / 1000, closeTo(from5k, 1.0));
+    expect(
+      StartTarget.forSession(
+        goal8k,
+        runs: [jog],
+        now: now,
+        names: names,
+        hr: hr,
+      ),
+      isNull,
+    );
+  });
+
+  test('paces read the best reading on the VDOT scale, not the headline', () {
+    // Cooper 50.0 heads the VO2 tile; a hard 21:00 5K is the better race
+    // reading (VDOT ~47.6 against the Cooper's ~42.6).
+    final c = cooper('c', 3, 50.0);
+    final hard = fiveK('hard', 5, 1260, avgHr: 172);
+    const hr = EffortHr(190);
+    final hero = FitnessHero.of([c, hard], now: now, hr: hr)!;
+    expect(hero.vo2, 50.0);
+    expect(hero.raceVdot, closeTo(FitnessHero.vdot(5000, 1260000), 1e-9));
+    final paces = TargetPaces.of([c, hard], now: now, hr: hr)!;
+    expect(paces.sourceLine, startsWith('From your 5K'));
   });
 
   test('Cooper display VO2 is unchanged; race paces use its VDOT', () {
