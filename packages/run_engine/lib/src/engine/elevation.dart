@@ -106,6 +106,52 @@ class ClimbTracker {
   }
 }
 
+/// Mean of the elevations over the last [windowM] metres of distance: the
+/// series [ClimbTracker] reads when a finished run is analysed. Noise is
+/// per-sample, hills are per-distance, so averaging over a short stretch
+/// takes the sample-to-sample jitter out before the dead band sees it. The
+/// dead band alone is a cliff: noise just under the threshold books nothing,
+/// noise just over it books roughly a metre of "climb" every second (an
+/// 8 km run read 2,000+ m of climb off +/-3 m of flat noise). A stopped
+/// runner adds samples at one distance, so standing still averages the noise
+/// instead of booking it. A clean slope only lags by half a window.
+class DistanceMean {
+  DistanceMean(this.windowM);
+
+  final double windowM;
+  static const double baroWindowM = 25;
+  static const double gpsWindowM = 50;
+
+  static double windowFor(ElevSource src) =>
+      src == ElevSource.baro ? baroWindowM : gpsWindowM;
+
+  final List<(double, double)> _pts = [];
+  int _head = 0;
+  double _sum = 0;
+
+  double offer(double distM, double elevM) {
+    _pts.add((distM, elevM));
+    _sum += elevM;
+    while (_pts.length - _head > 1 && _pts[_head].$1 < distM - windowM) {
+      _sum -= _pts[_head].$2;
+      _head++;
+    }
+    if (_head > 512) {
+      _pts.removeRange(0, _head);
+      _head = 0;
+    }
+    return _sum / (_pts.length - _head);
+  }
+
+  /// Forgets everything (after a pause or a dark gap, so the walk to the cafe
+  /// is not averaged into the run).
+  void reset() {
+    _pts.clear();
+    _head = 0;
+    _sum = 0;
+  }
+}
+
 /// Grade (rise over run, 0.05 = 5%) over the last [windowM] metres of
 /// distance: the elevation now against the elevation one window ago. Null
 /// until a window of distance has been covered, so a few metres of noise
@@ -269,6 +315,7 @@ class RunElevation {
     if (src == null) return null;
     final tracker = ClimbTracker(ClimbTracker.thresholdFor(src));
     final window = GradeWindow(GradeWindow.windowFor(src));
+    final smooth = DistanceMean(DistanceMean.windowFor(src));
     final points = <ElevPoint>[];
     final steps = <ClimbStep>[];
     final dark = [...run.pauses, ...run.gaps];
@@ -295,9 +342,10 @@ class RunElevation {
       // climb is not booked.
       final inDark = dark.any((d) => s.tMs > d.t0Ms && s.tMs <= d.t1Ms);
       if (inDark) {
+        smooth.reset();
         tracker.hold(e);
       } else {
-        final d = tracker.offer(e);
+        final d = tracker.offer(smooth.offer(dist, e));
         if (d != 0) {
           steps.add(ClimbStep(tMs: s.tMs, distM: dist, deltaM: d));
         }

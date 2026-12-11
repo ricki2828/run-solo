@@ -170,6 +170,34 @@ void main() {
       expect(e.gapSecPerKm!, closeTo(1000 / 3.0, 3));
     });
 
+    test('jittery barometer on a flat 8 km books no phantom climb', () {
+      // Uniform +/-3 m of sample-to-sample jitter (just over the 3 m dead
+      // band) on a flat route, 44 minutes at 3 m/s. The dead band alone
+      // booked about 2,000 m of climb off this; a 5 Dec run read 2,340 m.
+      var seed = 12345;
+      double jitter() {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return (seed / 0x7fffffff * 2 - 1) * 3;
+      }
+
+      final e = RunElevation.of(_run(2640, (i) => 50 + jitter()))!;
+      expect(e.ascentM, lessThan(40));
+      expect(e.descentM, lessThan(40));
+      expect(e.gradeFactor, 1);
+    });
+
+    test('a real hill still books through the jitter', () {
+      // 5% for 600 s (90 m up) with the same +/-3 m jitter.
+      var seed = 777;
+      double jitter() {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return (seed / 0x7fffffff * 2 - 1) * 3;
+      }
+
+      final e = RunElevation.of(_run(600, (i) => 20 + 0.15 * i + jitter()))!;
+      expect(e.ascentM, inInclusiveRange(75, 115));
+    });
+
     test('downhill books descent and a slower-than-pace GAP', () {
       final e = RunElevation.of(_run(600, (i) => 200 - 0.15 * i))!;
       expect(e.descentM, closeTo(90, 1.5));

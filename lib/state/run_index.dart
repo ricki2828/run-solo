@@ -414,7 +414,10 @@ class IndexRow {
   /// 17: [trailOverride] (the runner's split / merge of a trail).
   /// 18: [treadmillInclinePct] (a session run on a treadmill) and the Cooper
   /// figures' treadmill tag.
-  static const int currentVersion = 18;
+  /// 19: [climbM], [descentM], [gapSecPerKm] worked out again: the climb
+  /// tracker now reads elevation averaged over a short stretch, so sensor
+  /// jitter no longer books phantom climb.
+  static const int currentVersion = 19;
 
   final int version;
   final int lapCount;
