@@ -695,6 +695,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // The trial that first showed a 60 px overflow (font swap, PR 509):
+  // intervals with no spec, 360 x 800, text 1.3, zone 3.
+  testWidgets('intervals with no spec fits 360 x 800 at text x1.3', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final fake = FakeRecorderGateway(now: now)..scriptedHr = 140;
+    final services = fakeServices(recorder: fake);
+    await services.recording.start(RecordMode.intervals, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    tester.view.physicalSize = const Size(1080, 800 * 3.0);
+    await pumpTimes(tester, 4);
+    fake.advance(const Duration(seconds: 95));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
+
   group('elevation (secondary figures)', () {
     testWidgets(
       'a free run shows climb and grade at 36 sp or more, under the hero',
