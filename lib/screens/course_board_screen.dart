@@ -12,6 +12,7 @@ import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_card.dart';
+import '../widgets/supreme_icon.dart';
 import 'run_detail_screen.dart';
 
 /// "23:20" for whole seconds.
@@ -149,7 +150,7 @@ class _Row extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                Icon(Icons.chevron_right, color: t.inkSecondary),
+                SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
             ],
           ),
         ),
@@ -221,7 +222,7 @@ Future<bool> showCourseSheet(
                   minTileHeight: 56,
                   contentPadding: EdgeInsets.zero,
                   title: Text(labels.labelOf(c)),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const SupremeIcon(SupremeGlyph.chevron),
                   onTap: () async {
                     await services.history.setCourse(runId, c);
                     if (context.mounted) Navigator.of(context).pop(true);

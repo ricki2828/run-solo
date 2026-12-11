@@ -8,6 +8,7 @@ import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/supreme_icon.dart';
 
 /// Fix laps (plan §5, §6; design brief §4.7): a simple list of the laps the
 /// detector ran over, each with merge / split / keep / drop. Every edit is
@@ -401,7 +402,7 @@ class _LapSheetState extends State<_LapSheet> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: t.inkSecondary),
+              SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
             ],
           ),
         ),

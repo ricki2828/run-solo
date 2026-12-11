@@ -9,6 +9,7 @@ import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/supreme_icon.dart';
 
 /// A scrolling bottom sheet in the app's sheet style.
 Future<void> showSettingsSheet(BuildContext context, Widget child) {
@@ -181,8 +182,8 @@ class SettingsRow extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: Space.x8),
-              Icon(
-                Icons.chevron_right,
+              SupremeIcon(
+                SupremeGlyph.chevron,
                 size: 20,
                 color: onTap == null ? t.inkDisabled : t.inkSecondary,
               ),

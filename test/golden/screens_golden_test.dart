@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/app/event_names.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/app/services.dart';
@@ -1894,7 +1895,7 @@ void main() {
     final row = find.byKey(ValueKey('start-course-$course'));
     expect(tester.widget<ListTile>(row).selected, isTrue);
     expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.check)),
+      find.descendant(of: row, matching: findGlyph(SupremeGlyph.check)),
       findsOneWidget,
     );
     final none = find.byKey(const ValueKey('start-course-none'));

@@ -7,6 +7,7 @@ import '../../platform/health_app.dart';
 import '../../state/overlay_host.dart';
 import '../../theme/theme.dart';
 import '../section_card.dart';
+import '../supreme_icon.dart';
 
 /// Health Supreme's score on Home: today's number (by the phone's local date)
 /// or a dash, never an older one. Nothing at all without Health Supreme, with
@@ -169,7 +170,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
                           ),
                         ),
                       const SizedBox(width: Space.x4),
-                      Icon(Icons.chevron_right, color: t.inkSecondary),
+                      SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
                     ],
                   ),
                 ),

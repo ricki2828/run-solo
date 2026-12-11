@@ -178,9 +178,21 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
             )[widget.boardKey];
             if (board == null || board.pb == null) {
               return Center(
-                child: Text(
-                  'This board has no entries yet',
-                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      ChartArt.trophy,
+                      width: 96,
+                      height: 96,
+                      excludeFromSemantics: true,
+                    ),
+                    const SizedBox(height: Space.x16),
+                    Text(
+                      'This board has no entries yet',
+                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                    ),
+                  ],
                 ),
               );
             }
@@ -415,6 +427,7 @@ class _DetailBody extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
             child: ChartEmptyState(
               key: const ValueKey('board-chart-empty'),
+              art: ChartArt.trophy,
               title: 'Two ${view.noun} draw the first chart.',
               body: n == 1 ? 'One so far. The next one lands beside it.' : null,
             ),
@@ -907,6 +920,7 @@ class _BoardChart extends StatelessWidget {
         _ => 0,
       },
       direction: direction,
+      emptyArt: ChartArt.trophy,
       emptyTitle: 'Two ${view.noun} draw the first chart.',
       best: view.board.rankValue(pbRun),
       bestIndex: _tiedBest(board)

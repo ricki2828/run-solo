@@ -9,6 +9,7 @@ import '../state/coaching.dart';
 import '../state/history_store.dart';
 import '../state/sessions.dart';
 import '../state/settings.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// Loads the coaching fold and folds again each time a background batch
@@ -204,7 +205,7 @@ class _TryNextCardState extends State<TryNextCard>
         ),
         decoration: BoxDecoration(
           color: t.bgRaised,
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: SupremeTheme.card(context, Radii.card),
           border: Border.all(color: t.lineHair),
         ),
         child: Column(

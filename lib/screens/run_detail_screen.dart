@@ -34,6 +34,7 @@ import '../widgets/weather_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
+import '../widgets/supreme_icon.dart';
 import 'cooper_suggest_card.dart';
 import 'send_sheet.dart';
 import 'settings_screen.dart' show zonesSourceLine;
@@ -1645,7 +1646,10 @@ class _RepVerdict extends StatelessWidget {
                 ),
               ),
               if (onVerdict != null)
-                const Icon(Icons.chevron_right, color: Ledger.heroInkMuted),
+                const SupremeIcon(
+                  SupremeGlyph.chevron,
+                  color: Ledger.heroInkMuted,
+                ),
             ],
           ),
         ),
@@ -2184,7 +2188,11 @@ class _Row extends StatelessWidget {
                 style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(width: Space.x8),
-              Icon(Icons.chevron_right, size: 20, color: t.inkSecondary),
+              SupremeIcon(
+                SupremeGlyph.chevron,
+                size: 20,
+                color: t.inkSecondary,
+              ),
             ],
           ),
         ),

@@ -7,6 +7,7 @@ import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/supreme_icon.dart';
 
 enum _Scan { idle, scanning, found, failed }
 
@@ -258,7 +259,11 @@ class _DeviceRow extends StatelessWidget {
               ),
             ),
             trailing ??
-                Icon(Icons.chevron_right, size: 24, color: t.inkSecondary),
+                SupremeIcon(
+                  SupremeGlyph.chevron,
+                  size: 24,
+                  color: t.inkSecondary,
+                ),
           ],
         ),
       ),

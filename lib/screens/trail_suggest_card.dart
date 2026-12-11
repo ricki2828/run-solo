@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// Whether the result screen offers to save this run as Trail: a Free run
@@ -67,7 +68,8 @@ class _TrailSuggestCardState extends State<TrailSuggestCard> {
       padding: const EdgeInsets.all(Space.cardPadding),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
+        border: SupremeTheme.cardBorder(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

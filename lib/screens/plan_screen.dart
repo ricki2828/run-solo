@@ -447,14 +447,18 @@ class _SessionRow extends StatelessWidget {
     final open =
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
     final (icon, tag, tagColor) = switch (st) {
-      engine.BlockStatus.done => (Icons.check_circle, 'DONE', t.semImproving),
-      engine.BlockStatus.next => (Icons.play_circle, 'NEXT', t.inkPrimary),
+      engine.BlockStatus.done => (
+        SupremeGlyph.checkDone,
+        'DONE',
+        t.semImproving,
+      ),
+      engine.BlockStatus.next => (SupremeGlyph.playRing, 'NEXT', t.inkPrimary),
       engine.BlockStatus.missed => (
-        Icons.remove_circle_outline,
+        SupremeGlyph.minusRing,
         'MISSED',
         t.semWarn,
       ),
-      engine.BlockStatus.planned => (Icons.circle_outlined, '', t.inkMuted),
+      engine.BlockStatus.planned => (SupremeGlyph.ring, '', t.inkMuted),
     };
     final target = open
         ? PlanText.targetLine(
@@ -469,7 +473,7 @@ class _SessionRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: tagColor),
+          SupremeIcon(icon, size: 20, color: tagColor),
           const SizedBox(width: Space.x12),
           Expanded(
             child: Column(

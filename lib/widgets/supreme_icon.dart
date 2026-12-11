@@ -2,7 +2,21 @@ import 'package:flutter/material.dart';
 
 /// The system's outline icons with a light fill, drawn from the 24 x 24 SVG
 /// paths (no SVG package). Add a glyph when a screen needs it.
-enum SupremeGlyph { home, history, progress, settings, route, heart, swap }
+enum SupremeGlyph {
+  home,
+  history,
+  progress,
+  settings,
+  route,
+  heart,
+  swap,
+  check,
+  chevron,
+  checkDone,
+  playRing,
+  minusRing,
+  ring,
+}
 
 /// Colour and size follow the surrounding [IconTheme], like [Icon].
 class SupremeIcon extends StatelessWidget {
@@ -167,6 +181,49 @@ class _GlyphPainter extends CustomPainter {
             ..lineTo(8.8, 18.8),
           line,
         );
+      case SupremeGlyph.check:
+        canvas.drawPath(
+          Path()
+            ..moveTo(5.5, 12.6)
+            ..lineTo(10, 17)
+            ..lineTo(18.5, 7.5),
+          line,
+        );
+      case SupremeGlyph.chevron:
+        canvas.drawPath(
+          Path()
+            ..moveTo(9.5, 5.5)
+            ..lineTo(16, 12)
+            ..lineTo(9.5, 18.5),
+          line,
+        );
+      case SupremeGlyph.checkDone:
+        canvas.drawCircle(c, 8.5, tint);
+        canvas.drawCircle(c, 8.5, line);
+        canvas.drawPath(
+          Path()
+            ..moveTo(8.3, 12.2)
+            ..lineTo(10.8, 14.8)
+            ..lineTo(15.8, 9.5),
+          line,
+        );
+      case SupremeGlyph.playRing:
+        canvas.drawCircle(c, 8.5, tint);
+        canvas.drawCircle(c, 8.5, line);
+        canvas.drawPath(
+          Path()
+            ..moveTo(10.4, 8.9)
+            ..lineTo(15, 12)
+            ..lineTo(10.4, 15.1)
+            ..close(),
+          Paint.from(line)..style = PaintingStyle.fill,
+        );
+      case SupremeGlyph.minusRing:
+        canvas.drawCircle(c, 8.5, tint);
+        canvas.drawCircle(c, 8.5, line);
+        canvas.drawLine(const Offset(8.5, 12), const Offset(15.5, 12), line);
+      case SupremeGlyph.ring:
+        canvas.drawCircle(c, 8.5, line);
     }
   }
 
