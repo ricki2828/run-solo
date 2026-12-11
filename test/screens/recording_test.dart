@@ -258,13 +258,13 @@ void main() {
     final (fake, _) = await openRecording(tester, mode: RecordMode.laps);
     fake.advance(const Duration(seconds: 2));
     await settle(tester);
-    expect(find.text('reconnecting'), findsNothing);
+    expect(find.text('lost'), findsNothing);
     expect(find.textContaining('%'), findsWidgets);
 
     fake.strapDropped = true;
     fake.advance(const Duration(seconds: 1));
     await settle(tester);
-    expect(find.text('reconnecting'), findsOneWidget);
+    expect(find.text('lost'), findsOneWidget);
     expect(find.text('0'), findsNothing);
   });
 

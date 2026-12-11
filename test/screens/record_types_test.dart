@@ -186,7 +186,7 @@ void main() {
       await pumpTimes(tester, 3);
       expect(services.recording.snapshot.zone, 3);
       expect(find.text('RECONNECTING'), findsNothing);
-      expect(find.text('reconnecting'), findsOneWidget);
+      expect(find.text('lost'), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('vitals-hr'))).data,
         '--',
@@ -201,7 +201,7 @@ void main() {
       expect(services.recording.snapshot.zone, 0);
       expect(tester.widget<ZoneGauge>(find.byType(ZoneGauge)).zone, 0);
       expect(background(tester), AuroraRunType.free);
-      expect(find.text('reconnecting'), findsOneWidget);
+      expect(find.text('lost'), findsOneWidget);
     },
   );
 

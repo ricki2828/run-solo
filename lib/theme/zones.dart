@@ -6,20 +6,19 @@ import 'tokens.dart';
 /// Instrument palette, 7-Oct-2026). Zones are shares of the resolved max HR:
 /// Z1 < 60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 ≥ 90; zone 0 = no strap / no
 /// signal (the flood takes the run type's colour, see [RunFlood]). The fills
-/// are clean and flat. Z1 (deep blue) and Z5 (red) carry white; Z2, Z3 and
-/// Z4 (cobalt, gold, orange) carry INK (near-black). Every pair is 4.5:1 or
+/// are clean and flat. Z1 (blue) and Z5 (red) carry white; Z2, Z3 and Z4
+/// (green, gold, orange) carry INK (near-black). Every pair is 4.5:1 or
 /// better. Colour is reinforcement only: the label, the gauge and the
 /// right-edge ladder stay.
 abstract final class HrZones {
   static const int count = 5;
 
-  /// The design system's live washes. Z2 is the lighter cobalt of its live
-  /// screen (ink at 7.9:1; the swatch #2E6BE6 would only give 4.1:1). Z1
-  /// keeps the deep blue so it never reads as Z2 at a glance.
+  /// The design system's live washes, except Z1 (kept deep blue) and Z2
+  /// (kept green, as the ladder and charts draw it).
   static const List<Color> backgrounds = [
     NightSession.bgBase, // 0: no HR
     Color(0xFF2F6DB5), // 1: deep blue, white foreground
-    Color(0xFF64A6FF), // 2: light cobalt, ink foreground
+    Color(0xFF2E9E5B), // 2: green, ink foreground
     Color(0xFFC98A16), // 3: gold, ink foreground
     Color(0xFFE86320), // 4: orange, ink foreground
     Color(0xFFD43838), // 5: red, white foreground
@@ -83,10 +82,7 @@ abstract final class HrZones {
       ? distributionDark
       : distributionLightText)[zone.clamp(0, count)];
 
-  /// Secondary labels on a zone flood: Bone at 90 %, 6.0:1 or better on all
-  /// five (the old 7:1 at 80 % is not reachable on the brighter floods short
-  /// of full Bone). Numbers stay full Bone at 7:1; the contrast audit pins
-  /// both.
+  /// Bone at 90 %: secondary labels over a dark ground.
   static const Color secondaryOnZone = Color(0xE6EDEAE3);
 
   /// Empty gauge segment.
@@ -108,7 +104,7 @@ abstract final class HrZones {
   }
 
   /// [colour] as text on the zone's fill when it reads (>= 4.5:1), else
-  /// [fallback] (Bone). Used for the zone label and the rep / recovery phase
+  /// [fallback] (the flood's foreground). Used for the zone label and the rep / recovery phase
   /// title, which keep their own hue only where the fill lets them. [flood]
   /// is the actual fill when it is not the zone's (a run-type flood).
   static Color legibleOn(
@@ -118,7 +114,7 @@ abstract final class HrZones {
     Color? flood,
   }) => contrast(colour, flood ?? background(zone)) >= 4.5 ? colour : fallback;
 
-  /// The foreground on the bright Z3 / Z4 floods and on run-type floods:
+  /// The foreground on the Z2-Z4 floods and on run-type floods:
   /// near-black ink.
   static const Color floodInk = NightSession.bgBase;
 
@@ -131,11 +127,12 @@ abstract final class HrZones {
 
   /// Zones from which a coloured label no longer sits on its flood: the amber
   /// and red hues (and the mint phase title) on Z3-Z5 read at 5:1 against a
-  /// 7:1 screen, the weakest text on it (design review 11-Oct, S2). Bone there.
+  /// 7:1 screen, the weakest text on it (design review 11-Oct, S2). The
+  /// flood's foreground there.
   static const int boneLabelsFrom = 3;
 
   /// The zone's own hue (the time-in-zone chart's) as a label on its fill on
-  /// Z1/Z2 only; Bone on Z3-Z5 and with no zone.
+  /// Z1/Z2 only; the foreground on Z3-Z5 and with no zone.
   static Color labelOn(int zone, Color fallback) =>
       zone <= 0 || zone >= boneLabelsFrom
       ? fallback
@@ -159,10 +156,10 @@ abstract final class HrZones {
 }
 
 /// What the run screen paints for one moment: the flood, and the foreground
-/// that reads on it (>= 7:1, pinned by test/theme_contrast_test.dart).
+/// that reads on it (>= 4.5:1, pinned by test/run_flood_contrast_test.dart).
 ///
-/// - Z1, Z2, Z5: the deep zone fills with Bone.
-/// - Z3, Z4: the bright yellow and orange with INK (D1, 11-Oct).
+/// - Z1, Z5: blue and red with white.
+/// - Z2, Z3, Z4: green, gold and orange with INK (D1, 11-Oct).
 /// - No HR (zone 0): the run type's own colour with whichever of ink or Bone
 ///   reads better, never black (D3, 11-Oct; brand rule: no-HR days use the
 ///   run-type colour).
@@ -175,7 +172,7 @@ class RunFlood {
   /// Numbers and anything that must read at a glance.
   final Color primary;
 
-  /// Labels: a touch quieter than [primary], still >= 7:1 on [background].
+  /// Labels: a touch quieter than [primary], still >= 4.5:1 on [background].
   final Color secondary;
 
   /// Ink is used when it reads better than Bone.
@@ -212,7 +209,7 @@ class RunFlood {
 
   /// The theme tokens for everything drawn on this flood. Plates (banners,
   /// PAUSE, STOP, the mute button) turn into a light tint with ink text on
-  /// an ink flood; on Bone floods they stay the dark plates.
+  /// an ink flood; on white floods they stay the dark plates.
   RunSoloTokens tokens(RunSoloTokens base) {
     if (!ink) {
       return base.copyWith(

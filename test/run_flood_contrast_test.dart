@@ -45,9 +45,9 @@ Map<String, RunFlood> _floods() => {
 void main() {
   const base = RunSoloTokens.dark;
 
-  test('Z2, Z3 and Z4 take ink; Z1 and Z5 keep Bone', () {
+  test('Z2, Z3 and Z4 take ink; Z1 and Z5 take white', () {
     expect(HrZones.background(1), const Color(0xFF2F6DB5));
-    expect(HrZones.background(2), const Color(0xFF64A6FF));
+    expect(HrZones.background(2), const Color(0xFF2E9E5B));
     expect(HrZones.background(3), const Color(0xFFC98A16));
     expect(HrZones.background(4), const Color(0xFFE86320));
     expect(HrZones.background(5), const Color(0xFFD43838));
@@ -58,7 +58,7 @@ void main() {
     }
     for (final z in [1, 5]) {
       final f = RunFlood.of(z, AuroraRunType.free);
-      expect(f.ink, isFalse, reason: 'Z$z keeps Bone');
+      expect(f.ink, isFalse, reason: 'Z$z takes white');
       expect(f.primary, const Color(0xFFFFFFFF));
     }
   });

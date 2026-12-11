@@ -70,6 +70,32 @@ void main() {
     }
   }
 
+  testWidgets('record: a lost strap past 1 h at text13 stays readable', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final fake = FakeRecorderGateway(now: now)..scriptedHr = 124;
+    final services = fakeServices(recorder: fake);
+    await services.recording.start(RecordMode.laps, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    tester.view.physicalSize = const Size(1080, 1920);
+    await pumpTimes(tester, 4);
+    fake.advance(const Duration(minutes: 65, seconds: 20));
+    await pumpTimes(tester, 5);
+    fake.strapDropped = true;
+    fake.advance(const Duration(seconds: 1));
+    await pumpTimes(tester, 5);
+    await settleAnimations(tester);
+
+    final word = find.byKey(const ValueKey('vitals-hr-pct'));
+    final fit =
+        tester.getRect(word).width /
+        tester.renderObject<RenderBox>(word).size.width;
+    final size = tester.widget<Text>(word).style!.fontSize!;
+    expect(size * 1.3 * fit, greaterThanOrEqualTo(14));
+  });
+
   testWidgets('record: Z1 flood', (tester) async {
     final fake = FakeRecorderGateway(now: now)..scriptedHr = 100;
     final services = fakeServices(recorder: fake);

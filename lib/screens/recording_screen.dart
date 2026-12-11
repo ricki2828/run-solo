@@ -612,7 +612,7 @@ class _RecordingScreenState extends State<RecordingScreen>
           // it: the zone's fill, or the run type's colour with no HR (D3).
           final flood = RunFlood.of(s.zone, liveRunTypeColor(liveRunType(s)));
           final zoneBg = flood.background;
-          // Same-family fades (Bone to Bone, ink to ink) stay >= 7:1 at every
+          // Same-family fades (white to white, ink to ink) stay readable at every
           // frame; crossing families is instant so no frame is unreadable.
           final crossesFamily =
               _lastFloodInk != null && _lastFloodInk != flood.ink;
@@ -2062,9 +2062,8 @@ class GradeFigure extends StatelessWidget {
 }
 
 /// Heart rate and total time as a row of large tabular figures with small
-/// labels (founder, tester 0.2). Bone digits on every zone background
-/// (≥ 7:1, zone contrast test); a dropped strap reads "--" + reconnecting in
-/// warn, never 0.
+/// labels (founder, tester 0.2). The flood's foreground (white or ink, at
+/// least 4.5:1); a dropped strap reads "--" + "lost" in warn, never 0.
 class _Vitals extends StatelessWidget {
   const _Vitals({
     required this.s,
@@ -2160,7 +2159,7 @@ class _Vitals extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            hr == null ? 'reconnecting' : '$pct%',
+                            hr == null ? 'lost' : '$pct%',
                             key: const ValueKey('vitals-hr-pct'),
                             softWrap: false,
                             style: hr == null
