@@ -27,7 +27,9 @@ void main() {
   testWidgets('home hero: every page', (tester) async {
     await pumpHome(tester, heroServices());
     await settleAnimations(tester);
-    for (final page in ['next', 'last', 'lanes', 'race']) {
+    await tester.pump(const Duration(seconds: 1));
+    // The last run is its own card under the hero (home_motion goldens).
+    for (final page in ['next', 'lanes', 'race']) {
       await golden(tester, 'home_hero_$page');
       await swipeHero(tester);
       // The page's figure counts up for 900 ms once it shows.
@@ -56,13 +58,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpHome(tester, heroServices(reducedMotion: true));
     await swipeHero(tester);
-    await swipeHero(tester);
     await golden(tester, 'home_hero_lanes_text13');
   });
 
   testWidgets('home hero: a lane still to unlock', (tester) async {
     await pumpHome(tester, heroServices(reducedMotion: true, lockedLane: true));
-    await swipeHero(tester);
     await swipeHero(tester);
     await golden(tester, 'home_hero_lanes_locked');
   });

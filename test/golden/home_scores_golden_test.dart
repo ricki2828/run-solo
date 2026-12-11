@@ -48,6 +48,7 @@ void main() {
         );
         tester.view.physicalSize = Size(1080, height * 3);
         await pumpTimes(tester, 8);
+        await restHome(tester);
         expect(tester.takeException(), isNull);
         final name = 'home_scores_${state}_360x$height';
         expect(
@@ -170,6 +171,7 @@ void main() {
         );
         tester.view.physicalSize = Size(1080, height * 3);
         await pumpTimes(tester, 8);
+        await restHome(tester);
         expect(tester.takeException(), isNull);
         // The month line is state-driven (UI review 24-Oct #4).
         final delta = tester

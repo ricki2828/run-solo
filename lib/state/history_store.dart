@@ -510,6 +510,17 @@ engine.Verdict? displayVerdict(
 abstract class RunStore implements HistoryStore {
   Future<RunDetail?> load(String id);
 
+  /// Reads, decodes and analyses run [id] away from the UI isolate (a file
+  /// store does it in a worker) and returns [work] applied to it: only what
+  /// [work] returns crosses back, never the samples. The analysis has no
+  /// priors (they change the verdict word only). Null when the run is gone
+  /// or cannot be read, or [work] throws. [work] must be sendable: a
+  /// top-level function, or a closure over plain values.
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  );
+
   /// Changes when [load] would read something new (the run file or its
   /// sidecar), without decoding either run; null when the run is gone.
   Future<String?> changeKey(String id);
@@ -913,6 +924,21 @@ class MemoryRunStore implements RunStore {
     final run = files.where((f) => f.id == id).firstOrNull;
     if (run == null || _deleted.contains(id)) return null;
     return '${identityHashCode(run)}:${identityHashCode(sidecars[id])}';
+  }
+
+  @override
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) async {
+    final d = await load(id);
+    if (d == null) return null;
+    try {
+      return work(d.run, d.analysis);
+    } catch (e) {
+      debugPrint('history: readRun $id failed ($e)');
+      return null;
+    }
   }
 
   @override
@@ -1625,6 +1651,35 @@ class FileRunStore implements RunStore {
   /// verdict and the priors are current), then only this file is decoded
   /// and analysed, with the other runs' priors from the index.
   @override
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) async {
+    final file = await _fileFor(id);
+    if (file == null) return null;
+    final job = DeriveJob(
+      id: id,
+      runPath: file.path,
+      sidecarPath: _sidecarFor(file).path,
+      runEngine: _analyser.runEngine,
+    );
+    try {
+      return await runOffThread(() => job.readWith(work));
+    } catch (e) {
+      debugPrint('history: readRun $id failed ($e)');
+      return null;
+    }
+  }
+
+  /// Where [readRun] works: a short-lived isolate. Test seam.
+  @visibleForTesting
+  static Future<R> Function<R>(FutureOr<R> Function() work) runOffThread =
+      _isolateRun;
+
+  static Future<R> _isolateRun<R>(FutureOr<R> Function() work) =>
+      Isolate.run(work);
+
+  @override
   Future<RunDetail?> load(String id) async {
     final index = await _refresh();
     final file = await _fileFor(id);
@@ -1992,7 +2047,13 @@ class DeriveJob {
   /// throws. The analysis has no priors and no profile: neither changes
   /// the reps, laps or gates the derived data reads (only the verdict word
   /// and HR zones, which it does not use).
-  engine.RunDerived? run() {
+  engine.RunDerived? run() => readWith(RunIndexEntry.deriveOrNull);
+
+  /// Read, decode and analyse the run, then [work] on it; null when any
+  /// step throws.
+  T? readWith<T>(
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) {
     try {
       final text = utf8.decode(gzip.decode(File(runPath).readAsBytesSync()));
       final r = engine.RunFileCodec.decode(text);
@@ -2005,12 +2066,9 @@ class DeriveJob {
           sidecar = null;
         }
       }
-      return RunIndexEntry.deriveOrNull(
-        r,
-        runEngine.analyze(r, sidecar: sidecar),
-      );
+      return work(r, runEngine.analyze(r, sidecar: sidecar));
     } catch (e) {
-      debugPrint('index: derived job $id failed ($e)');
+      debugPrint('index: run job $id failed ($e)');
       return null;
     }
   }

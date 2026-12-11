@@ -95,6 +95,7 @@ void main() {
         );
         tester.view.physicalSize = Size(1080, height * 3);
         await pumpTimes(tester, 8);
+        await restHome(tester);
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey('pack-hero')), findsOneWidget);
         final name = 'home_b_${stage}_360x$height';
@@ -134,6 +135,7 @@ void main() {
       );
       tester.view.physicalSize = Size(1080, height * 3);
       await pumpTimes(tester, 8);
+      await restHome(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('ADD YOUR\nAGE BAND'), findsOneWidget);
       expect(find.text('FIND\nYOUR PACK'), findsNothing);
@@ -168,6 +170,7 @@ void main() {
     );
     tester.view.physicalSize = const Size(1080, 800 * 3);
     await pumpTimes(tester, 8);
+    await restHome(tester);
     final card = find.byKey(const ValueKey('home-streak'));
     await Scrollable.ensureVisible(tester.element(card), alignment: 0.4);
     await pumpTimes(tester, 4);
