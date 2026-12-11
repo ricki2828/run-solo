@@ -30,6 +30,24 @@ void main() {
     expect(b.hasTwins, isTrue);
   });
 
+  test('factors that round away on screen offer no switch', () {
+    // Clock figures floor to the second: 1500.4 and 1500.1 both read 25:00.
+    final time = Leaderboard.of('be:5000', BoardKind.bestEffort, [
+      run('a', 0, 1500.4, 1500.1),
+    ]);
+    // A pace rounds to the second: 244.2 and 243.8 both read 4:04.
+    final pace = Leaderboard.of('4x4', BoardKind.interval, [
+      run('b', 0, 244.2, 243.8),
+    ]);
+    // A distance reads to 10 m: 8001 m and 8003 m are both 8.00 km.
+    final far = Leaderboard.of('t:1800', BoardKind.distanceInTime, [
+      run('c', 0, 8001, 8003),
+    ]);
+    expect(time.hasTwins, isFalse);
+    expect(pace.hasTwins, isFalse);
+    expect(far.hasTwins, isFalse);
+  });
+
   test('a flat, cool board and the Cooper board do not', () {
     final flat = Leaderboard.of('be:5000', BoardKind.bestEffort, [
       run('a', 0, 1500, 1500),
