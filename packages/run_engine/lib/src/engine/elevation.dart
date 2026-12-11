@@ -9,9 +9,10 @@ import 'true_pace.dart';
 /// climb per lap and per unit, grade, and grade-adjusted pace (GAP).
 ///
 /// The recorder fuses the barometer and GPS on the phone (Kotlin
-/// `ElevationFuser`); this reads what it wrote. [ClimbTracker] and
-/// [GradeWindow] are the same rules as their Kotlin twins, so the live
-/// total on the run screen and the finished one agree.
+/// `ElevationFuser`); this reads what it wrote. [ClimbTracker], [GradeWindow]
+/// and [DistanceMean] (the average the climb tracker reads) are the same rules
+/// as their Kotlin twins, so the live total on the run screen and the
+/// finished one agree.
 
 /// Total ascent and descent with a dead band, so sensor noise is not counted
 /// as hills. A turning point (the top of a hill, the bottom of a dip) is only
@@ -115,10 +116,22 @@ class ClimbTracker {
 /// 8 km run read 2,000+ m of climb off +/-3 m of flat noise). A stopped
 /// runner adds samples at one distance, so standing still averages the noise
 /// instead of booking it. A clean slope only lags by half a window.
+///
+/// Known costs, all small: a turnaround (the top of a hill, the bottom of a
+/// dip) is rounded off, losing about grade x 6 m of height per peak or trough
+/// on the barometer window (a 10% hill top loses ~0.6 m); the last ~half a
+/// window of a run is not booked (the mean still lags the final samples); and
+/// [GradeWindow] still reads the raw elevation (grade has its own, longer
+/// window). Same rules as the Kotlin twin of the live total.
+///
+/// Distance alone would let a stopped runner (stair or tower repeats, stuck
+/// GPS distance) keep every sample forever, so the window also holds at most
+/// [maxSamples] (about 30 s at 1 Hz): the mean then follows the stairs.
 class DistanceMean {
   DistanceMean(this.windowM);
 
   final double windowM;
+  static const int maxSamples = 30;
   static const double baroWindowM = 25;
   static const double gpsWindowM = 50;
 
@@ -132,7 +145,9 @@ class DistanceMean {
   double offer(double distM, double elevM) {
     _pts.add((distM, elevM));
     _sum += elevM;
-    while (_pts.length - _head > 1 && _pts[_head].$1 < distM - windowM) {
+    while (_pts.length - _head > 1 &&
+        (_pts[_head].$1 < distM - windowM ||
+            _pts.length - _head > maxSamples)) {
       _sum -= _pts[_head].$2;
       _head++;
     }

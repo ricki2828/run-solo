@@ -9,12 +9,13 @@ RunFile _run(
   int seconds,
   double? Function(int i) elev, {
   ElevSource? src = ElevSource.baro,
+  double Function(int i)? dist,
   List<Span> pauses = const [],
   List<Lap>? laps,
 }) {
   final samples = [
     for (var i = 1; i <= seconds; i++)
-      Sample(tMs: i * 1000, distM: i * 3.0, elevM: elev(i)),
+      Sample(tMs: i * 1000, distM: dist?.call(i) ?? i * 3.0, elevM: elev(i)),
   ];
   return RunFile(
     id: 'elev-test',
@@ -196,6 +197,64 @@ void main() {
 
       final e = RunElevation.of(_run(600, (i) => 20 + 0.15 * i + jitter()))!;
       expect(e.ascentM, inInclusiveRange(75, 115));
+    });
+
+    double Function() jitterOf(int seed, double amp) {
+      var s = seed;
+      return () {
+        s = (s * 1103515245 + 12345) & 0x7fffffff;
+        return (s / 0x7fffffff * 2 - 1) * amp;
+      };
+    }
+
+    test('standing still with jitter books nothing; stairs still book', () {
+      final j = jitterOf(5, 3);
+      final still = RunElevation.of(
+        _run(600, (i) => 50 + j(), dist: (i) => 100),
+      )!;
+      expect(still.ascentM, lessThan(10));
+      expect(still.descentM, lessThan(10));
+      // Stair repeats at one distance after a long stand: 30 m in a minute is
+      // booked (the window holds ~30 s, not the whole stand).
+      final stairs = RunElevation.of(
+        _run(600, (i) => i < 540 ? 20 : 20 + 0.5 * (i - 540), dist: (i) => 100),
+      )!;
+      expect(stairs.ascentM, greaterThan(15));
+    });
+
+    test('a pause resets the average: stairs walked while paused book 0', () {
+      final j = jitterOf(11, 1);
+      // Distance stands still through the pause, so the pre-pause samples
+      // would still be inside the 25 m window without the reset.
+      final e = RunElevation.of(
+        _run(
+          300,
+          (i) => (i <= 100 ? 20 : 50) + j(),
+          dist: (i) =>
+              i <= 100 ? i * 3.0 : (i <= 200 ? 300 : 300 + (i - 200) * 3.0),
+          pauses: const [Span(100000, 200000)],
+        ),
+      )!;
+      expect(e.ascentM, lessThan(4));
+    });
+
+    test('GPS elevation averages over 50 m', () {
+      expect(DistanceMean.windowFor(ElevSource.gps), 50);
+      expect(DistanceMean.windowFor(ElevSource.baro), 25);
+      final j = jitterOf(99, 8);
+      final e = RunElevation.of(
+        _run(2640, (i) => 50 + j(), src: ElevSource.gps),
+      )!;
+      expect(e.ascentM, lessThan(40));
+      expect(e.descentM, lessThan(40));
+    });
+
+    test('a 40 m bump at 15% still books', () {
+      // Flat, then 40 m of road at 15% (6 m up), then flat at the new level.
+      final e = RunElevation.of(
+        _run(60, (i) => 20 + 0.15 * (i * 3.0 - 90).clamp(0, 40)),
+      )!;
+      expect(e.ascentM, closeTo(6, 1.5));
     });
 
     test('downhill books descent and a slower-than-pace GAP', () {
