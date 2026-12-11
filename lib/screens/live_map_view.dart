@@ -88,7 +88,15 @@ class EqualFigures extends StatelessWidget {
   }
 
   /// The shared size for a column [maxWidth] wide.
-  static double sizeFor(double maxWidth, double cap, {bool stacked = false}) {
+  ///
+  /// [time] is the time on show: hours are only reserved for once it has
+  /// them (Barlow's tabular digits are too wide to reserve them always).
+  static double sizeFor(
+    double maxWidth,
+    double cap, {
+    required String time,
+    bool stacked = false,
+  }) {
     const ref = 100.0;
     final base = RunSoloType.display44.copyWith(
       fontSize: ref,
@@ -96,7 +104,9 @@ class EqualFigures extends StatelessWidget {
     );
     final half = (maxWidth - _gap) / 2;
     final fit = [
-      (stacked ? maxWidth : half) / _width('8:88:88', base) * ref,
+      (stacked ? maxWidth : half) /
+          _width(time.length > 5 ? '8:88:88' : '88:88', base) *
+          ref,
       maxWidth / _width('88.88 mi', base) * ref,
     ].reduce((a, b) => a < b ? a : b);
     return fit.clamp(floor, cap).floorToDouble();
@@ -118,7 +128,7 @@ class EqualFigures extends StatelessWidget {
 
     final value = h(
       RunSoloType.display44.copyWith(
-        fontSize: sizeFor(width, cap, stacked: stacked),
+        fontSize: sizeFor(width, cap, time: figures[1].value, stacked: stacked),
         fontWeight: FontWeight.w700,
       ),
     );
@@ -150,7 +160,12 @@ class EqualFigures extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
       final style = RunSoloType.display44.copyWith(
-        fontSize: sizeFor(c.maxWidth, cap, stacked: stacked),
+        fontSize: sizeFor(
+          c.maxWidth,
+          cap,
+          time: figures[1].value,
+          stacked: stacked,
+        ),
         fontWeight: FontWeight.w700,
         color: valueColor,
       );

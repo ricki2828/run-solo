@@ -111,6 +111,21 @@ void main() {
     });
   }
 
+  // The live run at system text 1.3 (font swap, 10-Dec): nothing overflows
+  // at 360 wide, and the goldens show how far the big figures shrink to fit.
+  for (final (name, mode, mapPage) in [
+    ('run_page1', RecordMode.trail, false),
+    ('run_page2', RecordMode.trail, true),
+  ]) {
+    testWidgets('$name at text 1.3', (tester) async {
+      kOdometerDistance = true;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openRun(tester, hr: zones['z3']!, mapPage: mapPage, mode: mode);
+      await golden(tester, '${name}_text13_360x800');
+    });
+  }
+
   testWidgets('the flag drives the odometer', (tester) async {
     kOdometerDistance = true;
     await openRun(tester, hr: zones['z3']!, mapPage: false);

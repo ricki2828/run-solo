@@ -34,8 +34,8 @@ import 'theme/theme.dart';
 void _registerFontLicences() {
   LicenseRegistry.addLicense(() async* {
     for (final (name, file) in const [
-      ('Saira Extra Condensed', 'OFL-SairaExtraCondensed.txt'),
-      ('Schibsted Grotesk', 'OFL-SchibstedGrotesk.txt'),
+      ('Barlow Condensed', 'OFL-BarlowCondensed.txt'),
+      ('Plus Jakarta Sans', 'OFL-PlusJakartaSans.txt'),
       ('JetBrains Mono', 'OFL-JetBrainsMono.txt'),
     ]) {
       yield LicenseEntryWithLineBreaks([

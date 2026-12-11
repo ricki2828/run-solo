@@ -84,6 +84,32 @@ class _InrunPromptOverlayState extends State<InrunPromptOverlay>
     super.dispose();
   }
 
+  static const int _maxLines = 6;
+
+  /// The question's style: full size, stepped down only when a long question
+  /// at a large text scale would be cut (never under 28 sp).
+  TextStyle _questionStyle(BuildContext context, Size room, Color color) {
+    var size = RunSoloType.runSize(InrunPromptOverlay.textSize);
+    while (true) {
+      final style = RunSoloType.title28.copyWith(
+        fontSize: size,
+        fontWeight: FontWeight.w800,
+        color: color,
+        height: 1.1,
+      );
+      final p = TextPainter(
+        text: TextSpan(text: widget.prompt.text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: _maxLines,
+      )..layout(maxWidth: room.width);
+      final fits = !p.didExceedMaxLines && p.height <= room.height;
+      p.dispose();
+      if (fits || size <= 28) return style;
+      size -= 1;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.prompt;
@@ -138,18 +164,13 @@ class _InrunPromptOverlayState extends State<InrunPromptOverlay>
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(
-                      p.text,
-                      key: const ValueKey('inrun-prompt-text'),
-                      maxLines: 6,
-                      overflow: TextOverflow.ellipsis,
-                      style: RunSoloType.title28.copyWith(
-                        fontSize: RunSoloType.runSize(
-                          InrunPromptOverlay.textSize,
-                        ),
-                        fontWeight: FontWeight.w800,
-                        color: bone,
-                        height: 1.1,
+                    child: LayoutBuilder(
+                      builder: (context, room) => Text(
+                        p.text,
+                        key: const ValueKey('inrun-prompt-text'),
+                        maxLines: _maxLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: _questionStyle(context, room.biggest, bone),
                       ),
                     ),
                   ),
