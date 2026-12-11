@@ -192,9 +192,9 @@ class _GlyphPainter extends CustomPainter {
       case SupremeGlyph.chevron:
         canvas.drawPath(
           Path()
-            ..moveTo(9.5, 5.5)
-            ..lineTo(16, 12)
-            ..lineTo(9.5, 18.5),
+            ..moveTo(10, 7.5)
+            ..lineTo(14.5, 12)
+            ..lineTo(10, 16.5),
           line,
         );
       case SupremeGlyph.checkDone:
