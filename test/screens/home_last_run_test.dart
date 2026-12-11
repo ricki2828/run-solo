@@ -7,7 +7,9 @@ import 'home_hero_support.dart';
 
 /// Owner, 11-Dec: "currently our last run is hidden but that's among the most
 /// important info to check out". The last run is on Home's first screen, no
-/// swipe and no scroll, at 360x800 and (its figures at least) 360x640.
+/// swipe and no scroll, at 360x800; at 360x640 its figure clears the tabs
+/// under this fixture's short hero ("8 x 400 m"). A tall hero ("Norwegian
+/// 4x4") pushes it under the tabs at 640: see home_motion_first_360x640.
 void main() {
   for (final height in [800, 640]) {
     testWidgets('the last run is on the first screen at 360x$height', (

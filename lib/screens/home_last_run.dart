@@ -146,7 +146,8 @@ LastRunBest? bestOf(Boards boards, String runId, {required Units units}) {
     label: 'New best · ${boards.titleOf(chip.boardKey, kEventNames)}'
         .toUpperCase(),
     oldText: 'Old best ${Boards.value(board, was, units)}',
-    newText: 'Today ${Boards.value(board, now, units)}',
+    // The card stays up until the next run: "today" would go stale.
+    newText: 'This run ${Boards.value(board, now, units)}',
     // Bars to scale: a quicker time is the shorter bar, a further distance
     // or a higher score the longer one.
     oldFraction: was / big,

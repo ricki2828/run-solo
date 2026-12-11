@@ -96,6 +96,16 @@ void main() {
     await frames(tester, 'best', tenthRunWithBest());
   });
 
+  testWidgets('home motion: card mid-play at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpAt(tester, [zonedLoop()]);
+    await tester.pump(const Duration(milliseconds: 450));
+    await golden(tester, 'home_motion_card_route_text13_t450', card);
+    await tester.pump(const Duration(milliseconds: 1750));
+    await golden(tester, 'home_motion_card_route_text13', card);
+  });
+
   testWidgets('home motion: card at large text, a best', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

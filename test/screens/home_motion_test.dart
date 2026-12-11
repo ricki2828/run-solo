@@ -73,7 +73,7 @@ void main() {
       expect(best.label, startsWith('NEW BEST · '));
       expect(best.newFraction, lessThan(best.oldFraction));
       expect(best.oldFraction, 1);
-      expect(best.newText, startsWith('Today '));
+      expect(best.newText, startsWith('This run '));
       expect(best.oldText, startsWith('Old best '));
       // An older run is no best now.
       expect(bestOf(boards, files.first.id, units: Units.km), isNull);
