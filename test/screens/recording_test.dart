@@ -608,6 +608,55 @@ void main() {
     });
   }
 
+  // Past one hour the time gains two digits: the trio stays large as drawn
+  // (a FittedBox can shrink it while the style's size says otherwise).
+  for (final (scale, h) in [(1.0, 800), (1.0, 640), (1.3, 800), (1.3, 640)]) {
+    for (final (pace, keep) in [(270.0, 0.95), (660.0, 0.85)]) {
+      testWidgets('trio stays large past 1 h: $h, text x$scale, '
+          '${pace.round()} s/km', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final (fake, _) = await openRecording(
+          tester,
+          mode: RecordMode.free,
+          before: (f) => f.liveSecPerKm = pace,
+        );
+        tester.view.physicalSize = Size(1080, h * 3.0);
+        const keys = ['free-distance', 'timer', 'run-average'];
+        Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
+        fake.advance(const Duration(seconds: 600));
+        await settle(tester);
+        final before = {for (final k in keys) k: at(k).height};
+        fake.advance(const Duration(seconds: 3125));
+        await settle(tester);
+        expect(timer(tester), '1:02:05');
+        for (final k in keys) {
+          expect(
+            at(k).height,
+            greaterThanOrEqualTo(before[k]! / scale * keep),
+            reason: '$k drawn smaller past 1 h',
+          );
+        }
+        expect(at('timer').right, lessThanOrEqualTo(at('run-average').left));
+        expect(at('run-average').right, lessThanOrEqualTo(360));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  // The live laps screen fits 360 wide, short and tall, at large text.
+  for (final (scale, h) in [(1.0, 640), (1.0, 800), (1.3, 640), (1.3, 800)]) {
+    testWidgets('laps screen fits 360 x $h at text x$scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final (fake, _) = await openRecording(tester, mode: RecordMode.laps);
+      tester.view.physicalSize = Size(1080, h * 3.0);
+      fake.advance(const Duration(seconds: 95));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('elevation (secondary figures)', () {
     testWidgets(
       'a free run shows climb and grade at 36 sp or more, under the hero',
