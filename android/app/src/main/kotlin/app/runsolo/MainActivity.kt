@@ -89,6 +89,20 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsolo/diagnostics").setMethodCallHandler { call, result ->
             if (call.method == "exitTail") result.success(DiagnosticsFiles.exitTail(applicationContext)) else result.notImplemented()
         }
+        // Home's Health score chip: is Health Supreme here (the manifest's <queries>), and open it.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsupreme/health_app").setMethodCallHandler { call, result ->
+            val launch = packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE)
+            when (call.method) {
+                "installed" -> result.success(launch != null)
+                "open" -> try {
+                    if (launch != null) startActivity(launch)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("health_app", e.javaClass.simpleName, null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         // Ready's "you won't hear coaching" warning: the media stream the cues play on.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsolo/audio").setMethodCallHandler { call, result ->
             val audio = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -406,6 +420,7 @@ class MainActivity : FlutterActivity() {
         /** The notification's "Stop" (see [handleFinish]). */
         const val ACTION_FINISH = "app.runsolo.action.FINISH"
         private const val DEBUG_TAG = "RunSolo/debug"
+        private const val HEALTH_PACKAGE = "xyz.taiaroa.healthsupreme"
         private const val REQ_LOCATION = 41
         private const val REQ_NOTIFICATIONS = 42
         private const val REQ_BLUETOOTH = 43

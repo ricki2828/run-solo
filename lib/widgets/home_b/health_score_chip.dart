@@ -1,21 +1,183 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../../platform/health_app.dart';
 import '../../state/overlay_host.dart';
+import '../../theme/theme.dart';
+import '../section_card.dart';
 
-/// Health Supreme's score on Home. Stub: the behaviour follows the tests.
-class HealthScoreChip extends StatelessWidget {
+/// Health Supreme's score on Home: today's number (by the phone's local date)
+/// or a dash, never an older one. Nothing at all without Health Supreme, with
+/// the overlay off (or 404) or against a server that does not send the field.
+/// A tap opens Health.
+class HealthScoreChip extends StatefulWidget {
   const HealthScoreChip({super.key, required this.host, required this.now});
 
   final OverlayHost host;
   final DateTime Function() now;
 
+  /// "+12 vs last week", with a real minus sign.
+  static String deltaText(int d) => d == 0
+      ? 'Same as last week'
+      : '${d > 0 ? '+' : '−'}${d.abs()} vs last week';
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([host, host.overlay]),
-    builder: (context, _) {
-      final p = host.overlay.snapshot?.progress;
-      if (p == null) return const SizedBox.shrink();
-      return Text('${p.score}', key: const ValueKey('health-score-chip'));
-    },
-  );
+  State<HealthScoreChip> createState() => _HealthScoreChipState();
+}
+
+class _HealthScoreChipState extends State<HealthScoreChip>
+    with WidgetsBindingObserver {
+  bool _installed = false;
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+    _atMidnight();
+  }
+
+  /// Back in the app: Health may have come or gone, and the day may have
+  /// turned with no new reply to redraw on.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _check();
+    _atMidnight();
+    if (mounted) setState(() {});
+  }
+
+  /// Left open over midnight, yesterday's number turns into a dash.
+  void _atMidnight() {
+    _midnight?.cancel();
+    final n = widget.now();
+    final next = DateTime(n.year, n.month, n.day + 1);
+    _midnight = Timer(next.difference(n), () {
+      if (!mounted) return;
+      setState(() {});
+      _atMidnight();
+    });
+  }
+
+  Future<void> _check() async {
+    final v = await HealthApp.installed();
+    if (mounted && v != _installed) setState(() => _installed = v);
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final host = widget.host;
+    final c = host.overlay;
+    return ListenableBuilder(
+      listenable: Listenable.merge([host, c]),
+      builder: (context, _) {
+        final snap = c.snapshot;
+        if (!_installed ||
+            !host.on ||
+            !c.visible ||
+            snap == null ||
+            !snap.hasProgress) {
+          return const SizedBox.shrink();
+        }
+        // The phone's date decides, never the reply's own "today".
+        final p = snap.progress;
+        final today = p != null && dayKey(p.day) == dayKey(c.today);
+        return _chip(
+          context,
+          score: today ? p.score : null,
+          delta: today && p.score != null ? p.delta : null,
+        );
+      },
+    );
+  }
+
+  Widget _chip(BuildContext context, {int? score, int? delta}) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final muted = RunSoloType.label13.copyWith(color: t.inkSecondary);
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.x16),
+      child: Semantics(
+        button: true,
+        container: true,
+        excludeSemantics: true,
+        onTap: HealthApp.open,
+        label: [
+          score == null ? 'No health score today' : 'Health score $score',
+          if (delta != null) HealthScoreChip.deltaText(delta),
+          'Opens Health Supreme',
+        ].join('. '),
+        child: SectionCard(
+          key: const ValueKey('health-score-chip'),
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: HealthApp.open,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.x16,
+                    vertical: Space.x8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: Space.x8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'HEALTH SCORE',
+                              style: RunSoloType.kicker.copyWith(
+                                color: t.inkSecondary,
+                              ),
+                            ),
+                            if (delta != null)
+                              Text(
+                                HealthScoreChip.deltaText(delta),
+                                key: const ValueKey('health-score-delta'),
+                                style: muted,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: Space.x8),
+                      if (score == null)
+                        Text(
+                          '–',
+                          key: const ValueKey('health-score-dash'),
+                          style: RunSoloType.body17.copyWith(
+                            color: t.inkSecondary,
+                          ),
+                        )
+                      else
+                        Text(
+                          '$score',
+                          style: RunSoloType.title28.copyWith(
+                            color: t.inkPrimary,
+                          ),
+                        ),
+                      const SizedBox(width: Space.x4),
+                      Icon(Icons.chevron_right, color: t.inkSecondary),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

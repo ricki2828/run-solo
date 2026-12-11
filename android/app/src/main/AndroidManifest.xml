@@ -126,6 +126,8 @@
     <queries>
         <!-- Health Connect's provider app (Android 13 and older). -->
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Home's Health score chip: shown only with Health Supreme installed. -->
+        <package android:name="xyz.taiaroa.healthsupreme" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
