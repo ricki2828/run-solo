@@ -213,7 +213,7 @@ class ModeChip extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final stroke = SupremeTheme.edgeWidth(context, picked: selected);
     // A compact tile at larger text: two subtitle lines, not an ellipsis.
-    final wraps = compact && glyph == null && _textGrowth(context) > 1;
+    final wraps = compact && _textGrowth(context) > 1;
     return Semantics(
       button: true,
       selected: selected,
