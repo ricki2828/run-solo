@@ -122,6 +122,33 @@ void main() {
     });
   });
 
+  test('a course PB is a real result: never capped by the guard', () {
+    // Official 23:40 on the course; the GPS 5K of the same run says 25:00.
+    final pb = fiveK('pb', 5, 1500);
+    final course = LiveCandidate(
+      BoardInput(
+        runId: 'pb',
+        date: pb.input.date,
+        mode: RunMode.intervals,
+        comparisonKey: 'parkrun:course',
+        efforts: pb.input.efforts,
+        heatFraction: 0,
+        officialTimeMs: 1420000,
+      ),
+      pb.derived,
+    );
+    final t = StartTarget.forSession(
+      SessionSpec.parkrun('parkrun'),
+      runs: [course],
+      now: now,
+      names: names,
+      hr: EffortHr.none,
+      courseKey: 'parkrun:course',
+    )!;
+    expect(t.predicted, isFalse);
+    expect(t.liveTargetMs, 1420000);
+  });
+
   test('Cooper display VO2 is unchanged; race paces use its VDOT', () {
     final hero = FitnessHero.of(
       [cooper('c', 3, 56.0)],

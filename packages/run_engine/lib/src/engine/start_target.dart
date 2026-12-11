@@ -134,7 +134,7 @@ class StartTarget {
 
   /// [t], or the floor when [t] is meaningfully faster than the runner's own
   /// efforts near the distance (an old reading, a Cooper test). Time goals
-  /// have no time to cap and pass through.
+  /// have no time to cap, and a PB is a real result: both pass through.
   static StartTarget _guarded(
     StartTarget t,
     Iterable<LiveCandidate> runs, {
@@ -142,7 +142,9 @@ class StartTarget {
     required EventNames names,
   }) {
     final metres = t.liveDistanceM, ms = t.liveTargetMs;
-    if (metres == null || ms == null) return t;
+    // A course PB is a real result (its official time can beat any GPS
+    // effort): never capped.
+    if (metres == null || ms == null || !t.predicted) return t;
     final floor = _floor(metres, runs, now);
     if (floor == null || ms / 1000 >= floor.seconds) return t;
     final i = floor.source;
