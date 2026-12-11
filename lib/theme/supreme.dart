@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 /// The shared Supreme design system (light, warm paper), Run's variant.
-/// Home and Progress opt in with [SupremeSurface]; shared widgets read the
-/// [SupremeTheme] marker. Fonts are not part of it yet.
+/// The app theme carries the [SupremeTheme] marker (see `ledgerTheme`), which
+/// shared widgets read; Home and Progress also wrap in [SupremeSurface]. Fonts are not part of it yet.
 abstract final class SupremePalette {
   static const Color bgCard = Color(0xFFFFFFFF);
   static const Color line200 = Color(0xFFE2DFD6);
