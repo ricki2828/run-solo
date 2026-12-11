@@ -8,6 +8,7 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/history_weeks.dart';
+import '../theme/supreme.dart';
 import '../theme/caps_text.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
@@ -94,42 +95,57 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 Space.screenGutter,
                 Space.x8,
               ),
-              child: Row(
-                // Intrinsic widths, left aligned. Boards and records live on
-                // the Progress tab; History is the run log only.
-                children: [
-                  for (final (i, label) in const [
-                    (1, 'CHRONOLOGICAL'),
-                    (2, 'TRENDS'),
-                  ])
-                    Semantics(
-                      button: true,
-                      selected: _view == i,
-                      child: InkWell(
-                        key: ValueKey('history-view-$i'),
-                        onTap: () => setState(() => _view = i),
-                        child: Container(
-                          alignment: Alignment.center,
-                          height: 48,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Space.x8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _view == i ? t.bgRaised : null,
-                            borderRadius: BorderRadius.circular(Radii.button),
-                          ),
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: RunSoloType.label13.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: _view == i ? t.inkPrimary : t.inkSecondary,
+              // Intrinsic widths, left aligned, in one pill track. Boards and
+              // records live on the Progress tab; History is the run log only.
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: t.bgSunken,
+                    borderRadius: SupremeTheme.pill(context, Radii.button),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, label) in const [
+                        (1, 'CHRONOLOGICAL'),
+                        (2, 'TRENDS'),
+                      ])
+                        Semantics(
+                          button: true,
+                          selected: _view == i,
+                          child: InkWell(
+                            key: ValueKey('history-view-$i'),
+                            onTap: () => setState(() => _view = i),
+                            child: Container(
+                              alignment: Alignment.center,
+                              height: 48,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Space.x8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _view == i ? t.bgRaised : null,
+                                borderRadius: SupremeTheme.pill(
+                                  context,
+                                  Radii.button,
+                                ),
+                              ),
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                style: RunSoloType.label13.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: _view == i
+                                      ? t.inkPrimary
+                                      : t.inkSecondary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -215,9 +231,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: t.bgRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(Space.screenGutter),

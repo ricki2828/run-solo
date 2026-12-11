@@ -7,10 +7,12 @@ import '../platform/gateway.dart';
 import '../state/block_plan.dart';
 import '../state/load_guard.dart';
 import '../state/home_progress.dart';
+import '../theme/supreme.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/section_card.dart';
 
 /// The 4-week block: build one, see every session with its reason, swap a
 /// session or end the plan. Never blocks a run; Home's Start is what runs it.
@@ -269,7 +271,7 @@ class _LaneChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.x4),
           decoration: BoxDecoration(
             color: selected ? fill : t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: SupremeTheme.pill(context, Radii.button),
             border: Border.all(
               color: selected
                   ? fill
@@ -349,31 +351,40 @@ class _PlanBody extends StatelessWidget {
             ),
           ],
           for (var w = 1; w <= engine.BlockPlanner.weeks; w++) ...[
-            const SizedBox(height: Space.x24),
-            Row(
-              children: [
-                Text(
-                  'WEEK $w',
-                  // The block's lane colour, kept at full strength for 4.5:1.
-                  style: RunSoloType.heading19.copyWith(color: laneText),
-                ),
-                if (PlanText.weekTag(plan, w) != null) ...[
-                  const SizedBox(width: Space.x8),
-                  Text(
-                    PlanText.weekTag(plan, w)!,
-                    style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            const SizedBox(height: Space.x12),
+            SectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'WEEK $w',
+                        // The block's lane colour, kept at full strength for 4.5:1.
+                        style: RunSoloType.heading19.copyWith(color: laneText),
+                      ),
+                      if (PlanText.weekTag(plan, w) != null) ...[
+                        const SizedBox(width: Space.x8),
+                        Text(
+                          PlanText.weekTag(plan, w)!,
+                          style: RunSoloType.micro11.copyWith(
+                            color: t.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
+                  Text(
+                    '${Fmt.dayMonth(engine.BlockPlanner.weekStart(plan.start, w, view.shifts))}'
+                    ' to ${Fmt.dayMonth(engine.addDays(engine.BlockPlanner.weekEnd(plan.start, w, view.shifts), -1))}',
+                    key: ValueKey('plan-week-$w-range'),
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  ),
+                  for (final s in view.weeks[w - 1])
+                    _SessionRow(state: s, ctx: ctx, units: units),
                 ],
-              ],
+              ),
             ),
-            Text(
-              '${Fmt.dayMonth(engine.BlockPlanner.weekStart(plan.start, w, view.shifts))}'
-              ' to ${Fmt.dayMonth(engine.addDays(engine.BlockPlanner.weekEnd(plan.start, w, view.shifts), -1))}',
-              key: ValueKey('plan-week-$w-range'),
-              style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-            ),
-            for (final s in view.weeks[w - 1])
-              _SessionRow(state: s, ctx: ctx, units: units),
           ],
           const SizedBox(height: Space.x24),
           Text(

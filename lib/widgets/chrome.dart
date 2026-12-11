@@ -553,7 +553,7 @@ class RunButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(Radii.button),
+      borderRadius: SupremeTheme.pill(context, Radii.button),
     );
     final text = FittedBox(
       fit: BoxFit.scaleDown,

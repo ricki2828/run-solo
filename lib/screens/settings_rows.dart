@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../platform/gateway.dart' show Units;
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
@@ -17,9 +18,6 @@ Future<void> showSettingsSheet(BuildContext context, Widget child) {
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: t.bgRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-    ),
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -101,7 +99,12 @@ class SettingsGroup extends StatelessWidget {
         ),
         Material(
           color: t.bgRaised,
-          borderRadius: BorderRadius.circular(Ledger.radiusCard),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Ledger.radiusCard),
+            side: SupremeTheme.maybeOf(context) == null
+                ? BorderSide.none
+                : const BorderSide(color: SupremePalette.line200),
+          ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,14 +232,14 @@ class SettingsUnitsRow extends StatelessWidget {
         selected: on,
         child: InkWell(
           key: ValueKey('units-$label'),
-          borderRadius: BorderRadius.circular(Ledger.radiusChip),
+          borderRadius: SupremeTheme.pill(context, Ledger.radiusChip),
           onTap: () => onChanged(u),
           child: Container(
             constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on ? t.inkPrimary : t.bgSunken,
-              borderRadius: BorderRadius.circular(Ledger.radiusChip),
+              borderRadius: SupremeTheme.pill(context, Ledger.radiusChip),
             ),
             child: Text(
               label,

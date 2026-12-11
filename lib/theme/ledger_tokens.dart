@@ -126,9 +126,7 @@ ThemeData ledgerTheme(ThemeData base) {
         backgroundColor: accent,
         foregroundColor: SupremePalette.bgCard,
         minimumSize: const Size.fromHeight(64),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Ledger.radiusButton),
-        ),
+        shape: const StadiumBorder(),
         textStyle: RunSoloType.title28,
       ),
     ),
@@ -166,6 +164,6 @@ ButtonStyle? ledgerSecondary(RunSoloTokens t) => onLedger(t)
         foregroundColor: Ledger.text,
         side: BorderSide.none,
         minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: const StadiumBorder(),
       )
     : null;

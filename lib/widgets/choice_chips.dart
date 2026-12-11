@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
@@ -40,7 +41,7 @@ class ChoiceChips extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: Space.x16),
                 decoration: BoxDecoration(
                   color: i == selected ? t.inkPrimary : t.bgRaised,
-                  borderRadius: BorderRadius.circular(Radii.chip),
+                  borderRadius: SupremeTheme.pill(context, Radii.chip),
                   border: Border.all(
                     // Ledger: no outlines (the width stays, so no reflow).
                     color: i == selected
