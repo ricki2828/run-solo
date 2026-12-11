@@ -122,5 +122,30 @@ void main() {
       expect(with10.row('Half').hasTime, isTrue);
       expect(with10.row('Half').source, startsWith('From your 10K on '));
     });
+
+    test('half with only a recent 5K says it needs a long run', () {
+      final r = RaceEstimates.of(
+        [fiveK('b', 5, 1620)],
+        now: now,
+        hr: EffortHr.none,
+      );
+      expect(r.row('5K').hasTime, isTrue);
+      expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
+      expect(r.row('Marathon').whyNot, RaceEstimates.longWhyNot);
+    });
+
+    test('a hard 5K and a long no-HR jog never mix: no half from the jog', () {
+      const hr = EffortHr(190);
+      final r = RaceEstimates.of(
+        [
+          fiveK('hard', 5, 1500, avgHr: 178),
+          run('long', 4, BestEffortDistance.k10, 4200),
+        ],
+        now: now,
+        hr: hr,
+      );
+      expect(r.row('5K').hasTime, isTrue);
+      expect(r.row('Half').hasTime, isFalse);
+    });
   });
 }
