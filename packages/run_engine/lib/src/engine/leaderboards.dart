@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import '../model/run_file.dart';
 import '../model/session_spec.dart';
 import '../run_mode.dart';
 import 'best_efforts.dart';
+import 'format.dart';
 import 'goal.dart';
 import 'true_pace.dart';
 
@@ -225,6 +227,29 @@ class Leaderboard {
   final List<BoardRun> ranked;
 
   int get length => ranked.length;
+
+  /// Switching between True Pace and actual changes some value here.
+  /// The Cooper board has one figure: the heat-adjusted one.
+  bool get hasTwins => hasTwinsIn(Units.km);
+
+  /// [hasTwins] as printed in [units]: a difference that rounds away is none.
+  bool hasTwinsIn(Units units) {
+    // The same rounding the screens print with.
+    Object shown(double v) => switch (kind) {
+      BoardKind.bestEffort ||
+      BoardKind.course ||
+      BoardKind.goalDistance => (v * 1000).round() ~/ 1000,
+      BoardKind.interval => PaceFormat.paceBare(v, units),
+      BoardKind.distanceInTime =>
+        (v / (units == Units.mi ? PaceFormat.metresPerMile : 1000))
+            .toStringAsFixed(2),
+      BoardKind.cooper => v.round(),
+    };
+    return kind != BoardKind.cooper &&
+        ranked.any(
+          (r) => r.adjMetric != null && shown(r.adjMetric!) != shown(r.metric),
+        );
+  }
 
   BoardRun? get pb => ranked.isEmpty ? null : ranked.first;
 

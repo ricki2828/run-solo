@@ -10,6 +10,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../screens/run_detail_screen.dart' show splitBarsOf, splitUnitsOf;
+import '../state/boards.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart';
 import '../theme/ledger_tokens.dart';
@@ -54,10 +55,12 @@ class HomeDataCards extends StatefulWidget {
 
 /// What the cards show; a null part has no card.
 class _Figures {
-  const _Figures({this.last, this.vo2, this.best5k, this.paces});
+  const _Figures({this.last, this.vo2, this.boards, this.paces});
   final RunDetail? last;
   final engine.FitnessHero? vo2;
-  final engine.Leaderboard? best5k;
+
+  /// For the 5K tile, which follows the boards' switch.
+  final Boards? boards;
   final engine.TargetPaces? paces;
 }
 
@@ -127,10 +130,8 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       await live?.prepare();
       return services.currentTargetPaces();
     });
-    final best5k = await part(
-      () async => (await services.history.boards()).byKey['be:5000'],
-    );
-    return _Figures(last: last, vo2: vo2, best5k: best5k, paces: paces);
+    final boards = await part(() async => services.history.boards());
+    return _Figures(last: last, vo2: vo2, boards: boards, paces: paces);
   }
 
   @override
@@ -139,17 +140,23 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     builder: (context, snap) {
       final f = snap.data;
       if (f == null) return const SizedBox.shrink();
-      final cards = <Widget>[
-        ?_splits(context, f.last),
-        ?_tiles(context, f),
-        ?_paces(context, f.paces),
-      ];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        // Spacing goes after each card, so no cards means no gap at all.
-        children: [
-          for (final c in cards) ...[c, const SizedBox(height: Space.x16)],
-        ],
+      // The 5K tile follows the boards' switch, which sits below it.
+      return ListenableBuilder(
+        listenable: AppServices.of(context).settings,
+        builder: (context, _) {
+          final cards = <Widget>[
+            ?_splits(context, f.last),
+            ?_tiles(context, f),
+            ?_paces(context, f.paces),
+          ];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            // Spacing goes after each card, so no cards means no gap at all.
+            children: [
+              for (final c in cards) ...[c, const SizedBox(height: Space.x16)],
+            ],
+          );
+        },
       );
     },
   );
@@ -226,7 +233,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           action: _wantsTest(v) ? _testNudge(context) : null,
           onTap: widget.onOpenProgress,
         ),
-      ?_best5k(f.best5k),
+      ?_best5k(f.boards),
     ];
     if (tiles.isEmpty) return null;
     return IntrinsicHeight(
@@ -242,9 +249,16 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     );
   }
 
-  /// The 5K board's best, as the board ranks it, and how far it beat the
-  /// best standing before it.
-  Widget? _best5k(engine.Leaderboard? board) {
+  /// The 5K board's best, as the boards' switch ranks it, and how far it beat
+  /// the best standing before it.
+  Widget? _best5k(Boards? boards) {
+    final settings = AppServices.of(context).settings.settings;
+    final offered = boards?.offers('be:5000', settings.units) ?? false;
+    final actual = offered && settings.boardsActual;
+    final board = boards?.ranked(
+      actual: actual,
+      units: settings.units,
+    )['be:5000'];
     final pb = board?.pb;
     if (board == null || pb == null) return null;
     final best = board.rankValue(pb);
@@ -262,7 +276,12 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       kicker: '5K BEST',
       value: Fmt.clock((best * 1000).round()),
       lines: [
-        '${best == pb.metric ? '' : 'True time, '}${Fmt.dayMonth(day)}$year',
+        '${actual
+                ? 'Actual time, '
+                : best == pb.metric
+                ? ''
+                : 'True time, '}'
+            '${Fmt.dayMonth(day)}$year',
         if (gain > 0)
           '${gain < 60 ? '$gain s' : Fmt.clock(gain * 1000)} quicker than before',
       ],

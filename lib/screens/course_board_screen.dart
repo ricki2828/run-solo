@@ -8,6 +8,7 @@ import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_card.dart';
@@ -359,11 +360,21 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
         if (runs == null) {
           return const Scaffold(appBar: RunAppBar(title: 'BOARD'));
         }
-        final board = CourseBoard.fold(
+        var board = CourseBoard.fold(
           runs,
           widget.courseId,
           now: services.now(),
         );
+        final offered = board.hasTwins;
+        final actual = offered && services.settings.settings.boardsActual;
+        if (actual) {
+          board = CourseBoard.fold(
+            runs,
+            widget.courseId,
+            now: services.now(),
+            actual: true,
+          );
+        }
         final label = CourseLabels(
           runs,
           services.courseNames,
@@ -381,6 +392,7 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
             key: const ValueKey('course-board'),
             padding: const EdgeInsets.all(Space.screenGutter),
             children: [
+              if (offered) BoardPaceSwitch(onChanged: () => setState(() {})),
               if (best == null) ...[
                 Align(
                   alignment: Alignment.centerLeft,
@@ -407,9 +419,14 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
                 ),
                 Row(
                   children: [
-                    Text(
-                      'Your best · ${Fmt.dayDate(best.run.start)}',
-                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                    Flexible(
+                      child: Text(
+                        '${actual ? 'Your best actual time' : 'Your best'} · '
+                        '${Fmt.dayDate(best.run.start)}',
+                        style: RunSoloType.body15.copyWith(
+                          color: t.inkSecondary,
+                        ),
+                      ),
                     ),
                     if (best.official) ...[
                       const SizedBox(width: Space.x8),
@@ -420,7 +437,10 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
                 if (best.trueSeconds != null &&
                     _clock(best.trueSeconds!) != _clock(best.finishSeconds))
                   Text(
-                    'True pace time. Actual ${_clock(best.finishSeconds)}.',
+                    actual
+                        ? 'Actual time. True pace ${_clock(best.trueSeconds!)}.'
+                        : 'True pace time. Actual '
+                              '${_clock(best.finishSeconds)}.',
                     style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                   ),
                 const SizedBox(height: Space.x12),
