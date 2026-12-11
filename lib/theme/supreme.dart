@@ -12,6 +12,7 @@ abstract final class SupremePalette {
 
 /// Radii from the system.
 abstract final class SupremeShapes {
+  static const double rSm = 12;
   static const double rMd = 20;
   static const double rLg = 28;
   static const double rPill = 999;

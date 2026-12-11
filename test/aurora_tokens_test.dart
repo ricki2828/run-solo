@@ -48,7 +48,7 @@ void main() {
   test('Aurora identities retain a label and never replace the HR zones', () {
     expect(AuroraRunType.laps, NightSession.accentArc);
     expect(AuroraRunType.intervals, isNot(HrZones.background(3)));
-    expect(HrZones.background(3), const Color(0xFFBE8500));
+    expect(HrZones.background(3), const Color(0xFFC98A16));
     expect(HrZones.label(3, paired: true), contains('TEMPO'));
   });
 
