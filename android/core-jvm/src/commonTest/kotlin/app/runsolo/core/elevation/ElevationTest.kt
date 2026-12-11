@@ -344,7 +344,7 @@ class ElevationTest {
     }
 
     @Test
-    fun `live: a pause resets the average and books nothing`() {
+    fun `live pause resets the average and books nothing`() {
         val live = LiveElevation()
         // Flat at 100 m for 60 s moving, 60 s paused while 30 m of stairs are climbed, flat at 130 m after.
         for (i in 0 until 60) live.offer(1_000L * i, hpaAt(100.0), 100.0, 5.0, i * 3.0, paused = false)
