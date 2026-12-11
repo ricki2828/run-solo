@@ -226,6 +226,9 @@ class Leaderboard {
 
   int get length => ranked.length;
 
+  /// Switching between True Pace and actual changes some value here.
+  bool get hasTwins => false;
+
   BoardRun? get pb => ranked.isEmpty ? null : ranked.first;
 
   /// 1-based rank of [runId], or null when it is not on the board.

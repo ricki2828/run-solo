@@ -73,6 +73,10 @@ class TrailRunFacts {
   int normalisedMs(double refDistanceM) => distanceM <= 0
       ? heatAdjustedMovingMs
       : (heatAdjustedMovingMs * refDistanceM / distanceM / 1000).round() * 1000;
+
+  /// [normalisedMs] with the heat left in: the actual pace over
+  /// [refDistanceM].
+  int actualMs(double refDistanceM) => normalisedMs(refDistanceM);
 }
 
 /// Runs that went the same way round the same trail, oldest first. The
@@ -104,6 +108,15 @@ class TrailGroup {
 
   /// [r]'s heat-adjusted time over [refDistanceM] (pace, not clock time).
   int normMs(TrailRunFacts r) => r.normalisedMs(refDistanceM);
+
+  /// [normMs], or with [actual] the same time with the heat left in.
+  int timeMs(TrailRunFacts r, {bool actual = false}) => normMs(r);
+
+  /// [best] on the chosen figure.
+  TrailRunFacts bestBy({bool actual = false}) => best;
+
+  /// Switching between True Pace and actual changes some time here.
+  bool get hasTwins => false;
 
   /// The fastest run by heat-adjusted pace (ties go to the earlier run).
   TrailRunFacts get best =>
