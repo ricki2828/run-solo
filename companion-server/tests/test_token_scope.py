@@ -57,6 +57,8 @@ MATRIX = [
     ("GET", "/v1/overlay/activities?from=2026-11-23&to=2026-11-29", None, HUB),
     ("DELETE", "/v1/overlay/activities/act-scope-gone", None, HUB),
     ("PUT", "/v1/overlay/fixed-slots", lambda c: {"slots": []}, HUB),
+    ("PUT", "/v1/overlay/progress", lambda c: {"day": today_of(c).isoformat(), "score": 70, "parts": 3, "of": 3, "formula_v": 1,
+                                               "computed_at": iso(now_utc())}, HUB),
 ]
 # Routes that delete or revoke (each tested on its own below), and the ones with no token at all.
 DESTRUCTIVE = [("DELETE", "/v1/me"), ("DELETE", "/v1/overlay"), ("DELETE", "/v1/overlay/app"),

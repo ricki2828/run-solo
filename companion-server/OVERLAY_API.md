@@ -24,7 +24,7 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 | `GET /v1/overlay` | yes | yes | yes |
 | `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
 | `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
-| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots` | 404 | yes | 404 |
+| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots`, `PUT /v1/overlay/progress` | 404 | yes | 404 |
 | `DELETE /v1/overlay/app`, `POST /v1/devices/self/revoke` | yes | yes | yes |
 
   The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
@@ -118,6 +118,15 @@ Gate: on. Reply 200:
 - `why`: what still blocks the first number, any of `need_profile` (no birth year or sex on the server; added in round 4,
   additive), `need_vo2`, `need_answers` (fewer than 4 of the last 7 days fully answered),
   `need_run` (no run in 28 d). `[]` once a number exists.
+- `progress` (fitness-score-link plan; additive, `null` from older servers is the same as "nothing today"): Health Supreme's
+  daily Progress score for the reply's `today` only, else `null`. Never an older day's score.
+  ```json
+  {"day": "2026-11-24", "score": 73, "parts": 3, "of": 3, "computed_at": "2026-11-24T09:55:00Z", "delta": 12}
+  ```
+  `score` may be `null` (the hub had too little data today). `delta` is today minus the row for exactly `day - 7`, only when
+  both have a number and the same `formula_v`, `parts` and `of`; else `null`. An app shows the number only when
+  `progress.day` is the phone's own local date (a cached reply from yesterday shows a dash). Fixture:
+  `tests/fixtures/overlay_progress_reply.json`.
 
 ### `POST /v1/overlay/habits`
 Gate: on. Body:
@@ -275,6 +284,18 @@ Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default s
 "time": "11:00", "state": "planned" | "done", "source": "manual"}`. `done` = an activity that is not deleted names the
 `slot_id`. `fx-` ids cannot be sent to week-plan.
 
+### `PUT /v1/overlay/progress` (hub token only, else `404`)
+```json
+{"day": "2026-11-24", "score": 73, "parts": 3, "of": 3, "formula_v": 1, "computed_at": "2026-11-24T09:55:00+13:00"}
+```
+- `score` 0..100 or `null` (must be sent), `parts` 0..`of`, `of` 1..10, `formula_v` 1..1000 (the hub's own Progress formula
+  version, not Health Age's), `computed_at` with a timezone. `extra=forbid`: no part values, ever.
+- One row per runner and day. Last write wins on `computed_at` (clamped to now + 2 min); an equal one goes to the later
+  arrival, so a later `score: null` for today replaces a number. Reply `{"status": "applied"}`, `{"status": "stale"}`
+  (an older `computed_at`: drop it) or `{"status": "rejected", "reason": "day"}` (`day` outside today-35..today in the
+  runner's zone). Gate miss 404.
+- Does not count as overlay use for the idle purge. Logged as a status only, never the score.
+
 ### Deletion and export
 `overlay_measured`, `overlay_activities` and `overlay_fixed_slots` go with `DELETE /v1/overlay`, `DELETE /v1/me` and the idle
 purge, are in the nightly backup, and are exported as `measured`, `activities`, `fixed_slots`. Measured and activity writes do
@@ -290,6 +311,9 @@ slots) and does not backfill by itself. The hub sees other apps' week rows only 
 
 ## Changelog
 
+- Progress score (fitness-score-link plan, phase 1): `overlay_progress`, `PUT /v1/overlay/progress`, `progress` in
+  `GET /v1/overlay` (additive) and in the export; the hub's app delete counts it as `progress`. The table and its deletes
+  and export shipped one release before the route, so a rollback to that release leaves no rows behind.
 - Token scoping (fitness-score-link plan, phase 1): each app's token reaches only its routes (table under "Gate"); a refused app
   gets 404. Changes for existing callers: a `health` or `gym` token loses `/v1/me*`, `/v1/runs*` and `DELETE /v1/overlay`;
   `run` loses the hub's routes (measured, activities, fixed-slots); `gym` loses every overlay write (it reads only until Gym

@@ -31,7 +31,8 @@ EDIT_FUTURE_CLAMP = timedelta(minutes=2)
 MAX_EDITS = 20
 MAX_SLOTS = 28
 CALLS_PER_HOUR = 120
-BACKFILL_DAYS = 35        # measured nights accepted: [M-35, M] (B3)
+BACKFILL_DAYS = 35        # measured nights accepted: [M-35, M] (B3); also the Progress score's days
+PROGRESS_MAX_PARTS = 10   # Progress parts: 3 today (recovery, load, health); strength and fuel join later
 
 ROW_VALUES: dict[str, frozenset[str]] = {
     "food": frozenset({"yes", "no"}),
@@ -194,6 +195,26 @@ class ActivityIn(BaseModel):
             raise ValueError("end must be after start, within 24 h")
         if (self.slot_id is None) == (self.source == "slot_confirm"):
             raise ValueError("slot_id goes with source slot_confirm, and only with it")
+        return self
+
+
+class ProgressIn(BaseModel):
+    """PUT /v1/overlay/progress: Health Supreme's daily Progress score (fitness-score-link plan). The score only, never its
+    part values. `score` must be sent; null = the hub had too little data that day (the chip shows a dash)."""
+    model_config = ConfigDict(extra="forbid")
+    day: date
+    score: StrictInt | None = Field(ge=0, le=100)
+    parts: StrictInt = Field(ge=0, le=PROGRESS_MAX_PARTS)
+    of: StrictInt = Field(ge=1, le=PROGRESS_MAX_PARTS)
+    formula_v: StrictInt = Field(ge=1, le=1000)
+    computed_at: datetime
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.computed_at.tzinfo is None:
+            raise ValueError("computed_at needs a timezone")
+        if self.parts > self.of:
+            raise ValueError("parts must not exceed of")
         return self
 
 
@@ -564,6 +585,47 @@ class Overlay:
         log.info("overlay measured user=%s status=%s", uid, status)
         return {"status": status}
 
+    # ---- the daily Progress score (fitness-score-link plan)
+    def put_progress(self, uid: str, body: ProgressIn, now: datetime | None = None) -> dict | None:
+        """PUT /v1/overlay/progress. One row per (runner, day); last write wins on the device's computed_at (clamped to now + 2
+        min), an equal one goes to the later arrival, so a later null for today replaces a number. A day outside [M-35, M] in
+        the runner's zone is rejected. None = gate miss. Never touches last_overlay_at (an automatic upload must not stop the
+        idle purge, B7) and never logs the score."""
+        now = now or now_utc()
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            today = local_today(zone_id, now)
+            if not today - timedelta(days=BACKFILL_DAYS) <= body.day <= today:
+                status = "rejected"
+            else:
+                at = iso(min(body.computed_at.astimezone(now.tzinfo), now + EDIT_FUTURE_CLAMP))
+                n = c.execute("INSERT INTO overlay_progress (user_id, day, score, parts, parts_of, formula_v, computed_at) "
+                              "VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id, day) DO UPDATE SET score=excluded.score, "
+                              "parts=excluded.parts, parts_of=excluded.parts_of, formula_v=excluded.formula_v, "
+                              "computed_at=excluded.computed_at WHERE excluded.computed_at >= overlay_progress.computed_at",
+                              (uid, body.day.isoformat(), body.score, body.parts, body.of, body.formula_v, at)).rowcount
+                status = "applied" if n else "stale"
+        log.info("overlay progress user=%s status=%s", uid, status)
+        return {"status": status, "reason": "day"} if status == "rejected" else {"status": status}
+
+    @staticmethod
+    def _progress(c, uid: str, today: date) -> dict | None:
+        """`progress` in GET /v1/overlay: today's row only (the runner's local day), else null; never an older day's score.
+        `delta` only against the row for exactly today - 7 with a number, the same formula_v and the same parts and of."""
+        rows = {r["day"]: r for r in c.execute(
+            "SELECT day, score, parts, parts_of, formula_v, computed_at FROM overlay_progress WHERE user_id=? AND day IN (?,?)",
+            (uid, today.isoformat(), (today - timedelta(days=7)).isoformat()))}
+        r = rows.get(today.isoformat())
+        if r is None:
+            return None
+        w = rows.get((today - timedelta(days=7)).isoformat())
+        same = (w is not None and r["score"] is not None and w["score"] is not None
+                and (w["formula_v"], w["parts"], w["parts_of"]) == (r["formula_v"], r["parts"], r["parts_of"]))
+        return {"day": r["day"], "score": r["score"], "parts": r["parts"], "of": r["parts_of"], "computed_at": r["computed_at"],
+                "delta": r["score"] - w["score"] if same else None}
+
     # ---- activities and fixed slots (B4, B5, B6). None = gate miss (404). Like measured values, none of these touch
     # last_overlay_at or log a value.
     def put_activity(self, uid: str, body: ActivityIn, now: datetime | None = None) -> dict | None:
@@ -651,7 +713,7 @@ class Overlay:
                     "editable_days": [d.isoformat() for d in editable_days(today)],
                     "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now, app, others),
                     "next_week": self._next_week(c, uid, today, app, others), "caps": {"plan_ownership": True},
-                    "health_age": tile, "why": why, "formula_v": FORMULA_V}
+                    "health_age": tile, "why": why, "formula_v": FORMULA_V, "progress": self._progress(c, uid, today)}
 
     # ---- export (GET /v1/me)
     @staticmethod

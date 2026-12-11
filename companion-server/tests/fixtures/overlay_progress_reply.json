@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "generated_at": "2026-11-24T10:00:00Z",
+ "today": "2026-11-24",
+ "editable_days": [
+  "2026-11-21",
+  "2026-11-22",
+  "2026-11-23"
+ ],
+ "habits": [],
+ "week": {
+  "monday": "2026-11-23",
+  "source": "default",
+  "slots": []
+ },
+ "next_week": {
+  "monday": "2026-11-30",
+  "source": "none",
+  "slots": []
+ },
+ "caps": {
+  "plan_ownership": true
+ },
+ "health_age": null,
+ "why": [
+  "need_profile",
+  "need_vo2",
+  "need_answers",
+  "need_run"
+ ],
+ "formula_v": 2,
+ "progress": {
+  "day": "2026-11-24",
+  "score": 73,
+  "parts": 3,
+  "of": 3,
+  "computed_at": "2026-11-24T09:55:00Z",
+  "delta": 12
+ }
+}
