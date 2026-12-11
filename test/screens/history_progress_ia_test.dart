@@ -69,6 +69,19 @@ void main() {
     );
   });
 
+  testWidgets('History view tabs: the picked tab shows its press too', (
+    tester,
+  ) async {
+    await pumpApp(tester, fakeServices(), home: const HistoryScreen());
+    await pumpTimes(tester, 6);
+    // A filled Container paints over the highlight; an Ink fill sits under it.
+    final picked = find.byKey(const ValueKey('history-view-1'));
+    expect(
+      find.descendant(of: picked, matching: find.byType(Ink)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Progress explains locked lanes without making up percentiles', (
     tester,
   ) async {
