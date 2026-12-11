@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
@@ -79,6 +81,45 @@ void main() {
       expect(best.oldText, startsWith('Old best '));
       // An older run is no best now.
       expect(bestOf(boards, files.first.id, units: Units.km), isNull);
+    });
+
+    testWidgets('on Actual the best says it is a True pace one', (
+      tester,
+    ) async {
+      final hot = engine.WeatherRecord(
+        status: engine.WeatherStatus.ok,
+        fetchedAt: DateTime.utc(2026, 9, 1),
+        latR: -33.9,
+        lonR: 151.2,
+        tempC: 30,
+        rh: 65,
+        dewPointC: 22,
+        adj: engine.HeatModel.of(tempC: 30, dewPointC: 22).fraction,
+      ).toJson();
+      final files = [
+        for (final (i, mps) in const [3.2, 3.35].indexed)
+          eventRunFile(
+            n: i + 1,
+            start: DateTime.utc(2026, 8, 29, 6).add(Duration(days: 7 * i)),
+            eventName: 'parkrun',
+            mps: mps,
+          ),
+      ];
+      final store = MemoryRunStore(
+        files: files,
+        sidecars: {
+          files[1].id: engine.RunSidecar(runId: files[1].id, weather: hot),
+        },
+        now: now,
+      );
+      final boards = (await tester.runAsync(store.boards))!;
+      final id = files[1].id;
+      final onTrue = bestOf(boards, id, units: Units.km, actual: true)!;
+      expect(onTrue.label, endsWith(' · TRUE PACE'));
+      expect(
+        bestOf(boards, id, units: Units.km)!.label,
+        isNot(contains('TRUE PACE')),
+      );
     });
 
     test('the route keeps its zones, and has none without them', () {
@@ -333,9 +374,12 @@ void main() {
         await pumpTimes(tester, 4);
       }
 
-      final failed = store.reads == 1;
       await nudge();
-      if (failed) expect(store.reads, 2, reason: 'the failure was not kept');
+      expect(
+        store.reads,
+        greaterThanOrEqualTo(2),
+        reason: 'the failure was not kept',
+      );
       await tester.pump(const Duration(seconds: 2));
       expect(
         find.descendant(
@@ -349,6 +393,34 @@ void main() {
       final read = store.reads;
       await nudge();
       expect(store.reads, read, reason: 'same file, same zones: no new read');
+    });
+
+    testWidgets('a refresh while the file is out still gets its picture', (
+      tester,
+    ) async {
+      final store = _FlakyStore(files: [zonedLoop()])..gate = Completer();
+      final services = heroServices(history: store, intervalSummary: false);
+      await pumpHome(tester, services);
+      await pumpTimes(tester, 4);
+      expect(store.reads, 1, reason: 'the read is held');
+      // A refresh with the same file and zones: no second read.
+      await services.settings.update(
+        (s) => s.copyWith(units: s.units == Units.km ? Units.mi : Units.km),
+      );
+      await pumpTimes(tester, 4);
+      store.gate!.complete();
+      await pumpTimes(tester, 4);
+      await tester.pump(const Duration(seconds: 2));
+      expect(
+        find.descendant(
+          of: visual,
+          matching: find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is RouteReplayPainter,
+          ),
+        ),
+        findsOneWidget,
+        reason: 'the landed picture is not dropped',
+      );
     });
 
     testWidgets('at 360x640 the distance clears the tabs with a long hero', (
@@ -468,12 +540,16 @@ class _FlakyStore extends MemoryRunStore {
   final bool failFirst;
   int reads = 0;
 
+  /// Held reads: the file is out until this completes.
+  Completer<void>? gate;
+
   @override
   Future<T?> readRun<T>(
     String id,
     T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
   ) async {
     reads++;
+    if (gate != null) await gate!.future;
     if (failFirst && reads == 1) return null;
     return super.readRun(id, work);
   }

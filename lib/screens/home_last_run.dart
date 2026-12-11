@@ -127,7 +127,12 @@ LastRunMilestone? milestoneOf(
 /// The best [runId] set, as its result screen's PB chip says it, with the
 /// result it beat. Null without one, and while the boards are still being
 /// built (a half-built board never claims a best).
-LastRunBest? bestOf(Boards boards, String runId, {required Units units}) {
+LastRunBest? bestOf(
+  Boards boards,
+  String runId, {
+  required Units units,
+  bool actual = false,
+}) {
   final chip = boards
       .chipsFor(runId, units: units, names: kEventNames)
       .where((c) => c.pb && !c.pending)
@@ -141,9 +146,13 @@ LastRunBest? bestOf(Boards boards, String runId, {required Units units}) {
   final was = board.rankValue(board.ranked[1]);
   if (now <= 0 || was <= 0) return null;
   final big = math.max(now, was);
+  // A best is a True Pace one: say so where the boards are on the clock.
+  final onTrue = actual && boards.offers(chip.boardKey, units);
   return LastRunBest(
-    label: 'New best · ${boards.titleOf(chip.boardKey, kEventNames)}'
-        .toUpperCase(),
+    label:
+        ('New best · ${boards.titleOf(chip.boardKey, kEventNames)}'
+                '${onTrue ? ' · True pace' : ''}')
+            .toUpperCase(),
     oldText: 'Old best ${Boards.value(board, was, units)}',
     // The card stays up until the next run: "today" would go stale.
     newText: 'This run ${Boards.value(board, now, units)}',
@@ -256,6 +265,15 @@ LastRunVisual? shapeOf(
   );
 }
 
+/// Home's file reader for the last run: a top-level closure over plain
+/// values only, so Isolate.run can send it (a closure made inside the State
+/// shares its context and is refused).
+LastRunVisual? Function(engine.RunFile run, engine.RunAnalysis a) lastRunWorker(
+  bool intervals,
+  engine.HrZones? zones,
+) =>
+    (run, a) => shapeOf(run, a, intervals: intervals, zones: zones);
+
 /// The card's story for [run]. [visual] is its picture once the file has
 /// been read (null while [loading], or when there is none); [boards] null
 /// skips the best. [zones] null when the max heart rate is made up: no zone
@@ -268,6 +286,7 @@ LastRunStory buildLastRunStory({
   required Boards? boards,
   required engine.HrZones? zones,
   required Units units,
+  bool actual = false,
 }) {
   final title = runTitle(run);
   final time = Fmt.clock(run.durationMs);
@@ -284,7 +303,9 @@ LastRunStory buildLastRunStory({
     final z = run.hrHist?.zoneSeconds(zones);
     if (z != null && z.skip(1).any((s) => s > 0)) zoneSeconds = z.sublist(1);
   }
-  final best = boards == null ? null : bestOf(boards, run.id, units: units);
+  final best = boards == null
+      ? null
+      : bestOf(boards, run.id, units: units, actual: actual);
   final milestone = milestoneOf(runs, run, units: units);
   final date = Fmt.dayDate(run.localStart);
   // The place is kept while the file is read, so the card does not grow

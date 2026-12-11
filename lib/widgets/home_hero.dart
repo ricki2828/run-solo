@@ -251,7 +251,7 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
         // page keeps its own played-once state.
         for (final p in pages)
           KeyedSubtree(
-            key: ValueKey('hero-page-${p.id}'),
+            key: ValueKey('hero-body-${p.id}'),
             child: _PageBody(
               p,
               shown: p == page && p.counts,

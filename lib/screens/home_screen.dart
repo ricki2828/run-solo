@@ -474,6 +474,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             boards: boards,
             zones: zones,
             units: settings.units,
+            actual: settings.boardsActual,
           );
     // The figures first; the best lands with the boards (a fold can take a
     // moment on a long history).
@@ -503,16 +504,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _pictureKey = key;
     setState(() => _story = story());
     final intervals = last.mode == RecordMode.intervals;
+    // Sent to an isolate on a phone: built from plain values, never here.
     final picture = await history.readRun(
       last.id,
-      (run, a) => shapeOf(run, a, intervals: intervals, zones: zones),
+      lastRunWorker(intervals, zones),
     );
     // A newer read owns the card now.
     if (!mounted || _pictureKey != key) return;
     if (picture == null) _pictureKey = null;
     _picture = picture;
     _pictureReadFor = last.id;
-    if (gen == _lastRunGen) setState(() => _story = story());
+    if (gen == _lastRunGen) {
+      setState(() => _story = story());
+    } else {
+      // A refresh came in while this read was out: it built its card
+      // before the picture landed, so build again with it.
+      unawaited(_loadLastRun(services));
+    }
   }
 
   /// The last run card; nothing before the first run.
