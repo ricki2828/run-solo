@@ -4,6 +4,7 @@ import '../app/format.dart';
 import '../state/zone_histogram.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
+import 'supreme_icon.dart';
 
 /// Time in zone, in colour: one stacked bar of the share of moving time per
 /// zone, then a row per zone (swatch, name, bar to scale, %, m:ss). Zones
@@ -64,7 +65,7 @@ class TimeInZone extends StatelessWidget {
                     ),
                   ),
                   if (onPairStrap != null)
-                    Icon(Icons.chevron_right, color: t.inkSecondary),
+                    SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
                 ],
               ),
             ),
@@ -107,7 +108,7 @@ class TimeInZone extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Icon(Icons.chevron_right, color: t.inkSecondary),
+                  SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
                 ],
               ),
             ),

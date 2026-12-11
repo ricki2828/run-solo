@@ -8,6 +8,7 @@ import '../platform/gateway.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
+import 'supreme_icon.dart';
 import 'structure_glyph.dart';
 
 /// A tile's [base] height at the text setting: it grows with the text, or a
@@ -266,8 +267,8 @@ class ModeChip extends StatelessWidget {
                   ),
                   if (selected) ...[
                     const SizedBox(width: Space.x4),
-                    Icon(
-                      Icons.check,
+                    SupremeIcon(
+                      SupremeGlyph.check,
                       size: 18,
                       color: typeColor ?? t.inkPrimary,
                     ),
@@ -279,7 +280,9 @@ class ModeChip extends StatelessWidget {
               // ellipsises, it never shrinks.
               Text(
                 subtitle,
-                maxLines: (compact && !wraps) || glyph != null ? 1 : 2,
+                maxLines: (compact && !wraps) || (glyph != null && !compact)
+                    ? 1
+                    : 2,
                 overflow: TextOverflow.ellipsis,
                 style: RunSoloType.label13.copyWith(
                   color: t.inkSecondary,

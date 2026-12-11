@@ -78,6 +78,7 @@ class RecentBarsChart extends StatelessWidget {
     required this.direction,
     required this.emptyTitle,
     this.emptyBody,
+    this.emptyArt,
     this.best,
     this.bestIndex,
     this.maxBars = 8,
@@ -110,6 +111,9 @@ class RecentBarsChart extends StatelessWidget {
   final String direction;
   final String emptyTitle;
   final String? emptyBody;
+
+  /// A bundled picture for the empty state, in place of the ghost bars.
+  final String? emptyArt;
 
   /// The best value across every attempt, older ones included; defaults to
   /// the best shown.
@@ -178,7 +182,7 @@ class RecentBarsChart extends StatelessWidget {
     ValueChanged<int?> onSelect,
   ) {
     if (points.length < 2) {
-      return ChartEmptyState(title: emptyTitle, body: emptyBody);
+      return ChartEmptyState(title: emptyTitle, body: emptyBody, art: emptyArt);
     }
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final shown = points.length > maxBars
@@ -367,12 +371,22 @@ class _LocalSelectionState extends State<_LocalSelection> {
       widget.builder(context, _sel, (i) => setState(() => _sel = i));
 }
 
-/// Shared by 0 and 1 attempt on every chart: three faint outline bars and
-/// a line of plain words. Never a chart with fewer than two points.
+/// The bundled spot art an empty chart may show (no new assets).
+abstract final class ChartArt {
+  static const mascot = 'assets/art/run_mascot_ready.webp';
+  static const trophy = 'assets/art/shared_trophy_streak.webp';
+}
+
+/// Shared by 0 and 1 attempt on every chart: a line of plain words over
+/// [art] (a bundled picture) when one is given, else three faint outline
+/// bars. Never a chart with fewer than two points.
 class ChartEmptyState extends StatelessWidget {
-  const ChartEmptyState({super.key, required this.title, this.body});
+  const ChartEmptyState({super.key, required this.title, this.body, this.art});
   final String title;
   final String? body;
+
+  /// A bundled picture ([ChartArt]) drawn in place of the ghost bars.
+  final String? art;
 
   @override
   Widget build(BuildContext context) {
@@ -389,11 +403,14 @@ class ChartEmptyState extends StatelessWidget {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 56,
-            height: 48,
-            child: CustomPaint(painter: _GhostBarsPainter(t.inkMuted)),
-          ),
+          if (art != null)
+            Image.asset(art!, width: 64, height: 64, excludeFromSemantics: true)
+          else
+            SizedBox(
+              width: 56,
+              height: 48,
+              child: CustomPaint(painter: _GhostBarsPainter(t.inkMuted)),
+            ),
           const SizedBox(width: Space.x16),
           Expanded(
             child: Column(

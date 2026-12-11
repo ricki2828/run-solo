@@ -451,7 +451,7 @@ class _BuildYourOwn extends StatelessWidget {
                   )
                 : null,
             constraints: const BoxConstraints(minHeight: 72),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: Space.x12),
             alignment: Alignment.centerLeft,
             child: Column(
               mainAxisSize: MainAxisSize.min,

@@ -8,6 +8,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'home_b/lane_block.dart';
 import 'recent_bars_chart.dart';
+import 'supreme_icon.dart';
 
 /// QUESTS on the Progress tab: the active quest (or this month's offer) and
 /// the last few finished. Light and calm: one quest, one number, one chart.
@@ -372,8 +373,8 @@ class _History extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: Space.x8),
               child: Row(
                 children: [
-                  Icon(
-                    h.done ? Icons.check_circle_outline : Icons.circle_outlined,
+                  SupremeIcon(
+                    h.done ? SupremeGlyph.checkDone : SupremeGlyph.ring,
                     size: 16,
                     color: h.done ? t.accentArc : t.inkMuted,
                   ),

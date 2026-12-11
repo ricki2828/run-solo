@@ -20,6 +20,7 @@ import '../state/true_pace_smoother.dart';
 import '../state/voice_coach_plan.dart' show CoachTarget;
 import '../theme/caps_text.dart';
 import '../theme/grade_band.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
@@ -416,11 +417,13 @@ class _RecordingScreenState extends State<RecordingScreen>
         content: const Text("It won't be saved. This can't be undone."),
         actions: [
           TextButton(
+            style: dialogButton(),
             key: const ValueKey('discard-keep'),
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('KEEP'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.destructive),
             key: const ValueKey('discard-confirm'),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('DISCARD'),
@@ -495,16 +498,19 @@ class _RecordingScreenState extends State<RecordingScreen>
             ),
             actions: [
               TextButton(
+                style: dialogButton(),
                 onPressed: () => Navigator.pop(context),
                 child: const Text('CANCEL'),
               ),
               if (!required)
                 TextButton(
+                  style: dialogButton(),
                   key: const ValueKey('treadmill-distance-skip'),
                   onPressed: () => Navigator.pop(context, 0.0),
                   child: const Text('SKIP'),
                 ),
               TextButton(
+                style: dialogButton(DialogAction.primary),
                 onPressed: () {
                   final distance = double.tryParse(
                     input.trim().replaceAll(',', '.'),

@@ -17,6 +17,7 @@ import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/target_pace.dart';
+import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/quests/quest_store.dart';
 import 'package:run_solo/state/overlay_host.dart';
@@ -360,3 +361,9 @@ Future<void> scrollProgressTo(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await pumpTimes(tester, 4);
 }
+
+/// A [SupremeIcon] of [glyph], the system's tick, chevron and rings.
+Finder findGlyph(SupremeGlyph glyph) => find.byWidgetPredicate(
+  (w) => w is SupremeIcon && w.glyph == glyph,
+  description: 'SupremeIcon $glyph',
+);

@@ -6,6 +6,7 @@ import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
 import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
+import '../supreme_icon.dart';
 
 /// The weekly story entry: last week in km and runs, with a button into the
 /// full-screen story. A button, not a nag: it sits quietly on Home.
@@ -74,7 +75,7 @@ class StoryButton extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              Icon(Icons.chevron_right, color: ink),
+              SupremeIcon(SupremeGlyph.chevron, color: ink),
             ],
           ),
         ),

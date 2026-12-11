@@ -9,7 +9,7 @@ import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/choice_chips.dart';
 import '../widgets/load_bars.dart';
-import '../widgets/recent_bars_chart.dart' show ChartEmptyState;
+import '../widgets/recent_bars_chart.dart' show ChartArt, ChartEmptyState;
 import 'weekly_load_page.dart' show loadWeekLabels;
 
 const _months = [
@@ -99,6 +99,7 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const ChartEmptyState(
     key: ValueKey('load-empty'),
+    art: ChartArt.mascot,
     title: 'Your load builds from your first run.',
   );
 }

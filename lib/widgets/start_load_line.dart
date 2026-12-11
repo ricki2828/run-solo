@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// The load notice on Start, squeezed to one 48 dp line so it never pushes
@@ -21,7 +22,7 @@ class StartLoadLine extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         key: const ValueKey('load-warning'),
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
         onTap: () => showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -42,7 +43,7 @@ class StartLoadLine extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.x12),
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: SupremeTheme.card(context, Radii.card),
             border: Border.all(color: t.semWarn),
           ),
           child: Row(

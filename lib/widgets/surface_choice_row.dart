@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/settings.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// Where a session runs, asked on Ready for intervals and the 12-minute test:
@@ -158,14 +159,14 @@ class _Pick extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
         child: Container(
           constraints: BoxConstraints(minHeight: minHeight),
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: Space.x8),
           decoration: BoxDecoration(
             color: selected ? onGround.ink : Colors.transparent,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: SupremeTheme.card(context, Radii.card),
             border: Border.all(color: onGround.ink, width: 2),
           ),
           child: FittedBox(
