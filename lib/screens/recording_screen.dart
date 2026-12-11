@@ -721,7 +721,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                   (s.isPreset && !(s.phase == Phase.warmup || s.showEndRep)) ||
                   (!s.isPreset && !s.lapsEnabled));
           // Laps on a short phone at large text: the fixed numbers are taller
-          // than the screen, so they scale down together.
+          // than the screen, so the countdown scales down.
           final lapsTight =
               compact &&
               s.lapsEnabled &&
@@ -979,34 +979,31 @@ class _RecordingScreenState extends State<RecordingScreen>
                   ),
                 ),
             ] else if (lapsTight) ...[
+              // Only the countdown gives up size: it is by far the biggest
+              // number, and the figures under it stay as drawn.
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) => FittedBox(
                     fit: BoxFit.scaleDown,
                     child: SizedBox(
                       width: box.maxWidth,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _PausedHidden(
-                            paused: s.paused,
-                            child: _TimerBlock(s: s, ctl: ctl),
-                          ),
-                          ?coach,
-                          CompareSlot(
-                            link: _cardLink,
-                            child: Visibility(
-                              visible: !s.paused,
-                              maintainSize: true,
-                              maintainAnimation: true,
-                              maintainState: true,
-                              child: _Stats(s: s, units: settings.units),
-                            ),
-                          ),
-                        ],
+                      child: _PausedHidden(
+                        paused: s.paused,
+                        child: _TimerBlock(s: s, ctl: ctl),
                       ),
                     ),
                   ),
+                ),
+              ),
+              ?coach,
+              CompareSlot(
+                link: _cardLink,
+                child: Visibility(
+                  visible: !s.paused,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _Stats(s: s, units: settings.units),
                 ),
               ),
             ] else if (s.lapsEnabled) ...[
