@@ -100,6 +100,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: DecoratedBox(
+                  key: const ValueKey('history-track'),
                   decoration: BoxDecoration(
                     color: t.bgSunken,
                     borderRadius: SupremeTheme.pill(context, Radii.button),
