@@ -97,6 +97,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _pictureKey;
   LastRunVisual? _picture;
   bool _pictureLoading = false;
+
+  /// The run whose picture has been read (or found to have none).
+  String? _pictureReadFor;
   LastRunStory? _story;
   int _lastRunGen = 0;
 
@@ -467,10 +470,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             run: last,
             runs: runs,
             // Never another run's picture.
-            visual: _pictureKey?.startsWith('${last.id}@') ?? false
-                ? _picture
-                : null,
-            loading: _pictureLoading,
+            visual: _pictureReadFor == last.id ? _picture : null,
+            loading: _pictureReadFor != last.id,
             boards: boards,
             zones: zones,
             units: settings.units,
@@ -483,6 +484,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (last == null || !pictureSlotOf(last)) {
       _pictureKey = null;
       _picture = null;
+      _pictureReadFor = last?.id;
       _pictureLoading = false;
       setState(() => _story = story());
       return;
@@ -501,7 +503,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     _pictureKey = key;
-    _picture = null;
     _pictureLoading = true;
     setState(() => _story = story());
     final intervals = last.mode == RecordMode.intervals;
@@ -513,6 +514,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted || _pictureKey != key) return;
     if (picture == null) _pictureKey = null;
     _picture = picture;
+    _pictureReadFor = last.id;
     _pictureLoading = false;
     if (gen == _lastRunGen) setState(() => _story = story());
   }

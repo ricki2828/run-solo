@@ -195,10 +195,10 @@ RouteVisual? routeOf(engine.RunFile run, {required engine.HrZones? zones}) {
   return RouteVisual(points: points, zones: segZones, byZone: z != null);
 }
 
-/// Whether the card keeps a place for a picture, from the index row alone,
-/// so the card does not change shape when the file has been read: a run
-/// with a distance outdoors (a route, or reps), or two full splits on a
-/// belt. A file that then gives nothing leaves the place empty.
+/// Whether the card keeps a place for a picture while its file is read,
+/// from the index row alone, so the card does not change shape when the
+/// file lands: a run with a distance outdoors (a route, or reps), or two
+/// full splits on a belt.
 bool pictureSlotOf(RunSummary run) =>
     run.distanceM > 0 &&
     (run.mode != RecordMode.treadmill || run.distanceM >= 2000);
@@ -287,7 +287,10 @@ LastRunStory buildLastRunStory({
   final best = boards == null ? null : bestOf(boards, run.id, units: units);
   final milestone = milestoneOf(runs, run, units: units);
   final date = Fmt.dayDate(run.localStart);
-  final slot = pictureSlotOf(run);
+  // The place is kept while the file is read, so the card does not grow
+  // when it lands; a file that gives nothing closes it (only then can the
+  // card change shape).
+  final slot = pictureSlotOf(run) && (loading || visual != null);
   return LastRunStory(
     runId: run.id,
     kicker: 'LAST RUN · ${date.toUpperCase()}',
@@ -298,7 +301,7 @@ LastRunStory buildLastRunStory({
     run: run,
     slot: slot,
     visual: slot ? visual : null,
-    loading: slot && loading && visual == null,
+    loading: slot && loading,
     zoneSeconds: zoneSeconds,
     best: best,
     milestone: milestone,

@@ -43,7 +43,8 @@ class HeroPage {
 
   /// What a short phone ([HeroPage.isShort]) shows instead of [lines], so
   /// the last run card under the hero still shows on the first screen; null
-  /// shows [lines] everywhere.
+  /// shows the first two of [lines] there (the rest are on Progress or the
+  /// cards below the hero).
   final List<String>? shortLines;
   final VoidCallback? onTap;
 
@@ -372,7 +373,7 @@ class _PageBody extends StatelessWidget {
         _FittedTitle(heroCase(page.title), play: shown),
       for (final line
           in HeroPage.isShort(context)
-              ? page.shortLines ?? page.lines
+              ? page.shortLines ?? page.lines.take(2)
               : page.lines) ...[
         const SizedBox(height: Space.x8),
         Text(
@@ -484,7 +485,12 @@ class _FittedTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final style = RunSoloType.display64.copyWith(color: Ledger.heroInk);
+      // A short phone: a tighter title, so the last run fits under the hero.
+      final short = HeroPage.isShort(context);
+      final base = RunSoloType.display64.copyWith(color: Ledger.heroInk);
+      final style = short
+          ? base.copyWith(fontSize: base.fontSize! * 0.8)
+          : base;
       final scaler = MediaQuery.textScalerOf(context);
       var widest = 0.0;
       for (final word in text.split(' ')) {

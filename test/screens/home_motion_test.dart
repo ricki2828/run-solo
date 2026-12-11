@@ -287,7 +287,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a file that cannot be read: figures, an empty picture', (
+    testWidgets('a file that cannot be read: figures, no picture', (
       tester,
     ) async {
       // An index row with no file behind it.
@@ -311,12 +311,8 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(card, findsOneWidget);
       expect(find.text('5.00 km'), findsOneWidget);
-      // The place is kept (no jump), with nothing drawn in it.
-      expect(visual, findsOneWidget);
-      expect(
-        find.descendant(of: visual, matching: find.byType(CustomPaint)),
-        findsNothing,
-      );
+      // Kept while the file was read; closed once it gave nothing.
+      expect(visual, findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -328,6 +324,7 @@ void main() {
       await pumpHome(tester, services);
       await pumpTimes(tester, 4);
       expect(store.reads, greaterThanOrEqualTo(1));
+      expect(tester.takeException(), isNull);
       // Anything that refreshes the card (here a settings change).
       Future<void> nudge() async {
         await services.settings.update(
