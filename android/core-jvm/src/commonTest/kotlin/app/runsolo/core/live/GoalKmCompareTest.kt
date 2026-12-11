@@ -41,10 +41,10 @@ class GoalKmCompareTest {
         assertEquals(2, f.result.rank)
         assertEquals(4, f.result.of)
         assertEquals("5 k.", f.base)
-        assertEquals("2nd of 4, 40 seconds off your best.", f.text)
+        assertEquals("2nd. 40 seconds off 1st, 4:43 takes it. 7 seconds clear of 3rd.", f.text)
         assertTrue(f.speak)
         val line = CueComposer.compose(f.base, f.text).text!!
-        assertEquals("5 k. 2nd of 4, 40 seconds off your best.", line)
+        assertEquals("5 k. 2nd. 40 seconds off 1st, 4:43 takes it. 7 seconds clear of 3rd.", line)
         assertTrue(CueComposer.words(line) <= CueComposer.MAX_WORDS)
     }
 
@@ -52,14 +52,27 @@ class GoalKmCompareTest {
     fun `ahead of every run - best so far`() {
         val f = assertNotNull(km(LiveCoach(half, RunMode.intervals, halfGoal), 1, 270_000))
         assertEquals(1, f.result.rank)
-        assertEquals("Fastest yet, 12 seconds up on your best.", f.text)
+        assertEquals("1st. 12 seconds clear of 2nd, 4:45 holds it.", f.text)
     }
 
     @Test
-    fun `past a minute the gap reads in minutes as every compare does no 98`() {
+    fun `km 20 - the next place up - never the all-time best - no pace when out of reach`() {
         // Board km-20 splits: 5 828 000 and 5 922 000 (half-2 stops at km 12); 137 s behind the quickest.
         val f = assertNotNull(km(LiveCoach(half, RunMode.intervals, halfGoal), 20, 5_965_000))
-        assertEquals("3rd of 3, 2 minutes 17 off your best.", f.text)
+        // 11-Dec: the next place up (2nd, 43 s), never the all-time best 2 minutes 17 away. Beating 2nd's finish
+        // (its own split at 21 km, from Start) needs about 4:17 a km over the last 1.1 km against 4:58 so far: out of
+        // reach, so no pace is offered, only the gap.
+        assertEquals("3rd. 43 seconds off 2nd.", f.text)
+    }
+
+    @Test
+    fun `easing off - only the place behind on the cue's own line - nothing when last`() {
+        val coach = LiveCoach(half, RunMode.intervals, halfGoal)
+        assertTrue(coach.enterEase())
+        val f = assertNotNull(km(coach, 5, 1_450_000))
+        assertNull(f.base, "the cue keeps its own line")
+        assertEquals("2nd. 7 seconds clear of 3rd.", f.text)
+        assertNull(km(coach, 20, 5_965_000), "last: no place to hold, and never a pace to go faster")
     }
 
     @Test

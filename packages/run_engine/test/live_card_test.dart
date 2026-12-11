@@ -19,6 +19,28 @@ void main() {
     expect(c.direction, LiveCardDirection.behind);
   });
 
+  test('11-Dec: the next place up, never the all-time best', () {
+    LiveCard card(int rank, double value) => LiveCard.of(
+      kind: 'distance',
+      boardLabel: '5K',
+      index: 3,
+      rank: rank,
+      of: 7,
+      deltaMs: 40000, // 40 s off the best, which is not the next place
+      value: value,
+    )!;
+    final third = card(3, 6200);
+    expect(third.rank, '#3 OF 7');
+    expect(third.eyebrow, 'ON PACE FOR · 5Ks');
+    expect(third.detail, '6 s off 2nd');
+    expect(third.direction, LiveCardDirection.behind);
+    final first = card(1, -9000);
+    expect(first.detail, '9 s clear of 2nd');
+    expect(first.direction, LiveCardDirection.ahead);
+    expect(card(2, 300).detail, 'Level with 1st');
+    expect(card(12, 2000).detail, '2 s off 11th');
+  });
+
   test('km 4 ahead of the PB', () {
     final c = LiveCard.of(
       kind: 'distance',
