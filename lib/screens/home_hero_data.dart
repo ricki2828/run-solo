@@ -18,7 +18,7 @@ int? clockSeconds(String clock) {
   var total = 0;
   for (final (i, p) in parts.indexed) {
     final n = int.tryParse(p);
-    if (n == null) return null;
+    if (n == null || i > 2) return null;
     total = total * 60 + n;
   }
   return total;
