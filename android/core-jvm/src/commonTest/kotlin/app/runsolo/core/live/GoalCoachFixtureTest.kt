@@ -64,6 +64,16 @@ class GoalCoachFixtureTest {
         assertEquals("30 minutes done, 6.20 km, 2nd on your board.", reached(thirty, ctx("thirtyMin"), 1_800_000, 6_200.0).text)
     }
 
+    @Test
+    fun `the finish names a place only up to 10th - past it a run the live board does not carry may be ahead`() {
+        val half = SessionSpec.goalDistance(21_098, "Half").copy(spokenName = "Half marathon")
+        // Twelve past Halves, 1:40:00 then a minute apart.
+        val b = ctx("half").boards.single()
+        val twelve = ctx("half").copy(boards = listOf(b.copy(entries = (0 until 12).map { i -> b.entries.first().copy(runId = "h$i", finalMetric = 6_000_000.0 + i * 60_000) })))
+        assertEquals("Half marathon done, 1:48:30, 10th on your board, 30 seconds off 9th.", reached(half, twelve, 6_510_000, 21_098.0).text)
+        assertEquals("Half marathon done, 1:49:30.", reached(half, twelve, 6_570_000, 21_098.0).text, "11th: not named")
+    }
+
     /** #83 review: the event ranks on its course board (the engine's `parkrun:<courseId>`), in ms, before any 5K board. */
     @Test
     fun `the timed 5 km ends against its course board - new best seconds off level`() {

@@ -40,6 +40,14 @@ class ChaseFitTest {
     }
 
     @Test
+    fun `a Half at 19 k keeps the true distance to go - the last 2 km line says 2 point 1 k`() {
+        val half = ChaseCoach(CoachChoice.steady, null, 21_098.0)
+        val cue = assertNotNull(half.atKm(19, null, null))
+        assertEquals("2.1 k to go.", cue.text)
+        assertEquals(ChaseFit.Fitted("19 k done", "2.1 k to go."), ChaseFit.fit("19 k done, 2.1 k to go", cue))
+    }
+
+    @Test
     fun `the three-quarters line shrinks to the distance done`() {
         val f = ChaseFit.fit("7 k done, three quarters, 3 k to go, finishing around 49:30", gapLine)
         assertTrue(total(f) <= CueComposer.MAX_WORDS, "${f.base} | ${f.chase}")
