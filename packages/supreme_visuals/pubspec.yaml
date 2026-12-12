@@ -1,0 +1,16 @@
+name: supreme_visuals
+description: The seven code-drawn visuals shared by the Supreme apps (usual-line columns, effort belt, trace stamp, usual-band range, duel bar, pack and lane strip, delta chip and evidence meter). Pure Flutter, no assets; the host supplies colours and text styles through VisualLook.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
