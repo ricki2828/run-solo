@@ -60,13 +60,41 @@ class GoalCoach(private val spec: SessionSpec?, private val context: LiveContext
         val newBest = !interrupted && (if (distanceGoal) beatsDistanceBoard(step, end.activeMs) else beatsTimeBoard(step, end.distanceM))
         val best = if (newBest) ", new best" else ""
         val text = if (s.isEvent) {
-            "${s.spoken} done, ${CueWords.clock(end.activeMs.toDouble())}${eventGap(step, end.activeMs, newBest)}."
+            "${s.spoken} done, ${CueWords.clock(end.activeMs.toDouble())}${distancePlace(step, end.activeMs) ?: eventGap(step, end.activeMs, newBest)}."
         } else if (distanceGoal) {
-            "${s.spoken} done, ${CueWords.clock(end.activeMs.toDouble())}$best."
+            "${s.spoken} done, ${CueWords.clock(end.activeMs.toDouble())}${if (newBest) best else distancePlace(step, end.activeMs) ?: ""}."
         } else {
-            "${s.spoken} done, ${fixed2(end.distanceM / 1_000)} km$best."
+            "${s.spoken} done, ${fixed2(end.distanceM / 1_000)} km${if (newBest) best else timePlace(step, end.distanceM) ?: ""}."
         }
         return Reached(distanceGoal, step.value, end.activeMs, end.distanceM, newBest, interrupted, text)
+    }
+
+    /**
+     * Where a finish that is not a new best sits on its distance board (12-Dec, the place leads): ", 3rd on your board,
+     * 10 seconds off 2nd." Null (the line says what it said before) when it is a new best or level with the best, after
+     * a kill gap, with under two past runs (one run is "your best", never "2nd"), or past [HONEST_PLACE]: the live
+     * board carries the top 10 and the newest 10 ([app.runsolo.core.model.LiveContext.MAX_ENTRIES]), so a place past
+     * 11th could hide runs it does not carry.
+     */
+    private fun distancePlace(step: Step, timeMs: Long): String? {
+        if (interrupted) return null
+        val times = distanceBoardFor(step)?.entries?.map { it.finalMetric }?.takeIf { it.size >= 2 } ?: return null
+        val ahead = times.filter { it < timeMs }
+        if (ahead.isEmpty()) return null
+        val rank = ahead.size + 1
+        if (rank > HONEST_PLACE) return null
+        val s = ((timeMs - ahead.max()) / 1_000).roundToLong()
+        val gap = if (s <= 0L) "level with ${LiveWords.ordinal(rank - 1)}" else "${CueWords.gap(s)} off ${LiveWords.ordinal(rank - 1)}"
+        return ", ${LiveWords.ordinal(rank)} on your board, $gap"
+    }
+
+    /** A time goal's place (higher metres is better) by the same rules as [distancePlace]; no gap, there are no seconds to say. */
+    private fun timePlace(step: Step, distanceM: Double): String? {
+        if (interrupted) return null
+        val metres = boardOf(step, LiveBoardKind.distanceInTime)?.entries?.map { it.finalMetric }?.takeIf { it.size >= 2 } ?: return null
+        val rank = metres.count { it > distanceM } + 1
+        if (rank == 1 || rank > HONEST_PLACE) return null
+        return ", ${LiveWords.ordinal(rank)} on your board"
     }
 
     /** The event against its board (the course's, else the 5K's; finalMetric = ms): new best, level, or how far off the best. */
@@ -107,6 +135,9 @@ class GoalCoach(private val spec: SessionSpec?, private val context: LiveContext
         context?.boards?.firstOrNull { it.kind == kind && it.key == boardKey(step) }
 
     companion object {
+        /** The furthest place the finish line names: the live board holds every one of the top 10, so up to 11th is exact. */
+        const val HONEST_PLACE = 11
+
         /** The event's course board key (`parkrun` or `parkrun:<courseId>`): a data key, never spoken. */
         private fun isCourseKey(key: String) = key == SessionSpec.EVENT_ID || key.startsWith("${SessionSpec.EVENT_ID}:")
 

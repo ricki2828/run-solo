@@ -508,7 +508,32 @@ class LiveCoach(
      * once the goal is reached (the cool-down says km splits only).
      */
     fun goalProgress(distanceM: Double, activeMs: Long): VoiceCoach.GoalProgress? =
-        goalTarget?.takeIf { !goalReached }?.let { VoiceCoach.GoalProgress(it, distanceM, activeMs) }
+        goalTarget?.takeIf { !goalReached }?.let { VoiceCoach.GoalProgress(it, distanceM, activeMs, placeLeads) }
+
+    /**
+     * The km place line speaks on this run (voice coaching, 12-Dec: "where I sit on my board" leads, not the estimated
+     * time): a distance goal or the event with a board that has a past run, the place allowed (no Start choice, or
+     * "chase"), tips not muted, not Minimal, not easing off. Then the goal-time status steps aside ([VoiceCoach]) and
+     * the goal lines leave out the projected finish ([app.runsolo.core.record.CueWords]). With nothing to rank on the
+     * time lines stay: they are all there is to say.
+     */
+    val placeLeads: Boolean
+        get() {
+            val s = spec ?: return false
+            if (!(s.isGoal || s.isEvent) || muted || minimalVoice || easeMode || !placeAllowed) return false
+            return placeBoard(s)?.entries?.isNotEmpty() == true
+        }
+
+    /** The board a goal or the event races at each km: the goal's own (by key), the event's course board, else its 5K. */
+    private fun placeBoard(s: SessionSpec): LiveBoard? {
+        val step = s.steps.firstOrNull()?.takeIf { it.target == TargetKind.distance } ?: return null
+        val boards = context?.boards ?: return null
+        if (s.isGoal) {
+            val key = GoalCoach.boardKey(step)
+            return boards.firstOrNull { it.kind == LiveBoardKind.distance && it.key == key }
+        }
+        return boards.firstOrNull { it.kind == LiveBoardKind.distance && it.targetM == step.value.toDouble() }
+    }
 
     /** The km and active ms of the last goal km cue seen (0, 0 = Start), for the jump guard. */
     private var chaseCueKm = 0
@@ -591,11 +616,36 @@ class LiveCoach(
             if (!claim(r)) return null
             return Fire(r, LiveWords.compare(r), speak = !muted && !minimalVoice)
         }
-        // A km of a distance step (parkrun): against the target's even split.
-        val target = context.target ?: return null
-        val r = LiveCompare.target(target, index, stepElapsedMs) ?: return null
+        // A km of a distance step (the event). Its board's place leads (12-Dec), as on a goal: "2 k. 1st. 10 seconds
+        // clear of 2nd, 5:03 holds it." The card stays the target's even split it always showed (a live screen); the
+        // target is said only when there is no place to say.
+        val tr = context.target?.let { LiveCompare.target(it, index, stepElapsedMs) }
+        val pr = if (s.isEvent) placeAt(s, index, stepElapsedMs) else null
+        val r = tr ?: pr ?: return null
         if (!claim(r)) return null
-        return Fire(r, LiveWords.compare(r), speak = !muted && !minimalVoice)
+        val speak = !muted && !minimalVoice
+        if (pr != null) {
+            val base = LiveWords.goalKm(index)
+            return Fire(r, LiveWords.compare(pr, room = CueComposer.MAX_WORDS - CueComposer.words(base)), overlay = tr != null, speak = speak, base = base)
+        }
+        return Fire(r, LiveWords.compare(r), speak = speak)
+    }
+
+    /**
+     * Where the run sits on [s]'s board ([placeBoard]) at km [index], [activeMs] from Start, or null: no board, a km
+     * already read, or a time the jump guard distrusts (the span since the last km cue must be running pace).
+     */
+    private fun placeAt(s: SessionSpec, index: Int, activeMs: Long): CompareResult? {
+        val board = placeBoard(s) ?: return null
+        // A km already read (a repeat cue) says nothing and leaves the guard as it was.
+        if (index <= placeCueKm) return null
+        val distrust = !ChaseCompare.plausible(index - placeCueKm, activeMs - placeCueMs, board)
+        val trust = !distrust && !placeSpill
+        placeSpill = distrust
+        placeCueKm = index
+        placeCueMs = activeMs
+        if (!trust) return null
+        return LiveCompare.distance(board, index, activeMs)
     }
 
     /**
@@ -607,19 +657,7 @@ class LiveCoach(
      */
     private fun goalKm(kind: CueKind, index: Int?, s: SessionSpec, activeMs: Long): Fire? {
         if (kind != CueKind.projection || index == null || index < 1 || goalReached) return null
-        val step = s.steps.firstOrNull()?.takeIf { it.target == TargetKind.distance } ?: return null
-        val key = GoalCoach.boardKey(step)
-        val board = context?.boards?.firstOrNull { it.kind == LiveBoardKind.distance && it.key == key } ?: return null
-        // A km already read (a repeat cue) says nothing and leaves the guard as it was.
-        if (index <= placeCueKm) return null
-        // The same jump guard as the chase: the span since the last km cue must be running pace.
-        val distrust = !ChaseCompare.plausible(index - placeCueKm, activeMs - placeCueMs, board)
-        val trust = !distrust && !placeSpill
-        placeSpill = distrust
-        placeCueKm = index
-        placeCueMs = activeMs
-        if (!trust) return null
-        val r = LiveCompare.distance(board, index, activeMs) ?: return null
+        val r = placeAt(s, index, activeMs) ?: return null
         // Easing off: only a place to hold is news; with nobody behind there is nothing to say.
         if (easeMode && r.place?.downGapMs == null) return null
         if (!claim(r)) return null

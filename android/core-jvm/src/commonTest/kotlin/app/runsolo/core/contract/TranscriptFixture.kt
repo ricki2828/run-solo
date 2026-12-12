@@ -179,7 +179,7 @@ object TranscriptFixture {
             val st = core.status(o.t)
             val next = if (st.stepRemainingM != null) null else st.phaseRemainingMs
             val fire = coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next)
-            val base = CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index)
+            val base = CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index, placeLeads = coach.placeLeads)
             speakFire(o.kind, base, fire, o.t, coach.nudgeAtCue(o.kind, core.phase))
         }
 
