@@ -25,21 +25,27 @@ cue.projection.cooper	9	11 minutes. Heading for about 10.00km. VO2 about 212.
 cue.planned.halfway	1	Halfway.
 cue.planned.to-go	4	5 minutes to go.
 km.split	7	3 k, 15 minutes 20, pace 5:07.
-km.goal	15	41 k. 12th. 17 seconds off 11th, 5:59 takes it. 21 seconds clear of 13th.
+km.goal	10	41 k. 10th. 17 seconds off 9th, 5:59 takes it.
+km.event	11	4 k. 1st. 59 seconds clear of 2nd, 9:59 holds it.
+cue.projection.goal-place-leads	9	6 k done, three quarters, 2 k to go
+cue.projection.goal-quarter-place-leads	7	Three quarters done, 2.5 k to go
+cue.distance-to-go.goal-place-leads	4	100 metres to go
 km.split.whole-minutes	6	2 k, 10 minutes, pace 5:00.
 km.split.over-an-hour	7	12 k, 1 hour 4, pace 5:20.
 km.split.longest	7	10 k, 1 hour 59, pace 9:59.
 km.split.no-pace	5	4 k, 20 minutes 20.
-compare.distance.place-goal	14	20th. 16 minutes 39 off 19th, 9:59 takes it. 59 seconds clear of 21st.
-compare.distance.place-free	9	20th. 16 minutes 39 off 19th, 9:59 takes it.
+compare.distance.place-goal	14	9th. 16 minutes 39 off 8th, 9:59 takes it. 59 seconds clear of 10th.
+compare.distance.place-free	9	9th. 16 minutes 39 off 8th, 9:59 takes it.
 compare.distance.place-first	7	1st. 16 minutes 39 clear of 2nd.
-compare.distance.place-last	9	21st. 16 minutes 39 off 20th, 9:59 takes it.
-compare.distance.place-out-of-reach	7	20th. 16 minutes 39 clear of 21st.
-compare.distance.place-last-out-of-reach	6	21st. 16 minutes 39 off 20th.
+compare.distance.place-last	9	10th. 16 minutes 39 off 9th, 9:59 takes it.
+compare.distance.place-out-of-reach	7	9th. 16 minutes 39 clear of 10th.
+compare.distance.place-last-out-of-reach	6	10th. 16 minutes 39 off 9th.
 compare.distance.place-level	7	2nd. Level with 1st, 9:59 takes it.
-compare.distance.place-board-end	10	20th. 59 seconds off 19th. 59 seconds clear of 21st.
-compare.distance.place-board-end-free	6	20th. 16 minutes 39 off 19th.
-compare.distance.place-ease	6	20th. 59 seconds clear of 21st.
+compare.distance.place-board-end	10	9th. 59 seconds off 8th. 59 seconds clear of 10th.
+compare.distance.place-board-end-free	6	9th. 16 minutes 39 off 8th.
+compare.distance.place-ease	6	9th. 59 seconds clear of 10th.
+compare.distance.outside-top-10	4	Outside your top 10.
+compare.distance.place-10th	9	10th. 16 minutes 39 off 9th, 9:59 takes it.
 compare.distance.place-1s	13	3rd. 1 second off 2nd, 9:59 takes it. 1 second clear of 4th.
 compare.distance.one-other-up	7	16 minutes 39 up on your best.
 compare.distance.one-other-behind	9	16 minutes 39 off your best, 9:59 takes it.
@@ -64,6 +70,9 @@ goal.distance	3	10K done, 49:12.
 goal.distance.new-best	5	10K done, 49:12, new best.
 goal.distance.marathon	3	Marathon done, 4:59:59.
 goal.time	5	30 minutes done, 7.21 km.
+goal.distance.place	12	Half marathon done, 1:48:59, 10th on your board, 59 seconds off 9th.
+goal.distance.place-level	11	Half marathon done, 1:40:00, 2nd on your board, level with 1st.
+goal.time.place	9	30 minutes done, 6.20 km, 2nd on your board.
 goal.distance.miles	4	7.5 miles done, 59:59.
 event.end.new-best	7	5K time trial done, 23:40, new best.
 event.end.seconds-off	10	5K time trial done, 24:59, 59 seconds off your best.
