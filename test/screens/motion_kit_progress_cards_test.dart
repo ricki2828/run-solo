@@ -83,6 +83,11 @@ void main() {
     // Far enough that a list would drop the card, then back.
     scrollable.position.jumpTo(0);
     await tester.pumpAndSettle();
+    debugPrint(
+      'DIAG here=$here max=${scrollable.position.maxScrollExtent} '
+      'afterJump=${scrollable.position.pixels} '
+      'cardBuilt=${find.byKey(const ValueKey('home-paces'), skipOffstage: false).evaluate().length}',
+    );
     scrollable.position.jumpTo(here);
     // A card made again would read its figures again, then roll: watch long
     // enough to see either (a kept card shows at once and never rolls).
