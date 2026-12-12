@@ -112,12 +112,12 @@ class _OdometerState extends State<Odometer>
     if (old.text != widget.text) {
       // A new figure arrives as it is: no roll, and above all no roll down.
       _started = true;
+      _lock();
     }
     _maybeStart();
   }
 
   void _lock() {
-    _locked = true;
     _c?.stop();
   }
 
