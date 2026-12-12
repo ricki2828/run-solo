@@ -539,7 +539,8 @@ enum HomeEstimateBasis {
   hardEffort,
 
   /// The predictor, from the runner's own recent runs as run (no hard run in
-  /// the window).
+  /// the window). Times are still True Pace (the predictor's flat, cool
+  /// time), as for [hardEffort].
   asRun,
 
   /// The latest fitness reading carried forward (nothing to predict from);

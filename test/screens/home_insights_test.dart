@@ -118,8 +118,9 @@ void main() {
     testWidgets('one hard 5K before the window, nothing since: no change', (
       tester,
     ) async {
-      // Now is that run as run, Then the same run judged hard: two ways
-      // over one run is no change in fitness, so no chip and no Then.
+      // Nothing in the window now, so Now is the reading carried from that
+      // run; Then is the same run, predicted as a hard effort. A carried
+      // reading is never a change in fitness: no chip and no Then.
       await pumpHome(tester, insightServices(trend: false, effortDaysAgo: 50));
       await swipeTo(tester, 'RACE ESTIMATE');
       expect(inHero('WK AGO'), findsNothing);
