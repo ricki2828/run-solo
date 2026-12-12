@@ -190,7 +190,7 @@ void main() {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  const SizedBox(height: 600),
+                  const SizedBox(width: double.infinity, height: 600),
                   FirstVisible(
                     builder: (context, seen) {
                       log.add(seen);
