@@ -1,7 +1,10 @@
 package app.runsolo.core.live
 
 import app.runsolo.core.model.CueKind
+import app.runsolo.core.model.LiveBoard
+import app.runsolo.core.model.LiveBoardKind
 import app.runsolo.core.model.LiveContext
+import app.runsolo.core.model.LiveEntry
 import app.runsolo.core.model.LiveTarget
 import app.runsolo.core.model.RunMode
 import app.runsolo.core.model.SessionSpec
@@ -16,11 +19,38 @@ class GoalTargetTest {
     // Production targets are always predictions (StartTarget.forSession).
     private val target = LiveTarget(5_000.0, 1_470_000, predicted = true)
 
-    private fun ctx(t: LiveTarget? = target, choice: String? = "chase") = LiveContext(
-        boards = emptyList(), target = t, coachingMuted = false, builtAtMs = 0, engineVersion = 1, coachChoice = choice,
+    private fun ctx(t: LiveTarget? = target, choice: String? = "chase", boards: List<LiveBoard> = emptyList(), muted: Boolean = false) = LiveContext(
+        boards = boards, target = t, coachingMuted = muted, builtAtMs = 0, engineVersion = 1, coachChoice = choice,
     )
 
+    /** The 5K goal's own board (by key), one past run. */
+    private val board = LiveBoard(
+        key = "be:5000", label = "5K", kind = LiveBoardKind.distance, targetM = 5_000.0,
+        entries = listOf(LiveEntry("r0", 0, fromStartSplitsMs = listOf(300_000, 600_000, 900_000, 1_200_000, 1_500_000), finalMetric = 1_500_000.0)),
+    )
+
+    @Test
+    fun `a goal with a board to rank on - the place line leads and the goal time status steps aside`() {
+        assertEquals(true, LiveCoach(ctx(boards = listOf(board)), RunMode.intervals, fiveK).goalProgress(2_000.0, 558_000)?.placeLeads)
+        assertEquals(true, LiveCoach(ctx(boards = listOf(board), choice = null), RunMode.intervals, fiveK).goalProgress(2_000.0, 558_000)?.placeLeads, "not asked at Start")
+        // Nothing to rank on, Steady (no comparisons), or tips muted: no place line, so the goal time still speaks.
+        assertEquals(false, LiveCoach(ctx(), RunMode.intervals, fiveK).goalProgress(2_000.0, 558_000)?.placeLeads, "no board")
+        assertEquals(false, LiveCoach(ctx(boards = listOf(board), choice = "steady"), RunMode.intervals, fiveK).goalProgress(2_000.0, 558_000)?.placeLeads, "steady")
+        assertEquals(false, LiveCoach(ctx(boards = listOf(board), muted = true), RunMode.intervals, fiveK).goalProgress(2_000.0, 558_000)?.placeLeads, "muted")
+        assertEquals(false, LiveCoach(ctx(boards = listOf(board.copy(entries = emptyList()))), RunMode.intervals, fiveK).goalProgress(2_000.0, 558_000)?.placeLeads, "an empty board")
+    }
+
     private val fiveK = SessionSpec.goalDistance(5_000, "5K")
+
+    @Test
+    fun `a board whose runs stop short of this km - no place to read so the goal time stays on`() {
+        // A goal board keeps short ghosts: this past run has splits for km 1 and 2 only.
+        val short = board.copy(entries = listOf(board.entries.single().copy(fromStartSplitsMs = listOf(300_000, 600_000))))
+        val c = LiveCoach(ctx(boards = listOf(short)), RunMode.intervals, fiveK)
+        assertEquals(true, c.goalProgress(1_500.0, 440_000)?.placeLeads, "km 1 has a place")
+        assertEquals(true, c.goalProgress(2_500.0, 740_000)?.placeLeads, "km 2 has a place")
+        assertEquals(false, c.goalProgress(3_200.0, 950_000)?.placeLeads, "km 3 has none: the runner would hear nothing")
+    }
 
     @Test
     fun `a distance goal with a target for its own distance has a goal target and a goal progress`() {

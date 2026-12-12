@@ -25,7 +25,11 @@ cue.projection.cooper	9	11 minutes. Heading for about 10.00km. VO2 about 212.
 cue.planned.halfway	1	Halfway.
 cue.planned.to-go	4	5 minutes to go.
 km.split	7	3 k, 15 minutes 20, pace 5:07.
-km.goal	15	41 k. 12th. 17 seconds off 11th, 5:59 takes it. 21 seconds clear of 13th.
+km.goal	15	41 k. 10th. 17 seconds off 9th, 5:59 takes it. 21 seconds clear of 11th.
+km.event	11	4 k. 1st. 59 seconds clear of 2nd, 9:59 holds it.
+cue.projection.goal-place-leads	9	6 k done, three quarters, 2 k to go
+cue.projection.goal-quarter-place-leads	7	Three quarters done, 2.5 k to go
+cue.distance-to-go.goal-place-leads	4	100 metres to go
 km.split.whole-minutes	6	2 k, 10 minutes, pace 5:00.
 km.split.over-an-hour	7	12 k, 1 hour 4, pace 5:20.
 km.split.longest	7	10 k, 1 hour 59, pace 9:59.
@@ -64,6 +68,9 @@ goal.distance	3	10K done, 49:12.
 goal.distance.new-best	5	10K done, 49:12, new best.
 goal.distance.marathon	3	Marathon done, 4:59:59.
 goal.time	5	30 minutes done, 7.21 km.
+goal.distance.place	12	Half marathon done, 1:48:59, 10th on your board, 59 seconds off 9th.
+goal.distance.place-level	11	Half marathon done, 1:40:00, 2nd on your board, level with 1st.
+goal.time.place	9	30 minutes done, 6.20 km, 2nd on your board.
 goal.distance.miles	4	7.5 miles done, 59:59.
 event.end.new-best	7	5K time trial done, 23:40, new best.
 event.end.seconds-off	10	5K time trial done, 24:59, 59 seconds off your best.

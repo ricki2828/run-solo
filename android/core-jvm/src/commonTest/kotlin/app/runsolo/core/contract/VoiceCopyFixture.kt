@@ -99,13 +99,31 @@ object VoiceCopyFixture {
                 goalBase,
                 LiveWords.compare(
                     CompareResult(
-                        "be:42195", "Marathon", CompareKind.distance, 41, rank = 12, of = 21, deltaMs = 137_000,
+                        "be:42195", "Marathon", CompareKind.distance, 41, rank = 10, of = 21, deltaMs = 137_000,
                         place = PlaceFacts(upGapMs = 17_000, upPaceMs = 359_000, downGapMs = 21_000, downPaceMs = 399_000, avgPaceMs = 369_000),
                     ),
                     room = CueComposer.MAX_WORDS - CueComposer.words(goalBase),
                 ),
             ).text!!,
         )
+        // The timed 5 km's km (12-Dec): its board place leads, as on a goal.
+        add(
+            "km.event",
+            CueComposer.compose(
+                LiveWords.goalKm(4),
+                LiveWords.compare(
+                    CompareResult(
+                        "parkrun:c", "5K time trial", CompareKind.distance, 4, rank = 1, of = 21, deltaMs = -59_000,
+                        place = PlaceFacts(downGapMs = 59_000, downPaceMs = 599_000, avgPaceMs = 299_000),
+                    ),
+                    room = CueComposer.MAX_WORDS - CueComposer.words(LiveWords.goalKm(4)),
+                ),
+            ).text,
+        )
+        // With the place line leading, a goal's progress and to-go lines have no projected finish (12-Dec).
+        add("cue.projection.goal-place-leads", CueWords.text(CueKind.projection, 2_630_000.0, SessionSpec.goalDistance(8_000, "8K"), Phase.work, 1, 0, 6, placeLeads = true))
+        add("cue.projection.goal-quarter-place-leads", CueWords.text(CueKind.projection, 3_000_000.0, SessionSpec.goalDistance(10_000, "10K"), Phase.work, 1, 0, app.runsolo.core.record.CueScheduler.QUARTER_INDEX, placeLeads = true))
+        add("cue.distance-to-go.goal-place-leads", CueWords.text(CueKind.distanceToGo, 17_999_000.0, SessionSpec.goalDistance(42_195, "Marathon"), Phase.work, 1, 0, placeLeads = true))
         add("km.split.whole-minutes", LiveWords.kmSplit(2, 600_000, 300_000))
         add("km.split.over-an-hour", LiveWords.kmSplit(12, 3_845_000, 320_000))
         add("km.split.longest", LiveWords.kmSplit(10, 7_199_000, 599_000))
@@ -173,6 +191,23 @@ object VoiceCopyFixture {
         add("goal.distance.new-best", goal(tenK, RecorderCore.StepEnd(0, 2_952_000, 10_000.0), LiveContext(listOf(board), builtAtMs = 0, engineVersion = 3)))
         add("goal.distance.marathon", goal(SessionSpec.goalDistance(42_195, "Marathon"), RecorderCore.StepEnd(0, 17_999_000, 42_195.0), null))
         add("goal.time", goal(SessionSpec.goalTime(1_800, "30 min").copy(spokenName = "30 minutes"), RecorderCore.StepEnd(0, 1_800_000, 7_210.0), null))
+        // 12-Dec: a finish that is not a new best names its place, up to 10th; the longest numbers.
+        val ten = LiveBoard(
+            "be:21097", "Half", LiveBoardKind.distance, 21_097.5,
+            (0 until 12).map { i -> LiveEntry("h$i", 0, fromStartSplitsMs = List(21) { (it + 1) * 300_000L }, finalMetric = 6_000_000.0 + i * 60_000) },
+        )
+        val halfSpoken = SessionSpec.goalDistance(21_098, "Half").copy(spokenName = "Half marathon")
+        val halfBoard = LiveContext(listOf(ten), builtAtMs = 0, engineVersion = 3)
+        add("goal.distance.place", goal(halfSpoken, RecorderCore.StepEnd(0, 6_539_000, 21_098.0), halfBoard))
+        val pair = LiveContext(listOf(ten.copy(entries = ten.entries.take(2))), builtAtMs = 0, engineVersion = 3)
+        add("goal.distance.place-level", goal(halfSpoken, RecorderCore.StepEnd(0, 6_000_400, 21_098.0), pair))
+        add(
+            "goal.time.place",
+            goal(
+                SessionSpec.goalTime(1_800, "30 min").copy(spokenName = "30 minutes"), RecorderCore.StepEnd(0, 1_800_000, 6_200.0),
+                LiveContext(listOf(LiveBoard("be:t1800", "30 min", LiveBoardKind.distanceInTime, entries = listOf(6_300.0, 6_100.0).mapIndexed { i, m -> LiveEntry("t$i", 0, cooperMinuteM = emptyList(), finalMetric = m) })), builtAtMs = 0, engineVersion = 3),
+            ),
+        )
         add("goal.distance.miles", goal(SessionSpec.goalDistance(12_070, "7.5 mi").copy(spokenName = "7.5 miles"), RecorderCore.StepEnd(0, 3_599_000, 12_070.0), null))
 
         // The timed 5 km's end line (#83): against its course board, no cool-down.

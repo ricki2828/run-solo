@@ -49,7 +49,7 @@ object LiveWords {
     private fun seconds(ms: Long): Long = abs(ms / 1_000.0).roundToLong()
 
     /** "2nd", "11th", "21st": said as "second", "eleventh", one word each (TTS). */
-    private fun ordinal(n: Int): String {
+    fun ordinal(n: Int): String {
         val suffix = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
         return "$n$suffix"
     }

@@ -1626,7 +1626,7 @@ class RecordingSession(
 
     // Voice coaching names the next step in the ten-seconds cue; a replay's transcript stays pinned.
     private fun cueText(o: RecorderCore.Output.Cue): String? =
-        CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index, coach = voiceCoach != null && replay == null, easeProjection = coach.easeMode, treadmill = indoor)
+        CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index, coach = voiceCoach != null && replay == null, easeProjection = coach.easeMode, treadmill = indoor, placeLeads = coach.placeLeadsAt(ticker.distanceM))
 
     private fun emitState() {
         refreshSnapshot()

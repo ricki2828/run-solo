@@ -24,6 +24,16 @@ class GoalProgressCueTest {
     }
 
     @Test
+    fun `with the place line leading the goal lines leave out the projected finish`() {
+        fun lead(spec: SessionSpec, k: Int, ms: Double) = CueWords.text(CueKind.projection, ms, spec, Phase.work, 1, 0, k, placeLeads = true)
+        assertEquals("Three quarters done, 2.5 k to go", lead(ten, CueScheduler.QUARTER_INDEX, 3_000_000.0))
+        assertEquals("6 k done, three quarters, 2 k to go", lead(eight, 6, 2_630_000.0))
+        assertEquals("100 metres to go", CueWords.text(CueKind.distanceToGo, 2_630_000.0, eight, Phase.work, 1, 0, placeLeads = true))
+        // Without a place line nothing changes.
+        assertEquals("100 metres to go, on pace for 43:50", CueWords.text(CueKind.distanceToGo, 2_630_000.0, eight, Phase.work, 1, 0))
+    }
+
+    @Test
     fun `75 percent of an 8 k goal lands on km 6 and the km line carries it`() {
         assertEquals("6 k done, three quarters, 2 k to go, finishing around 43:50", km(eight, 6, 2_630_000.0))
     }
