@@ -125,6 +125,22 @@ void main() {
     });
   });
 
+  test('the week columns read each day by name, then the usual', () {
+    String km(double m) => '${(m / 1000).toStringAsFixed(1)} km';
+    // Thursday 24 Sep 2026: the week runs Friday to Thursday.
+    expect(
+      weekColumnsLabel(
+        [6.2, 0, 11.8, 0, 5.4, 0, 0],
+        DateTime(2026, 9, 24),
+        3.7,
+        km,
+      ),
+      'Daily distance, last 7 days: Friday 6.2 km, Saturday rest, '
+      'Sunday 11.8 km, Monday rest, Tuesday 5.4 km, Wednesday rest, '
+      'Thursday rest. Daily usual 3.7 km.',
+    );
+  });
+
   test('no estimate now: no duel', () {
     expect(raceDuel(const [], [row('5K', '23:41')]), isNull);
   });

@@ -59,6 +59,17 @@ void main() {
     // Against the runner's own usual: the chip and the usual itself.
     expect(find.text('+11% vs usual'), findsOneWidget);
     expect(find.textContaining('Your usual week: '), findsOneWidget);
+    // Read aloud with its values, not the key and seven day letters.
+    final handle = tester.ensureSemantics();
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel(
+        RegExp('Daily distance, last 7 days: Friday 7.5 km'),
+      ),
+      findsWidgets,
+    );
+    expect(find.bySemanticsLabel(RegExp(r'DAILY USUAL, F, S')), findsNothing);
+    handle.dispose();
     await swipeTo(tester, 'THIS WEEK');
     expect(find.text('38 min'), findsOneWidget);
     expect(find.text('In heart-rate zone 2.'), findsOneWidget);

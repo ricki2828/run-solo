@@ -701,6 +701,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
         labels: compact ? null : letters,
         height: compact ? 40 : 52,
+        // The values, not the key and seven letters.
+        semanticLabel: weekColumnsLabel(
+          days,
+          _now,
+          usual / 7,
+          (m) => Fmt.distance1(m, units),
+        ),
         play: play,
         look: look,
       ),

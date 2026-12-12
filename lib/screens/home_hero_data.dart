@@ -90,3 +90,27 @@ RaceDuel? raceDuel(
     thenSeconds: before,
   );
 }
+
+const _weekdays = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', //
+  'Sunday',
+];
+
+/// The week page's columns read aloud: each day by name with its distance
+/// ([distance] words metres in the runner's units), "rest" for none, then
+/// the daily usual. [km] runs oldest to today, as `lastSevenDays` gives it.
+String weekColumnsLabel(
+  List<double> km,
+  DateTime today,
+  double usualKmPerDay,
+  String Function(double metres) distance,
+) {
+  final n = km.length;
+  final days = [
+    for (final (i, v) in km.indexed)
+      '${_weekdays[today.subtract(Duration(days: n - 1 - i)).weekday - 1]} '
+          '${v > 0 ? distance(v * 1000) : 'rest'}',
+  ];
+  return 'Daily distance, last 7 days: ${days.join(', ')}. '
+      'Daily usual ${distance(usualKmPerDay * 1000)}.';
+}
