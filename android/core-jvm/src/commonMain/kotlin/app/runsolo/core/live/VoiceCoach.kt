@@ -78,7 +78,13 @@ class VoiceCoach(private val config: Config) {
      * turns the status line into a description of the margin to the goal clock (no "Ease off" order) and nothing
      * else changes. Null on Free, Trail, intervals, Cooper and event runs, and once the goal is reached.
      */
-    data class GoalProgress(val target: app.runsolo.core.model.LiveTarget, val distanceM: Double, val elapsedMs: Long)
+    data class GoalProgress(
+        val target: app.runsolo.core.model.LiveTarget,
+        val distanceM: Double,
+        val elapsedMs: Long,
+        /** The km place line speaks on this run ([LiveCoach.placeLeads]): the goal-time status steps aside. */
+        val placeLeads: Boolean = false,
+    )
 
     enum class Kind { drift, zoneChange, status }
 

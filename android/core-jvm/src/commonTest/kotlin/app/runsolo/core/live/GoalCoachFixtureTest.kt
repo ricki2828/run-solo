@@ -52,6 +52,18 @@ class GoalCoachFixtureTest {
         assertFalse(reached(goal, ctx, 1_800_000, 6_299.0).newBest)
     }
 
+    @Test
+    fun `a goal that is not a new best ends on its place on the board`() {
+        val half = SessionSpec.goalDistance(21_098, "Half").copy(spokenName = "Half marathon")
+        // Board 1:40:00, 1:43:20, 1:45:00.
+        assertEquals("Half marathon done, 1:40:01, 2nd on your board, 1 second off 1st.", reached(half, ctx("half"), 6_001_000, 21_098.0).text)
+        assertEquals("Half marathon done, 1:44:00, 3rd on your board, 40 seconds off 2nd.", reached(half, ctx("half"), 6_240_000, 21_098.0).text)
+        assertEquals("Half marathon done, 1:39:59, new best.", reached(half, ctx("half"), 5_999_000, 21_098.0).text)
+        // A time goal: the place, in metres there is no seconds gap to say.
+        val thirty = SessionSpec.goalTime(1_800, "30 min").copy(spokenName = "30 minutes")
+        assertEquals("30 minutes done, 6.20 km, 2nd on your board.", reached(thirty, ctx("thirtyMin"), 1_800_000, 6_200.0).text)
+    }
+
     /** #83 review: the event ranks on its course board (the engine's `parkrun:<courseId>`), in ms, before any 5K board. */
     @Test
     fun `the timed 5 km ends against its course board - new best seconds off level`() {
@@ -59,7 +71,12 @@ class GoalCoachFixtureTest {
         val ctx = ctx("event")
         assertTrue(ctx.boards.single().key.startsWith("${SessionSpec.EVENT_ID}:"))
         assertEquals("5K time trial done, 23:50, new best.", reached(event, ctx, 1_430_000, 5_000.0).text)
-        assertEquals("5K time trial done, 24:12, 12 seconds off your best.", reached(event, ctx, 1_452_000, 5_000.0).text)
+        // Two past runs (24:00, 25:00): the place on the board leads, then the gap to the place above.
+        assertEquals("5K time trial done, 24:12, 2nd on your board, 12 seconds off 1st.", reached(event, ctx, 1_452_000, 5_000.0).text)
+        assertEquals("5K time trial done, 25:10, 3rd on your board, 10 seconds off 2nd.", reached(event, ctx, 1_510_000, 5_000.0).text)
+        // One past run: no place numbers, the gap to the best as before.
+        val one = ctx.copy(boards = listOf(ctx.boards.single().let { b -> b.copy(entries = b.entries.take(1)) }))
+        assertEquals("5K time trial done, 24:12, 12 seconds off your best.", reached(event, one, 1_452_000, 5_000.0).text)
         assertEquals("5K time trial done, 24:00, level with your best.", reached(event, ctx, 1_440_000, 5_000.0).text)
         // A 5K board next to it never wins: the course's is the event's board.
         val with5k = ctx.copy(boards = listOf(ctx.boards.single().copy(key = "be:5000", entries = ctx.boards.single().entries.map { it.copy(finalMetric = 1_000_000.0) })) + ctx.boards)
