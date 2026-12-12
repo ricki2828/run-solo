@@ -83,12 +83,14 @@ class PackLaneStrip extends StatelessWidget {
     this.t,
     this.look,
     this.semanticLabel,
-  }) : marks = null;
+  }) : marks = null,
+       showLabels = true;
 
   const PackLaneStrip.lanes({
     super.key,
     required List<LaneMark> this.marks,
     this.caption,
+    this.showLabels = true,
     this.height = 44,
     this.beat = VisualBeat.calm,
     this.play = true,
@@ -108,6 +110,10 @@ class PackLaneStrip extends StatelessWidget {
   final String youLabel;
   final List<LaneMark>? marks;
   final String? caption;
+
+  /// Lanes only: false draws the dots alone, no labels and no key (a short
+  /// phone, where the sentence beside it names the lanes that matter).
+  final bool showLabels;
   final double height;
   final VisualBeat beat;
   final bool play;
@@ -195,7 +201,9 @@ class PackLaneStrip extends StatelessWidget {
       p.dispose();
     }
     final xs = [for (final m in lanes) _LanePainter.xOf(m.value, width)];
-    final sides = lanes.isEmpty ? null : laneLabelSides(xs, widths, width);
+    final sides = lanes.isEmpty || !showLabels
+        ? null
+        : laneLabelSides(xs, widths, width);
     final rail = 2 * dot + 8;
     final tall = sides == null
         ? rail
@@ -225,7 +233,7 @@ class PackLaneStrip extends StatelessWidget {
             ),
           ),
         ),
-        if (sides == null && lanes.isNotEmpty) ...[
+        if (sides == null && lanes.isNotEmpty && showLabels) ...[
           const SizedBox(height: 4),
           Wrap(
             spacing: 12,

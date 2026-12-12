@@ -55,7 +55,9 @@ class DuelBar extends StatelessWidget {
 
   /// Times: the shorter bar is the better one.
   final bool lowerIsBetter;
-  final String baselineLabel;
+
+  /// Under Now alone; null for none.
+  final String? baselineLabel;
   final VisualBeat beat;
   final bool play;
   final double? t;
@@ -150,9 +152,9 @@ class DuelBar extends StatelessWidget {
                   ),
                 ],
               ),
-              if (prev == null) ...[
+              if (prev == null && baselineLabel != null) ...[
                 const SizedBox(height: 2),
-                Text(baselineLabel, style: l.label),
+                Text(baselineLabel!, style: l.label),
               ],
             ],
           );
