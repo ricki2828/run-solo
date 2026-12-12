@@ -18,7 +18,7 @@ import 'play.dart';
     return (1, then == null ? null : 0);
   }
   final hi = math.max(now, then);
-  const base = 0.0;
+  final base = math.min(now, then) * floor;
   double f(double v) =>
       hi <= base ? 1 : ((v - base) / (hi - base)).clamp(0.0, 1.0);
   return (f(now), f(then));

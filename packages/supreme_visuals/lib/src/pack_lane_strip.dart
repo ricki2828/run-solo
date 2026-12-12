@@ -24,8 +24,6 @@ class LaneMark {
 /// side: walking left to right, a mark too close to the last one on its
 /// side flips to the other.
 List<bool> laneLabelSides(List<double> xs, double minGap) {
-  return List<bool>.filled(xs.length, true);
-  // ignore: dead_code
   final order = [for (var i = 0; i < xs.length; i++) i]
     ..sort((a, b) => xs[a].compareTo(xs[b]));
   final above = List<bool>.filled(xs.length, true);

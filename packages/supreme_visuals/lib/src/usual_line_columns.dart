@@ -15,8 +15,12 @@ List<double> columnHeights(
   double? usual,
   double minBar = 3,
 }) {
-  final top = values.fold(0.0, math.max);
-  return [for (final v in values) v / top * height];
+  final top = [...values, ?usual].fold(0.0, math.max);
+  if (top <= 0 || height <= 0) return List.filled(values.length, 0);
+  return [
+    for (final v in values)
+      v <= 0 ? 0 : math.max(minBar, math.min(height, v / top * height)),
+  ];
 }
 
 /// The usual line's height from the bottom, on the same scale; null with no

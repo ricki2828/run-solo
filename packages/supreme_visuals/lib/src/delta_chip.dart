@@ -20,7 +20,7 @@ DeltaTone deltaTone(
 
 /// A signed figure: "+12", "−0:38" (a true minus), "0" with no sign.
 String signed(String magnitude, double delta) =>
-    delta > 0 ? '+$magnitude' : (delta < 0 ? '-$magnitude' : magnitude);
+    delta > 0 ? '+$magnitude' : (delta < 0 ? '−$magnitude' : magnitude);
 
 /// 7a. Delta chip: a signed change against the runner's own usual
 /// ("+12% vs usual"), tinted by [tone]. A new figure cross-fades in (200
