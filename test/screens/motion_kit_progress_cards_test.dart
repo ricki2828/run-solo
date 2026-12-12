@@ -7,8 +7,8 @@ import 'package:supreme_visuals/supreme_visuals.dart';
 import '../helpers.dart';
 import 'home_hero_support.dart';
 
-/// The motion kit ON (the test config turns it off) on a narrow phone at text
-/// 1.3: the paces roll when first seen, nothing overflows, and the screen goes
+/// Progress's Training Paces with the motion kit ON (the test config turns it
+/// off) on a narrow phone at text 1.3: the paces roll when first seen, nothing overflows, and the screen goes
 /// quiet afterwards.
 void main() {
   final paces = find.byKey(const ValueKey('home-paces'));
@@ -61,6 +61,38 @@ void main() {
       find.descendant(of: paces, matching: find.textContaining('/km')),
       findsWidgets,
     );
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('scrolled well past and back: it does not roll again', (
+    tester,
+  ) async {
+    await pump(tester, heroServices(), 480);
+    await scrollProgressTo(tester, paces);
+    await tester.pumpAndSettle();
+    expect(wheel, findsNothing);
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('score-analysis')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final here = scrollable.position.pixels;
+    // Far enough that a list would drop the card, then back.
+    scrollable.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    scrollable.position.jumpTo(here);
+    await pumpTimes(tester, 3);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(wheel, findsNothing);
+    expect(
+      find.descendant(of: paces, matching: find.textContaining('/km')),
+      findsWidgets,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }
