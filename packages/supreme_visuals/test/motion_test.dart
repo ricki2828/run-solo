@@ -234,6 +234,40 @@ void main() {
       expect(log.where((s) => s).isNotEmpty, isTrue);
     });
 
+    testWidgets('a taller window brings it into view without a scroll', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final log = <bool>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const SizedBox(width: double.infinity, height: 900),
+                  FirstVisible(
+                    builder: (context, seen) {
+                      log.add(seen);
+                      return const SizedBox(width: 100, height: 80);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(log.last, isFalse);
+      tester.view.physicalSize = const Size(800, 1600);
+      await tester.pump();
+      await tester.pump();
+      expect(log.last, isTrue);
+    });
+
     testWidgets('no scroll view: seen at once', (tester) async {
       final log = <bool>[];
       await tester.pumpWidget(

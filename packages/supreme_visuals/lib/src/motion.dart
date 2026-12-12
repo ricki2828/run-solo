@@ -163,11 +163,6 @@ class _OdometerState extends State<Odometer>
     super.dispose();
   }
 
-  /// For tests that need to say why nothing rolled.
-  String get debugPhase =>
-      'started=$_started locked=$_locked controller=${_c != null} '
-      'play=${widget.play} text=${widget.text}';
-
   TextStyle get _style => widget.style;
 
   // Wheel metrics, measured once per style and text scale (not per frame).
@@ -309,9 +304,23 @@ class FirstVisible extends StatefulWidget {
   State<FirstVisible> createState() => _FirstVisibleState();
 }
 
-class _FirstVisibleState extends State<FirstVisible> {
+class _FirstVisibleState extends State<FirstVisible>
+    with WidgetsBindingObserver {
   ScrollPosition? _position;
   bool _seen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// A resize (rotation, split screen, the test view) can bring it into view
+  /// without a scroll.
+  @override
+  void didChangeMetrics() {
+    if (!_seen) WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
 
   @override
   void didChangeDependencies() {
@@ -327,6 +336,7 @@ class _FirstVisibleState extends State<FirstVisible> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _position?.removeListener(_check);
     super.dispose();
   }
@@ -350,6 +360,7 @@ class _FirstVisibleState extends State<FirstVisible> {
     if (!visible) return;
     _position?.removeListener(_check);
     _position = null;
+    WidgetsBinding.instance.removeObserver(this);
     setState(() => _seen = true);
   }
 
