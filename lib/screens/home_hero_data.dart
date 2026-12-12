@@ -62,7 +62,13 @@ class RaceDuel {
 bool comparableEstimates(
   engine.HomeEstimateRow now,
   engine.HomeEstimateRow then,
-) => true;
+) =>
+    now.basis != null &&
+    now.basis != engine.HomeEstimateBasis.carried &&
+    now.basis == then.basis &&
+    now.sourceRunId != null &&
+    then.sourceRunId != null &&
+    now.sourceRunId != then.sourceRunId;
 
 RaceDuel? raceDuel(
   List<engine.HomeEstimateRow> now,

@@ -46,7 +46,7 @@ void main() {
     expect(await kickers(tester), [
       'NEXT SESSION',
       'LAST 7 DAYS',
-      'STRONGEST LANE · PERCENTILE',
+      'STRONGEST LANE',
       'RACE ESTIMATE',
       'THIS WEEK',
     ]);
@@ -102,13 +102,14 @@ void main() {
       // 25:00 now against 26:00 then: a minute faster, a true minus.
       expect(inHero('\u22121:00'), findsOneWidget);
       expect(inHero('26:00'), findsOneWidget);
+      // The page is one tappable node, so its labels are read together.
       expect(
-        find.bySemanticsLabel('1 minute faster than 6 weeks ago'),
-        findsOneWidget,
+        find.bySemanticsLabel(RegExp('1 minute faster than 6 weeks ago')),
+        findsWidgets,
       );
       expect(
-        find.bySemanticsLabel('5K now 25:00, 6 weeks ago 26:00'),
-        findsOneWidget,
+        find.bySemanticsLabel(RegExp('5K now 25:00, 6 weeks ago 26:00')),
+        findsWidgets,
       );
       expect(inHero('NO ESTIMATE'), findsNothing);
       handle.dispose();
@@ -133,7 +134,7 @@ void main() {
     await pumpHome(tester, insightServices(trend: false, zones: false));
     final shown = await kickers(tester);
     expect(shown.take(2), ['NEXT SESSION', 'LAST 7 DAYS']);
-    expect(shown.skip(2), ['STRONGEST LANE · PERCENTILE', 'RACE ESTIMATE']);
+    expect(shown.skip(2), ['STRONGEST LANE', 'RACE ESTIMATE']);
   });
 
   testWidgets('a short history has no 7-day page', (tester) async {
