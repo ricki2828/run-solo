@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/services.dart';
 import 'package:run_solo/screens/progress_screen.dart';
@@ -37,6 +38,16 @@ void main() {
     await pumpTimes(tester, 3);
     await tester.pump(const Duration(milliseconds: 150));
     final ctx = tester.element(paces);
+    {
+      final sc = Scrollable.maybeOf(ctx)!;
+      final v = sc.context.findRenderObject()! as RenderBox;
+      final m = ctx.findRenderObject()! as RenderBox;
+      debugPrint(
+        'DIAG2 port=${v.localToGlobal(Offset.zero) & v.size} '
+        'card=${m.localToGlobal(Offset.zero) & m.size} '
+        'px=${sc.position.pixels} axis=${sc.position.axis}',
+      );
+    }
     debugPrint(
       'DIAG odometers=${find.descendant(of: paces, matching: find.byType(Odometer)).evaluate().length} '
       'still=${motionStill(ctx)} plays=$kMotionKitPlays '
