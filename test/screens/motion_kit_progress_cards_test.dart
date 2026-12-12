@@ -84,9 +84,12 @@ void main() {
     scrollable.position.jumpTo(0);
     await tester.pumpAndSettle();
     scrollable.position.jumpTo(here);
-    await pumpTimes(tester, 3);
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(wheel, findsNothing);
+    // A card made again would read its figures again, then roll: watch long
+    // enough to see either (a kept card shows at once and never rolls).
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(wheel, findsNothing, reason: 'rolled again at frame $i');
+    }
     expect(
       find.descendant(of: paces, matching: find.textContaining('/km')),
       findsWidgets,
