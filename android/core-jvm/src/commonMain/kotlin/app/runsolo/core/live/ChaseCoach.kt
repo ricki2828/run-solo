@@ -288,6 +288,12 @@ object ChaseFit {
 
     fun fit(base: String?, chase: ChaseCue): Fitted {
         fun fits(b: String?, c: String) = CueComposer.words(b) + CueComposer.words(c) <= CueComposer.MAX_WORDS
+        // A progress line with no finish time (the place line leads, 12-Dec, but did not speak at this km) ends "2 k to
+        // go": beside a last-2-km line it keeps only "<n> k done", so "2 k to go" is said once.
+        if (base != null && chase.kind == ChaseKind.last2k && !base.contains(FINISHING) && base.contains(" k done") && base.endsWith(" to go")) {
+            val done = base.substringBefore(", ")
+            return Fitted(done, if (fits(done, chase.text)) chase.text else chase.shortText ?: chase.text)
+        }
         if (fits(base, chase.text)) return Fitted(base, chase.text)
         if (base != null && base.contains(FINISHING)) {
             val noFinish = base.substringBefore(FINISHING)

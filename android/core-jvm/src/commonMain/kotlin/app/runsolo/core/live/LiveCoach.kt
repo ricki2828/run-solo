@@ -508,21 +508,22 @@ class LiveCoach(
      * once the goal is reached (the cool-down says km splits only).
      */
     fun goalProgress(distanceM: Double, activeMs: Long): VoiceCoach.GoalProgress? =
-        goalTarget?.takeIf { !goalReached }?.let { VoiceCoach.GoalProgress(it, distanceM, activeMs, placeLeads) }
+        goalTarget?.takeIf { !goalReached }?.let { VoiceCoach.GoalProgress(it, distanceM, activeMs, placeLeadsAt(distanceM)) }
 
     /**
      * The km place line speaks on this run (voice coaching, 12-Dec: "where I sit on my board" leads, not the estimated
      * time): a distance goal or the event with a board that has a past run, the place allowed (no Start choice, or
      * "chase"), tips not muted, not Minimal, not easing off. Then the goal-time status steps aside ([VoiceCoach]) and
      * the goal lines leave out the projected finish ([app.runsolo.core.record.CueWords]). With nothing to rank on the
-     * time lines stay: they are all there is to say.
+     * time lines stay: they are all there is to say. [distanceM] = where the run is: the place is read at the last
+     * whole km, so a board whose runs have no split there (a goal board keeps short ghosts) leaves the time lines on.
      */
-    val placeLeads: Boolean
-        get() {
-            val s = spec ?: return false
-            if (!(s.isGoal || s.isEvent) || muted || minimalVoice || easeMode || !placeAllowed) return false
-            return placeBoard(s)?.entries?.isNotEmpty() == true
-        }
+    fun placeLeadsAt(distanceM: Double): Boolean {
+        val s = spec ?: return false
+        if (!(s.isGoal || s.isEvent) || muted || minimalVoice || easeMode || !placeAllowed) return false
+        val km = maxOf(1, floor(distanceM / 1_000).toInt())
+        return placeBoard(s)?.entries?.any { (it.fromStartSplitsMs?.size ?: 0) >= km } == true
+    }
 
     /** The board a goal or the event races at each km: the goal's own (by key), the event's course board, else its 5K. */
     private fun placeBoard(s: SessionSpec): LiveBoard? {

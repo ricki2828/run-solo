@@ -51,7 +51,7 @@ object CueWords {
         easeProjection: Boolean = false,
         /** The session runs on a treadmill: a distance step cannot be measured, so the start cue says to tap. */
         treadmill: Boolean = false,
-        /** The run's km place line speaks ([app.runsolo.core.live.LiveCoach.placeLeads]): goal lines leave out the projected finish. */
+        /** The run's km place line speaks ([app.runsolo.core.live.LiveCoach.placeLeadsAt]): goal lines leave out the projected finish. */
         placeLeads: Boolean = false,
     ): String? {
         val step = stepIndex?.let { spec?.steps?.getOrNull(it) }

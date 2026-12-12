@@ -82,7 +82,7 @@ class VoiceCoach(private val config: Config) {
         val target: app.runsolo.core.model.LiveTarget,
         val distanceM: Double,
         val elapsedMs: Long,
-        /** The km place line speaks on this run ([LiveCoach.placeLeads]): the goal-time status steps aside. */
+        /** The km place line speaks on this run ([LiveCoach.placeLeadsAt]): the goal-time status steps aside. */
         val placeLeads: Boolean = false,
     )
 
