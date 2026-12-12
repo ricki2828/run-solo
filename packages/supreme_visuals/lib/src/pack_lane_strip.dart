@@ -234,7 +234,10 @@ class _PackPainter extends CustomPainter {
         final cx = i * (w + _gap) + w / 2;
         final pad = 4.0;
         final bw = tag.width + pad * 2;
-        final left = (cx - bw / 2).clamp(0.0, math.max(0.0, size.width - bw));
+        final left = math.min(
+          math.max(0.0, cx - bw / 2),
+          math.max(0.0, size.width - bw),
+        );
         final y = size.height - h - tag.height - 6;
         canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -288,7 +291,7 @@ class _LanePainter extends CustomPainter {
     if (marks.isEmpty) return;
     final w = size.width - 2 * _dot;
     final xs = [
-      for (final m in marks) _dot + (m.value.clamp(0, 100) / 100) * w,
+      for (final m in marks) _dot + (m.value.clamp(0.0, 100.0) / 100) * w,
     ];
     final labels = [
       for (final m in marks) paintText(m.label, look.label, scaler),
@@ -304,8 +307,8 @@ class _LanePainter extends CustomPainter {
       canvas.drawCircle(Offset(x, y), _dot + 2, Paint()..color = look.surface);
       canvas.drawCircle(Offset(x, y), _dot, Paint()..color = marks[i].color);
       final tp = labels[i];
-      final lx = (x - tp.width / 2).clamp(
-        0.0,
+      final lx = math.min(
+        math.max(0.0, x - tp.width / 2),
         math.max(0.0, size.width - tp.width),
       );
       final ly = above[i] ? y - _dot - 3 - tp.height : y + _dot + 3;

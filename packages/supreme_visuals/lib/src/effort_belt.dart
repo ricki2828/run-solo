@@ -166,8 +166,8 @@ class _BeltPainter extends CustomPainter {
       );
       if (markerLabel case final text?) {
         final tp = paintText(text, look.label, scaler);
-        final lx = (x - tp.width / 2).clamp(
-          0.0,
+        final lx = math.min(
+          math.max(0.0, x - tp.width / 2),
           math.max(0.0, size.width - tp.width),
         );
         tp.paint(canvas, Offset(lx, 0));
