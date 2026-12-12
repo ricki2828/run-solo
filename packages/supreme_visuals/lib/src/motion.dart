@@ -62,12 +62,18 @@ List<double?> odometerPositions(String text, double t) {
       if (!_isDigit(text.codeUnitAt(i)))
         null
       else
-        (text.codeUnitAt(i) - 0x30) *
-            entranceCurve.transform(
-              seg(t, 0.25 * digits.indexOf(i) / digits.length, 1),
-            ),
+        _wheelAt(
+          text.codeUnitAt(i) - 0x30,
+          digits.indexOf(i),
+          digits.length,
+          t,
+        ),
   ];
 }
+
+/// Digit [d], the [k]th of [n] digits, at progress [t].
+double _wheelAt(int d, int k, int n, double t) =>
+    d * entranceCurve.transform(seg(t, 0.25 * k / n, 1));
 
 bool _isDigit(int unit) => unit >= 0x30 && unit <= 0x39;
 
@@ -159,6 +165,27 @@ class _OdometerState extends State<Odometer>
 
   TextStyle get _style => widget.style;
 
+  // Wheel metrics, measured once per style and text scale (not per frame).
+  TextStyle? _mStyle;
+  TextScaler? _mScaler;
+  double _wheelW = 0, _wheelH = 0;
+
+  void _measure(TextStyle style, TextScaler scaler) {
+    if (style == _mStyle && scaler == _mScaler) return;
+    _mStyle = style;
+    _mScaler = scaler;
+    var w = 0.0;
+    for (var d = 0; d < 10; d++) {
+      final probe = paintText('$d', style, scaler);
+      if (probe.width > w) w = probe.width;
+      _wheelH = probe.height;
+      probe.dispose();
+    }
+    // As wide as the widest digit, so no digit is clipped as it passes;
+    // with tabular figures all ten are the same width.
+    _wheelW = w;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _c;
@@ -167,33 +194,10 @@ class _OdometerState extends State<Odometer>
       // never a blank, never a zero.
       return Text(widget.text, style: _style, softWrap: false);
     }
-    return Semantics(
-      label: widget.semanticLabel ?? widget.text,
-      excludeSemantics: true,
-      child: AnimatedBuilder(
-        animation: c,
-        builder: (context, _) => _wheels(context, c.value),
-      ),
-    );
-  }
-
-  Widget _wheels(BuildContext context, double t) {
     final style = _style;
-    final scaler = MediaQuery.textScalerOf(context);
-    // A wheel is as wide as the digit it lands on, so the figure ends at the
-    // width it has as plain text (no jump when the wheels lock).
-    double widthOf(String d) {
-      final probe = paintText(d, style, scaler);
-      final w = probe.width;
-      probe.dispose();
-      return w;
-    }
-
-    final probe = paintText('0', style, scaler);
-    final h = probe.height;
-    probe.dispose();
+    _measure(style, MediaQuery.textScalerOf(context));
     final text = widget.text;
-    final pos = odometerPositions(text, t);
+    final n = text.codeUnits.where(_isDigit).length;
     final parts = <Widget>[];
     var run = StringBuffer();
     void flush() {
@@ -202,45 +206,152 @@ class _OdometerState extends State<Odometer>
       run = StringBuffer();
     }
 
+    var k = 0;
     for (var i = 0; i < text.length; i++) {
-      final p = pos[i];
-      if (p == null) {
+      final unit = text.codeUnitAt(i);
+      if (!_isDigit(unit)) {
         run.write(text[i]);
         continue;
       }
       flush();
       parts.add(
-        SizedBox(
+        _Wheel(
           key: ValueKey('odometer-wheel-$i'),
-          width: widthOf(text[i]),
-          height: h,
-          child: ClipRect(
-            child: OverflowBox(
-              alignment: Alignment.topCenter,
-              minHeight: 0,
-              maxHeight: h * 10,
-              child: Transform.translate(
-                offset: Offset(0, -p * h),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var d = 0; d < 10; d++)
-                      SizedBox(
-                        height: h,
-                        child: Center(
-                          child: Text('$d', style: style, softWrap: false),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          animation: c,
+          digit: unit - 0x30,
+          index: k++,
+          of: n,
+          width: _wheelW,
+          height: _wheelH,
+          style: style,
         ),
       );
     }
     flush();
-    return Row(mainAxisSize: MainAxisSize.min, children: parts);
+    return Semantics(
+      label: widget.semanticLabel ?? text,
+      excludeSemantics: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: parts),
+    );
+  }
+}
+
+/// One wheel: its strip of ten digits is built once; each frame only moves it.
+class _Wheel extends StatelessWidget {
+  const _Wheel({
+    super.key,
+    required this.animation,
+    required this.digit,
+    required this.index,
+    required this.of,
+    required this.width,
+    required this.height,
+    required this.style,
+  });
+
+  final Animation<double> animation;
+  final int digit, index, of;
+  final double width, height;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        minHeight: 0,
+        maxHeight: height * 10,
+        child: AnimatedBuilder(
+          animation: animation,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var d = 0; d < 10; d++)
+                SizedBox(
+                  height: height,
+                  child: Center(
+                    child: Text('$d', style: style, softWrap: false),
+                  ),
+                ),
+            ],
+          ),
+          builder: (context, strip) => Transform.translate(
+            offset: Offset(
+              0,
+              -_wheelAt(digit, index, of, animation.value) * height,
+            ),
+            child: strip,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Builds with `seen` false until the widget has been in view once, then
+/// true for good: for a move that should play when the runner gets to it, not
+/// at launch (a card below the fold in a scroll view; a ticker mode does not
+/// know about scrolling). With no scroll view round it, it is seen at once.
+/// Checked after layout and on every scroll; once seen it listens to nothing.
+class FirstVisible extends StatefulWidget {
+  const FirstVisible({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, bool seen) builder;
+
+  @override
+  State<FirstVisible> createState() => _FirstVisibleState();
+}
+
+class _FirstVisibleState extends State<FirstVisible> {
+  ScrollPosition? _position;
+  bool _seen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_seen) return;
+    final next = Scrollable.maybeOf(context)?.position;
+    if (next != _position) {
+      _position?.removeListener(_check);
+      _position = next;
+      next?.addListener(_check);
+    }
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    if (_seen || !mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final scroll = Scrollable.maybeOf(context);
+    final view = scroll?.context.findRenderObject();
+    var visible = scroll == null;
+    if (!visible && view is RenderBox && view.hasSize) {
+      final mine = box.localToGlobal(Offset.zero) & box.size;
+      final port = view.localToGlobal(Offset.zero) & view.size;
+      final shown = mine.intersect(port);
+      // Some of it, not a sliver: a quarter of its height, at most 40 px.
+      visible =
+          shown.width > 0 &&
+          shown.height >= (mine.height * 0.25).clamp(1.0, 40.0);
+    }
+    if (!visible) return;
+    _position?.removeListener(_check);
+    _position = null;
+    setState(() => _seen = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_seen) WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+    return widget.builder(context, _seen);
   }
 }
 

@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/app/services.dart';
+import 'package:run_solo/screens/progress_screen.dart';
+import 'package:supreme_visuals/supreme_visuals.dart';
+
+import '../helpers.dart';
+import 'home_hero_support.dart';
+
+/// The motion kit ON (the test config turns it off) on a narrow phone at text
+/// 1.3: the paces roll when first seen, nothing overflows, and the screen goes
+/// quiet afterwards.
+void main() {
+  final paces = find.byKey(const ValueKey('home-paces'));
+  final wheel = find.descendant(
+    of: paces,
+    matching: find.byKey(const ValueKey('odometer-wheel-0')),
+  );
+
+  setUp(() => kMotionKitPlays = true);
+  tearDown(() => kMotionKitPlays = false);
+
+  Future<void> pump(WidgetTester tester, AppServices services, double h) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpApp(tester, services, home: underLedger(const ProgressScreen()));
+    tester.view.physicalSize = Size(320 * 3, h * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    await pumpTimes(tester, 8);
+  }
+
+  testWidgets('in view: paces roll, no overflow, then quiet', (tester) async {
+    await pump(tester, heroServices(), 3000);
+    expect(paces, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(wheel, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(wheel, findsNothing);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('below the fold: waits, then rolls when scrolled to', (
+    tester,
+  ) async {
+    await pump(tester, heroServices(), 480);
+    expect(paces, findsOneWidget);
+    // Not on screen yet: nothing has rolled, whatever the time.
+    await tester.pump(const Duration(seconds: 2));
+    expect(wheel, findsNothing);
+    await scrollProgressTo(tester, paces);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(wheel, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(wheel, findsNothing);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+}

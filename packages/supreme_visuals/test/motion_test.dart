@@ -180,6 +180,70 @@ void main() {
     });
   });
 
+  group('FirstVisible', () {
+    Widget scroller(List<bool> log) => MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          height: 200,
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 600),
+                FirstVisible(
+                  builder: (context, seen) {
+                    log.add(seen);
+                    return const SizedBox(height: 80, key: ValueKey('card'));
+                  },
+                ),
+                const SizedBox(height: 600),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('off screen: not seen; scrolled to: seen, once, for good', (
+      tester,
+    ) async {
+      final log = <bool>[];
+      await tester.pumpWidget(scroller(log));
+      await tester.pump();
+      expect(log.last, isFalse);
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -500),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(log.last, isTrue);
+      // Scrolled away again: still seen.
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, 500),
+      );
+      await tester.pump();
+      expect(log.last, isTrue);
+      expect(log.where((s) => s).isNotEmpty, isTrue);
+    });
+
+    testWidgets('no scroll view: seen at once', (tester) async {
+      final log = <bool>[];
+      await tester.pumpWidget(
+        host(
+          FirstVisible(
+            builder: (context, seen) {
+              log.add(seen);
+              return const SizedBox(height: 20);
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(log.last, isTrue);
+    });
+  });
+
   group('SlidingPill', () {
     Widget pill(int index, {bool still = false}) => host(
       SizedBox(

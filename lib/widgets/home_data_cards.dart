@@ -5,7 +5,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
-import 'package:supreme_visuals/supreme_visuals.dart' show Odometer;
+import 'package:supreme_visuals/supreme_visuals.dart'
+    show FirstVisible, Odometer;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -301,50 +302,55 @@ class _HomeDataCardsState extends State<HomeDataCards> {
         : services.hrZones;
     return _Card(
       key: const ValueKey('home-paces'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'TRAINING PACES',
-            style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
-          ),
-          for (final i in engine.PaceIntensity.values)
-            if (paces[i] case final p?) ...[
-              const SizedBox(height: Space.x12),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: Space.x8,
-                children: [
-                  Text(
-                    i.label,
-                    style: RunSoloType.body15.copyWith(
-                      color: t.inkPrimary,
-                      fontWeight: FontWeight.w600,
+      // The figures roll when the card first comes into view, not at launch.
+      child: FirstVisible(
+        builder: (context, seen) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'TRAINING PACES',
+              style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
+            ),
+            for (final i in engine.PaceIntensity.values)
+              if (paces[i] case final p?) ...[
+                const SizedBox(height: Space.x12),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: Space.x8,
+                  children: [
+                    Text(
+                      i.label,
+                      style: RunSoloType.body15.copyWith(
+                        color: t.inkPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  // The figures roll up from 0 once, when the card first
-                  // shows, then rest as plain text.
-                  Odometer(
-                    Fmt.paceUnit(p.trueSecPerKm, widget.units),
-                    style: RunSoloType.body15.copyWith(
-                      color: t.inkPrimary,
-                      fontWeight: FontWeight.w700,
+                    // The figures roll up from 0 once, when the card first
+                    // shows, then rest as plain text.
+                    Odometer(
+                      Fmt.paceUnit(p.trueSecPerKm, widget.units),
+                      play: seen,
+                      style: RunSoloType.body15.copyWith(
+                        color: t.inkPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: RunSoloType.tabular,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              Text(
-                engine.TargetPaces.effortLine(i, zones),
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-              ),
-            ],
-          const SizedBox(height: Space.x12),
-          Text(
-            // Flat, cool-day figures; easy is a ceiling.
-            '${paces.sourceLine}. Flat, cool day; easy can be slower.',
-            style: RunSoloType.label13.copyWith(color: t.inkMuted),
-          ),
-        ],
+                  ],
+                ),
+                Text(
+                  engine.TargetPaces.effortLine(i, zones),
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                ),
+              ],
+            const SizedBox(height: Space.x12),
+            Text(
+              // Flat, cool-day figures; easy is a ceiling.
+              '${paces.sourceLine}. Flat, cool day; easy can be slower.',
+              style: RunSoloType.label13.copyWith(color: t.inkMuted),
+            ),
+          ],
+        ),
       ),
     );
   }

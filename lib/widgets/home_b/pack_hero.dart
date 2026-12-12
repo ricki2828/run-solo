@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:supreme_visuals/supreme_visuals.dart'
-    show PlayOnce, barRise, entranceDuration, motionStill;
+    show FirstVisible, PlayOnce, barRise, entranceDuration, motionStill;
 
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
@@ -45,10 +45,13 @@ class PackHistogram extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!rise || motionStill(context)) return _bars(1);
-    return PlayOnce(
-      play: true,
-      duration: entranceDuration,
-      builder: (context, t) => _bars(t),
+    // Rises when first in view (the card can sit below the fold).
+    return FirstVisible(
+      builder: (context, seen) => PlayOnce(
+        play: seen,
+        duration: entranceDuration,
+        builder: (context, t) => _bars(t),
+      ),
     );
   }
 
@@ -295,7 +298,8 @@ class PackHero extends StatelessWidget {
                     crowd: t.inkMuted.withValues(alpha: 0.45),
                     you: SupremeTheme.maybeOf(context)?.accent ?? Ledger.hero,
                     height: compact ? 56 : 64,
-                    rise: true,
+                    // Only real data rises; the placeholder bell just sits.
+                    rise: p != null,
                   ),
                   SizedBox(height: compact ? Space.x4 : Space.x8),
                   Row(
