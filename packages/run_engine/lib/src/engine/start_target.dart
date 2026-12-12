@@ -420,7 +420,9 @@ class HomeEstimates {
     // No hard effort in the window: the runner's own recent runs, as run
     // (11-Dec: estimates come from recent runs, not an old reading). An
     // easy-by-HR jog never counts; the reading is the last resort.
+    var basis = HomeEstimateBasis.hardEffort;
     if (all.isEmpty) {
+      basis = HomeEstimateBasis.asRun;
       all = predictor.predictAll(
         StartTarget.realInputs(runs, now: now, hr: hr),
         now: now,
@@ -448,6 +450,7 @@ class HomeEstimates {
                   : t.labelFor(names),
               time: time,
               semantics: 'Estimated ${t.labelFor(names)} $time',
+              basis: HomeEstimateBasis.carried,
             ),
           );
         }
@@ -494,7 +497,7 @@ class HomeEstimates {
     ];
     final rows = [
       for (final t in order)
-        if (all[t] case final p?) HomeEstimateRow.of(p, names),
+        if (all[t] case final p?) HomeEstimateRow.of(p, names, basis: basis),
     ];
     final sources = <String>[];
     for (final t in order) {
@@ -528,6 +531,23 @@ class HomeEstimates {
   }
 }
 
+/// Where a Home estimate came from: two estimates are only comparable (a
+/// change in fitness) when both have the same basis and different source
+/// runs.
+enum HomeEstimateBasis {
+  /// The predictor, from a run in the window the effort gate counted hard.
+  hardEffort,
+
+  /// The predictor, from the runner's own recent runs as run (no hard run in
+  /// the window). Times are still True Pace (the predictor's flat, cool
+  /// time), as for [hardEffort].
+  asRun,
+
+  /// The latest fitness reading carried forward (nothing to predict from);
+  /// never a change in fitness.
+  carried,
+}
+
 /// One ESTIMATED TIMES row: "5K   24:30", read as "Estimated 5K 24:30",
 /// with the band on tap.
 class HomeEstimateRow {
@@ -536,9 +556,15 @@ class HomeEstimateRow {
     required this.time,
     required this.semantics,
     this.band,
+    this.basis,
+    this.sourceRunId,
   });
 
-  factory HomeEstimateRow.of(Prediction p, EventNames names) => HomeEstimateRow(
+  factory HomeEstimateRow.of(
+    Prediction p,
+    EventNames names, {
+    HomeEstimateBasis? basis,
+  }) => HomeEstimateRow(
     label: p.target == PredictionTarget.parkrun
         ? 'Your ${names.parkrun}'
         : p.target.labelFor(names),
@@ -548,6 +574,8 @@ class HomeEstimateRow {
     band: Prediction.clock(p.lowSeconds) == Prediction.clock(p.highSeconds)
         ? null
         : p.band,
+    basis: basis,
+    sourceRunId: p.source.runId,
   );
 
   final String label;
@@ -559,4 +587,10 @@ class HomeEstimateRow {
   /// "24:10 to 24:55", or null when it rounds to one time (a 5K from a
   /// 5K).
   final String? band;
+
+  /// How the time was found; null when the caller did not say.
+  final HomeEstimateBasis? basis;
+
+  /// The run the time was predicted from; null for a carried reading.
+  final String? sourceRunId;
 }

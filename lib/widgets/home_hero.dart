@@ -23,15 +23,22 @@ class HeroPage {
     this.onTap,
     this.counts = true,
     this.rises = false,
-    this.motion,
+    this.visual,
+    this.chip,
   });
 
   /// The title rises out of its line when the page first shows (a figure
   /// that does not count up: "5K 23:03").
   final bool rises;
 
-  /// The page's own move, played once when it first shows.
-  final HeroMotion? motion;
+  /// The page's one picture (a visual from the shared kit), told whether
+  /// it is the page showing (it plays once, calm, the first time it is) and
+  /// whether the phone is short ([isShort]: a compact picture, so the last
+  /// run card still shows under the hero).
+  final Widget Function(bool play, bool compact)? visual;
+
+  /// A delta beside the kicker ("+11% vs usual").
+  final Widget? chip;
 
   /// False where the title is a name that holds a number ("Yasso 800s").
   final bool counts;
@@ -65,57 +72,6 @@ String heroCase(String s) => s
       (m) => '${m[1]}${m[2]!.toLowerCase()}',
     )
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
-
-/// Which pages the hero shows: [lead] (next, last), then up to
-/// [heroExtraPages] insights that have data, then [fill] (lanes, race) in any
-/// spare slots. A null insight has no data. [held] slots are kept empty for
-/// insights still being worked out, so a page being read is never bumped.
-List<HeroPage> heroSlots({
-  required List<HeroPage> lead,
-  required List<HeroPage?> insights,
-  required List<HeroPage?> fill,
-  int held = 0,
-}) {
-  final shown = insights.nonNulls.take(heroExtraPages).toList();
-  final spare = heroExtraPages - shown.length - held;
-  return [...lead, ...shown, ...fill.nonNulls.take(spare < 0 ? 0 : spare)];
-}
-
-const int heroExtraPages = 3;
-
-/// A hero page's move (the companion's loops): it plays once, the first time
-/// the page is on screen, and rests on its last frame. Each is drawn from
-/// figures the page already states, never invented.
-sealed class HeroMotion {
-  const HeroMotion();
-
-  /// Inside the hero's turn ([Ledger.heroAdvance]), so a page never turns
-  /// mid-move.
-  static const Duration duration = Duration(milliseconds: 800);
-  static const double height = 40;
-}
-
-/// Seven day bars, oldest first, today last (the week loop).
-class HeroDayBars extends HeroMotion {
-  const HeroDayBars({required this.values, required this.letters});
-  final List<double> values;
-
-  /// "M", "T"... under each bar.
-  final List<String> letters;
-}
-
-/// Time in Z1..Z5 sweeping across (the loops' zone strip).
-class HeroZoneSweep extends HeroMotion {
-  const HeroZoneSweep({required this.seconds, required this.colors});
-  final List<double> seconds;
-  final List<Color> colors;
-}
-
-/// Places on a 0-100 track, strongest first (the lanes' percentiles).
-class HeroTrackDots extends HeroMotion {
-  const HeroTrackDots(this.dots);
-  final List<(int, Color)> dots;
-}
 
 class HomeHero extends StatefulWidget {
   const HomeHero({super.key, required this.pages, required this.footer});
@@ -343,9 +299,12 @@ class _PageBody extends StatelessWidget {
   const _PageBody(this.page, {required this.shown, required this.visible});
   final bool shown;
 
-  /// The page is the one showing (its move may play).
+  /// The page is the one showing (its picture may play).
   final bool visible;
   final HeroPage page;
+
+  /// The title's rise ("5K 23:03"): as long as the old page moves were.
+  static const Duration _rise = Duration(milliseconds: 800);
 
   // Full ink on the pastel, for the pixel contrast check.
   static final TextStyle _kicker = RunSoloType.kicker.copyWith(
@@ -353,125 +312,59 @@ class _PageBody extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(page.kicker, key: const ValueKey('hero-kicker'), style: _kicker),
-      const SizedBox(height: Space.x8),
-      if (page.rises)
-        PlayOnce(
-          key: ValueKey('hero-rise-${page.id}'),
-          play: visible,
-          duration: HeroMotion.duration,
-          builder: (context, t) => RiseReveal(
-            p: seg(t, 0, 0.6),
-            child: _FittedTitle(heroCase(page.title), play: false),
-          ),
-        )
-      else
-        _FittedTitle(heroCase(page.title), play: shown),
-      for (final line
-          in HeroPage.isShort(context)
-              ? page.shortLines ?? page.lines.take(2)
-              : page.lines) ...[
-        const SizedBox(height: Space.x8),
-        Text(
-          line,
-          style: RunSoloType.body15.copyWith(color: Ledger.heroInkMuted),
-        ),
-      ],
-      if (page.motion case final motion?) ...[
-        const SizedBox(height: Space.x12),
-        // Full width: the page's column is start-aligned, and a painter
-        // given no width draws nothing.
-        SizedBox(
-          width: double.infinity,
-          child: ExcludeSemantics(
-            child: PlayOnce(
-              key: ValueKey('hero-motion-${page.id}'),
-              play: visible,
-              duration: HeroMotion.duration,
-              builder: (context, t) => _Motion(motion, t: t),
-            ),
-          ),
-        ),
-      ],
-    ],
-  );
-}
-
-class _Motion extends StatelessWidget {
-  const _Motion(this.motion, {required this.t});
-  final HeroMotion motion;
-  final double t;
-
-  @override
   Widget build(BuildContext context) {
-    final quiet = Ledger.heroInkMuted.withValues(alpha: 0.45);
-    return switch (motion) {
-      HeroDayBars(:final values, :final letters) => Column(
-        key: const ValueKey('hero-day-bars'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: HeroMotion.height - 16,
-            child: CustomPaint(
-              painter: DayBarsPainter(
-                values: values,
-                highlight: values.length - 1,
-                color: Ledger.heroInk,
-                quiet: quiet,
-                stub: quiet,
-                t: t,
+    final visual = page.visual;
+    final chip = page.chip;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                page.kicker,
+                key: const ValueKey('hero-kicker'),
+                style: _kicker,
               ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              for (final (i, l) in letters.indexed)
-                Expanded(
-                  child: Text(
-                    l,
-                    textAlign: TextAlign.center,
-                    style: RunSoloType.kicker.copyWith(
-                      color: i == letters.length - 1
-                          ? Ledger.heroInk
-                          : Ledger.heroInkMuted,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-            ],
+            if (chip != null) ...[const SizedBox(width: Space.x8), chip],
+          ],
+        ),
+        const SizedBox(height: Space.x8),
+        if (page.rises)
+          PlayOnce(
+            key: ValueKey('hero-rise-${page.id}'),
+            play: visible,
+            duration: _rise,
+            builder: (context, t) => RiseReveal(
+              p: seg(t, 0, 0.6),
+              child: _FittedTitle(heroCase(page.title), play: false),
+            ),
+          )
+        else
+          _FittedTitle(heroCase(page.title), play: shown),
+        if (visual != null) ...[
+          const SizedBox(height: Space.x12),
+          // Full width: a painter given no width draws nothing.
+          SizedBox(
+            key: ValueKey('hero-visual-${page.id}'),
+            width: double.infinity,
+            child: visual(visible, HeroPage.isShort(context)),
           ),
         ],
-      ),
-      HeroZoneSweep(:final seconds, :final colors) => SizedBox(
-        key: const ValueKey('hero-zone-sweep'),
-        height: 10,
-        child: CustomPaint(
-          painter: ZoneSweepPainter(
-            seconds: seconds,
-            colors: colors,
-            track: quiet,
-            t: t,
+        for (final line
+            in HeroPage.isShort(context)
+                ? page.shortLines ?? page.lines.take(2)
+                : page.lines) ...[
+          const SizedBox(height: Space.x8),
+          Text(
+            line,
+            style: RunSoloType.body15.copyWith(color: Ledger.heroInkMuted),
           ),
-        ),
-      ),
-      HeroTrackDots(:final dots) => SizedBox(
-        key: const ValueKey('hero-track-dots'),
-        height: 20,
-        child: CustomPaint(
-          painter: TrackDotsPainter(
-            dots: dots,
-            track: quiet,
-            ring: SupremeTheme.maybeOf(context)?.accentSoft ?? Ledger.hero,
-            t: t,
-          ),
-        ),
-      ),
-    };
+        ],
+      ],
+    );
   }
 }
 

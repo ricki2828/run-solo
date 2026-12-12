@@ -49,6 +49,9 @@ void main() {
     // A new runner: the default session, "Norwegian 4x4" (spec R6).
     await pumpHome(tester, fakeServices());
     expect(find.text('NORWEGIAN 4x4'), findsOneWidget);
+    // Motion is on here: past the calm arrival (220 ms) so the skyline has
+    // faded in, well inside the hero's first turn (3 s).
+    await tester.pump(const Duration(milliseconds: 400));
     await golden(tester, 'home_hero_text13');
   });
 

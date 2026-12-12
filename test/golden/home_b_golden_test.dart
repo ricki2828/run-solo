@@ -122,6 +122,41 @@ void main() {
     }
   }
 
+  // The sparse hero at large text: no runs (one page, the next session's
+  // skyline) and one run.
+  for (final stage in ['day1', 'week2']) {
+    testWidgets('Home B $stage 360x800 at text 1.3', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(
+        tester,
+        fakeServices(
+          runs: stage == 'day1' ? [] : [run],
+          settings: const AppSettings(
+            onboardingDone: true,
+            profileSex: ProfileSex.male,
+            birthYear: 1982,
+          ),
+        ),
+        home: HomeScreen(now: now, snapshot: ProgressSnapshot.sample(stage)),
+      );
+      tester.view.physicalSize = const Size(1080, 800 * 3);
+      await pumpTimes(tester, 8);
+      await restHome(tester);
+      expect(tester.takeException(), isNull);
+      final name = 'home_b_${stage}_360x800_text13';
+      expect(
+        File('test/golden/goldens/$name.png').existsSync() ||
+            autoUpdateGoldenFiles,
+        isTrue,
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/$name.png'),
+      );
+    });
+  }
+
   // Has runs, no age or sex: the hero says what to add, never "find your pack".
   for (final height in [640, 800]) {
     testWidgets('Home B has runs, no profile 360x$height', (tester) async {

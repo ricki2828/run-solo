@@ -150,4 +150,35 @@ void main() {
       expect(r.row('Marathon').whyNot, RaceEstimates.steadyLongWhyNot);
     });
   });
+
+  group(
+    'each row says how it was found (the hero compares like with like)',
+    () {
+      test('no hard run: as run, from the run it came from', () {
+        final h = HomeEstimates.of(
+          [fiveK('a', 12, 1680), fiveK('b', 5, 1620)],
+          now: now,
+          names: names,
+          hr: EffortHr.none,
+        );
+        final five = h.rows.firstWhere((r) => r.label == '5K');
+        expect(five.basis, HomeEstimateBasis.asRun);
+        expect(five.sourceRunId, 'b');
+      });
+
+      test('nothing to predict from: the carried reading, no source run', () {
+        final h = HomeEstimates.of(
+          [cooper('c', 30, 56.0)],
+          now: now,
+          names: names,
+          hr: EffortHr.none,
+        );
+        expect(h.rows, isNotEmpty);
+        for (final r in h.rows) {
+          expect(r.basis, HomeEstimateBasis.carried);
+          expect(r.sourceRunId, isNull);
+        }
+      });
+    },
+  );
 }

@@ -290,15 +290,6 @@ class LiveContextSource {
     );
   }
 
-  /// Whether any run in the last prepare has an event course (K1): the
-  /// Home card's event row shows only then (A10.4).
-  bool get hasEventCourse => _cached.any((c) {
-    final k = c.input.comparisonKey;
-    return k != null &&
-        engine.ComparisonKey.isParkrun(k) &&
-        k != engine.ComparisonKey.parkrun;
-  });
-
   /// The Home ESTIMATED TIMES card (A10.4) from the last prepare, or null
   /// when never prepared. Cheap (no I/O): call [prepare] first.
   /// The Home fitness hero (product call 27-Sep), from the last prepare,
@@ -373,6 +364,27 @@ class LiveContextSource {
       : engine.HomeEstimates.of(
           _cached,
           now: now(),
+          names: names,
+          hr: _hr,
+          includeEvent: includeEvent,
+          units: units,
+        );
+
+  /// The estimates as Home would have shown them at [then]: only the runs
+  /// before it, judged as of then (the hero's race duel). Null when never
+  /// prepared.
+  engine.HomeEstimates? homeEstimatesAsOf(
+    DateTime then, {
+    bool includeEvent = false,
+    engine.Units units = engine.Units.km,
+  }) => _cachedVersion == null
+      ? null
+      : engine.HomeEstimates.of(
+          [
+            for (final c in _cached)
+              if (c.input.date.isBefore(then)) c,
+          ],
+          now: then,
           names: names,
           hr: _hr,
           includeEvent: includeEvent,
