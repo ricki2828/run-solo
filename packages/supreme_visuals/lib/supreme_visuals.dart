@@ -10,6 +10,7 @@ export 'src/delta_chip.dart';
 export 'src/duel_bar.dart';
 export 'src/effort_belt.dart';
 export 'src/look.dart';
+export 'src/motion.dart';
 export 'src/pack_lane_strip.dart';
 export 'src/play.dart';
 export 'src/trace_stamp.dart';
