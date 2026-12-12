@@ -385,7 +385,7 @@ class HomeEstimates {
   /// Nothing counted, and no run can fairly be called easy (no HR, or a
   /// pause or gap the note explains).
   static const String hardEmptyLine =
-      'Run 3 km or more to see your estimated times.';
+      'Run 3 km or more in the last 6 weeks to see your estimated times.';
 
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =

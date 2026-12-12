@@ -192,6 +192,8 @@ class RaceEstimates {
               ? (realRecent.isEmpty ? shortWhy() : longWhyNot)
               : gated((i) => far(i) && easy(i))
               ? easyLongWhyNot
+              : longOf(realRecent).isNotEmpty
+              ? steadyLongWhyNot
               : longWhyNot,
         );
       }
@@ -246,7 +248,9 @@ class RaceEstimates {
         return RaceEstimateRow._(
           label: row.label,
           metres: row.metres,
-          whyNot: row.whyNot == easyLongWhyNot ? row.whyNot : longWhyNot,
+          whyNot: row.whyNot == easyLongWhyNot || row.whyNot == steadyLongWhyNot
+              ? row.whyNot
+              : longWhyNot,
         );
       }
       final seconds = reading.raceSeconds(row.metres);
