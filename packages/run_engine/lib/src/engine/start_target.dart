@@ -378,18 +378,18 @@ class HomeEstimates {
         : days < 14
         ? '1 week ago'
         : FitnessHero.ageText(asOf, now);
-    return 'Easy runs do not count. Run 3 km or more at a hard effort to '
+    return 'Easy runs do not count. Run 3 km or more at a steady effort to '
         'refresh your estimated times. The last one was $age.';
   }
 
   /// Nothing counted, and no run can fairly be called easy (no HR, or a
   /// pause or gap the note explains).
   static const String hardEmptyLine =
-      'Run 3 km or more at a hard effort to see your estimated times.';
+      'Run 3 km or more to see your estimated times.';
 
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =
-      'Easy runs do not count. Run 3 km or more at a hard effort to see '
+      'Easy runs do not count. Run 3 km or more at a steady effort to see '
       'your estimated times.';
 
   final List<HomeEstimateRow> rows;

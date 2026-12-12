@@ -81,15 +81,10 @@ class RaceEstimates {
 
   /// The effort gate left out every run that would have given a time.
   static const String easyShortWhyNot =
-      'Easy runs do not count. Needs a hard effort of 3 km or more in the '
-      'last 6 weeks.';
+      'Easy runs do not count. Needs a run of 3 km or more at a steady '
+      'effort in the last 6 weeks.';
   static const String easyLongWhyNot =
-      'Easy runs do not count. Needs a hard effort of 10 km or more.';
-
-  /// The same, when no left-out run can fairly be called easy.
-  static const String hardShortWhyNot =
-      'Needs a hard effort of 3 km or more in the last 6 weeks.';
-  static const String hardLongWhyNot = 'Needs a hard effort of 10 km or more.';
+      'Easy runs do not count. Needs a run of 10 km or more at a steady effort.';
 
   /// The method, shown in the detail view only (research-based wording).
   static const List<String> method = [
@@ -153,11 +148,7 @@ class RaceEstimates {
         ) &&
         !recent.any(test);
     bool easy(PredictionInput i) => easyIds.contains(i.runId);
-    String shortWhy() => gated(easy)
-        ? easyShortWhyNot
-        : gated((_) => true)
-        ? hardShortWhyNot
-        : shortWhyNot;
+    String shortWhy() => gated(easy) ? easyShortWhyNot : shortWhyNot;
     RaceEstimateRow short(PredictionTarget t, String label) {
       final p =
           predictor.predict(t, inputs, now: now) ??
@@ -186,19 +177,18 @@ class RaceEstimates {
         for (final i in from)
           if (i.distanceM >= longInputM) i,
       ];
-      final hardPool = longOf(recent);
-      final pool = hardPool.isNotEmpty ? hardPool : longOf(realRecent);
+      // One source per runner: hard efforts when there are any in the window
+      // (a long jog never mixes in), else the recent runs as run.
+      final pool = recent.isNotEmpty ? longOf(recent) : longOf(realRecent);
       if (pool.isEmpty) {
         bool far(PredictionInput i) => i.distanceM >= longInputM;
         return RaceEstimateRow._(
           label: label,
           metres: metres,
           whyNot: recent.isEmpty
-              ? shortWhy()
+              ? (realRecent.isEmpty ? shortWhy() : longWhyNot)
               : gated((i) => far(i) && easy(i))
               ? easyLongWhyNot
-              : gated(far)
-              ? hardLongWhyNot
               : longWhyNot,
         );
       }
@@ -247,16 +237,13 @@ class RaceEstimates {
     RaceEstimateRow carried(RaceEstimateRow row) {
       if (row.hasTime || reading == null) return row;
       if (row.metres > PredictionTarget.k10.metres &&
-          !inputs.any((i) => i.distanceM >= longInputM) &&
-          !realRecent.any((i) => i.distanceM >= longInputM)) {
+          !inputs.any((i) => i.distanceM >= longInputM)) {
         // A long run unlocks these at any age, so "in the last 6 weeks"
         // would be wrong: what is missing is a long run, ever.
         return RaceEstimateRow._(
           label: row.label,
           metres: row.metres,
-          whyNot: row.whyNot == easyLongWhyNot || row.whyNot == hardLongWhyNot
-              ? row.whyNot
-              : longWhyNot,
+          whyNot: row.whyNot == easyLongWhyNot ? row.whyNot : longWhyNot,
         );
       }
       final seconds = reading.raceSeconds(row.metres);
