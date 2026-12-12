@@ -33,9 +33,9 @@ class LiveWordsTest {
     )
 
     private val longest = listOf(
-        r(CompareKind.distance, 9, 21, deltaMs = 999_000, place = pf(up = 999, upPace = 599, down = 999, downPace = 599, avg = 599)),
+        r(CompareKind.distance, 20, 21, deltaMs = 999_000, place = pf(up = 999, upPace = 599, down = 999, downPace = 599, avg = 599)),
         r(CompareKind.distance, 1, 21, deltaMs = -999_000, place = pf(down = 999, downPace = 599)),
-        r(CompareKind.distance, 10, 10, deltaMs = 999_000, place = pf(up = 999, upPace = 120, avg = 599)),
+        r(CompareKind.distance, 21, 21, deltaMs = 999_000, place = pf(up = 999, upPace = 120, avg = 599)),
         r(CompareKind.distance, 2, 2, deltaMs = 999_000, place = pf(up = 999, upPace = 599, avg = 599)),
         r(CompareKind.distance, 1, 2, deltaMs = -999_000, place = pf(down = 999, downPace = 599)),
         r(CompareKind.intervals, 20, 21, deltaSec = 9.0), r(CompareKind.intervals, 1, 21, deltaSec = -9.0), r(CompareKind.intervals, 1, 2, deltaSec = 9.0),
@@ -85,19 +85,10 @@ class LiveWordsTest {
         // #79 review: a minute or more is said in minutes and seconds, and still fits the km split.
         val split5 = LiveWords.kmSplit(5, 1_757_000, 362_000)
         assertEquals(
-            "5 k, 29 minutes 17, pace 6:02. Outside your top 10.",
+            "5 k, 29 minutes 17, pace 6:02. 11th. 2 minutes 17 off 10th.",
             CueComposer.compose(split5, LiveWords.compare(r(CompareKind.distance, 11, 12, deltaMs = 137_000, place = pf(up = 137, upPace = 330, avg = 351)), room = roomAfter(split5))).text,
         )
         assertEquals("1st. 1 minute 5 clear of 2nd.", LiveWords.compare(r(CompareKind.distance, 1, 21, deltaMs = -65_000, place = pf(down = 65))))
-    }
-
-    @Test
-    fun `places past 10th are not named - the live board carries only the top 10 and the newest 10`() {
-        // 11th or lower: ten carried runs are ahead, so it is outside the top 10; which place is not known.
-        assertEquals("Outside your top 10.", LiveWords.compare(r(CompareKind.distance, 14, 21, deltaMs = 90_000, place = pf(up = 5, upPace = 305, down = 3, downPace = 320, avg = 310))))
-        // 10th: the place up is named, the run behind is not ("11th" could be a run the board does not carry).
-        assertEquals("10th. 5 seconds off 9th, 5:05 takes it.", LiveWords.compare(r(CompareKind.distance, 10, 21, deltaMs = 90_000, place = pf(up = 5, upPace = 305, down = 3, downPace = 320, avg = 310)), room = 14))
-        assertEquals("10th. 50 seconds off 9th.", LiveWords.compare(r(CompareKind.distance, 10, 21, deltaMs = 90_000, place = pf(up = 50, upPace = 250, down = 3, downPace = 320, avg = 310)), room = 14))
     }
 
     @Test
