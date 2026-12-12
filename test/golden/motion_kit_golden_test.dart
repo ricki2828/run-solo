@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/widgets/home_b/pack_hero.dart' show PackHistogram;
 import 'package:supreme_visuals/supreme_visuals.dart';
 
+import '../helpers.dart';
+
 /// The calm motion kit caught mid-move and at rest: a figure rolling up, the
 /// pack's bars rising, the pager's dots turning. Synthetic figures only. PNGs
 /// come from CI like every golden.
@@ -24,6 +26,7 @@ void main() {
             const Odometer(
               '8,420',
               style: TextStyle(
+                fontFamily: 'Plus Jakarta Sans',
                 fontSize: 40,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF14181F),
@@ -34,6 +37,7 @@ void main() {
             const Odometer(
               '5:42 /km',
               style: TextStyle(
+                fontFamily: 'Plus Jakarta Sans',
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF14181F),
@@ -74,6 +78,7 @@ void main() {
   }
 
   testWidgets('motion kit: a third of the way, then at rest', (tester) async {
+    await loadRunSoloFonts();
     tester.view.physicalSize = const Size(360 * 3, 360 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
