@@ -47,8 +47,9 @@ List<bool>? laneLabelSides(
     if (clear(lastAbove, c, w)) {
       lastAbove = (c, w);
     } else {
+      final free = clear(lastBelow, c, w);
       above[i] = false;
-      lastBelow = (c, w);
+      lastBelow = free ? (c, w) : (c, w);
     }
   }
   return above;
