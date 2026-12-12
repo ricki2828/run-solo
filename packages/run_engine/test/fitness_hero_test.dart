@@ -309,15 +309,11 @@ void main() {
       // The easy run is faster: a time of 24:30 proves it was gated out.
       final both = RaceEstimates.of([easy, hard], now: now, hr: hr);
       expect(both.row('5K').time, '24:30');
-      // No HR: gated, but never called easy.
-      expect(
-        RaceEstimates.of(
-          [fiveK('x', 3, 1470)],
-          now: now,
-          hr: hr,
-        ).row('5K').whyNot,
-        RaceEstimates.hardShortWhyNot,
-      );
+      // No HR: not hard, never called easy, and (11-Dec) a recent run still
+      // gives a time, as run.
+      final noHr = RaceEstimates.of([fiveK('x', 3, 1470)], now: now, hr: hr);
+      expect(noHr.row('5K').time, '24:30');
+      expect(noHr.row('5K').whyNot, isNull);
     });
 
     test('Home estimates and Start targets ignore easy runs', () {
@@ -562,14 +558,17 @@ void main() {
     });
 
     test('Home: newer runs with no HR are not called easy', () {
-      final older = fiveK('old', 50, 24 * 60 + 30, hr: 172);
-      final noHr = fiveK('nohr', 3, 30 * 60);
+      // Both outside the 6-week window, so the carried path (and its easy
+      // line) is what this guards.
+      final older = fiveK('old', 60, 24 * 60 + 30, hr: 172);
+      final noHr = fiveK('nohr', 44, 30 * 60);
       final h = HomeEstimates.of(
         [older, noHr],
         now: now,
         names: EventNames.generic,
         hr: hr,
       );
+      expect(h.rows, isNotEmpty);
       expect(h.sourceLines.join(' '), isNot(contains('Easy runs')));
       final only = HomeEstimates.of(
         [noHr],
@@ -578,8 +577,20 @@ void main() {
         hr: hr,
       );
       expect(only.message, HomeEstimates.hardEmptyLine);
-      final race = RaceEstimates.of([noHr], now: now, hr: hr);
-      expect(race.row('5K').whyNot, RaceEstimates.hardShortWhyNot);
+      // A recent run with no HR still gives a time, as run (11-Dec).
+      final recent = fiveK('recent', 3, 30 * 60);
+      final now30 = HomeEstimates.of(
+        [recent],
+        now: now,
+        names: EventNames.generic,
+        hr: hr,
+      );
+      expect(now30.message, isNull);
+      expect(now30.rows.first.time, '30:00');
+      expect(
+        RaceEstimates.of([recent], now: now, hr: hr).row('5K').time,
+        '30:00',
+      );
     });
 
     test('the easy line never says 0 weeks or 1 weeks', () {
