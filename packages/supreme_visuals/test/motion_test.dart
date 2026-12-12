@@ -152,6 +152,34 @@ void main() {
     });
   });
 
+  group('kMotionKitPlays', () {
+    tearDown(() => kMotionKitPlays = true);
+
+    testWidgets('off: the final figure and dots at once, nothing ticking', (
+      tester,
+    ) async {
+      kMotionKitPlays = false;
+      await tester.pumpWidget(
+        host(
+          Column(
+            children: [
+              const Odometer('8,420', style: style),
+              SettleDots(
+                count: 2,
+                index: 0,
+                active: Colors.black,
+                idle: Colors.grey,
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.text('8,420'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  });
+
   group('SlidingPill', () {
     Widget pill(int index, {bool still = false}) => host(
       SizedBox(

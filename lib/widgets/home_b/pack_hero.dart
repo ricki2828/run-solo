@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:supreme_visuals/supreme_visuals.dart'
-    show PlayOnce, barRise, entranceDuration;
+    show PlayOnce, barRise, entranceDuration, motionStill;
 
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
@@ -44,7 +44,7 @@ class PackHistogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!rise) return _bars(1);
+    if (!rise || motionStill(context)) return _bars(1);
     return PlayOnce(
       play: true,
       duration: entranceDuration,

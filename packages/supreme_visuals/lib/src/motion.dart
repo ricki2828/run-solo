@@ -13,6 +13,17 @@ import 'package:flutter/physics.dart';
 import 'look.dart';
 import 'play.dart';
 
+/// The variant flag, like the app's other test-default switches: false shows
+/// every motion in this file at its final state at once, as reduced motion
+/// does. A host's test config turns it off so goldens that pin a still
+/// frame keep showing the real figures; a test of the motion turns it on.
+bool kMotionKitPlays = true;
+
+/// True where this kit's motion should not play: the system's or the app's
+/// reduced-motion setting, or [kMotionKitPlays] off.
+bool motionStill(BuildContext context) =>
+    !kMotionKitPlays || MediaQuery.disableAnimationsOf(context);
+
 /// Everyday motion: a pill sliding, a dot widening, a panel opening.
 const Duration settleDuration = Duration(milliseconds: 220);
 
@@ -65,7 +76,9 @@ bool _isDigit(int unit) => unit >= 0x30 && unit <= 0x39;
 /// reader, a test or a golden finds the words as they are), and a changed
 /// [text] shows at once without rolling. It never counts down, whatever the
 /// screen does round it (scrolling away, a hidden tab, a data refresh).
-/// Digits sit in tabular columns; commas, colons and units do not turn.
+/// Each digit's wheel is as wide as the digit it lands on (give [style]
+/// tabular figures to keep columns fixed); commas, colons and units do not
+/// turn.
 class Odometer extends StatefulWidget {
   const Odometer(
     this.text, {
@@ -125,7 +138,7 @@ class _OdometerState extends State<Odometer>
     // Hidden (a route on top, an offstage tab): wait to be seen.
     if (!TickerMode.valuesOf(context).enabled) return;
     _started = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (motionStill(context)) {
       _locked = true;
       return;
     }
@@ -144,17 +157,12 @@ class _OdometerState extends State<Odometer>
     super.dispose();
   }
 
-  TextStyle get _style => widget.style.copyWith(
-    fontFeatures: [
-      ...?widget.style.fontFeatures,
-      const FontFeature.tabularFigures(),
-    ],
-  );
+  TextStyle get _style => widget.style;
 
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    if (_locked || c == null || MediaQuery.disableAnimationsOf(context)) {
+    if (_locked || c == null || motionStill(context)) {
       // Before the roll starts (waiting to be seen) the real figure shows:
       // never a blank, never a zero.
       return Text(widget.text, style: _style, softWrap: false);
@@ -171,8 +179,18 @@ class _OdometerState extends State<Odometer>
 
   Widget _wheels(BuildContext context, double t) {
     final style = _style;
-    final probe = paintText('0', style, MediaQuery.textScalerOf(context));
-    final w = probe.width, h = probe.height;
+    final scaler = MediaQuery.textScalerOf(context);
+    // A wheel is as wide as the digit it lands on, so the figure ends at the
+    // width it has as plain text (no jump when the wheels lock).
+    double widthOf(String d) {
+      final probe = paintText(d, style, scaler);
+      final w = probe.width;
+      probe.dispose();
+      return w;
+    }
+
+    final probe = paintText('0', style, scaler);
+    final h = probe.height;
     probe.dispose();
     final text = widget.text;
     final pos = odometerPositions(text, t);
@@ -194,7 +212,7 @@ class _OdometerState extends State<Odometer>
       parts.add(
         SizedBox(
           key: ValueKey('odometer-wheel-$i'),
-          width: w,
+          width: widthOf(text[i]),
           height: h,
           child: ClipRect(
             child: OverflowBox(
@@ -261,7 +279,7 @@ class _SlidingPillState extends State<SlidingPill>
   void didUpdateWidget(SlidingPill old) {
     super.didUpdateWidget(old);
     if (old.index == widget.index) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (motionStill(context)) {
       _c.value = widget.index.toDouble();
       return;
     }
@@ -322,9 +340,7 @@ class SettleExpand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : settleDuration;
+    final d = motionStill(context) ? Duration.zero : settleDuration;
     return ClipRect(
       child: AnimatedSize(
         duration: d,
@@ -361,9 +377,7 @@ class SettleDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : settleDuration;
+    final d = motionStill(context) ? Duration.zero : settleDuration;
     return Row(
       children: [
         for (var i = 0; i < count; i++)
