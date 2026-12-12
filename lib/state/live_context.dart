@@ -379,6 +379,27 @@ class LiveContextSource {
           units: units,
         );
 
+  /// The estimates as Home would have shown them at [then]: only the runs
+  /// before it, judged as of then (the hero's race duel). Null when never
+  /// prepared.
+  engine.HomeEstimates? homeEstimatesAsOf(
+    DateTime then, {
+    bool includeEvent = false,
+    engine.Units units = engine.Units.km,
+  }) => _cachedVersion == null
+      ? null
+      : engine.HomeEstimates.of(
+          [
+            for (final c in _cached)
+              if (c.input.date.isBefore(then)) c,
+          ],
+          now: then,
+          names: names,
+          hr: _hr,
+          includeEvent: includeEvent,
+          units: units,
+        );
+
   /// Race times and VO2 for Progress and the Home line, from the last
   /// prepare; null when never prepared.
   engine.RaceEstimates? raceEstimates() => _cachedVersion == null

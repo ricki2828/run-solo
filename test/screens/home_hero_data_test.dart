@@ -1,0 +1,51 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/screens/home_hero_data.dart';
+
+engine.HomeEstimateRow row(String label, String time) => engine.HomeEstimateRow(
+  label: label,
+  time: time,
+  semantics: 'Estimated $label $time',
+);
+
+void main() {
+  test('clocks read as seconds; anything else is null', () {
+    expect(clockSeconds('23:03'), 23 * 60 + 3);
+    expect(clockSeconds('1:02:03'), 3723);
+    expect(clockSeconds('23:63'), isNull);
+    expect(clockSeconds('soon'), isNull);
+    expect(clockSeconds('23'), isNull);
+  });
+
+  test('a gap reads as a clock, no sign', () {
+    expect(clockGap(-38), '0:38');
+    expect(clockGap(65), '1:05');
+    expect(clockGap(3723), '1:02:03');
+  });
+
+  test('the duel pairs the same distance, then and now', () {
+    final d = raceDuel(
+      [row('5K', '23:03'), row('10K', '48:23')],
+      [row('10K', '50:01'), row('5K', '23:41')],
+    )!;
+    expect(d.label, '5K');
+    expect(d.thenText, '23:41');
+    expect(d.changeSeconds, -38);
+  });
+
+  test('then had no estimate for that distance: no Then', () {
+    final d = raceDuel([row('5K', '23:03')], [row('10K', '50:01')])!;
+    expect(d.thenText, isNull);
+    expect(d.changeSeconds, isNull);
+    expect(raceDuel([row('5K', '23:03')], const [])!.thenSeconds, isNull);
+  });
+
+  test('no estimate now: no duel', () {
+    expect(raceDuel(const [], [row('5K', '23:41')]), isNull);
+  });
+
+  test('the lookback is the VO2 window, said in weeks', () {
+    expect(raceLookback.inDays, engine.FitnessHero.windowDays);
+    expect(raceLookbackLabel, '6 WK AGO');
+  });
+}

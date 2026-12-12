@@ -2,6 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_visuals/supreme_visuals.dart'
+    show
+        DeltaChip,
+        DuelBar,
+        EffortBelt,
+        LaneMark,
+        PackLaneStrip,
+        SkylineBlock,
+        TraceStamp,
+        UsualLineColumns,
+        VisualLook,
+        deltaTone,
+        signed;
 
 import '../app/format.dart';
 import '../app/routes.dart';
@@ -21,6 +34,7 @@ import '../state/settings.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
+import '../theme/visual_look.dart';
 import '../widgets/home_hero.dart';
 import 'start_screen.dart' show StartArgs;
 import '../widgets/two_tone_line.dart';
@@ -41,6 +55,7 @@ import '../widgets/section_card.dart';
 import 'companion_screen.dart';
 import 'progress_screen.dart';
 import 'cooper_suggest_card.dart';
+import 'home_hero_data.dart';
 import 'home_last_run.dart';
 
 /// Home answers one thing: what to run next. The hero, the pack and the week;
@@ -76,10 +91,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<List<RunSummary>>? _runs;
   Future<engine.HomeEstimates?>? _estimates;
-  Future<String?>? _trendLine;
 
-  /// The trend line has landed once: later re-reads keep the old one shown.
-  bool _trendSeen = false;
+  /// The estimates as Home gave them [raceLookback] ago (the race duel).
+  Future<engine.HomeEstimates?>? _estimatesThen;
   Future<String?>? _midNote;
   Future<Map<engine.IdentityLane, engine.IdentityScore>?>? _scores;
   Future<_HomeData>? _data;
@@ -252,15 +266,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           .prepare()
           .then<String?>((_) => live.effortNote(units: units)?.line)
           .catchError((_) => null);
-      _trendLine = live
+      // A failed read only means the race page has no Then.
+      _estimatesThen = live
           .prepare()
-          .then<String?>((_) => live.vo2TrendLine())
-          .catchError((_) => null)
-          // Runs before any builder sees the result.
-          .then<String?>((line) {
-            _trendSeen = true;
-            return line;
-          });
+          .then<engine.HomeEstimates?>(
+            (_) => live.homeEstimatesAsOf(
+              _now.subtract(raceLookback),
+              includeEvent: _hasEventCourse(live),
+              units: units,
+            ),
+          )
+          .catchError((_) => null);
       // A failed read becomes null here, so no error is left unhandled.
       _scores = live
           .prepare()
@@ -543,146 +559,152 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// As Progress's lane blocks spell it.
   static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
 
-  /// The hero's pages, each only when it has something real: the next
-  /// session (always) and the last run, then up to three of: the last 7
-  /// days, the VO2 trend, this week's zone 2, with the lanes summary and the
-  /// race estimates filling spare slots ([heroSlots]).
+  /// The hero's pages, each only when it has something real, in a fixed
+  /// order: the next session (always), the last 7 days, the lanes, the race
+  /// estimate, this week's zone 2 (heart-rate runs only). One picture each
+  /// from the shared kit, one figure, at most two short lines; the rest is on
+  /// Progress and History.
   List<HeroPage> _heroPages({
     required String nextTitle,
     required bool planned,
     required engine.SessionSpec? nextSpec,
     required _HomeData? data,
     required engine.HomeEstimates? estimates,
+    required engine.HomeEstimates? estimatesThen,
     required AppSettings settings,
     required int? age,
     engine.IdentityLane? better,
     required engine.LoadCheck? load,
     required bool warned,
-    required String? trendLine,
     required String? reason,
     required String? target,
   }) {
-    final lanes = data == null || data.failed
-        ? null
-        : _lanePage(data.scores, settings.profileSex, age, better);
-    final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
-    final ready = data != null && !data.failed;
-    // The VO2 line lands after the first frame: hold its slot until then.
-    final trendPending = _trendLine != null && !_trendSeen;
-    final lead = [
-      HeroPage(
-        id: 'next',
-        kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
-        title: _capitalised(nextTitle),
-        counts: false,
-        // Why this session, said once, on the card that starts it.
-        lines: [
-          ..._sessionLines(_capitalised(nextTitle), nextSpec),
-          ?reason,
-          ?target,
-        ],
-        // A short phone drops the why so the last run still shows under the
-        // hero (a planned session's why is also on setup's Today card).
-        shortLines: [
-          ..._sessionLines(_capitalised(nextTitle), nextSpec),
-          ?target,
-        ],
+    final look = RunVisualLook.hero;
+    final title = _capitalised(nextTitle);
+    final shape = _sessionLine(title, nextSpec);
+    final next = HeroPage(
+      id: 'next',
+      kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
+      title: title,
+      counts: false,
+      // Why this session, said once, on the card that starts it: the plan's
+      // pace when there is one, else the reason.
+      lines: [?shape, ?(target ?? reason)],
+      // A short phone keeps the last run card on the first screen: the
+      // shape and the plan's pace only (a planned session's why is also on
+      // setup's Today card).
+      shortLines: [?shape, ?target],
+      visual: (play) => TraceStamp.skyline(
+        blocks: _skyline(nextSpec, look),
+        height: 52,
+        play: play,
+        look: look,
       ),
-      // The last run has its own card under the hero (_lastRun).
-    ];
-    final race = times.isEmpty
-        ? null
-        : HeroPage(
-            id: 'race',
-            kicker: 'RACE ESTIMATE',
-            title: '${times.first.label} ${times.first.time}',
-            rises: true,
-            lines: [
-              for (final r in times.skip(1).take(2)) '${r.label} ${r.time}',
-              ...?estimates?.sourceLines.take(1),
-            ],
-            onTap: _openProgress,
-          );
-    // Until the runs are read nobody knows which slots are spare.
-    if (data == null) return lead;
-    return heroSlots(
-      lead: lead,
-      insights: [
-        // The warning card already says it, and louder.
-        if (ready && !warned) _weekPage(load, settings.units, data.runs),
-        _trendPage(trendLine),
-        if (ready) _zonePage(data),
-      ],
-      fill: [lanes, race],
-      held: trendPending ? 1 : 0,
     );
+    // Until the runs are read nobody knows what else there is.
+    if (data == null) return [next];
+    final ready = !data.failed;
+    return [
+      next,
+      // The warning card already says it, and louder.
+      if (ready && !warned) ?_weekPage(load, settings.units, data.runs, look),
+      if (ready)
+        ?_lanePage(data.scores, settings.profileSex, age, better, look),
+      ?_racePage(estimates, estimatesThen, look),
+      if (ready) ?_zonePage(data, look),
+    ];
   }
 
-  /// The next session's shape and rough length, for a session with work reps
-  /// only: a free or goal run has neither. The picker's own words and
-  /// estimate, so the two never disagree.
-  static List<String> _sessionLines(String title, engine.SessionSpec? spec) {
+  /// The next session's blocks: reps full height in ink, recoveries low and
+  /// quiet, warm-up and cool-down lowest. A run with no reps (free, easy, a
+  /// goal) has none: the stamp's dotted rail.
+  static List<SkylineBlock> _skyline(
+    engine.SessionSpec? spec,
+    VisualLook look,
+  ) {
     if (spec == null || spec.workSteps.isEmpty) return const [];
+    return [
+      for (final (kind, seconds) in Glyph.durations(spec))
+        SkylineBlock(
+          width: seconds,
+          level: switch (kind) {
+            GlyphBar.rep => 1,
+            GlyphBar.recovery => 0.34,
+            GlyphBar.open => 0.22,
+          },
+          color: switch (kind) {
+            GlyphBar.rep => look.ink,
+            GlyphBar.recovery => look.ghost,
+            GlyphBar.open => look.rail,
+          },
+        ),
+    ];
+  }
+
+  /// The next session's shape and rough length in one line ("200 m jog ·
+  /// about 40 min"), for a session with work reps only: a free or goal run
+  /// has neither. The picker's own words and estimate, so the two never
+  /// disagree.
+  static String? _sessionLine(String title, engine.SessionSpec? spec) {
+    if (spec == null || spec.workSteps.isEmpty) return null;
     var shape = SessionText.structure(spec);
     // The title often is the first half already ("8 × 400 m").
     if (shape.startsWith('$title · ')) {
       shape = shape.substring(title.length + 3);
     }
-    return [
-      if (shape != title) shape,
-      'About ${SessionText.estimateMinutes(spec)} min in total',
-    ];
+    final length = 'about ${SessionText.estimateMinutes(spec)} min';
+    return shape == title ? _capitalised(length) : '$shape · $length';
   }
 
   /// Distance in the last 7 days against the usual week: the load check's own
-  /// figures, so it needs the same history.
+  /// figures, so it needs the same history. Day bars, today outlined, a line
+  /// at the usual week's daily share.
   HeroPage? _weekPage(
     engine.LoadCheck? load,
     Units units,
     List<RunSummary> runs,
+    VisualLook look,
   ) {
     final km = load?.acuteKm;
     final ratio = load?.distanceRatio;
-    if (km == null || ratio == null || km <= 0) return null;
+    if (km == null || ratio == null || km <= 0 || ratio <= 0) return null;
+    final usual = km / ratio;
     final (days, letters) = lastSevenDays(runs, _now);
+    final percent = ((ratio - 1) * 100).round();
     return HeroPage(
       id: 'week',
       kicker: 'LAST 7 DAYS',
       title: Fmt.distance1(km * 1000, units),
-      lines: [_vsUsual(ratio)],
+      // More is not better or worse here: the load warning judges that.
+      chip: DeltaChip(
+        text: percent == 0
+            ? 'About usual'
+            : '${signed('${percent.abs()}%', percent.toDouble())} vs usual',
+        look: look,
+      ),
+      lines: ['Your usual week: ${Fmt.distance1(usual * 1000, units)}.'],
       onTap: widget.onShowHistory,
-      motion: HeroDayBars(values: days, letters: letters),
-    );
-  }
-
-  static String _vsUsual(double ratio) {
-    final percent = ((ratio - 1) * 100).round();
-    if (percent == 0) return 'About your usual week.';
-    if (percent < 0) return '${-percent}% less than your usual week.';
-    final more = engine.loadVsUsualPhrase(
-      ratio,
-      'your usual week',
-      'your usual week',
-    );
-    return '${_capitalised(more)}.';
-  }
-
-  HeroPage? _trendPage(String? line) {
-    final hero = AppServices.of(context).live?.vo2Hero();
-    if (line == null || hero == null) return null;
-    return HeroPage(
-      id: 'vo2',
-      kicker: 'VO2 TREND',
-      title: 'VO2 ${hero.vo2.toStringAsFixed(1)}',
-      // The figure may be months old: say where it came from.
-      lines: [line, 'From your ${hero.carriedFrom(_now)}.'],
-      onTap: _openProgress,
+      visual: (play) => UsualLineColumns(
+        values: days,
+        usual: usual / 7,
+        usualLabel: 'DAILY USUAL',
+        highlight: days.length - 1,
+        colors: [
+          for (var i = 0; i < days.length; i++)
+            i == days.length - 1 ? look.accent : look.ghost,
+        ],
+        labels: letters,
+        height: 40,
+        play: play,
+        look: look,
+      ),
     );
   }
 
   /// This calendar week's heart-rate samples, as the week strip counts them.
-  /// Zones from a made-up max HR are not the runner's, so no page then.
-  HeroPage? _zonePage(_HomeData data) {
+  /// Only runs with heart rate have any, so no strap, no page; zones from a
+  /// made-up max HR are not the runner's, so no page then either.
+  HeroPage? _zonePage(_HomeData data, VisualLook look) {
     final services = AppServices.of(context);
     if (services.maxHr.source == MaxHrSource.fallback) return null;
     final days = WeekStrip.daysOf(data.runs, services.hrZones, _now);
@@ -695,8 +717,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         byZone[z - 1] += day[z];
       }
     }
-    // "0 min" is no insight: the slot goes to a page that says something.
+    // "0 min" is no insight: no page.
     if (all <= 0 || (zone2 / 60).round() == 0) return null;
+    final brightness = Theme.of(context).brightness;
     return HeroPage(
       id: 'zone2',
       kicker: 'THIS WEEK',
@@ -704,24 +727,73 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
-      motion: HeroZoneSweep(
-        seconds: byZone,
+      visual: (play) => EffortBelt(
+        weights: byZone,
         colors: [
-          for (var z = 1; z <= 5; z++)
-            HrZones.distribution(z, Theme.of(context).brightness),
+          for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
         ],
+        thickness: 16,
+        play: play,
+        look: look,
       ),
     );
   }
 
-  /// Strongest, weakest and what unlocks next; the four blocks are on
-  /// Progress.
+  /// The first estimate now against the same distance as Home gave it
+  /// [raceLookback] ago; Now alone when there was none then. The source
+  /// line stays: it says what the time comes from (and how old it is).
+  HeroPage? _racePage(
+    engine.HomeEstimates? estimates,
+    engine.HomeEstimates? then,
+    VisualLook look,
+  ) {
+    final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
+    if (times.isEmpty) return null;
+    final duel = raceDuel(times, then?.rows ?? const []);
+    final change = duel?.changeSeconds;
+    return HeroPage(
+      id: 'race',
+      kicker: 'RACE ESTIMATE',
+      title: '${times.first.label} ${times.first.time}',
+      rises: true,
+      chip: change == null
+          ? null
+          : DeltaChip(
+              text: change == 0
+                  ? 'Same as ${raceLookback.inDays ~/ 7} wk ago'
+                  : signed(clockGap(change), change.toDouble()),
+              tone: deltaTone(change.toDouble(), lowerIsBetter: true),
+              look: look,
+            ),
+      lines: [...?estimates?.sourceLines.take(1)],
+      onTap: _openProgress,
+      visual: duel == null
+          ? null
+          : (play) => DuelBar(
+              now: duel.nowSeconds.toDouble(),
+              nowLabel: 'NOW',
+              nowText: duel.nowText,
+              then: duel.thenSeconds?.toDouble(),
+              thenLabel: raceLookbackLabel,
+              thenText: duel.thenText,
+              lowerIsBetter: true,
+              baselineLabel: 'NO ESTIMATE ${raceLookbackLabel.toUpperCase()}',
+              play: play,
+              look: look,
+            ),
+    );
+  }
+
+  /// Strongest lane as the figure, every placed lane on one 0-100 rail, and
+  /// one sentence: an old score's age first (honesty), else what unlocks
+  /// next, else the weakest. The four blocks are on Progress.
   /// Without an age band there is nothing to rank, so no page.
   HeroPage? _lanePage(
     Map<engine.IdentityLane, engine.IdentityScore> scores,
     ProfileSex sex,
     int? age,
     engine.IdentityLane? better,
+    VisualLook look,
   ) {
     final ranked = <(engine.IdentityLane, int)>[];
     // The lane "How to get better" is about, when it is still locked: the
@@ -749,23 +821,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final best = ranked.first;
     final worst = ranked.last;
+    final stale = [
+      for (final lane in {best.$1, worst.$1})
+        if (scores[lane]!.stale) lane,
+    ];
+    final String line;
+    if (stale.isNotEmpty) {
+      final s = scores[stale.first]!;
+      line =
+          '${_laneName(stale.first)} is ±${s.uncertaintyPct}% '
+          'as of ${Fmt.dayMonth(s.date)}';
+    } else if (locked != null) {
+      line = 'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}';
+    } else if (ranked.length > 1) {
+      line = 'Weakest: ${_laneName(worst.$1)} ${worst.$2}';
+    } else {
+      line = 'Percentile of your age band.';
+    }
     return HeroPage(
       id: 'lanes',
       kicker: 'YOUR STRONGEST LANE',
       title: '${_laneName(best.$1)} ${best.$2}',
-      lines: [
-        'Percentile of your age band.',
-        if (ranked.length > 1) 'Weakest: ${_laneName(worst.$1)} ${worst.$2}',
-        // As on the blocks below: an old score says so.
-        for (final lane in {best.$1, worst.$1})
-          if (scores[lane]!.stale)
-            '${_laneName(lane)} is ±${scores[lane]!.uncertaintyPct}% '
-                'as of ${Fmt.dayMonth(scores[lane]!.date)}',
-        if (locked != null)
-          'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}',
-      ],
+      lines: [line],
       onTap: _openProgress,
-      motion: HeroTrackDots([for (final (l, p) in ranked) (p, t.laneFill(l))]),
+      visual: (play) => PackLaneStrip.lanes(
+        marks: [
+          for (final (l, p) in ranked)
+            LaneMark(
+              value: p.toDouble(),
+              color: t.laneFill(l),
+              label: '${_laneName(l)} $p',
+            ),
+        ],
+        play: play,
+        look: look,
+      ),
     );
   }
 
@@ -905,13 +995,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             FutureBuilder<engine.HomeEstimates?>(
                               future: _estimates,
                               builder: (context, estimates) =>
-                                  FutureBuilder<String?>(
-                                    future: _trendLine,
-                                    builder: (context, trend) => HomeHero(
+                                  FutureBuilder<engine.HomeEstimates?>(
+                                    future: _estimatesThen,
+                                    builder: (context, then) => HomeHero(
                                       pages: _heroPages(
                                         load: planCtx?.loadCheck,
                                         warned: warned,
-                                        trendLine: trend.data,
+                                        estimatesThen: then.data,
                                         nextTitle: nextName,
                                         planned: next != null,
                                         nextSpec: nextSpec,

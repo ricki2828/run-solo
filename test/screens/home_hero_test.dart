@@ -34,10 +34,7 @@ void main() {
     await pumpHome(tester, fakeServices());
     expect(find.textContaining('VOICE:'), findsNothing);
     expect(find.textContaining(' jog'), findsOneWidget);
-    expect(
-      find.textContaining(RegExp(r'^About \d+ min in total$')),
-      findsOneWidget,
-    );
+    expect(find.textContaining(RegExp(r' · about \d+ min$')), findsOneWidget);
     // The name is the title; Start does not repeat it.
     expect(find.text('Start ›'), findsOneWidget);
   });
