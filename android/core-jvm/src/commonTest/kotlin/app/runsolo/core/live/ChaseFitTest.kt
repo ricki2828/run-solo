@@ -30,6 +30,16 @@ class ChaseFitTest {
     }
 
     @Test
+    fun `a progress line with no finish time beside the last 2 km line says 2 k to go once`() {
+        // The place line leads (12-Dec) but could not speak at this km: the progress line has no finish to drop.
+        val gap = ChaseCue(ChaseKind.last2k, 8, "2 k to go, 12 seconds off your best 10K.", shortText = "2 k to go.", withGap = true)
+        assertEquals(ChaseFit.Fitted("8 k done", gap.text), ChaseFit.fit("8 k done, 2 k to go", gap))
+        val bare = ChaseCue(ChaseKind.last2k, 8, "2 k to go.")
+        assertEquals(ChaseFit.Fitted("8 k done", bare.text), ChaseFit.fit("8 k done, 2 k to go", bare))
+        assertEquals(ChaseFit.Fitted("6 k done", bare.text), ChaseFit.fit("6 k done, three quarters, 2 k to go", bare))
+    }
+
+    @Test
     fun `the three-quarters line shrinks to the distance done`() {
         val f = ChaseFit.fit("7 k done, three quarters, 3 k to go, finishing around 49:30", gapLine)
         assertTrue(total(f) <= CueComposer.MAX_WORDS, "${f.base} | ${f.chase}")

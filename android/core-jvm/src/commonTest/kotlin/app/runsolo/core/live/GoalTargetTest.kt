@@ -43,6 +43,16 @@ class GoalTargetTest {
     private val fiveK = SessionSpec.goalDistance(5_000, "5K")
 
     @Test
+    fun `a board whose runs stop short of this km - no place to read so the goal time stays on`() {
+        // A goal board keeps short ghosts: this past run has splits for km 1 and 2 only.
+        val short = board.copy(entries = listOf(board.entries.single().copy(fromStartSplitsMs = listOf(300_000, 600_000))))
+        val c = LiveCoach(ctx(boards = listOf(short)), RunMode.intervals, fiveK)
+        assertEquals(true, c.goalProgress(1_500.0, 440_000)?.placeLeads, "km 1 has a place")
+        assertEquals(true, c.goalProgress(2_500.0, 740_000)?.placeLeads, "km 2 has a place")
+        assertEquals(false, c.goalProgress(3_200.0, 950_000)?.placeLeads, "km 3 has none: the runner would hear nothing")
+    }
+
+    @Test
     fun `a distance goal with a target for its own distance has a goal target and a goal progress`() {
         val c = LiveCoach(ctx(), RunMode.intervals, fiveK)
         assertEquals(target, c.goalTarget)
