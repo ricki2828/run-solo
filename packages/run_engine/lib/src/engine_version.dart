@@ -25,4 +25,9 @@
 ///    one with no elevation or weather, compares on its actual pace exactly as
 ///    before; only a hilly or hot one reads differently. Priors enter at their
 ///    own True Pace, so runs without weather are no longer left out.
-const int engineVersion = 5;
+///
+/// 6: Climb is smoothed (elevation averaged over a short stretch before the
+///    dead band), so the hill gate (`RunElevation.minHillyMPerKm`) on a flat
+///    run with a jittery barometer now reads flat instead of hilly: its hill
+///    factor is 1 and its True Pace is its actual pace.
+const int engineVersion = 6;
