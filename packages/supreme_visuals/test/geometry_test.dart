@@ -148,4 +148,56 @@ void main() {
       expect(signed('0%', 0), '0%');
     });
   });
+
+  // Bad data never draws nonsense or throws: NaN and infinity count as
+  // nothing, a figure of zero or less has no bar.
+  group('bad data', () {
+    const nan = double.nan, inf = double.infinity;
+
+    test('columns: NaN and infinity are no bar; a NaN usual is no line', () {
+      expect(columnHeights([nan, 2, inf, 4], 100), [0, 50, 0, 100]);
+      expect(columnHeights([2, 4], 100, usual: nan), [50, 100]);
+      expect(usualLineHeight([2, 4], 100, nan), isNull);
+      expect(usualLineHeight([nan], 100, 2), 100);
+    });
+
+    test('duel: a Now of zero, below or NaN is no bar, not a full one', () {
+      expect(duelFractions(0, 1421), (0.0, 1.0));
+      expect(duelFractions(-3, null), (0.0, null));
+      expect(duelFractions(nan, 1421), (0.0, 1.0));
+      expect(duelFractions(1383, nan), (1.0, 0.0));
+      expect(duelFractions(inf, 1421), (0.0, 1.0));
+    });
+
+    test('band: a NaN value or scale stays on the track', () {
+      expect(trackX(nan, 0, 100, 200), 0);
+      expect(trackX(50, nan, 100, 200), 100);
+      expect(trackX(50, 0, inf, 200), 100);
+    });
+
+    test('trace: points that are not numbers are left out', () {
+      final pts = fitTrace(const [
+        Offset(0, 0),
+        Offset(nan, 5),
+        Offset(10, 0),
+        Offset(5, inf),
+      ], const Size(40, 20));
+      expect(pts, hasLength(2));
+      expect(pts.every((p) => p.dx.isFinite && p.dy.isFinite), isTrue);
+    });
+
+    test('belt: a NaN or infinite share has no weight', () {
+      expect(beltSpans([1, inf, nan], 100), [(0, 0.0, 100.0)]);
+    });
+
+    test('pack: NaN bars are empty, the rest still scale', () {
+      expect(packHeights([2, nan, 4], 100), [50, 0, 100]);
+      expect(packHeights([nan, nan], 100), [0, 0]);
+    });
+
+    test('lanes: a NaN value sits at the rail start', () {
+      expect(laneX(nan, 200), 7);
+      expect(laneX(50, 200), 100);
+    });
+  });
 }

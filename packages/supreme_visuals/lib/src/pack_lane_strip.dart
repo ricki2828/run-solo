@@ -56,6 +56,18 @@ List<bool>? laneLabelSides(
   return above;
 }
 
+/// Bar heights for the pack's [bars] in a plot [plot] tall: the tallest
+/// fills it, a bar above zero is never under 3.
+List<double> packHeights(List<double> bars, double plot) {
+  final top = bars.fold(0.0, math.max);
+  return [for (final b in bars) top <= 0 ? 0.0 : math.max(3.0, b / top * plot)];
+}
+
+/// A 0-100 [value]'s dot centre on a lane rail [width] wide, dots [dot] in
+/// radius kept inside it.
+double laneX(double value, double width, {double dot = 7}) =>
+    dot + (value.clamp(0.0, 100.0) / 100) * (width - 2 * dot);
+
 /// The muted pack silhouette (a bell over [n] bars) shown while the
 /// runner's place is still being worked out. A shape, not data.
 List<double> packSilhouette(int n) => [
@@ -299,7 +311,7 @@ class _PackPainter extends CustomPainter {
         : paintText(youLabel, look.label.copyWith(color: look.surface), scaler);
     final head = tag == null ? 0.0 : tag.height + 6;
     final plot = size.height - head;
-    final top = bars.fold(0.0, math.max);
+    final heights = packHeights(bars, plot);
     final w = (size.width - _gap * (n - 1)) / n;
     final r = Radius.circular(math.min(3, w / 3));
     for (var i = 0; i < n; i++) {
@@ -313,7 +325,7 @@ class _PackPainter extends CustomPainter {
       } else {
         p = outCubic(seg(t, i / n * 0.4, i / n * 0.4 + 0.45));
       }
-      final full = top <= 0 ? 0.0 : math.max(3.0, bars[i] / top * plot);
+      final full = heights[i];
       // The runner's bar stands a little over its neighbours.
       final h = (mine ? math.min(plot, full + 6) : full) * p;
       if (h <= 0) continue;
@@ -379,7 +391,7 @@ class _LanePainter extends CustomPainter {
 
   /// A 0-100 [value]'s dot centre on a rail [width] wide.
   static double xOf(double value, double width) =>
-      _dot + (value.clamp(0.0, 100.0) / 100) * (width - 2 * _dot);
+      laneX(value, width, dot: _dot);
 
   @override
   void paint(Canvas canvas, Size size) {
