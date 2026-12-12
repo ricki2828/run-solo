@@ -83,6 +83,8 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(sheet(0));
+    // One frame for the bars to see they are in view, then a third of the way.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await golden(tester, 'motion_kit_mid');
     await tester.pumpAndSettle();

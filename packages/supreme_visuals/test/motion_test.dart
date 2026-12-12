@@ -183,20 +183,23 @@ void main() {
   group('FirstVisible', () {
     Widget scroller(List<bool> log) => MaterialApp(
       home: Scaffold(
-        body: SizedBox(
-          height: 200,
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                const SizedBox(height: 600),
-                FirstVisible(
-                  builder: (context, seen) {
-                    log.add(seen);
-                    return const SizedBox(height: 80, key: ValueKey('card'));
-                  },
-                ),
-                const SizedBox(height: 600),
-              ],
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: 200,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const SizedBox(height: 600),
+                  FirstVisible(
+                    builder: (context, seen) {
+                      log.add(seen);
+                      return const SizedBox(height: 80, key: ValueKey('card'));
+                    },
+                  ),
+                  const SizedBox(height: 600),
+                ],
+              ),
             ),
           ),
         ),
