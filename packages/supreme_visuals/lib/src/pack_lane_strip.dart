@@ -46,10 +46,11 @@ List<bool>? laneLabelSides(
     final c = laneLabelCentre(xs[i], w, width);
     if (clear(lastAbove, c, w)) {
       lastAbove = (c, w);
-    } else {
-      final free = clear(lastBelow, c, w);
+    } else if (clear(lastBelow, c, w)) {
       above[i] = false;
-      lastBelow = free ? (c, w) : (c, w);
+      lastBelow = (c, w);
+    } else {
+      return null;
     }
   }
   return above;
