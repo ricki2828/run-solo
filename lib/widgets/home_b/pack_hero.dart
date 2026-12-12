@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_visuals/supreme_visuals.dart'
+    show PlayOnce, barRise, entranceDuration;
 
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
@@ -21,6 +23,7 @@ class PackHistogram extends StatelessWidget {
     this.height = 64,
     this.crowd = PackLook.crowdBar,
     this.you = PackLook.youBar,
+    this.rise = false,
   });
 
   final List<double> bins;
@@ -29,13 +32,27 @@ class PackHistogram extends StatelessWidget {
   final Color crowd;
   final Color you;
 
+  /// The bars rise once, left to right, when first shown (Home's pack
+  /// card); reduced motion shows them risen. Off for a share card, which is
+  /// one still.
+  final bool rise;
+
   /// The same bell the fixtures use, for the state with no pack yet.
   static final List<double> placeholder = [
     for (var i = 0; i < 20; i++) 1 / (1 + (i - 9.5) * (i - 9.5) / 12),
   ];
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) {
+    if (!rise) return _bars(1);
+    return PlayOnce(
+      play: true,
+      duration: entranceDuration,
+      builder: (context, t) => _bars(t),
+    );
+  }
+
+  Widget _bars(double t) => SizedBox(
     height: height,
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -44,7 +61,8 @@ class PackHistogram extends StatelessWidget {
           if (i > 0) const SizedBox(width: 3),
           Expanded(
             child: FractionallySizedBox(
-              heightFactor: bins[i].clamp(0.06, 1.0),
+              heightFactor:
+                  bins[i].clamp(0.06, 1.0) * barRise(t, i, bins.length),
               alignment: Alignment.bottomCenter,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -277,6 +295,7 @@ class PackHero extends StatelessWidget {
                     crowd: t.inkMuted.withValues(alpha: 0.45),
                     you: SupremeTheme.maybeOf(context)?.accent ?? Ledger.hero,
                     height: compact ? 56 : 64,
+                    rise: true,
                   ),
                   SizedBox(height: compact ? Space.x4 : Space.x8),
                   Row(

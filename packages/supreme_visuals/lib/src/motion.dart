@@ -53,9 +53,7 @@ List<double?> odometerPositions(String text, double t) {
       else
         (text.codeUnitAt(i) - 0x30) *
             entranceCurve.transform(
-              1 -
-                  (2 * seg(t, 0.25 * digits.indexOf(i) / digits.length, 1) - 1)
-                      .abs(),
+              seg(t, 0.25 * digits.indexOf(i) / digits.length, 1),
             ),
   ];
 }
@@ -118,6 +116,7 @@ class _OdometerState extends State<Odometer>
   }
 
   void _lock() {
+    _locked = true;
     _c?.stop();
   }
 
@@ -133,7 +132,7 @@ class _OdometerState extends State<Odometer>
     _c = AnimationController(vsync: this, duration: widget.duration)
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
-          setState(() {});
+          setState(() => _locked = true);
         }
       })
       ..forward();

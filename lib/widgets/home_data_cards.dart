@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_visuals/supreme_visuals.dart' show Odometer;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -321,7 +322,9 @@ class _HomeDataCardsState extends State<HomeDataCards> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Text(
+                  // The figures roll up from 0 once, when the card first
+                  // shows, then rest as plain text.
+                  Odometer(
                     Fmt.paceUnit(p.trueSecPerKm, widget.units),
                     style: RunSoloType.body15.copyWith(
                       color: t.inkPrimary,

@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supreme_visuals/supreme_visuals.dart' show SettleDots;
 
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
@@ -270,21 +271,11 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
                 label: 'Card ${index + 1} of ${pages.length}',
                 onIncrease: () => _step(1),
                 onDecrease: () => _step(-1),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < pages.length; i++)
-                      Container(
-                        width: i == index ? 18 : 6,
-                        height: 6,
-                        margin: const EdgeInsets.only(right: 6),
-                        decoration: BoxDecoration(
-                          color: i == index
-                              ? Ledger.heroInk
-                              : Ledger.heroInkMuted.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                  ],
+                child: SettleDots(
+                  count: pages.length,
+                  index: index,
+                  active: Ledger.heroInk,
+                  idle: Ledger.heroInkMuted.withValues(alpha: 0.4),
                 ),
               ),
             ],
