@@ -17,6 +17,11 @@ dependencies:
   # Flutter; the app supplies HTTP, the token and the theme.
   supreme_overlay:
     path: packages/supreme_overlay
+  # The seven code-drawn visuals the three apps share (usual-line columns,
+  # effort belt, trace stamp...). Pure Flutter, no assets; colours come from
+  # lib/theme/visual_look.dart.
+  supreme_visuals:
+    path: packages/supreme_visuals
   # App files dir (settings sidecar, run files).
   path_provider: ^2.1.5
   # sha256 of downloaded offline map packs (pure Dart, already in the lock).

@@ -141,6 +141,9 @@ jobs:
       - name: supreme_overlay deps (the shared overlay package has its own tests)
         working-directory: packages/supreme_overlay
         run: flutter pub get
+      - name: supreme_visuals deps (the shared visual kit has its own tests)
+        working-directory: packages/supreme_visuals
+        run: flutter pub get
       - name: Pigeon output is committed and current
         run: |
           dart run pigeon --input pigeons/platform_api.dart
@@ -149,11 +152,14 @@ jobs:
         # Generated Pigeon output is excluded: it is checked for drift above, not formatted.
         run: |
           dart format --output=none --set-exit-if-changed \
-            lib/main.dart lib/screens lib/theme lib/platform/platform.dart test pigeons packages/run_engine packages/supreme_overlay
+            lib/main.dart lib/screens lib/theme lib/platform/platform.dart test pigeons packages/run_engine packages/supreme_overlay packages/supreme_visuals
       - name: Event names come from the flavour config (K1 trademark rule)
         run: python3 tools/check_event_names.py
       - name: Analyze
         run: flutter analyze
+      - name: supreme_visuals tests (the kit's geometry; its goldens are the app's visual_kit_*)
+        working-directory: packages/supreme_visuals
+        run: flutter test
       - name: App tests
         run: flutter test
       - name: run_engine tests

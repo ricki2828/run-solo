@@ -13,94 +13,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_visuals/supreme_visuals.dart'
+    show inOutCubic, outBack, outCubic, seg;
 
-/// [x] from [a] to [b] as 0..1 (loop.py `seg`).
-double seg(double x, double a, double b) =>
-    b <= a ? (x >= b ? 1.0 : 0.0) : ((x - a) / (b - a)).clamp(0.0, 1.0);
-
-double outCubic(double x) => 1 - math.pow(1 - x, 3).toDouble();
-
-double inOutCubic(double x) =>
-    x < 0.5 ? 4 * x * x * x : 1 - math.pow(-2 * x + 2, 3).toDouble() / 2;
-
-/// Overshoots a little before it settles (a bar landing).
-double outBack(double x, [double s = 1.6]) {
-  final c3 = s + 1;
-  return 1 + c3 * math.pow(x - 1, 3) + s * math.pow(x - 1, 2);
-}
-
-/// Runs [builder] with a progress from 0 to 1, ONCE: from the first frame
-/// [play] is true, over [duration], then held at 1 for good. Reduced motion
-/// (the system's or the app's setting) gives 1 at once. Nothing repeats, so
-/// it never keeps a screen awake or a `pumpAndSettle` waiting; a hidden tab
-/// stops its ticker, so it waits there too.
-class PlayOnce extends StatefulWidget {
-  const PlayOnce({
-    super.key,
-    required this.play,
-    required this.duration,
-    required this.builder,
-  });
-
-  final bool play;
-  final Duration duration;
-  final Widget Function(BuildContext context, double t) builder;
-
-  @override
-  State<PlayOnce> createState() => _PlayOnceState();
-}
-
-class _PlayOnceState extends State<PlayOnce>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _maybeStart();
-  }
-
-  @override
-  void didUpdateWidget(PlayOnce old) {
-    super.didUpdateWidget(old);
-    _maybeStart();
-  }
-
-  void _maybeStart() {
-    if (_started || !widget.play) return;
-    // Hidden (a route on top, an offstage tab): wait to be seen. A muted
-    // ticker still runs the clock, so the move would end unseen, and the run
-    // just finished is the moment it is for.
-    if (!TickerMode.valuesOf(context).enabled) return;
-    _started = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.value = 1;
-    } else {
-      _c.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return widget.builder(context, 1);
-    }
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) => widget.builder(context, _c.value),
-    );
-  }
-}
+// Moved to the shared kit; re-exported so the app's imports stay as they were.
+export 'package:supreme_visuals/supreme_visuals.dart'
+    show PlayOnce, inOutCubic, outBack, outCubic, seg;
 
 /// A number rising out of its line (loop.py `Hero.draw`): revealed from the
 /// baseline up, the digits final from the first pixel. Layout never moves.
