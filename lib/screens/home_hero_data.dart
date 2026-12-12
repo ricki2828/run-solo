@@ -18,7 +18,7 @@ int? clockSeconds(String clock) {
   var total = 0;
   for (final (i, p) in parts.indexed) {
     final n = int.tryParse(p);
-    if (n == null || i > 2) return null;
+    if (n == null || n < 0 || (i > 0 && n >= 60)) return null;
     total = total * 60 + n;
   }
   return total;
@@ -63,7 +63,7 @@ RaceDuel? raceDuel(
   final first = now.first;
   final secs = clockSeconds(first.time);
   if (secs == null) return null;
-  final match = then.firstOrNull;
+  final match = then.where((r) => r.label == first.label).firstOrNull;
   final before = match == null ? null : clockSeconds(match.time);
   return RaceDuel(
     label: first.label,

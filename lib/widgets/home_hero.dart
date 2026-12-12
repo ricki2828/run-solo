@@ -3,7 +3,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -33,8 +32,10 @@ class HeroPage {
   final bool rises;
 
   /// The page's one picture (a visual from the shared kit), told whether
-  /// it is the page showing: it plays once, calm, the first time it is.
-  final Widget Function(bool play)? visual;
+  /// it is the page showing (it plays once, calm, the first time it is) and
+  /// whether the phone is short ([isShort]: a compact picture, so the last
+  /// run card still shows under the hero).
+  final Widget Function(bool play, bool compact)? visual;
 
   /// A delta beside the kicker ("+11% vs usual").
   final Widget? chip;
@@ -71,11 +72,6 @@ String heroCase(String s) => s
       (m) => '${m[1]}${m[2]!.toLowerCase()}',
     )
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
-
-/// How tall a page's picture sits at 1.0 text: every page gives it the same
-/// room, so the sentence under it never moves as the pages turn. Grows with
-/// the text (the pictures' labels do).
-const double heroVisualHeight = 64;
 
 class HomeHero extends StatefulWidget {
   const HomeHero({super.key, required this.pages, required this.footer});
@@ -319,7 +315,6 @@ class _PageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final visual = page.visual;
     final chip = page.chip;
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,16 +346,11 @@ class _PageBody extends StatelessWidget {
           _FittedTitle(heroCase(page.title), play: shown),
         if (visual != null) ...[
           const SizedBox(height: Space.x12),
-          // The same room on every page; full width (a painter given no
-          // width draws nothing).
+          // Full width: a painter given no width draws nothing.
           SizedBox(
             key: ValueKey('hero-visual-${page.id}'),
-            height: heroVisualHeight * math.min(1.5, math.max(1.0, scale)),
             width: double.infinity,
-            child: Align(
-              alignment: Alignment.bottomLeft,
-              child: visual(visible),
-            ),
+            child: visual(visible, HeroPage.isShort(context)),
           ),
         ],
         for (final line

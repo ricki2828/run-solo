@@ -587,16 +587,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
       title: title,
       counts: false,
-      // Why this session, said once, on the card that starts it: the plan's
-      // pace when there is one, else the reason.
-      lines: [?shape, ?(target ?? reason)],
+      // Why this session, said once, on the card that starts it. Under the
+      // shape there is room for one more line: the plan's pace, else the
+      // reason. A run with no shape (an easy day) has room for both, and an
+      // eased plan session says why it is easy.
+      lines: shape == null ? [?reason, ?target] : [shape, ?(target ?? reason)],
       // A short phone keeps the last run card on the first screen: the
-      // shape and the plan's pace only (a planned session's why is also on
-      // setup's Today card).
-      shortLines: [?shape, ?target],
-      visual: (play) => TraceStamp.skyline(
+      // skyline is the shape there, so only the plan's pace stays (a planned
+      // session's why is also on setup's Today card); an easy day keeps its
+      // one line.
+      shortLines: shape == null ? [?(target ?? reason)] : [?target],
+      visual: (play, compact) => TraceStamp.skyline(
         blocks: _skyline(nextSpec, look),
-        height: 52,
+        height: compact ? 32 : 52,
         play: play,
         look: look,
       ),
@@ -684,7 +687,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       lines: ['Your usual week: ${Fmt.distance1(usual * 1000, units)}.'],
       onTap: widget.onShowHistory,
-      visual: (play) => UsualLineColumns(
+      visual: (play, compact) => UsualLineColumns(
         values: days,
         usual: usual / 7,
         usualLabel: 'DAILY USUAL',
@@ -693,8 +696,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           for (var i = 0; i < days.length; i++)
             i == days.length - 1 ? look.accent : look.ghost,
         ],
-        labels: letters,
-        height: 40,
+        labels: compact ? null : letters,
+        height: compact ? 40 : 52,
         play: play,
         look: look,
       ),
@@ -727,12 +730,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
-      visual: (play) => EffortBelt(
+      visual: (play, compact) => EffortBelt(
         weights: byZone,
         colors: [
           for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
         ],
-        thickness: 16,
+        thickness: compact ? 12 : 16,
         play: play,
         look: look,
       ),
@@ -769,7 +772,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onTap: _openProgress,
       visual: duel == null
           ? null
-          : (play) => DuelBar(
+          : (play, compact) => DuelBar(
               now: duel.nowSeconds.toDouble(),
               nowLabel: 'NOW',
               nowText: duel.nowText,
@@ -777,7 +780,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               thenLabel: raceLookbackLabel,
               thenText: duel.thenText,
               lowerIsBetter: true,
-              baselineLabel: 'NO ESTIMATE ${raceLookbackLabel.toUpperCase()}',
+              baselineLabel: compact
+                  ? null
+                  : 'NO ESTIMATE ${raceLookbackLabel.toUpperCase()}',
               play: play,
               look: look,
             ),
@@ -844,7 +849,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       title: '${_laneName(best.$1)} ${best.$2}',
       lines: [line],
       onTap: _openProgress,
-      visual: (play) => PackLaneStrip.lanes(
+      visual: (play, compact) => PackLaneStrip.lanes(
         marks: [
           for (final (l, p) in ranked)
             LaneMark(
@@ -853,6 +858,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               label: '${_laneName(l)} $p',
             ),
         ],
+        // A short phone: dots only; the title and the sentence name the
+        // lanes that matter.
+        showLabels: !compact,
         play: play,
         look: look,
       ),

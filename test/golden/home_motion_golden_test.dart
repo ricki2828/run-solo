@@ -138,7 +138,7 @@ void main() {
 
   testWidgets('home motion: hero, zone 2 this week', (tester) async {
     await pumpHome(tester, insightServices(reducedMotion: false));
-    await heroMove(tester, 'zone2', 3);
+    await heroMove(tester, 'zone2', 4);
   });
 
   testWidgets('home motion: hero, lanes', (tester) async {
