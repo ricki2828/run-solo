@@ -48,8 +48,8 @@ abstract final class Ledger {
   static const Duration standard = Duration(milliseconds: 270);
   static const Duration feedback = Duration(milliseconds: 150);
   static const Curve curve = Cubic(0.22, 1, 0.36, 1);
-  static const Duration heroAdvance = Duration(seconds: 3);
-  static const Duration heroResumeAfterTouch = Duration(seconds: 5);
+  static const Duration heroAdvance = Duration(seconds: 7);
+  static const Duration heroResumeAfterTouch = Duration(seconds: 12);
 
   static double side(BuildContext context) =>
       MediaQuery.sizeOf(context).width < narrowBelow
