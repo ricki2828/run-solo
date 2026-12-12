@@ -294,7 +294,16 @@ class _Wheel extends StatelessWidget {
 /// true for good: for a move that should play when the runner gets to it, not
 /// at launch (a card below the fold in a scroll view; a ticker mode does not
 /// know about scrolling). With no scroll view round it, it is seen at once.
-/// Checked after layout and on every scroll; once seen it listens to nothing.
+/// Checked after layout, after each scroll update and when the window
+/// changes size; once seen it listens to nothing.
+///
+/// Limits: only the nearest [Scrollable] is looked at (a card in a nested
+/// scroller inside a scrolled page counts as seen when it is in the inner
+/// one's view), and a page held offstage (an `IndexedStack`) counts as seen
+/// when its box is on screen. It keeps no memory past its own State: a lazy
+/// list that drops the widget when it scrolls far off would play it again on
+/// return, so such a list must keep it alive if the move is to play once
+/// (Progress's list builds 10000 px either side, so it never drops it).
 class FirstVisible extends StatefulWidget {
   const FirstVisible({super.key, required this.builder});
 
@@ -328,17 +337,23 @@ class _FirstVisibleState extends State<FirstVisible>
     if (_seen) return;
     final next = Scrollable.maybeOf(context)?.position;
     if (next != _position) {
-      _position?.removeListener(_check);
+      _position?.removeListener(_onScroll);
       _position = next;
-      next?.addListener(_check);
+      next?.addListener(_onScroll);
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _position?.removeListener(_check);
+    _position?.removeListener(_onScroll);
     super.dispose();
+  }
+
+  /// The scroll position changes before the frame lays out: read where the
+  /// card is after it has.
+  void _onScroll() {
+    if (!_seen) WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
 
   void _check() {
@@ -358,7 +373,7 @@ class _FirstVisibleState extends State<FirstVisible>
           shown.height >= (mine.height * 0.25).clamp(1.0, 40.0);
     }
     if (!visible) return;
-    _position?.removeListener(_check);
+    _position?.removeListener(_onScroll);
     _position = null;
     WidgetsBinding.instance.removeObserver(this);
     setState(() => _seen = true);

@@ -80,14 +80,10 @@ void main() {
           .first,
     );
     final here = scrollable.position.pixels;
-    // Far enough that a list would drop the card, then back.
+    // Away and back. (Progress's list builds ten thousand pixels either side,
+    // so the card is never dropped; this guards that it stays so.)
     scrollable.position.jumpTo(0);
     await tester.pumpAndSettle();
-    debugPrint(
-      'DIAG here=$here max=${scrollable.position.maxScrollExtent} '
-      'afterJump=${scrollable.position.pixels} '
-      'cardBuilt=${find.byKey(const ValueKey('home-paces'), skipOffstage: false).evaluate().length}',
-    );
     scrollable.position.jumpTo(here);
     // A card made again would read its figures again, then roll: watch long
     // enough to see either (a kept card shows at once and never rolls).
