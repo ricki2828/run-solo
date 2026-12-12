@@ -136,7 +136,11 @@ class GoalCoach(private val spec: SessionSpec?, private val context: LiveContext
         context?.boards?.firstOrNull { it.kind == kind && it.key == boardKey(step) }
 
     companion object {
-        /** The furthest place a line names: the live board holds the top 10, so a place up to 10th counts every run ahead. */
+        /**
+         * The furthest place a line names. Exact only on the finish line: the live board holds the top 10 by finish, so a
+         * finish up to 10th counts every run ahead. Mid-run places rank on the km split while that top 10 is chosen by
+         * finish, so a mid-run "10th" or lower is best-effort ([LiveCoach] says no place past 10th).
+         */
         const val HONEST_PLACE = 10
 
         /** The event's course board key (`parkrun` or `parkrun:<courseId>`): a data key, never spoken. */

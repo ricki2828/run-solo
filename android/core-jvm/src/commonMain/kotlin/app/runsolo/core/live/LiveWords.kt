@@ -59,8 +59,7 @@ object LiveWords {
      * up and the pace that takes it, the cushion over the place behind. "2nd. 12 seconds off 1st, 5:20 takes it.
      * 8 seconds clear of 3rd." Only ever the next place up, never the all-time best unless that is the next place.
      * 1st (or no realistic way up, or [push] off) says the cushion and the pace that holds it instead. A board with
-     * one past run says "your best", never "1st" or "2nd". The longest wording that fits [room] words. Past 10th
-     * ([GoalCoach.HONEST_PLACE]) it is "Outside your top 10." (12-Dec review).
+     * one past run says "your best", never "1st" or "2nd". The longest wording that fits [room] words.
      */
     private fun place(r: CompareResult, room: Int, push: Boolean): String {
         val p = r.place ?: PlaceFacts()
@@ -83,15 +82,10 @@ object LiveWords {
                 )
                 else -> listOf("Level with your best.")
             }
-        } else if (r.rank > GoalCoach.HONEST_PLACE) {
-            // The live board carries the top 10 and the newest 10: ten carried runs ahead means outside the top 10, but
-            // which place is not known (a run it does not carry may be ahead too), so no number and no gaps.
-            listOf("Outside your top 10.")
         } else {
             val head = "${ordinal(r.rank)}."
             val up = p.upGapMs?.let { if (gapOf(it) == 0L) "level with ${ordinal(r.rank - 1)}" else "${CueWords.gap(gapOf(it))} off ${ordinal(r.rank - 1)}" }
-            // 10th: the run behind is not named ("11th" could be a run the board does not carry).
-            val down = p.downGapMs?.takeIf { r.rank < GoalCoach.HONEST_PLACE }?.let { if (gapOf(it) == 0L) "level with ${ordinal(r.rank + 1)}" else "${CueWords.gap(gapOf(it))} clear of ${ordinal(r.rank + 1)}" }
+            val down = p.downGapMs?.let { if (gapOf(it) == 0L) "level with ${ordinal(r.rank + 1)}" else "${CueWords.gap(gapOf(it))} clear of ${ordinal(r.rank + 1)}" }
             fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
             // No distance left on the board (its last km): no pace either way, so both gaps, the one up first.
             val settled = p.upPaceMs == null && p.downPaceMs == null
