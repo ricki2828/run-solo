@@ -46,7 +46,7 @@ void main() {
     expect(await kickers(tester), [
       'NEXT SESSION',
       'LAST 7 DAYS',
-      'STRONGEST LANE',
+      'LANE PERCENTILES',
       'RACE ESTIMATE',
       'THIS WEEK',
     ]);
@@ -134,7 +134,7 @@ void main() {
     await pumpHome(tester, insightServices(trend: false, zones: false));
     final shown = await kickers(tester);
     expect(shown.take(2), ['NEXT SESSION', 'LAST 7 DAYS']);
-    expect(shown.skip(2), ['STRONGEST LANE', 'RACE ESTIMATE']);
+    expect(shown.skip(2), ['LANE PERCENTILES', 'RACE ESTIMATE']);
   });
 
   testWidgets('a short history has no 7-day page', (tester) async {

@@ -866,8 +866,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     return HeroPage(
       id: 'lanes',
-      // The unit: every figure on this page is an age-band percentile.
-      kicker: 'STRONGEST LANE · PERCENTILE',
+      // The unit (every figure is an age-band percentile); the title is
+      // the strongest. Short enough for one line at 1.3.
+      kicker: 'LANE PERCENTILES',
       title: '${_laneName(best.$1)} ${best.$2}',
       lines: [line],
       onTap: _openProgress,
