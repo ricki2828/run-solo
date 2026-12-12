@@ -36,6 +36,14 @@ void main() {
     // A few frames for the card to see it is in view and start.
     await pumpTimes(tester, 3);
     await tester.pump(const Duration(milliseconds: 150));
+    final ctx = tester.element(paces);
+    debugPrint(
+      'DIAG odometers=${find.descendant(of: paces, matching: find.byType(Odometer)).evaluate().length} '
+      'still=${motionStill(ctx)} plays=$kMotionKitPlays '
+      'ticker=${TickerMode.valuesOf(ctx).enabled} '
+      'scrollable=${Scrollable.maybeOf(ctx) != null} '
+      'fv=${find.descendant(of: paces, matching: find.byType(FirstVisible)).evaluate().length}',
+    );
     expect(wheel, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(milliseconds: 300));
