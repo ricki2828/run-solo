@@ -71,9 +71,9 @@ void main() {
     expect(find.text('NEXT SESSION'), findsOneWidget);
   });
 
-  testWidgets('rotates every 3 s; a touch holds it for 5 s', (tester) async {
+  testWidgets('rotates every 7 s; a touch holds it for 12 s', (tester) async {
     await pumpHome(tester, heroServices());
-    await tester.pump(const Duration(milliseconds: 3100));
+    await tester.pump(const Duration(milliseconds: 7100));
     expect(inHero('LANE PERCENTILES'), findsOneWidget);
 
     // A corner of the tile, clear of the page and the buttons.
@@ -81,7 +81,7 @@ void main() {
       tester.getBottomRight(find.byKey(const ValueKey('home-hero'))) -
           const Offset(12, 12),
     );
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 11));
     expect(inHero('LANE PERCENTILES'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1100));
     expect(inHero('RACE ESTIMATE'), findsOneWidget);
@@ -96,7 +96,7 @@ void main() {
     await pumpTimes(tester, 4);
     expect(find.text('NEXT SESSION'), findsOneWidget);
     // And it resumes.
-    await tester.pump(const Duration(milliseconds: 3100));
+    await tester.pump(const Duration(milliseconds: 7100));
     expect(inHero('LANE PERCENTILES'), findsOneWidget);
   });
 
@@ -110,7 +110,7 @@ void main() {
     await pumpTimes(tester, 4);
     await settleAnimations(tester);
     expect(find.text('NEXT SESSION'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 3100));
+    await tester.pump(const Duration(milliseconds: 7100));
     expect(inHero('LANE PERCENTILES'), findsOneWidget);
   });
 
@@ -133,7 +133,7 @@ void main() {
     }
     await pumpTimes(tester, 4);
     expect(find.text('NEXT SESSION'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 3100));
+    await tester.pump(const Duration(milliseconds: 7100));
     expect(inHero('LANE PERCENTILES'), findsOneWidget);
   });
 
