@@ -170,8 +170,8 @@ class _ColumnsPainter extends CustomPainter {
     final label = usualLabel == null || usual == null
         ? null
         : paintText(usualLabel!, look.label, scaler);
-    // Room over the bars for the line's label.
-    final head = label == null ? 2.0 : label.height + 2;
+    // The line's key sits over the bars ("- - USUAL 305"), never on them.
+    final head = label == null ? 2.0 : label.height + 6;
     final plot = math.max(0.0, size.height - head);
     final hs = columnHeights(values, plot, usual: usual);
     final w = (size.width - gap * (n - 1)) / n;
@@ -185,17 +185,15 @@ class _ColumnsPainter extends CustomPainter {
       final h = hs[i] * p;
       final lit = i == highlight;
       if (hs[i] <= 0) {
-        // A day with nothing: a ghost rail, there from the first frame.
+        // A day with nothing: a ghost rail, there from the first frame;
+        // the highlighted one (today) in the accent.
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(x, size.height - _stub, w, _stub),
             const Radius.circular(2),
           ),
-          Paint()..color = look.rail,
+          Paint()..color = lit ? look.accent : look.rail,
         );
-        if (lit) {
-          _outline(canvas, Rect.fromLTWH(x, size.height - _stub, w, _stub), r);
-        }
         continue;
       }
       if (h <= 0) continue;
@@ -207,18 +205,20 @@ class _ColumnsPainter extends CustomPainter {
     }
     final lineH = usualLineHeight(values, plot, usual);
     if (lineH != null) {
-      final y = size.height - lineH;
       final dash = Paint()
         ..color = look.ink
         ..strokeWidth = 1.5;
-      for (var x = 0.0; x < size.width; x += 7) {
-        canvas.drawLine(
-          Offset(x, y),
-          Offset(math.min(x + 4, size.width), y),
-          dash,
-        );
+      void dashed(double y, double from, double to) {
+        for (var x = from; x < to; x += 7) {
+          canvas.drawLine(Offset(x, y), Offset(math.min(x + 4, to), y), dash);
+        }
       }
-      label?.paint(canvas, Offset(0, math.max(0, y - label.height - 1)));
+
+      dashed(size.height - lineH, 0, size.width);
+      if (label != null) {
+        dashed(label.height / 2, 0, 16);
+        label.paint(canvas, const Offset(20, 0));
+      }
     }
     label?.dispose();
   }

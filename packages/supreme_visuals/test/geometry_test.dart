@@ -106,11 +106,31 @@ void main() {
   });
 
   group('laneLabelSides', () {
-    test('neighbours too close never share a side', () {
-      // 72 is crowded by 60 above, so goes below; 79 clears 60 above.
-      expect(laneLabelSides([60, 72, 79, 95], 15), [true, false, true, true]);
-      // Far apart: all above.
-      expect(laneLabelSides([10, 50, 90], 10), [true, true, true]);
+    test('a label touching the last one above goes below', () {
+      // 72 is 12 from 60: under 10 wide labels + 5 gap, so below; 79 clears
+      // 60 above.
+      expect(laneLabelSides([60, 72, 79, 95], [10, 10, 10, 10], 200, gap: 5), [
+        true,
+        false,
+        true,
+        true,
+      ]);
+      expect(laneLabelSides([10, 50, 90], [10, 10, 10], 200), [
+        true,
+        true,
+        true,
+      ]);
+    });
+
+    test('touching on both sides: null (the labels go in a key)', () {
+      expect(laneLabelSides([50, 52, 54], [10, 10, 10], 200), isNull);
+    });
+
+    test('labels are pulled in from the rail ends before the check', () {
+      // Two 40-wide labels at 195 and 199 both sit centred at 180: clash.
+      expect(laneLabelCentre(199, 40, 200), 180);
+      expect(laneLabelCentre(2, 40, 200), 20);
+      expect(laneLabelSides([150, 195, 199], [40, 40, 40], 200), isNull);
     });
   });
 

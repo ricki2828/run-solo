@@ -19,26 +19,36 @@ class LaneMark {
   final String label;
 }
 
-/// For marks at [xs] along a rail (sorted or not), which go above the rail
-/// (true) and which below, so neighbours closer than [minGap] never share a
-/// side: walking left to right, a mark too close to the last one on its
-/// side flips to the other.
-List<bool> laneLabelSides(List<double> xs, double minGap) {
+/// Where a label [w] wide centred on [x] sits on a rail [width] wide: its
+/// centre, pulled in so the label never leaves the rail.
+double laneLabelCentre(double x, double w, double width) =>
+    math.min(math.max(x, w / 2), math.max(w / 2, width - w / 2));
+
+/// Which lane labels go above the rail (true) and which below, for marks at
+/// [xs] with labels [widths] wide on a rail [width] wide: walking left to
+/// right, a label that would touch the last one above (less than [gap]
+/// between) goes below. Null when one would touch on both sides: the labels
+/// then go in a key under the rail instead.
+List<bool>? laneLabelSides(
+  List<double> xs,
+  List<double> widths,
+  double width, {
+  double gap = 6,
+}) {
   final order = [for (var i = 0; i < xs.length; i++) i]
     ..sort((a, b) => xs[a].compareTo(xs[b]));
   final above = List<bool>.filled(xs.length, true);
-  double? lastAbove, lastBelow;
+  (double, double)? lastAbove, lastBelow;
+  bool clear((double, double)? last, double c, double w) =>
+      last == null || c - last.$1 >= (last.$2 + w) / 2 + gap;
   for (final i in order) {
-    final x = xs[i];
-    final fitsAbove = lastAbove == null || x - lastAbove >= minGap;
-    final fitsBelow = lastBelow == null || x - lastBelow >= minGap;
-    // Above first; below when above is crowded and below is not.
-    final up = fitsAbove || !fitsBelow;
-    above[i] = up;
-    if (up) {
-      lastAbove = x;
+    final w = widths[i];
+    final c = laneLabelCentre(xs[i], w, width);
+    if (clear(lastAbove, c, w)) {
+      lastAbove = (c, w);
     } else {
-      lastBelow = x;
+      above[i] = false;
+      lastBelow = (c, w);
     }
   }
   return above;
@@ -118,13 +128,16 @@ class PackLaneStrip extends StatelessWidget {
     final l = look ?? VisualLook.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final note = caption;
-    var tall = height;
-    if (marks != null) {
-      // A label row over and under the rail, at the host's text scale.
-      final probe = paintText('Ag', l.label, scaler);
-      tall = math.max(height, 2 * (probe.height + _LanePainter._dot + 4));
-      probe.dispose();
+    final lanes = marks;
+    if (lanes != null) {
+      return visualSemantics(
+        semanticLabel,
+        LayoutBuilder(
+          builder: (context, box) => _lanes(l, scaler, lanes, box.maxWidth),
+        ),
+      );
     }
+    final tall = height;
     return visualSemantics(
       semanticLabel,
       Column(
@@ -140,24 +153,16 @@ class PackLaneStrip extends StatelessWidget {
               play: play,
               t: t,
               builder: (context, t) => CustomPaint(
-                painter: bars != null
-                    ? _PackPainter(
-                        bars: _sparse ? packSilhouette(16) : bars!,
-                        you: _sparse ? null : you,
-                        barColor: _sparse ? l.rail : barColor!,
-                        youLabel: youLabel,
-                        look: l,
-                        scaler: scaler,
-                        beat: beat,
-                        t: t,
-                      )
-                    : _LanePainter(
-                        marks: marks!,
-                        look: l,
-                        scaler: scaler,
-                        beat: beat,
-                        t: t,
-                      ),
+                painter: _PackPainter(
+                  bars: _sparse ? packSilhouette(16) : bars!,
+                  you: _sparse ? null : you,
+                  barColor: _sparse ? l.rail : barColor!,
+                  youLabel: youLabel,
+                  look: l,
+                  scaler: scaler,
+                  beat: beat,
+                  t: t,
+                ),
               ),
             ),
           ),
@@ -167,6 +172,87 @@ class PackLaneStrip extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  /// The rail with each label over or under its dot; when they cannot all
+  /// fit, dots only and a key under the rail.
+  Widget _lanes(
+    VisualLook l,
+    TextScaler scaler,
+    List<LaneMark> lanes,
+    double width,
+  ) {
+    const dot = _LanePainter._dot;
+    final painters = [
+      for (final m in lanes) paintText(m.label, l.label, scaler),
+    ];
+    final widths = [for (final p in painters) p.width];
+    final labelH = painters.isEmpty ? 0.0 : painters.first.height;
+    for (final p in painters) {
+      p.dispose();
+    }
+    final xs = [for (final m in lanes) _LanePainter.xOf(m.value, width)];
+    final sides = lanes.isEmpty ? null : laneLabelSides(xs, widths, width);
+    final rail = 2 * dot + 8;
+    final tall = sides == null
+        ? rail
+        : math.max(height, 2 * (labelH + dot + 4));
+    final note = caption;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: tall,
+          width: double.infinity,
+          child: VisualClock(
+            beat: beat,
+            moment: moment,
+            play: play,
+            t: t,
+            builder: (context, t) => CustomPaint(
+              painter: _LanePainter(
+                marks: lanes,
+                sides: sides,
+                look: l,
+                scaler: scaler,
+                beat: beat,
+                t: t,
+              ),
+            ),
+          ),
+        ),
+        if (sides == null && lanes.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final m in lanes)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: m.color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(m.label, style: l.label),
+                  ],
+                ),
+            ],
+          ),
+        ],
+        if (note != null) ...[
+          const SizedBox(height: 4),
+          Text(note, style: l.label),
+        ],
+      ],
     );
   }
 }
@@ -262,6 +348,7 @@ class _PackPainter extends CustomPainter {
 class _LanePainter extends CustomPainter {
   _LanePainter({
     required this.marks,
+    required this.sides,
     required this.look,
     required this.scaler,
     required this.beat,
@@ -269,12 +356,20 @@ class _LanePainter extends CustomPainter {
   });
 
   final List<LaneMark> marks;
+
+  /// Each label above (true) or below its dot; null draws no labels (the
+  /// key under the rail has them).
+  final List<bool>? sides;
   final VisualLook look;
   final TextScaler scaler;
   final VisualBeat beat;
   final double t;
 
   static const double _dot = 7;
+
+  /// A 0-100 [value]'s dot centre on a rail [width] wide.
+  static double xOf(double value, double width) =>
+      _dot + (value.clamp(0.0, 100.0) / 100) * (width - 2 * _dot);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -286,34 +381,22 @@ class _LanePainter extends CustomPainter {
       ),
       Paint()..color = look.rail,
     );
-    if (marks.isEmpty) return;
-    final w = size.width - 2 * _dot;
-    final xs = [
-      for (final m in marks) _dot + (m.value.clamp(0.0, 100.0) / 100) * w,
-    ];
-    final labels = [
-      for (final m in marks) paintText(m.label, look.label, scaler),
-    ];
-    final widest = labels.fold(0.0, (a, l) => math.max(a, l.width));
-    final above = laneLabelSides(xs, widest + 6);
     final n = marks.length;
     for (var i = 0; i < n; i++) {
+      final m = marks[i];
       final p = beat == VisualBeat.calm
           ? outCubic(t)
           : momentCurve.transform(seg(t, i / n * 0.4, i / n * 0.4 + 0.6));
-      final x = lerpD(_dot, xs[i], p);
+      final x = lerpD(_dot, xOf(m.value, size.width), p);
       canvas.drawCircle(Offset(x, y), _dot + 2, Paint()..color = look.surface);
-      canvas.drawCircle(Offset(x, y), _dot, Paint()..color = marks[i].color);
-      final tp = labels[i];
-      final lx = math.min(
-        math.max(0.0, x - tp.width / 2),
-        math.max(0.0, size.width - tp.width),
-      );
-      final ly = above[i] ? y - _dot - 3 - tp.height : y + _dot + 3;
-      if (p >= 0.6) tp.paint(canvas, Offset(lx, ly));
-    }
-    for (final l in labels) {
-      l.dispose();
+      canvas.drawCircle(Offset(x, y), _dot, Paint()..color = m.color);
+      final side = sides?[i];
+      if (side == null || p < 0.6) continue;
+      final tp = paintText(m.label, look.label, scaler);
+      final c = laneLabelCentre(x, tp.width, size.width);
+      final ly = side ? y - _dot - 3 - tp.height : y + _dot + 3;
+      tp.paint(canvas, Offset(c - tp.width / 2, ly));
+      tp.dispose();
     }
   }
 
@@ -321,6 +404,7 @@ class _LanePainter extends CustomPainter {
   bool shouldRepaint(_LanePainter old) =>
       old.t != t ||
       old.marks != marks ||
+      old.sides != sides ||
       old.look != look ||
       old.scaler != scaler;
 }
