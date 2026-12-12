@@ -56,6 +56,7 @@ import 'progress_screen.dart';
 import 'cooper_suggest_card.dart';
 import 'home_hero_data.dart';
 import 'home_last_run.dart';
+import 'milestone_screen.dart';
 
 /// Home answers one thing: what to run next. The hero, the pack and the week;
 /// the figures live on Progress. The reusable pieces live in `widgets/home_b/home_b.dart`.
@@ -538,7 +539,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (story == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: Space.x12),
-      child: LastRunCard(story: story, onTap: () => _openRun(story.run)),
+      child: LastRunCard(
+        story: story,
+        onTap: () => _openRun(story.run),
+        onMilestone: story.milestone == null
+            ? null
+            : () => showMilestone(
+                context,
+                story.milestone!,
+                story.run.localStart,
+              ),
+      ),
     );
   }
 

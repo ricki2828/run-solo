@@ -89,5 +89,63 @@ WeekRecap? buildWeekRecap(
   required DateTime weekStart,
   engine.LoadCompare? compare,
 }) {
-  return null;
+  int day(DateTime d) =>
+      DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+  final from = day(weekStart);
+  RecapRun of(RunSummary r) => RecapRun(
+    id: r.id,
+    start: r.localStart,
+    km: r.distanceM / 1000,
+    movingMs: r.row?.movingMs ?? r.durationMs,
+    mode: r.mode,
+    missing: r.missing,
+  );
+  final inWeek = <RecapRun>[];
+  // Runs in the 4 weeks before, with a pace, for the usual pace.
+  final before = <RecapRun>[];
+  for (final r in runs) {
+    final d = day(r.localStart) - from;
+    if (d >= 0 && d < 7) {
+      inWeek.add(of(r));
+    } else if (d < 0 && d >= -28) {
+      before.add(of(r));
+    }
+  }
+  if (inWeek.isEmpty) return null;
+  inWeek.sort((a, b) => a.start.compareTo(b.start));
+
+  final dailyKm = List<double>.filled(7, 0);
+  RecapRun? longest;
+  for (final r in inWeek) {
+    dailyKm[day(r.start) - from] += r.km;
+    if (r.km > 0 && (longest == null || r.km > longest.km)) longest = r;
+  }
+  bool paced(RecapRun r) => r.km >= 1 && r.movingMs > 0;
+  final timed = inWeek.where(paced).toList();
+  final priorTimed = before.where(paced).toList();
+  double? usualPace;
+  if (priorTimed.length >= 3) {
+    final km = priorTimed.fold(0.0, (a, r) => a + r.km);
+    final ms = priorTimed.fold(0, (a, r) => a + r.movingMs);
+    usualPace = ms / 1000 / km;
+  }
+  final kmSum = timed.fold(0.0, (a, r) => a + r.km);
+  return WeekRecap(
+    weekStart: weekStart,
+    km: inWeek.fold(0.0, (a, r) => a + r.km),
+    runs: inWeek.length,
+    dailyKm: dailyKm,
+    longest: longest,
+    paces: [for (final r in timed) r.paceSecPerKm],
+    avgPace: timed.isEmpty
+        ? null
+        : timed.fold(0, (a, r) => a + r.movingMs) / 1000 / kmSum,
+    usualKm:
+        compare != null &&
+            compare.state == engine.LoadCompareState.ok &&
+            compare.usualKm > 0
+        ? compare.usualKm
+        : null,
+    usualPace: usualPace,
+  );
 }

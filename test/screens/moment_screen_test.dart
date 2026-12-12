@@ -58,9 +58,8 @@ void main() {
     expect(find.byKey(const ValueKey('moment-big')), findsNothing);
   });
 
-  testWidgets('weekly story route shows km, headline and seven bars', (
-    tester,
-  ) async {
+  testWidgets('the weekly story route opens the recap; with no runs on the '
+      'phone it says so and closes', (tester) async {
     final story = ProgressSnapshot.sample('month3').story!;
     await pumpApp(
       tester,
@@ -68,15 +67,13 @@ void main() {
       pushRoute: Routes.weeklyStory,
       pushArguments: story,
     );
-    await tester.pump(const Duration(milliseconds: 1600));
-    expect(find.text('42.6'), findsOneWidget);
-    expect(find.byKey(const ValueKey('story-headline')), findsOneWidget);
-    for (var i = 0; i < 7; i++) {
-      expect(find.byKey(ValueKey('story-bar-$i')), findsOneWidget);
-    }
-    await tester.tap(find.byKey(const ValueKey('story-next')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('weekly-recap')), findsOneWidget);
+    expect(find.byKey(const ValueKey('recap-empty')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('recap-close')));
     await settleAnimations(tester);
-    expect(find.byKey(const ValueKey('weekly-story')), findsNothing);
+    expect(find.byKey(const ValueKey('weekly-recap')), findsNothing);
   });
 }
 

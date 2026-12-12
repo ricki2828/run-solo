@@ -296,6 +296,21 @@ void main() {
       expect(find.textContaining('Double digits.'), findsOneWidget);
     });
 
+    testWidgets('tapping the milestone line opens the milestone screen', (
+      tester,
+    ) async {
+      await pump(tester, tenthRunWithBest());
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byKey(const ValueKey('last-run-milestone-open')));
+      await pumpTimes(tester, 3);
+      await settleAnimations(tester);
+      expect(find.byKey(const ValueKey('milestone')), findsOneWidget);
+      expect(find.byKey(const ValueKey('milestone-line')), findsOneWidget);
+      expect(find.text('Double digits.'), findsOneWidget);
+      // Not the run: the tap on the line must not fall through to the card.
+      expect(find.byType(RunDetailScreen), findsNothing);
+    });
+
     testWidgets('a tap opens the run', (tester) async {
       await pump(tester, [zonedLoop()]);
       await tester.tap(card);
