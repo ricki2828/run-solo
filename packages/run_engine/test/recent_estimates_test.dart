@@ -146,6 +146,8 @@ void main() {
       );
       expect(r.row('5K').hasTime, isTrue);
       expect(r.row('Half').hasTime, isFalse);
+      expect(r.row('Half').whyNot, RaceEstimates.steadyLongWhyNot);
+      expect(r.row('Marathon').whyNot, RaceEstimates.steadyLongWhyNot);
     });
   });
 }

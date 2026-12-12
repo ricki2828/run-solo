@@ -83,6 +83,9 @@ class RaceEstimates {
   static const String easyShortWhyNot =
       'Easy runs do not count. Needs a run of 3 km or more at a steady '
       'effort in the last 6 weeks.';
+  static const String steadyLongWhyNot =
+      'Needs a run of 10 km or more at a steady effort.';
+
   static const String easyLongWhyNot =
       'Easy runs do not count. Needs a run of 10 km or more at a steady effort.';
 
