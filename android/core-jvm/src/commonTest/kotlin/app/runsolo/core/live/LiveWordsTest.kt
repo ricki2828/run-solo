@@ -33,9 +33,9 @@ class LiveWordsTest {
     )
 
     private val longest = listOf(
-        r(CompareKind.distance, 20, 21, deltaMs = 999_000, place = pf(up = 999, upPace = 599, down = 999, downPace = 599, avg = 599)),
+        r(CompareKind.distance, 9, 21, deltaMs = 999_000, place = pf(up = 999, upPace = 599, down = 999, downPace = 599, avg = 599)),
         r(CompareKind.distance, 1, 21, deltaMs = -999_000, place = pf(down = 999, downPace = 599)),
-        r(CompareKind.distance, 21, 21, deltaMs = 999_000, place = pf(up = 999, upPace = 120, avg = 599)),
+        r(CompareKind.distance, 10, 10, deltaMs = 999_000, place = pf(up = 999, upPace = 120, avg = 599)),
         r(CompareKind.distance, 2, 2, deltaMs = 999_000, place = pf(up = 999, upPace = 599, avg = 599)),
         r(CompareKind.distance, 1, 2, deltaMs = -999_000, place = pf(down = 999, downPace = 599)),
         r(CompareKind.intervals, 20, 21, deltaSec = 9.0), r(CompareKind.intervals, 1, 21, deltaSec = -9.0), r(CompareKind.intervals, 1, 2, deltaSec = 9.0),

@@ -73,9 +73,9 @@ class GoalCoach(private val spec: SessionSpec?, private val context: LiveContext
      * Where a finish that is not a new best sits on its distance board (12-Dec, the place leads): ", 3rd on your board,
      * 10 seconds off 2nd." Null (the line says what it said before) when it is a new best or level with the best, after
      * a kill gap, with under two past runs (one run is "your best", never "2nd"), or past [HONEST_PLACE]: the live
-     * board carries the top 10 and the newest 10 ([app.runsolo.core.model.LiveContext.MAX_ENTRIES]), so a place past
-     * 11th could hide runs it does not carry. A goal board carries every run; the event's leaves out past runs with
-     * no km splits (the engine's `LivePlanner`), as its "new best" always has, so its place can read high by those.
+     * board carries only the top 10 and the newest 10 ([app.runsolo.core.model.LiveContext.MAX_ENTRIES]), so from 11th
+     * on a run it does not carry may be ahead. The event's board also leaves out past runs with no km splits (the
+     * engine's `LivePlanner`), as its "new best" always has, so its place can read high by those.
      */
     private fun distancePlace(step: Step, timeMs: Long): String? {
         if (interrupted) return null
@@ -136,8 +136,8 @@ class GoalCoach(private val spec: SessionSpec?, private val context: LiveContext
         context?.boards?.firstOrNull { it.kind == kind && it.key == boardKey(step) }
 
     companion object {
-        /** The furthest place the finish line names: the live board holds the top 10 it can read, so up to 11th. */
-        const val HONEST_PLACE = 11
+        /** The furthest place a line names: the live board holds the top 10, so a place up to 10th counts every run ahead. */
+        const val HONEST_PLACE = 10
 
         /** The event's course board key (`parkrun` or `parkrun:<courseId>`): a data key, never spoken. */
         private fun isCourseKey(key: String) = key == SessionSpec.EVENT_ID || key.startsWith("${SessionSpec.EVENT_ID}:")
