@@ -27,8 +27,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../widgets/home_motion/last_run_card.dart' show RouteVisual;
-import '../widgets/home_motion/motion_kit.dart'
-    show RouteReplay, RouteReplayPainter;
+import '../widgets/home_motion/motion_kit.dart' show RouteReplayPainter;
 import 'home_last_run.dart' show routeOf;
 import 'weekly_load_page.dart';
 import 'weekly_story_screen.dart' show weekLabel;
@@ -105,18 +104,11 @@ RouteVisual? _routeWork(engine.RunFile run, engine.RunAnalysis a) =>
     a.indoor ? null : routeOf(run, zones: null);
 
 class _Told {
-  const _Told({
-    required this.units,
-    this.recap,
-    this.route,
-    this.weeks,
-    this.loading = false,
-  });
+  const _Told({required this.units, this.recap, this.route, this.weeks});
   final WeekRecap? recap;
   final RouteVisual? route;
   final List<engine.WeekLoad>? weeks;
   final Units units;
-  final bool loading;
 }
 
 class _WeeklyRecapScreenState extends State<WeeklyRecapScreen> {
