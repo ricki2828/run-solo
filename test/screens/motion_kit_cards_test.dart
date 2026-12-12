@@ -33,7 +33,9 @@ void main() {
   testWidgets('in view: paces roll, no overflow, then quiet', (tester) async {
     await pump(tester, heroServices(), 3000);
     expect(paces, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 200));
+    // A few frames for the card to see it is in view and start.
+    await pumpTimes(tester, 3);
+    await tester.pump(const Duration(milliseconds: 150));
     expect(wheel, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(milliseconds: 300));
@@ -44,15 +46,14 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('below the fold: waits, then rolls when scrolled to', (
+  testWidgets('further down: rolls when scrolled to, not before', (
     tester,
   ) async {
     await pump(tester, heroServices(), 480);
-    expect(paces, findsOneWidget);
-    // Not on screen yet: nothing has rolled, whatever the time.
-    await tester.pump(const Duration(seconds: 2));
+    // The list builds the card only near the screen: nothing rolled yet.
     expect(wheel, findsNothing);
     await scrollProgressTo(tester, paces);
+    await pumpTimes(tester, 3);
     await tester.pump(const Duration(milliseconds: 150));
     expect(wheel, findsOneWidget);
     expect(tester.takeException(), isNull);
