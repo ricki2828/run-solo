@@ -259,6 +259,7 @@ class LoadCompare {
     this.usualLongestKm = 0,
     this.usualRuns = 0,
     this.usualMin = 0,
+    this.usualKm = 0,
     this.afterPause = false,
     this.afterBreak = false,
   });
@@ -278,6 +279,9 @@ class LoadCompare {
   final double usualLongestKm;
   final double usualRuns;
   final double usualMin;
+
+  /// Mean km of the same counted weeks [usual] is taken over.
+  final double usualKm;
 
   /// The week or the one before it was a paused week.
   final bool afterPause;
@@ -381,6 +385,7 @@ class LoadCompare {
       usualLongestKm: mean((w) => w.longestKm),
       usualRuns: mean((w) => w.runs.toDouble()),
       usualMin: mean((w) => w.minutes),
+      usualKm: mean((w) => w.km),
       afterPause: afterPause,
     );
   }
