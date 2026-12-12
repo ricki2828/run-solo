@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/services.dart';
 import 'package:run_solo/screens/progress_screen.dart';
