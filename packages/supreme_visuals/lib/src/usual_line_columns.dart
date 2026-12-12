@@ -97,24 +97,33 @@ class UsualLineColumns extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: height,
-            child: VisualClock(
-              beat: beat,
-              moment: moment,
-              play: play,
-              t: t,
-              builder: (context, t) => CustomPaint(
-                painter: _ColumnsPainter(
-                  values: values,
-                  usual: usual,
-                  usualLabel: usualLabel,
-                  highlight: highlight,
-                  colors: colors,
-                  look: l,
-                  scaler: scaler,
-                  beat: beat,
-                  t: t,
+          paintedWords(
+            [
+              if (usualLabel != null &&
+                  usual != null &&
+                  usual!.isFinite &&
+                  usual! > 0)
+                usualLabel!,
+            ],
+            SizedBox(
+              height: height,
+              child: VisualClock(
+                beat: beat,
+                moment: moment,
+                play: play,
+                t: t,
+                builder: (context, t) => CustomPaint(
+                  painter: _ColumnsPainter(
+                    values: values,
+                    usual: usual,
+                    usualLabel: usualLabel,
+                    highlight: highlight,
+                    colors: colors,
+                    look: l,
+                    scaler: scaler,
+                    beat: beat,
+                    t: t,
+                  ),
                 ),
               ),
             ),

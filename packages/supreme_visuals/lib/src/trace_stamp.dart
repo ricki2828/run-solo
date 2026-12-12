@@ -70,16 +70,15 @@ List<Offset> capRoute(List<Offset> points, {int cap = 60}) {
 
 /// The skyline's blocks as rects in [size]: widths in proportion with
 /// [gap] between, bottoms on the floor, a level of 0 still [minLevel] high.
+/// A block whose width is not a positive number is left out; a level that
+/// is not a number is the floor's.
 List<Rect> skylineRects(
   List<SkylineBlock> blocks,
   Size size, {
   double gap = 3,
   double minLevel = 0.12,
 }) {
-  final live = [
-    for (final b in blocks)
-      if (b.width > 0) b,
-  ];
+  final live = liveBlocks(blocks);
   if (live.isEmpty) return const [];
   final total = live.fold(0.0, (a, b) => a + b.width);
   final room = math.max(0.0, size.width - gap * (live.length - 1));
@@ -87,12 +86,19 @@ List<Rect> skylineRects(
   var x = 0.0;
   for (final b in live) {
     final w = b.width / total * room;
-    final h = size.height * b.level.clamp(minLevel, 1.0);
+    final h =
+        size.height * (b.level.isNaN ? 0.0 : b.level).clamp(minLevel, 1.0);
     out.add(Rect.fromLTWH(x, size.height - h, w, h));
     x += w + gap;
   }
   return out;
 }
+
+/// The blocks a skyline draws: a real, positive width.
+List<SkylineBlock> liveBlocks(List<SkylineBlock> blocks) => [
+  for (final b in blocks)
+    if (b.width.isFinite && b.width > 0) b,
+];
 
 /// 3. Trace stamp: a session's shape in one small vector, either a route
 /// ([TraceStamp.route], north up) or an interval skyline
@@ -258,10 +264,7 @@ class _TracePainter extends CustomPainter {
 
   void _skyline(Canvas canvas, Size size, List<SkylineBlock> sky) {
     final rects = skylineRects(sky, size);
-    final live = [
-      for (final b in sky)
-        if (b.width > 0) b,
-    ];
+    final live = liveBlocks(sky);
     final n = rects.length;
     final stagger = n < 2 ? 0.0 : 0.5 / (n - 1);
     for (var i = 0; i < n; i++) {

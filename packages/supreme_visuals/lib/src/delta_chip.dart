@@ -80,7 +80,9 @@ class DeltaChip extends StatelessWidget {
 /// runs towards a milestone, days towards a usual). Calm: lit at once
 /// (220 ms fade). Moment: the ticks sweep on in turn (600 ms). Sparse:
 /// all unlit. Many ticks narrow to fit the width; a count below zero
-/// shows none.
+/// shows none. It measures its width with a LayoutBuilder, so it cannot sit
+/// where intrinsic sizes are asked for (IntrinsicWidth, a Table's
+/// IntrinsicColumnWidth).
 class EvidenceMeter extends StatelessWidget {
   const EvidenceMeter({
     super.key,

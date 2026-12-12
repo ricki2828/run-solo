@@ -132,7 +132,9 @@ class PackLaneStrip extends StatelessWidget {
 
   final List<double>? bars;
 
-  /// The runner's bar; null while calibrating.
+  /// The runner's bar; null while calibrating. An index outside [bars] is
+  /// treated as calibrating too (no YOU is drawn on a bar that is not
+  /// there).
   final int? you;
   final Color? barColor;
   final String youLabel;
@@ -154,7 +156,12 @@ class PackLaneStrip extends StatelessWidget {
   bool get _sparse {
     final b = bars;
     if (b != null) {
-      return b.isEmpty || you == null || b.every((v) => v <= 0);
+      final y = you;
+      return b.isEmpty ||
+          y == null ||
+          y < 0 ||
+          y >= b.length ||
+          b.every((v) => !v.isFinite || v <= 0);
     }
     return marks!.isEmpty;
   }
@@ -186,24 +193,27 @@ class PackLaneStrip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: tall,
-            width: double.infinity,
-            child: VisualClock(
-              beat: beat,
-              moment: moment,
-              play: play,
-              t: t,
-              builder: (context, t) => CustomPaint(
-                painter: _PackPainter(
-                  bars: _sparse ? packSilhouette(16) : bars!,
-                  you: _sparse ? null : you,
-                  barColor: _sparse ? l.rail : barColor!,
-                  youLabel: youLabel,
-                  look: l,
-                  scaler: scaler,
-                  beat: beat,
-                  t: t,
+          paintedWords(
+            [if (!_sparse) youLabel],
+            SizedBox(
+              height: tall,
+              width: double.infinity,
+              child: VisualClock(
+                beat: beat,
+                moment: moment,
+                play: play,
+                t: t,
+                builder: (context, t) => CustomPaint(
+                  painter: _PackPainter(
+                    bars: _sparse ? packSilhouette(16) : bars!,
+                    you: _sparse ? null : you,
+                    barColor: _sparse ? l.rail : barColor!,
+                    youLabel: youLabel,
+                    look: l,
+                    scaler: scaler,
+                    beat: beat,
+                    t: t,
+                  ),
                 ),
               ),
             ),
@@ -247,22 +257,25 @@ class PackLaneStrip extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: tall,
-          width: double.infinity,
-          child: VisualClock(
-            beat: beat,
-            moment: moment,
-            play: play,
-            t: t,
-            builder: (context, t) => CustomPaint(
-              painter: _LanePainter(
-                marks: lanes,
-                sides: sides,
-                look: l,
-                scaler: scaler,
-                beat: beat,
-                t: t,
+        paintedWords(
+          [if (sides != null) ...lanes.map((m) => m.label)],
+          SizedBox(
+            height: tall,
+            width: double.infinity,
+            child: VisualClock(
+              beat: beat,
+              moment: moment,
+              play: play,
+              t: t,
+              builder: (context, t) => CustomPaint(
+                painter: _LanePainter(
+                  marks: lanes,
+                  sides: sides,
+                  look: l,
+                  scaler: scaler,
+                  beat: beat,
+                  t: t,
+                ),
               ),
             ),
           ),

@@ -138,6 +138,14 @@ class VisualClock extends StatelessWidget {
   }
 }
 
+/// Words painted onto a canvas (a lane label on the rail, the YOU tag, the
+/// usual line's key, a belt marker), read out when the visual has no label
+/// of its own: a canvas says nothing by itself. Under a visual's label
+/// they are not read again ([visualSemantics] excludes them).
+Widget paintedWords(List<String> words, Widget child) => words.isEmpty
+    ? child
+    : Semantics(container: true, label: words.join(', '), child: child);
+
 /// A painted visual's semantics. With the host's one-line [label], that is
 /// the whole reading (the figures and words inside are not read again, so
 /// the label must say them). Without one, the words and figures inside are

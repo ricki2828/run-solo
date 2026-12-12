@@ -79,27 +79,30 @@ class EffortBelt extends StatelessWidget {
     label?.dispose();
     return visualSemantics(
       semanticLabel,
-      SizedBox(
-        height: head + thickness + (mark == null ? 0 : 3),
-        width: double.infinity,
-        child: VisualClock(
-          beat: beat,
-          moment: moment,
-          play: play,
-          t: t,
-          builder: (context, t) => CustomPaint(
-            painter: _BeltPainter(
-              weights: weights,
-              colors: colors,
-              marker: mark,
-              markerLabel: markerLabel,
-              head: head,
-              thickness: thickness,
-              look: l,
-              scaler: scaler,
-              p: beat == VisualBeat.calm
-                  ? outCubic(t)
-                  : momentCurve.transform(t),
+      paintedWords(
+        [if (label != null) markerLabel!],
+        SizedBox(
+          height: head + thickness + (mark == null ? 0 : 3),
+          width: double.infinity,
+          child: VisualClock(
+            beat: beat,
+            moment: moment,
+            play: play,
+            t: t,
+            builder: (context, t) => CustomPaint(
+              painter: _BeltPainter(
+                weights: weights,
+                colors: colors,
+                marker: mark,
+                markerLabel: markerLabel,
+                head: head,
+                thickness: thickness,
+                look: l,
+                scaler: scaler,
+                p: beat == VisualBeat.calm
+                    ? outCubic(t)
+                    : momentCurve.transform(t),
+              ),
             ),
           ),
         ),

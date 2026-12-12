@@ -209,4 +209,17 @@ void main() {
     expect(capped.last, long.last);
     expect(capRoute(long.take(10).toList()), hasLength(10));
   });
+
+  test('skyline: a NaN level is the floor; a bad width is left out', () {
+    const c = Color(0xFF000000);
+    final rects = skylineRects(const [
+      SkylineBlock(width: 1, level: double.nan, color: c),
+      SkylineBlock(width: double.infinity, level: 1, color: c),
+      SkylineBlock(width: double.nan, level: 1, color: c),
+      SkylineBlock(width: 1, level: 1, color: c),
+    ], const Size(103, 100));
+    expect(rects, hasLength(2));
+    expect(rects.first.height, closeTo(12, 1e-9));
+    expect(rects.every((r) => r.isFinite), isTrue);
+  });
 }

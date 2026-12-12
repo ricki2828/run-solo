@@ -88,6 +88,100 @@ void main() {
     });
   });
 
+  group('painted words', () {
+    const lanes = [
+      LaneMark(value: 12, color: Color(0xFFEE2288), label: 'SPEED 12'),
+      LaneMark(value: 38, color: Color(0xFF22AA22), label: 'AEROBIC 38'),
+      LaneMark(value: 64, color: Color(0xFF2288CC), label: 'LONG 64'),
+      LaneMark(value: 91, color: Color(0xFF8866EE), label: 'MID 91'),
+    ];
+    const read = 'SPEED 12, AEROBIC 38, LONG 64, MID 91';
+
+    testWidgets('no label: words drawn on the canvas are read', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        host(
+          Column(
+            children: [
+              PackLaneStrip.lanes(marks: lanes, t: 1, look: look),
+              PackLaneStrip.pack(
+                bars: const [1, 2, 1],
+                you: 1,
+                barColor: look.rail,
+                t: 1,
+                look: look,
+              ),
+              UsualLineColumns(
+                values: const [1, 2],
+                usual: 1.5,
+                usualLabel: 'USUAL 1.5',
+                t: 1,
+                look: look,
+              ),
+              EffortBelt(
+                weights: const [1, 1],
+                colors: const [Color(0xFF00AA00), Color(0xFF0000AA)],
+                marker: 0.4,
+                markerLabel: 'USUAL 60',
+                t: 1,
+                look: look,
+              ),
+            ],
+          ),
+          // Wide enough for every lane label to sit on the rail.
+          width: 600,
+        ),
+      );
+      for (final words in [read, 'YOU', 'USUAL 1.5', 'USUAL 60']) {
+        expect(find.bySemanticsLabel(words), findsOneWidget, reason: words);
+      }
+      handle.dispose();
+    });
+
+    testWidgets('a label of its own: the drawn words are not read twice', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        host(
+          PackLaneStrip.lanes(
+            marks: lanes,
+            t: 1,
+            look: look,
+            semanticLabel: 'Lanes: mid strongest',
+          ),
+        ),
+      );
+      expect(find.bySemanticsLabel('Lanes: mid strongest'), findsOneWidget);
+      expect(find.bySemanticsLabel(read), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('no YOU on a pack with no real bars or a bar not there', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      for (final (bars, you) in [
+        (const [double.nan, double.nan], 0),
+        (const [1.0, 2.0], 5),
+      ]) {
+        await tester.pumpWidget(
+          host(
+            PackLaneStrip.pack(
+              bars: bars,
+              you: you,
+              barColor: look.rail,
+              t: 1,
+              look: look,
+            ),
+          ),
+        );
+        expect(find.bySemanticsLabel('YOU'), findsNothing);
+      }
+      handle.dispose();
+    });
+  });
+
   group('repaint', () {
     CustomPainter painterOf(WidgetTester tester, Type visual) => tester
         .widgetList<CustomPaint>(
@@ -292,6 +386,22 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(seen.last, 0);
       expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('hidden (a muted ticker): waits at 0, plays once shown', (
+      tester,
+    ) async {
+      final seen = <double>[];
+      Widget hidden(bool on) =>
+          host(TickerMode(enabled: on, child: clock(seen)));
+      await tester.pumpWidget(hidden(false));
+      await tester.pump(const Duration(seconds: 1));
+      expect(seen.last, 0);
+      await tester.pumpWidget(hidden(true));
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(calmDuration);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(seen.last, 1);
     });
 
     testWidgets('reduced motion: the last frame at once', (tester) async {
