@@ -194,7 +194,11 @@ void main() {
                   FirstVisible(
                     builder: (context, seen) {
                       log.add(seen);
-                      return const SizedBox(height: 80, key: ValueKey('card'));
+                      return const SizedBox(
+                        width: 100,
+                        height: 80,
+                        key: ValueKey('card'),
+                      );
                     },
                   ),
                   const SizedBox(height: 600),
