@@ -108,6 +108,8 @@ void main() {
         host(const Odometer('42', style: style, play: false)),
       );
       expect(find.text('42'), findsOneWidget);
+      // Nothing ticking: settling returns at once (it would time out if not).
+      await tester.pumpAndSettle();
       expect(tester.binding.hasScheduledFrame, isFalse);
       await tester.pumpWidget(host(const Odometer('42', style: style)));
       await tester.pump(const Duration(milliseconds: 100));
@@ -121,7 +123,9 @@ void main() {
         host(const Odometer('8,420', style: style), still: true),
       );
       expect(find.text('8,420'), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(find.byKey(const ValueKey('odometer-wheel-0')), findsNothing);
     });
 
     testWidgets('a reader hears the figure, not ten digits per wheel', (
@@ -135,7 +139,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('tabular wheels: the figure does not change width', (
+    testWidgets('tabular wheels: the figure keeps its width (to 2 px)', (
       tester,
     ) async {
       await tester.pumpWidget(host(const Odometer('1,111', style: style)));
@@ -143,7 +147,8 @@ void main() {
       final mid = tester.getSize(find.byType(Odometer)).width;
       await tester.pumpAndSettle();
       final end = tester.getSize(find.byType(Odometer)).width;
-      expect(mid, closeTo(end, 0.6));
+      // Separate wheels and one run of text differ by kerning at most.
+      expect(mid, closeTo(end, 2));
     });
   });
 
