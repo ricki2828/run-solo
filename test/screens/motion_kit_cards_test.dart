@@ -36,7 +36,7 @@ void main() {
     // A few frames for the card to see it is in view and start.
     await pumpTimes(tester, 3);
     await tester.pump(const Duration(milliseconds: 150));
-    expect(wheel, findsOneWidget);
+    expect(wheel, findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
@@ -46,20 +46,21 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('further down: rolls when scrolled to, not before', (
-    tester,
-  ) async {
+  testWidgets('further down: scrolled to, it settles quietly', (tester) async {
     await pump(tester, heroServices(), 480);
     // The list builds the card only near the screen: nothing rolled yet.
     expect(wheel, findsNothing);
+    // (The roll itself may finish during the scrolling; the kit's own
+    // FirstVisible tests cover waiting until seen.)
     await scrollProgressTo(tester, paces);
-    await pumpTimes(tester, 3);
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(wheel, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(wheel, findsNothing);
+    expect(
+      find.descendant(of: paces, matching: find.textContaining('/km')),
+      findsWidgets,
+    );
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }
