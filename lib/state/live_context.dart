@@ -290,15 +290,6 @@ class LiveContextSource {
     );
   }
 
-  /// Whether any run in the last prepare has an event course (K1): the
-  /// Home card's event row shows only then (A10.4).
-  bool get hasEventCourse => _cached.any((c) {
-    final k = c.input.comparisonKey;
-    return k != null &&
-        engine.ComparisonKey.isParkrun(k) &&
-        k != engine.ComparisonKey.parkrun;
-  });
-
   /// The Home ESTIMATED TIMES card (A10.4) from the last prepare, or null
   /// when never prepared. Cheap (no I/O): call [prepare] first.
   /// The Home fitness hero (product call 27-Sep), from the last prepare,

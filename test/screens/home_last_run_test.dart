@@ -4,6 +4,7 @@ import 'package:run_solo/widgets/chrome.dart' show BottomNav;
 
 import '../helpers.dart';
 import 'home_hero_support.dart';
+import 'home_insights_support.dart';
 
 /// Owner, 11-Dec: "currently our last run is hidden but that's among the most
 /// important info to check out". The last run is on Home's first screen, no
@@ -32,4 +33,21 @@ void main() {
       }
     });
   }
+
+  // All five pages (every page takes the tallest one's height): at 360x640
+  // the last run's figure still clears the tabs.
+  testWidgets('five hero pages: the last run clears the tabs at 360x640', (
+    tester,
+  ) async {
+    await pumpHome(tester, insightServices());
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    await pumpTimes(tester, 4);
+    await tester.pump(const Duration(seconds: 2));
+    final card = find.byKey(const ValueKey('home-last-run'));
+    expect(card, findsOneWidget);
+    final figure = find.descendant(of: card, matching: find.text('7.50 km'));
+    expect(figure, findsOneWidget);
+    final tabs = tester.getRect(find.byType(BottomNav)).top;
+    expect(tester.getRect(figure).bottom, lessThanOrEqualTo(tabs));
+  });
 }

@@ -60,7 +60,7 @@ void main() {
     await pumpHome(tester, heroServices());
     for (final kicker in [
       'NEXT SESSION',
-      'YOUR STRONGEST LANE',
+      'STRONGEST LANE · PERCENTILE',
       'RACE ESTIMATE',
     ]) {
       expect(inHero(kicker), findsOneWidget, reason: kicker);
@@ -74,7 +74,7 @@ void main() {
   testWidgets('rotates every 3 s; a touch holds it for 5 s', (tester) async {
     await pumpHome(tester, heroServices());
     await tester.pump(const Duration(milliseconds: 3100));
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
 
     // A corner of the tile, clear of the page and the buttons.
     await tester.tapAt(
@@ -82,7 +82,7 @@ void main() {
           const Offset(12, 12),
     );
     await tester.pump(const Duration(seconds: 4));
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1100));
     expect(inHero('RACE ESTIMATE'), findsOneWidget);
   });
@@ -97,7 +97,7 @@ void main() {
     expect(find.text('NEXT SESSION'), findsOneWidget);
     // And it resumes.
     await tester.pump(const Duration(milliseconds: 3100));
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
   });
 
   testWidgets('no rotation under a screen on top', (tester) async {
@@ -111,7 +111,7 @@ void main() {
     await settleAnimations(tester);
     expect(find.text('NEXT SESSION'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 3100));
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
   });
 
   testWidgets('no rotation while the app is in the background', (tester) async {
@@ -134,13 +134,13 @@ void main() {
     await pumpTimes(tester, 4);
     expect(find.text('NEXT SESSION'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 3100));
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
   });
 
   testWidgets('the lanes page says what unlocks next', (tester) async {
     await pumpHome(tester, heroServices(reducedMotion: true, lockedLane: true));
     await swipeHero(tester);
-    expect(find.text('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(find.text('STRONGEST LANE · PERCENTILE'), findsOneWidget);
     expect(find.textContaining('Unlock LONG: 15K+'), findsOneWidget);
   });
 
@@ -151,7 +151,7 @@ void main() {
     await tester.pump(const Duration(seconds: 12));
     expect(find.text('NEXT SESSION'), findsOneWidget);
     await swipeHero(tester);
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
   });
 
   testWidgets('a long session name fits at large text on 360', (tester) async {
@@ -197,7 +197,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(find.text('NEXT SESSION'), findsOneWidget);
     await swipeHero(tester);
-    expect(inHero('YOUR STRONGEST LANE'), findsOneWidget);
+    expect(inHero('STRONGEST LANE · PERCENTILE'), findsOneWidget);
   });
 
   testWidgets('a tiny flick does not turn the page', (tester) async {

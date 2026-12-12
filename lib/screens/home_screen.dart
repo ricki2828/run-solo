@@ -116,9 +116,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   LastRunStory? _story;
   int _lastRunGen = 0;
 
-  /// The event row shows only once a course exists (A10.4, K1).
-  static bool _hasEventCourse(LiveContextSource live) => live.hasEventCourse;
-
   DateTime get _now => (widget.now ?? DateTime.now)();
 
   @override
@@ -255,12 +252,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final units = AppServices.of(context).settings.settings.units == Units.mi
           ? engine.Units.mi
           : engine.Units.km;
-      _estimates = live.prepare().then(
-        (_) => live.homeEstimates(
-          includeEvent: _hasEventCourse(live),
-          units: units,
-        ),
-      );
+      // The hero shows the first time only (5K, else 10K); the event row
+      // went with the old ESTIMATED TIMES card.
+      _estimates = live.prepare().then((_) => live.homeEstimates(units: units));
       // A failed read just means the generic hint stays.
       _midNote = live
           .prepare()
@@ -270,9 +264,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _estimatesThen = live
           .prepare()
           .then<engine.HomeEstimates?>(
+            // The same clock as Now (the index's own), one window back.
             (_) => live.homeEstimatesAsOf(
-              _now.subtract(raceLookback),
-              includeEvent: _hasEventCourse(live),
+              live.now().subtract(raceLookback),
               units: units,
             ),
           )
@@ -559,6 +553,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// As Progress's lane blocks spell it.
   static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
 
+  /// 38 as "38 seconds", 65 as "1 minute 5 seconds".
+  static String _spokenGap(int seconds) {
+    final m = seconds ~/ 60, s = seconds % 60;
+    String unit(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+    return [
+      if (m > 0) unit(m, 'minute'),
+      if (s > 0 || m == 0) unit(s, 'second'),
+    ].join(' ');
+  }
+
   /// The hero's pages, each only when it has something real, in a fixed
   /// order: the next session (always), the last 7 days, the lanes, the race
   /// estimate, this week's zone 2 (heart-rate runs only). One picture each
@@ -754,6 +758,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (times.isEmpty) return null;
     final duel = raceDuel(times, then?.rows ?? const []);
     final change = duel?.changeSeconds;
+    final weeks = raceLookback.inDays ~/ 7;
+    final gap = change == null ? null : clockGap(change);
     return HeroPage(
       id: 'race',
       kicker: 'RACE ESTIMATE',
@@ -763,9 +769,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? null
           : DeltaChip(
               text: change == 0
-                  ? 'Same as ${raceLookback.inDays ~/ 7} wk ago'
-                  : signed(clockGap(change), change.toDouble()),
+                  ? 'Same as $weeks wk ago'
+                  : signed(gap!, change.toDouble()),
               tone: deltaTone(change.toDouble(), lowerIsBetter: true),
+              semanticLabel: change == 0
+                  ? 'The same as $weeks weeks ago'
+                  : '${_spokenGap(change.abs())} '
+                        '${change < 0 ? 'faster' : 'slower'} than $weeks '
+                        'weeks ago',
               look: look,
             ),
       lines: [...?estimates?.sourceLines.take(1)],
@@ -780,9 +791,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               thenLabel: raceLookbackLabel,
               thenText: duel.thenText,
               lowerIsBetter: true,
-              baselineLabel: compact
+              // Only when Home really had no time then: not while Then is
+              // loading or failed, and not when Then was found another way
+              // (no fair comparison, so nothing to say).
+              baselineLabel: compact || then == null || then.rows.isNotEmpty
                   ? null
-                  : 'NO ESTIMATE ${raceLookbackLabel.toUpperCase()}',
+                  : 'NO ESTIMATE $raceLookbackLabel',
+              semanticLabel: duel.thenText == null
+                  ? '${duel.label} now ${duel.nowText}'
+                  : '${duel.label} now ${duel.nowText}, $weeks weeks ago '
+                        '${duel.thenText}',
               play: play,
               look: look,
             ),
@@ -830,22 +848,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       for (final lane in {best.$1, worst.$1})
         if (scores[lane]!.stale) lane,
     ];
+    String old(engine.IdentityLane lane) {
+      final s = scores[lane]!;
+      return '${_laneName(lane)} is ±${s.uncertaintyPct}% '
+          'as of ${Fmt.dayMonth(s.date)}';
+    }
+
     final String line;
     if (stale.isNotEmpty) {
-      final s = scores[stale.first]!;
-      line =
-          '${_laneName(stale.first)} is ±${s.uncertaintyPct}% '
-          'as of ${Fmt.dayMonth(s.date)}';
+      // Best and worst both old: both named, in one sentence.
+      line = stale.map(old).join('; ');
     } else if (locked != null) {
       line = 'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}';
     } else if (ranked.length > 1) {
       line = 'Weakest: ${_laneName(worst.$1)} ${worst.$2}';
     } else {
-      line = 'Percentile of your age band.';
+      line = 'Against your age band.';
     }
     return HeroPage(
       id: 'lanes',
-      kicker: 'YOUR STRONGEST LANE',
+      // The unit: every figure on this page is an age-band percentile.
+      kicker: 'STRONGEST LANE · PERCENTILE',
       title: '${_laneName(best.$1)} ${best.$2}',
       lines: [line],
       onTap: _openProgress,
@@ -861,6 +884,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // A short phone: dots only; the title and the sentence name the
         // lanes that matter.
         showLabels: !compact,
+        semanticLabel: [for (final (l, p) in ranked) '${_laneName(l)} $p']
+            .join(', '),
         play: play,
         look: look,
       ),

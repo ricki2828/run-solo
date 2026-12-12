@@ -46,7 +46,7 @@ void main() {
     expect(await kickers(tester), [
       'NEXT SESSION',
       'LAST 7 DAYS',
-      'YOUR STRONGEST LANE',
+      'STRONGEST LANE · PERCENTILE',
       'RACE ESTIMATE',
       'THIS WEEK',
     ]);
@@ -88,13 +88,52 @@ void main() {
     expect(inHero('weeks ago'), findsOneWidget);
   });
 
-  testWidgets('a thin day: lanes and race fill the spare slots', (
+  group('race page Then', () {
+    testWidgets('a hard 5K before the window: the chip says the change', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpHome(
+        tester,
+        insightServices(trend: false, priorEffortDaysAgo: 45),
+      );
+      await swipeTo(tester, 'RACE ESTIMATE');
+      expect(inHero('5K 25:00'), findsOneWidget);
+      // 25:00 now against 26:00 then: a minute faster, a true minus.
+      expect(inHero('\u22121:00'), findsOneWidget);
+      expect(inHero('26:00'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('1 minute faster than 6 weeks ago'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('5K now 25:00, 6 weeks ago 26:00'),
+        findsOneWidget,
+      );
+      expect(inHero('NO ESTIMATE'), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('one hard 5K before the window, nothing since: no change', (
+      tester,
+    ) async {
+      // Now is that run as run, Then the same run judged hard: two ways
+      // over one run is no change in fitness, so no chip and no Then.
+      await pumpHome(tester, insightServices(trend: false, effortDaysAgo: 50));
+      await swipeTo(tester, 'RACE ESTIMATE');
+      expect(inHero('WK AGO'), findsNothing);
+      expect(inHero('\u2212'), findsNothing);
+      expect(inHero('Same as'), findsNothing);
+    });
+  });
+
+  testWidgets('no zone 2 this week: no zone 2 page, the rest in order', (
     tester,
   ) async {
     await pumpHome(tester, insightServices(trend: false, zones: false));
     final shown = await kickers(tester);
     expect(shown.take(2), ['NEXT SESSION', 'LAST 7 DAYS']);
-    expect(shown.skip(2), ['YOUR STRONGEST LANE', 'RACE ESTIMATE']);
+    expect(shown.skip(2), ['STRONGEST LANE · PERCENTILE', 'RACE ESTIMATE']);
   });
 
   testWidgets('a short history has no 7-day page', (tester) async {

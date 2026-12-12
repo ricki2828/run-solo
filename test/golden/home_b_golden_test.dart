@@ -122,8 +122,8 @@ void main() {
     }
   }
 
-  // The sparse hero at large text: no runs (one page, the dotted stamp) and
-  // one run.
+  // The sparse hero at large text: no runs (one page, the next session's
+  // skyline) and one run.
   for (final stage in ['day1', 'week2']) {
     testWidgets('Home B $stage 360x800 at text 1.3', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;

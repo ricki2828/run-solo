@@ -2,11 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/screens/home_hero_data.dart';
 
-engine.HomeEstimateRow row(String label, String time) => engine.HomeEstimateRow(
+engine.HomeEstimateRow row(
+  String label,
+  String time, {
+  String? run = 'now',
+  engine.HomeEstimateBasis? basis = engine.HomeEstimateBasis.hardEffort,
+}) => engine.HomeEstimateRow(
   label: label,
   time: time,
   semantics: 'Estimated $label $time',
+  basis: basis,
+  sourceRunId: run,
 );
+
+engine.HomeEstimateRow old(
+  String label,
+  String time, {
+  String? run = 'then',
+  engine.HomeEstimateBasis? basis = engine.HomeEstimateBasis.hardEffort,
+}) => row(label, time, run: run, basis: basis);
 
 void main() {
   test('clocks read as seconds; anything else is null', () {
@@ -26,7 +40,7 @@ void main() {
   test('the duel pairs the same distance, then and now', () {
     final d = raceDuel(
       [row('5K', '23:03'), row('10K', '48:23')],
-      [row('10K', '50:01'), row('5K', '23:41')],
+      [old('10K', '50:01'), old('5K', '23:41')],
     )!;
     expect(d.label, '5K');
     expect(d.thenText, '23:41');
@@ -34,10 +48,81 @@ void main() {
   });
 
   test('then had no estimate for that distance: no Then', () {
-    final d = raceDuel([row('5K', '23:03')], [row('10K', '50:01')])!;
+    final d = raceDuel([row('5K', '23:03')], [old('10K', '50:01')])!;
     expect(d.thenText, isNull);
     expect(d.changeSeconds, isNull);
     expect(raceDuel([row('5K', '23:03')], const [])!.thenSeconds, isNull);
+  });
+
+  group('a Then only when the two are a change in fitness', () {
+    Object? thenOf(engine.HomeEstimateRow now, engine.HomeEstimateRow then) =>
+        raceDuel([now], [then])!.thenText;
+
+    test('same basis, different runs: a Then', () {
+      expect(thenOf(row('5K', '23:03'), old('5K', '23:41')), '23:41');
+      const asRun = engine.HomeEstimateBasis.asRun;
+      expect(
+        thenOf(
+          row('5K', '23:03', basis: asRun),
+          old('5K', '23:41', basis: asRun),
+        ),
+        '23:41',
+      );
+    });
+
+    test('a carried reading on either side: no Then', () {
+      const carried = engine.HomeEstimateBasis.carried;
+      expect(
+        thenOf(
+          row('5K', '23:03', basis: carried, run: null),
+          old('5K', '23:41'),
+        ),
+        isNull,
+      );
+      expect(
+        thenOf(
+          row('5K', '23:03'),
+          old('5K', '23:41', basis: carried, run: null),
+        ),
+        isNull,
+      );
+    });
+
+    test('one run judged two ways: no Then', () {
+      // A hard 5K before the window, nothing since: as run now, hard then.
+      expect(
+        thenOf(
+          row('5K', '23:03', run: 'a', basis: engine.HomeEstimateBasis.asRun),
+          old('5K', '23:41', run: 'a'),
+        ),
+        isNull,
+      );
+      expect(
+        thenOf(row('5K', '23:03', run: 'a'), old('5K', '23:03', run: 'a')),
+        isNull,
+      );
+      expect(
+        thenOf(
+          row('5K', '23:03', basis: engine.HomeEstimateBasis.asRun),
+          old('5K', '23:41'),
+        ),
+        isNull,
+      );
+    });
+
+    test('rows that do not say how they were found: no Then', () {
+      expect(
+        thenOf(
+          row('5K', '23:03', basis: null),
+          old('5K', '23:41', basis: null),
+        ),
+        isNull,
+      );
+      expect(
+        thenOf(row('5K', '23:03', run: null), old('5K', '23:41', run: null)),
+        isNull,
+      );
+    });
   });
 
   test('no estimate now: no duel', () {
