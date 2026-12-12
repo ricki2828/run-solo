@@ -1,5 +1,6 @@
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 /// The colours and text styles the host app gives the visuals, so the kit
@@ -118,6 +119,19 @@ class VisualLook extends ThemeExtension<VisualLook> {
     label: label ?? this.label,
     value: value ?? this.value,
   );
+
+  List<Object> get _fields => [
+    ink, inkMuted, rail, surface, accent, ghost, up, upSoft, down, //
+    downSoft, neutralSoft, label, value,
+  ];
+
+  /// By value, so a painter given an equal look does not repaint.
+  @override
+  bool operator ==(Object other) =>
+      other is VisualLook && listEquals(other._fields, _fields);
+
+  @override
+  int get hashCode => Object.hashAll(_fields);
 
   @override
   VisualLook lerp(VisualLook? other, double t) {

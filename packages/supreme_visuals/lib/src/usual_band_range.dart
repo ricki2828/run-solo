@@ -6,9 +6,12 @@ import 'look.dart';
 import 'play.dart';
 
 /// [v] as a distance along a track [width] wide showing [min]..[max],
-/// clamped to the track (a value off the scale sits at its end).
+/// clamped to the track (a value off the scale sits at its end). A value
+/// that is not a number sits at the start; a scale that is not one puts
+/// everything in the middle.
 double trackX(double v, double min, double max, double width) {
-  if (max <= min) return width / 2;
+  if (!min.isFinite || !max.isFinite || max <= min) return width / 2;
+  if (v.isNaN) return 0;
   return ((v - min) / (max - min)).clamp(0.0, 1.0) * width;
 }
 
@@ -55,7 +58,12 @@ class UsualBandRange extends StatelessWidget {
   static const double _track = 10;
   static const double _dot = 7;
 
-  bool get _hasBand => low != null && high != null && high! >= low!;
+  bool get _hasBand =>
+      low != null &&
+      high != null &&
+      low!.isFinite &&
+      high!.isFinite &&
+      high! >= low!;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +85,7 @@ class UsualBandRange extends StatelessWidget {
               t: t,
               builder: (context, t) => CustomPaint(
                 painter: _BandPainter(
-                  value: value,
+                  value: value != null && value!.isFinite ? value : null,
                   low: _hasBand ? low : null,
                   high: _hasBand ? high : null,
                   min: min,
@@ -191,5 +199,8 @@ class _BandPainter extends CustomPainter {
       old.value != value ||
       old.low != low ||
       old.high != high ||
+      old.min != min ||
+      old.max != max ||
+      old.beat != beat ||
       old.look != look;
 }

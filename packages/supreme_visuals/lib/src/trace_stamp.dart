@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'look.dart';
@@ -18,12 +19,27 @@ class SkylineBlock {
   final double width;
   final double level;
   final Color color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SkylineBlock &&
+      other.width == width &&
+      other.level == level &&
+      other.color == color;
+
+  @override
+  int get hashCode => Object.hash(width, level, color);
 }
 
 /// [points] fitted into [size] less [pad] on every side, keeping their
 /// shape (one scale for x and y) and centred. Fewer than two points, or
-/// all in one place, gives them all at the centre.
-List<Offset> fitTrace(List<Offset> points, Size size, {double pad = 4}) {
+/// all in one place, gives them all at the centre. Points that are not
+/// numbers are left out.
+List<Offset> fitTrace(List<Offset> raw, Size size, {double pad = 4}) {
+  final points = [
+    for (final p in raw)
+      if (p.dx.isFinite && p.dy.isFinite) p,
+  ];
   if (points.isEmpty) return const [];
   var x0 = double.infinity, y0 = double.infinity;
   var x1 = -double.infinity, y1 = -double.infinity;
@@ -42,6 +58,14 @@ List<Offset> fitTrace(List<Offset> points, Size size, {double pad = 4}) {
   );
   final mid = Offset((x0 + x1) / 2, (y0 + y1) / 2);
   return [for (final p in points) c + (p - mid) * s];
+}
+
+/// A stamp's route is at most [cap] points (the motion spec's 60): every
+/// k-th of a longer one, always ending on the last.
+List<Offset> capRoute(List<Offset> points, {int cap = 60}) {
+  if (points.length <= cap || cap < 2) return points;
+  final step = (points.length - 1) / (cap - 1);
+  return [for (var i = 0; i < cap; i++) points[(i * step).round()]];
 }
 
 /// The skyline's blocks as rects in [size]: widths in proportion with
@@ -72,7 +96,7 @@ List<Rect> skylineRects(
 
 /// 3. Trace stamp: a session's shape in one small vector, either a route
 /// ([TraceStamp.route], north up) or an interval skyline
-/// ([TraceStamp.skyline]). Calm: there, fading in (200 ms). Moment: the
+/// ([TraceStamp.skyline]). Calm: there, fading in (220 ms). Moment: the
 /// route draws itself behind a haloed rider, or the blocks rise in turn
 /// (780 ms). Sparse (nothing to draw): a dotted rail from a start pin.
 class TraceStamp extends StatelessWidget {
@@ -117,6 +141,8 @@ class TraceStamp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = look ?? VisualLook.of(context);
+    final raw = points;
+    final route = raw == null ? null : capRoute(raw);
     return visualSemantics(
       semanticLabel,
       SizedBox(
@@ -129,7 +155,7 @@ class TraceStamp extends StatelessWidget {
           t: t,
           builder: (context, t) => CustomPaint(
             painter: _TracePainter(
-              points: points,
+              points: route,
               blocks: blocks,
               color: color ?? l.ink,
               look: l,
@@ -164,13 +190,28 @@ class _TracePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final route = points;
     final sky = blocks;
-    if (route != null && route.length >= 2) {
+    if (route != null && _hasShape(route)) {
       _route(canvas, size, route);
     } else if (sky != null && skylineRects(sky, size).isNotEmpty) {
       _skyline(canvas, size, sky);
     } else {
       _rail(canvas, size);
     }
+  }
+
+  /// Two or more distinct real points; one place (a treadmill's GPS) is
+  /// the sparse rail, not a dot.
+  static bool _hasShape(List<Offset> route) {
+    Offset? first;
+    for (final p in route) {
+      if (!p.dx.isFinite || !p.dy.isFinite) continue;
+      if (first == null) {
+        first = p;
+      } else if (p != first) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void _route(Canvas canvas, Size size, List<Offset> route) {
@@ -248,7 +289,8 @@ class _TracePainter extends CustomPainter {
 
   void _rail(Canvas canvas, Size size) {
     final y = size.height / 2;
-    final dot = Paint()..color = look.rail;
+    // Muted ink, not the rail colour: the rail is too faint on white.
+    final dot = Paint()..color = look.inkMuted.withValues(alpha: 0.5);
     for (var x = 14.0; x < size.width; x += 9) {
       canvas.drawCircle(Offset(x, y), 1.8, dot);
     }
@@ -258,8 +300,9 @@ class _TracePainter extends CustomPainter {
   @override
   bool shouldRepaint(_TracePainter old) =>
       old.t != t ||
-      old.points != points ||
-      old.blocks != blocks ||
+      !listEquals(old.points, points) ||
+      !listEquals(old.blocks, blocks) ||
+      old.beat != beat ||
       old.color != color ||
       old.look != look;
 }

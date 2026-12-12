@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'look.dart';
@@ -17,6 +18,16 @@ class LaneMark {
   final double value;
   final Color color;
   final String label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LaneMark &&
+      other.value == value &&
+      other.color == color &&
+      other.label == label;
+
+  @override
+  int get hashCode => Object.hash(value, color, label);
 }
 
 /// Where a label [w] wide centred on [x] sits on a rail [width] wide: its
@@ -57,16 +68,21 @@ List<bool>? laneLabelSides(
 }
 
 /// Bar heights for the pack's [bars] in a plot [plot] tall: the tallest
-/// fills it, a bar above zero is never under 3.
+/// fills it, a bar above zero is never under 3; one of zero or less, or
+/// not a number, is empty.
 List<double> packHeights(List<double> bars, double plot) {
-  final top = bars.fold(0.0, math.max);
-  return [for (final b in bars) top <= 0 ? 0.0 : math.max(3.0, b / top * plot)];
+  final top = bars.where((b) => b.isFinite).fold(0.0, math.max);
+  return [
+    for (final b in bars)
+      top <= 0 || !b.isFinite || b <= 0 ? 0.0 : math.max(3.0, b / top * plot),
+  ];
 }
 
 /// A 0-100 [value]'s dot centre on a lane rail [width] wide, dots [dot] in
-/// radius kept inside it.
+/// radius kept inside it; a value that is not a number at the start.
 double laneX(double value, double width, {double dot = 7}) =>
-    dot + (value.clamp(0.0, 100.0) / 100) * (width - 2 * dot);
+    dot +
+    (value.isNaN ? 0.0 : value.clamp(0.0, 100.0) / 100) * (width - 2 * dot);
 
 /// The muted pack silhouette (a bell over [n] bars) shown while the
 /// runner's place is still being worked out. A shape, not data.
@@ -148,7 +164,13 @@ class PackLaneStrip extends StatelessWidget {
     final l = look ?? VisualLook.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final note = caption;
-    final lanes = marks;
+    // A mark that is not a number has no place on the rail.
+    final lanes = marks == null
+        ? null
+        : [
+            for (final m in marks!)
+              if (!m.value.isNaN) m,
+          ];
     if (lanes != null) {
       return visualSemantics(
         semanticLabel,
@@ -314,6 +336,7 @@ class _PackPainter extends CustomPainter {
     final heights = packHeights(bars, plot);
     final w = (size.width - _gap * (n - 1)) / n;
     final r = Radius.circular(math.min(3, w / 3));
+    (int, double, double)? youAt;
     for (var i = 0; i < n; i++) {
       final mine = i == you;
       final double p;
@@ -328,6 +351,7 @@ class _PackPainter extends CustomPainter {
       final full = heights[i];
       // The runner's bar stands a little over its neighbours.
       final h = (mine ? math.min(plot, full + 6) : full) * p;
+      if (mine) youAt = (i, h, p);
       if (h <= 0) continue;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -336,24 +360,27 @@ class _PackPainter extends CustomPainter {
         ),
         Paint()..color = mine ? look.ink : barColor,
       );
-      if (mine && tag != null) {
-        final cx = i * (w + _gap) + w / 2;
-        final pad = 4.0;
-        final bw = tag.width + pad * 2;
-        final left = math.min(
-          math.max(0.0, cx - bw / 2),
-          math.max(0.0, size.width - bw),
-        );
-        final y = size.height - h - tag.height - 6;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(left, y, bw, tag.height + 2),
-            const Radius.circular(4),
-          ),
-          Paint()..color = look.ink.withValues(alpha: p.clamp(0.0, 1.0)),
-        );
-        tag.paint(canvas, Offset(left + pad, y + 1));
-      }
+    }
+    // The tag goes on after every bar, so no neighbour is drawn over it.
+    final mark = youAt;
+    if (tag != null && mark != null && mark.$2 > 0) {
+      final (i, h, p) = mark;
+      final cx = i * (w + _gap) + w / 2;
+      const pad = 4.0;
+      final bw = tag.width + pad * 2;
+      final left = math.min(
+        math.max(0.0, cx - bw / 2),
+        math.max(0.0, size.width - bw),
+      );
+      final y = size.height - h - tag.height - 6;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, y, bw, tag.height + 2),
+          const Radius.circular(4),
+        ),
+        Paint()..color = look.ink.withValues(alpha: p.clamp(0.0, 1.0)),
+      );
+      tag.paint(canvas, Offset(left + pad, y + 1));
     }
     tag?.dispose();
   }
@@ -361,8 +388,11 @@ class _PackPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PackPainter old) =>
       old.t != t ||
-      old.bars != bars ||
+      !listEquals(old.bars, bars) ||
       old.you != you ||
+      old.barColor != barColor ||
+      old.youLabel != youLabel ||
+      old.beat != beat ||
       old.look != look ||
       old.scaler != scaler;
 }
@@ -425,8 +455,9 @@ class _LanePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LanePainter old) =>
       old.t != t ||
-      old.marks != marks ||
-      old.sides != sides ||
+      !listEquals(old.marks, marks) ||
+      !listEquals(old.sides, sides) ||
+      old.beat != beat ||
       old.look != look ||
       old.scaler != scaler;
 }

@@ -8,15 +8,18 @@ import 'play.dart';
 /// Bar lengths (0..1) for [now] and [then]. Two close figures (23:03 and
 /// 23:41) would draw two near-equal bars from zero, so the scale starts at
 /// [floor] of the smaller one: the larger fills the track and the gap
-/// between them shows. Alone, [now] fills it. Null [then] stays null.
+/// between them shows. Alone, [now] fills it. Null [then] stays null. A
+/// figure of zero or less, or not a number, has no bar (never a full one);
+/// the other then fills the track alone.
 (double, double?) duelFractions(
   double now,
   double? then, {
   double floor = 0.8,
 }) {
-  if (then == null || now <= 0 || then <= 0) {
-    return (1, then == null ? null : 0);
-  }
+  bool ok(double v) => v.isFinite && v > 0;
+  if (!ok(now)) return (0, then == null ? null : (ok(then) ? 1 : 0));
+  if (then == null) return (1, null);
+  if (!ok(then)) return (1, 0);
   final hi = math.max(now, then);
   final base = math.min(now, then) * floor;
   double f(double v) =>
@@ -25,7 +28,7 @@ import 'play.dart';
 }
 
 /// 5. Duel bar: Now against Then (a previous best, an earlier estimate), one
-/// bar each with its figure. Calm: both fill together (230 ms). Moment:
+/// bar each with its figure. Calm: both fill together (220 ms). Moment:
 /// Then first, Now overtaking, one ring when Now is the better (720 ms).
 /// Sparse (no Then): Now alone and [baselineLabel].
 class DuelBar extends StatelessWidget {

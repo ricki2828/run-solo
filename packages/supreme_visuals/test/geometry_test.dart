@@ -200,4 +200,13 @@ void main() {
       expect(laneX(50, 200), 100);
     });
   });
+
+  test('a route stamp is at most 60 points, ending on the last', () {
+    final long = [for (var i = 0; i < 500; i++) Offset(i.toDouble(), 0)];
+    final capped = capRoute(long);
+    expect(capped, hasLength(60));
+    expect(capped.first, long.first);
+    expect(capped.last, long.last);
+    expect(capRoute(long.take(10).toList()), hasLength(10));
+  });
 }

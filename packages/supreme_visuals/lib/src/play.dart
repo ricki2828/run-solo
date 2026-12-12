@@ -49,10 +49,9 @@ class PlayOnce extends StatefulWidget {
 
 class _PlayOnceState extends State<PlayOnce>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  );
+  /// Made only when there is a move to play: never under reduced motion,
+  /// and never just to be disposed.
+  AnimationController? _c;
   bool _started = false;
 
   @override
@@ -74,27 +73,26 @@ class _PlayOnceState extends State<PlayOnce>
     // just finished is the moment it is for.
     if (!TickerMode.valuesOf(context).enabled) return;
     _started = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.value = 1;
-    } else {
-      _c.forward();
-    }
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _c = AnimationController(vsync: this, duration: widget.duration)..forward();
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _c?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = _c;
     if (MediaQuery.disableAnimationsOf(context)) {
       return widget.builder(context, 1);
     }
+    if (c == null) return widget.builder(context, _started ? 1 : 0);
     return AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) => widget.builder(context, _c.value),
+      animation: c,
+      builder: (context, _) => widget.builder(context, c.value),
     );
   }
 }
@@ -140,10 +138,12 @@ class VisualClock extends StatelessWidget {
   }
 }
 
-/// A painted visual's semantics: the host's one-line reading when it gives
-/// one, else nothing (the numbers beside it are read instead).
+/// A painted visual's semantics. With the host's one-line [label], that is
+/// the whole reading (the figures and words inside are not read again, so
+/// the label must say them). Without one, the words and figures inside are
+/// read as they are; the painting itself says nothing either way.
 Widget visualSemantics(String? label, Widget child) => label == null
-    ? ExcludeSemantics(child: child)
+    ? child
     : Semantics(
         container: true,
         image: true,

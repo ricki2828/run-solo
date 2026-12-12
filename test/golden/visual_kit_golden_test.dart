@@ -66,6 +66,29 @@ void main() {
     await tester.pump();
   }
 
+  for (final scale in [1.0, 1.3]) {
+    final suffix = scale == 1.0 ? '' : '_text13';
+    testWidgets('visual kit: lane labels on the rail$suffix', (tester) async {
+      await loadRunSoloFonts();
+      tester.view.physicalSize = const Size(1080, 800 * 3.0);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ledgerTheme(runSoloTheme()),
+          home: const _SpreadLanes(),
+        ),
+      );
+      await tester.pump();
+      // Spread out, the labels fit on the rail: no key under it.
+      expect(find.text('SPEED 12'), findsNothing);
+      await golden(tester, 'visual_kit_lanes_spread_360x800$suffix');
+    });
+  }
+
   for (final sheet in [1, 2, 3]) {
     for (final sparse in [false, true]) {
       final state = sparse ? 'sparse' : 'rest';
@@ -92,10 +115,12 @@ void main() {
         tester,
         sheet,
         sparse: false,
-        t: 0.5,
+        // Truly mid-move: the moment ease is fast out (momentCurve(0.5) is
+        // ~0.97, nearly the rest frame), so pin an early frame.
+        t: 0.12,
         beat: VisualBeat.moment,
       );
-      await golden(tester, 'visual_kit_${sheet}_moment_t50_360x800');
+      await golden(tester, 'visual_kit_${sheet}_moment_t12_360x800');
     });
 
     testWidgets('visual kit: sheet $sheet, reduced motion is the rest frame', (
@@ -113,6 +138,57 @@ void main() {
       );
       await golden(tester, 'visual_kit_${sheet}_rest_360x800');
     });
+  }
+}
+
+/// Lanes far enough apart that each label sits on the rail (over or under
+/// its dot), on a card and on the hero tile (Run's two looks).
+class _SpreadLanes extends StatelessWidget {
+  const _SpreadLanes();
+
+  @override
+  Widget build(BuildContext context) {
+    final tok = Theme.of(context).extension<RunSoloTokens>()!;
+    Widget strip(VisualLook look) => PackLaneStrip.lanes(
+      marks: [
+        for (final (l, v) in [
+          (engine.IdentityLane.speed, 12.0),
+          (engine.IdentityLane.aerobic, 38.0),
+          (engine.IdentityLane.long, 64.0),
+          (engine.IdentityLane.mid, 91.0),
+        ])
+          LaneMark(
+            value: v,
+            color: tok.laneFill(l),
+            label: '${l.name.toUpperCase()} ${v.round()}',
+          ),
+      ],
+      t: 1,
+      look: look,
+    );
+    return Scaffold(
+      backgroundColor: Ledger.bg,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Card(
+                title: '6 · LANE STRIP · SPREAD',
+                child: strip(RunVisualLook.card),
+              ),
+              const SizedBox(height: 12),
+              _Card(
+                title: '6 · LANE STRIP · HERO LOOK',
+                hero: true,
+                child: strip(RunVisualLook.hero),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -377,22 +453,28 @@ class _Sheet extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.child});
+  const _Card({required this.title, required this.child, this.hero = false});
   final String title;
   final Widget child;
+
+  /// On the hero tile, in the hero look.
+  final bool hero;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Ledger.card,
+      color: hero ? Ledger.hero : Ledger.card,
       borderRadius: BorderRadius.circular(Ledger.radiusCard),
       border: Border.all(color: Ledger.divider),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(title, style: RunVisualLook.card.label),
+        Text(
+          title,
+          style: (hero ? RunVisualLook.hero : RunVisualLook.card).label,
+        ),
         const SizedBox(height: 12),
         child,
       ],

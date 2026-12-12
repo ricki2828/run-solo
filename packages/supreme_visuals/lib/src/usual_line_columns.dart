@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'look.dart';
@@ -8,28 +9,35 @@ import 'play.dart';
 /// Bar heights for [values] in a plot [height] tall, scaled so the tallest
 /// of the values and [usual] fills it. A value above zero is never shorter
 /// than [minBar] (a short day still shows); zero stays zero. All zero, or
-/// nothing, gives all zeros (the ghost rails).
+/// nothing, gives all zeros (the ghost rails). NaN or infinity counts as
+/// nothing, and a usual that is not a number is no usual.
 List<double> columnHeights(
   List<double> values,
   double height, {
   double? usual,
   double minBar = 3,
 }) {
-  final top = [...values, ?usual].fold(0.0, math.max);
-  if (top <= 0 || height <= 0) return List.filled(values.length, 0);
+  final top = _top(values, usual);
+  if (top <= 0 || height <= 0 || !height.isFinite) {
+    return List.filled(values.length, 0);
+  }
   return [
     for (final v in values)
-      v <= 0 ? 0 : math.max(minBar, math.min(height, v / top * height)),
+      !v.isFinite || v <= 0
+          ? 0
+          : math.max(minBar, math.min(height, v / top * height)),
   ];
 }
 
 /// The usual line's height from the bottom, on the same scale; null with no
-/// usual.
+/// usual (or one that is not a number).
 double? usualLineHeight(List<double> values, double height, double? usual) {
-  if (usual == null || usual <= 0) return null;
-  final top = [...values, usual].fold(0.0, math.max);
-  return usual / top * height;
+  if (usual == null || !usual.isFinite || usual <= 0) return null;
+  return usual / _top(values, usual) * height;
 }
+
+double _top(List<double> values, double? usual) =>
+    [...values, ?usual].where((v) => v.isFinite).fold(0.0, math.max);
 
 /// 1. Usual-line columns: 5 to 7 bars against a dashed line at the runner's
 /// own usual, the active bar outlined in ink. Calm: all rise together.
@@ -234,9 +242,12 @@ class _ColumnsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ColumnsPainter old) =>
       old.t != t ||
-      old.values != values ||
+      !listEquals(old.values, values) ||
       old.usual != usual ||
+      old.usualLabel != usualLabel ||
+      !listEquals(old.colors, colors) ||
       old.look != look ||
       old.highlight != highlight ||
+      old.beat != beat ||
       old.scaler != scaler;
 }

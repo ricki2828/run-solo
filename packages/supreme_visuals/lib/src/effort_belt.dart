@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'look.dart';
@@ -7,7 +8,8 @@ import 'play.dart';
 
 /// Where each share sits on a belt [width] wide, as (index, start, end):
 /// shares in proportion, [gap] between neighbours, nothing for a share of
-/// zero or less. Empty when nothing has weight (the muted rail).
+/// zero or less (or not a number). Empty when nothing has weight (the muted
+/// rail).
 List<(int, double, double)> beltSpans(
   List<double> weights,
   double width, {
@@ -15,7 +17,7 @@ List<(int, double, double)> beltSpans(
 }) {
   final live = [
     for (final (i, w) in weights.indexed)
-      if (w > 0) (i, w),
+      if (w.isFinite && w > 0) (i, w),
   ];
   if (live.isEmpty || width <= 0) return const [];
   final total = live.fold(0.0, (a, e) => a + e.$2);
@@ -69,7 +71,8 @@ class EffortBelt extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = look ?? VisualLook.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final label = markerLabel == null || marker == null
+    final mark = marker != null && marker!.isFinite ? marker : null;
+    final label = markerLabel == null || mark == null
         ? null
         : paintText(markerLabel!, l.label, scaler);
     final head = label == null ? 0.0 : label.height + 3;
@@ -77,7 +80,7 @@ class EffortBelt extends StatelessWidget {
     return visualSemantics(
       semanticLabel,
       SizedBox(
-        height: head + thickness + (marker == null ? 0 : 3),
+        height: head + thickness + (mark == null ? 0 : 3),
         width: double.infinity,
         child: VisualClock(
           beat: beat,
@@ -88,7 +91,7 @@ class EffortBelt extends StatelessWidget {
             painter: _BeltPainter(
               weights: weights,
               colors: colors,
-              marker: marker,
+              marker: mark,
               markerLabel: markerLabel,
               head: head,
               thickness: thickness,
@@ -179,8 +182,12 @@ class _BeltPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BeltPainter old) =>
       old.p != p ||
-      old.weights != weights ||
+      !listEquals(old.weights, weights) ||
+      !listEquals(old.colors, colors) ||
       old.marker != marker ||
+      old.markerLabel != markerLabel ||
+      old.head != head ||
+      old.thickness != thickness ||
       old.look != look ||
       old.scaler != scaler;
 }
