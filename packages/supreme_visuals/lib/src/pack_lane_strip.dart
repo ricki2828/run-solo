@@ -37,14 +37,14 @@ double laneLabelCentre(double x, double w, double width) =>
 
 /// Which lane labels go above the rail (true) and which below, for marks at
 /// [xs] with labels [widths] wide on a rail [width] wide: walking left to
-/// right, a label that would touch the last one above (less than [gap]
+/// right, a label that would crowd the last one above (less than [gap]
 /// between) goes below. Null when one would touch on both sides: the labels
 /// then go in a key under the rail instead.
 List<bool>? laneLabelSides(
   List<double> xs,
   List<double> widths,
   double width, {
-  double gap = 6,
+  double gap = 12,
 }) {
   final order = [for (var i = 0; i < xs.length; i++) i]
     ..sort((a, b) => xs[a].compareTo(xs[b]));
