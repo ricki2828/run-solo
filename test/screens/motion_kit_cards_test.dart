@@ -37,6 +37,14 @@ void main() {
     await pumpTimes(tester, 3);
     await tester.pump(const Duration(milliseconds: 150));
     final ctx = tester.element(paces);
+    for (final e
+        in find
+            .descendant(of: paces, matching: find.byType(Odometer))
+            .evaluate()) {
+      debugPrint(
+        'DIAG3 ${((e as StatefulElement).state as dynamic).debugPhase}',
+      );
+    }
     {
       final sc = Scrollable.maybeOf(ctx)!;
       final v = sc.context.findRenderObject()! as RenderBox;

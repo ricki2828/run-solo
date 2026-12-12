@@ -163,6 +163,11 @@ class _OdometerState extends State<Odometer>
     super.dispose();
   }
 
+  /// For tests that need to say why nothing rolled.
+  String get debugPhase =>
+      'started=$_started locked=$_locked controller=${_c != null} '
+      'play=${widget.play} text=${widget.text}';
+
   TextStyle get _style => widget.style;
 
   // Wheel metrics, measured once per style and text scale (not per frame).
