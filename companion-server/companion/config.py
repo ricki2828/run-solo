@@ -46,7 +46,7 @@ DEFAULT_TEST_END = "2026-12-15"
 LLM_BACKENDS = ("openrouter", "claude-cli")
 DEFAULT_LLM_BACKEND = "claude-cli"   # matches the published privacy page; see Settings.llm_backend
 CLI_TIMEOUTS = {"llm_timeout_s": 30.0, "coach_screen_timeout_s": 20.0, "coach_turn_timeout_s": 60.0,
-                "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
+                "gym_edit_timeout_s": 30.0, "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
 
 
 def _iso_date(v: str | None, default: str = DEFAULT_TEST_END) -> str:
@@ -241,6 +241,7 @@ class Settings:
     gym_edit: bool = False
     gym_edit_allowlist: frozenset[str] = frozenset()
     gym_edit_model: str = "anthropic/claude-haiku-5.5"
+    gym_edit_timeout_s: float = 12.0   # CLI_TIMEOUTS raises it to 30 s on claude-cli (a cold `claude -p` takes 3-8 s, plus a wait for a sidecar slot)
 
     sends_paused: bool = False
     stale_card_hours: float = 6.0

@@ -370,6 +370,10 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if not u or not (u["id"] in a or (bool(u["tester_no"]) and f"T{u['tester_no']}" in a)
                          or f"{u['channel']}:{u['chat_ref']}" in a):
             raise _404()
+        if settings.llm_backend == "claude-cli":   # Ricki's Max plan, not ZDR: same scope as writer._cli_scope (operators + coach allowlist)
+            keys = {uid} | ({f"T{u['tester_no']}"} if u["tester_no"] else set()) | ({f"{u['channel']}:{u['chat_ref']}"} if u["chat_ref"] else set())
+            if not (settings.is_operator(uid) or keys & set(settings.coach_allowlist)):
+                raise _404()
         if not gym_edit_limiter.allow(uid):
             raise HTTPException(429, "slow down", headers=NO_STORE)
         return uid

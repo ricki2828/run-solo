@@ -20,13 +20,16 @@ collapsed. Unparseable answer, model error, timeout or HTTP error: `{edits: [], 
 
 Gates, in order, all 404 so the app keeps its token: token app must be `gym`; `COMPANION_GYM_EDIT=1` (kill switch, default OFF);
 runner on `COMPANION_GYM_EDIT_ALLOWLIST` (u_..., `T<n>`, or `telegram:<chat>`; empty = nobody; its own list, overlay/coach lists not
-reused). Then 20 calls per runner per hour (429), in memory, one worker; a body refused with 422 still spends a call. No token = 401 before the body is read.
+reused); and, when `COMPANION_LLM_BACKEND=claude-cli`, the runner must also be an operator or on the coach allowlist (same rule as
+`writer._cli_scope`: that backend is Ricki's Max plan, not ZDR). Then 20 calls per runner per hour (429), in memory, one worker; a body refused with 422 still spends a call. No token = 401 for any well-formed JSON body (tested); malformed JSON gets 422 before auth,
+because FastAPI parses the body first.
 
 ## What is sent
 One chat completion through `llm.post` (the same choke point as the Run coach and safety screen) containing: a fixed system prompt,
 the sentence, and the catalog names. Nothing else can arrive (forbid-extra on the request). Body carries
 `provider: {zdr: true, data_collection: "deny", allow_fallbacks: false}`, model `COMPANION_GYM_EDIT_MODEL` (default
-`anthropic/claude-haiku-5.5`), max_tokens 400, temperature 0, reasoning off, 12 s timeout, no retry.
+`anthropic/claude-haiku-5.5`), max_tokens 400, temperature 0, reasoning off, no retry. Timeout `gym_edit_timeout_s`: 12 s, raised to 30 s by `config.CLI_TIMEOUTS` on claude-cli (the sidecar slot wait counts against it).
+X-Title is `Run Supreme gym sentence box`.
 
 ## What is retained
 - Companion server: nothing. The sentence, catalog and answer are not stored; logs hold one line per call
@@ -41,9 +44,18 @@ the sentence, and the catalog names. Nothing else can arrive (forbid-extra on th
     on ZDR only, set `COMPANION_LLM_BACKEND=openrouter` (affects every coach call) or add a per-route backend; not built.
 - Cost is NOT in the coach ledger/monthly cap (not metered). Bounded only by the 20/h/runner limit and max_tokens 400.
 
+## Operations
+- Failures (timeout, transport, http_NNN, unparsed) are logged at WARNING as `gym_edit outcome=...`; the phone only sees the fallback note.
+- The sidecar (`llm_broker`) now skips its health counters for calls titled `Run Supreme gym sentence box` (`complete(count=False)`), so
+  gym timeouts cannot raise `consecutive_failures`, flip `/healthz` or trigger the coach alert. This needs the sidecar restarted with
+  this commit, or old sidecars still count them. Gym failures are therefore not visible in sidecar stats either; use the log line.
+- The sidecar has 2 parallel slots shared with the whole coach (cards, chat, screen, briefing). A gym call can wait for a slot or
+  take one from a coach turn. Fine for Ricki only; re-check load before widening the allowlist.
+- Known limit: `add_gym` names are ASCII only (`NAME_RE`), so a gym called "Fité" is dropped.
+
 ## Deploy steps (LATER; needs a separate yes from Ricki)
 1. Merge the PR; run the full suite on CI (>25 min locally); run `~/tools/validation/scripts/` checks.
-2. Confirm the backend/provider choice above, and the OpenRouter ZDR toggle if on openrouter.
+2. Restart the sidecar too (broker change above). Confirm the backend/provider choice above, and the OpenRouter ZDR toggle if on openrouter.
 3. In `~/.secrets/companion.env`: `COMPANION_GYM_EDIT_ALLOWLIST=<Ricki's id>`; leave `COMPANION_GYM_EDIT` unset (OFF).
 4. Deploy per DEPLOY.md (restart `companion.service`), check `/healthz`.
 5. Set `COMPANION_GYM_EDIT=1`, restart, test once with a synthetic sentence from a gym-app token. Rollback: unset the flag, restart.

@@ -10,42 +10,34 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import llm
 from .coach import screen
-from .overlay import UserLimiter
 
 log = logging.getLogger("companion")
 
-TITLE = "Gym Supreme sentence box"
+TITLE = "Run Supreme gym sentence box"
 FALLBACK = "Could not understand, try the editor"
 VOCAB = ("core", "flexibility", "plyometrics", "mobility", "cardio")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MAX_SENTENCE = 280
 MAX_EDITS = 8
 MAX_TOKENS = 400
-TIMEOUT_S = 12.0
 CALLS_PER_HOUR = 20
+NOTE_LINK = re.compile(r"://|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|nz|au|uk|me|app|dev|xyz|ly|gg|info|biz|ru|cn|tk|link|click|top)\b", re.I)
 NAME_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 '&.\-]{0,39}$")
 
-Name = Field(min_length=1, max_length=40)
+Name = Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class Catalog(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    blocks: list[str] = Field(default_factory=list, max_length=60)
-    equipment: list[str] = Field(default_factory=list, max_length=80)
-    gyms: list[str] = Field(default_factory=list, max_length=20)
-
-    def model_post_init(self, _ctx) -> None:
-        for lst in (self.blocks, self.equipment, self.gyms):
-            for v in lst:
-                if not 1 <= len(v) <= 40:
-                    raise ValueError("name length")
+    blocks: list[Name] = Field(default_factory=list, max_length=60)
+    equipment: list[Name] = Field(default_factory=list, max_length=80)
+    gyms: list[Name] = Field(default_factory=list, max_length=20)
 
 
 class GymEditIn(BaseModel):
@@ -92,7 +84,7 @@ def _lookup(m: dict[str, str], v: Any) -> str | None:
     return m.get(v.strip().lower()) if isinstance(v, str) else None
 
 
-def _edit(e: Any, req: GymEditIn, blocks, equip, gyms) -> dict | None:
+def _edit(e: Any, req: GymEditIn, blocks, equip, gyms, seen_gyms) -> dict | None:
     if not isinstance(e, dict):
         return None
     op = e.get("op")
@@ -117,7 +109,7 @@ def _edit(e: Any, req: GymEditIn, blocks, equip, gyms) -> dict | None:
         if not isinstance(name, str) or not NAME_RE.match(name.strip()) or not isinstance(items, list) or len(items) > 40:
             return None
         name = name.strip()
-        if name.lower() not in req.sentence.lower() or name.lower() in gyms:   # a new name must be the user's own words
+        if name.lower() not in req.sentence.lower() or name.lower() in gyms or name.lower() in seen_gyms:   # a new name must be the user's own words
             return None
         got = [_lookup(equip, i) for i in items]
         if any(g is None for g in got):
@@ -135,13 +127,16 @@ def validate(data: Any, req: GymEditIn) -> tuple[dict, int, int]:
     blocks, equip = _canon(req.catalog.blocks, VOCAB), _canon(req.catalog.equipment)
     gyms = _canon(req.catalog.gyms)
     edits: list[dict] = []
+    seen_gyms: set[str] = set()   # one add_gym per name
     for e in raw[:MAX_EDITS]:
-        v = _edit(e, req, blocks, equip, gyms)
+        v = _edit(e, req, blocks, equip, gyms, seen_gyms)
         if v is not None and v not in edits:
             edits.append(v)
+            if v["op"] == "add_gym":
+                seen_gyms.add(v["name"].lower())
     dropped = len(raw) - len(edits)
     note = obj["note"]
-    if not isinstance(note, str) or "://" in note or "http" in note.lower():
+    if not isinstance(note, str) or NOTE_LINK.search(note):
         note = None
     elif (note := " ".join(note.split())[:100]) == "":
         note = None
@@ -168,10 +163,10 @@ def screen_json(data: Any) -> dict | None:
 def run(s, http: httpx.Client, req: GymEditIn) -> dict:
     """One model call, no retry. Never raises; logs counts only (never the sentence, catalog or answer)."""
     body = request_body(s.gym_edit_model, req.sentence, req.catalog)
-    data, why = screen.call(s, http, body, TIMEOUT_S)
+    data, why = screen.call(s, http, body, s.gym_edit_timeout_s, TITLE)
     if data is None:
-        log.info("gym_edit outcome=%s edits=0", why)
+        log.warning("gym_edit outcome=%s edits=0", why)   # visible: the phone only ever sees the fallback note
         return {"edits": [], "note": FALLBACK}
     out, kept, dropped = validate(data, req)
-    log.info("gym_edit outcome=%s edits=%d dropped=%d", "unparsed" if dropped < 0 else "ok", kept, max(dropped, 0))
+    (log.warning if dropped < 0 else log.info)("gym_edit outcome=%s edits=%d dropped=%d", "unparsed" if dropped < 0 else "ok", kept, max(dropped, 0))
     return out
