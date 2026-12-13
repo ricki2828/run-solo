@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Reques
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from . import logs
+from . import db, gym_edit, logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
@@ -143,6 +143,7 @@ SCOPE: dict[str, frozenset[str]] = {
     "overlay_read": frozenset({"run", "health", "gym"}),   # GET /v1/overlay
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
+    "gym_edit": frozenset({"gym"}),                   # POST /v1/gym/edit (the sentence box)
     "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots, progress
 }
 
@@ -354,6 +355,28 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     def _404():
         return HTTPException(404, "not found", headers=NO_STORE)
+
+    gym_edit_limiter = UserLimiter(gym_edit.CALLS_PER_HOUR, 3600)
+
+    def gym_edit_gate(authorization: str | None = Header(default=None)) -> str:
+        """A dependency, so a missing token is 401 before the body is parsed. Order: token scope (gym only), kill switch,
+        allowlist (all 404, so the app keeps its token), then the per-runner limit (a refused body still spends a call)."""
+        uid = in_scope(device(authorization), "gym_edit")[0]
+        if not settings.gym_edit:
+            raise _404()
+        with db.ro(settings.db_path) as c:
+            u = c.execute("SELECT id, tester_no, channel, chat_ref FROM users WHERE id=?", (uid,)).fetchone()
+        a = settings.gym_edit_allowlist
+        if not u or not (u["id"] in a or (bool(u["tester_no"]) and f"T{u['tester_no']}" in a)
+                         or f"{u['channel']}:{u['chat_ref']}" in a):
+            raise _404()
+        if not gym_edit_limiter.allow(uid):
+            raise HTTPException(429, "slow down", headers=NO_STORE)
+        return uid
+
+    @app.post("/v1/gym/edit")
+    def gym_edit_route(body: gym_edit.GymEditIn, uid: str = Depends(gym_edit_gate)):
+        return JSONResponse(gym_edit.run(settings, http, body), headers=NO_STORE)
 
     @app.put("/v1/overlay")
     def overlay_on(body: OverlayOnIn | None = None, dev: tuple[str, str] = Depends(overlay_write)):

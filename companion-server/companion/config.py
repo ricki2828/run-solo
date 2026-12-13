@@ -236,6 +236,11 @@ class Settings:
     # telegram:<chat>, the coach allowlist's forms; the coach allowlist itself is NOT reused) AND the runner's overlay_optin.
     overlay: bool = False
     overlay_allowlist: frozenset[str] = frozenset()
+    # Gym sentence box (companion.gym_edit): COMPANION_GYM_EDIT=1 (kill switch, default OFF) AND the runner on COMPANION_GYM_EDIT_ALLOWLIST
+    # (u_..., T<n> or telegram:<chat>; empty = nobody). Its own list: the overlay and coach allowlists are not reused.
+    gym_edit: bool = False
+    gym_edit_allowlist: frozenset[str] = frozenset()
+    gym_edit_model: str = "anthropic/claude-haiku-5.5"
 
     sends_paused: bool = False
     stale_card_hours: float = 6.0
@@ -345,4 +350,7 @@ class Settings:
             coach_dir=os.path.expanduser(e.get("COMPANION_COACH_DIR") or default_coach_dir()),
             overlay=_flag(e.get("COMPANION_OVERLAY")),
             overlay_allowlist=_csv(e.get("COMPANION_OVERLAY_ALLOWLIST")),
+            gym_edit=_flag(e.get("COMPANION_GYM_EDIT")),
+            gym_edit_allowlist=_csv(e.get("COMPANION_GYM_EDIT_ALLOWLIST")),
+            gym_edit_model=(e.get("COMPANION_GYM_EDIT_MODEL") or "anthropic/claude-haiku-5.5").strip(),
         )
