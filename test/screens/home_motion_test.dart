@@ -301,7 +301,10 @@ void main() {
     ) async {
       await pump(tester, tenthRunWithBest());
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.byKey(const ValueKey('last-run-milestone-open')));
+      final open = find.byKey(const ValueKey('last-run-milestone-open'));
+      await tester.ensureVisible(open);
+      await tester.pump();
+      await tester.tap(open);
       await pumpTimes(tester, 3);
       await settleAnimations(tester);
       expect(find.byKey(const ValueKey('milestone')), findsOneWidget);

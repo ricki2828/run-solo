@@ -48,9 +48,9 @@ List<RecapSlide> recapSlides(WeekRecap r) => [
 const Color _paper = Ledger.bg;
 const Color _ink = Ledger.text;
 const Color _blue = SupremePalette.run;
-const Color _dark = Color(0xFF111317);
-const Color _darkBlue = Color(0xFF7AA0FF);
-const Color _darkQuiet = Color(0xFF4A4640);
+const Color _dark = SupremePalette.beatGround;
+const Color _darkBlue = SupremePalette.beatBlue;
+const Color _darkQuiet = SupremePalette.beatQuiet;
 
 /// The wipe between slides, in the calm range (200-250 ms).
 const Duration _wipe = Duration(milliseconds: 250);
@@ -425,8 +425,8 @@ class _Frame {
   final VoidCallback onNext;
 
   Color get ground => dark ? _dark : _paper;
-  Color get ink => dark ? Colors.white : _ink;
-  Color get quiet => dark ? const Color(0xFFB4B2AC) : Ledger.text2;
+  Color get ink => dark ? SupremePalette.beatWhite : _ink;
+  Color get quiet => dark ? SupremePalette.beatMuted : Ledger.text2;
   Color get accent => dark ? _darkBlue : _blue;
 
   bool get last => index == count - 1;
@@ -649,7 +649,7 @@ class _Chip extends StatelessWidget {
 }
 
 Color _readable(Color fill) =>
-    fill.computeLuminance() > 0.4 ? _ink : Colors.white;
+    fill.computeLuminance() > 0.4 ? _ink : SupremePalette.beatWhite;
 
 // ---- slide 1: the week ----------------------------------------------------
 
@@ -671,7 +671,7 @@ class _WeekSlide extends StatelessWidget {
     final highlight = peak <= 0 ? -1 : recap.dailyKm.indexOf(peak);
     return f.build(
       context,
-      kicker: 'YOUR WEEK · ${weekLabel(recap.weekStart).toUpperCase()}',
+      kicker: weekLabel(recap.weekStart).toUpperCase(),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -960,7 +960,7 @@ class _UsualSlide extends StatelessWidget {
                 text: words,
                 ink: f.ink,
                 filled: true,
-                fill: Colors.white,
+                fill: SupremePalette.beatWhite,
               ),
             ],
           ),
@@ -1221,7 +1221,13 @@ class PaceTracePainter extends CustomPainter {
         textScaler: scaler,
       )..layout();
       final x = (p.dx - tp.width / 2).clamp(0.0, size.width - tp.width);
-      tp.paint(canvas, Offset(x, p.dy - 12 - tp.height));
+      // A dip takes its label below, clear of the line coming down to it.
+      final valley =
+          i > 0 &&
+          i < n - 1 &&
+          at(i).dy > at(i - 1).dy &&
+          at(i).dy > at(i + 1).dy;
+      tp.paint(canvas, Offset(x, valley ? p.dy + 12 : p.dy - 12 - tp.height));
       tp.dispose();
     }
   }
@@ -1261,11 +1267,11 @@ class _DoneSlide extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Your week,\nin four\nnumbers.',
+              'Your week in\nfour numbers.',
               key: const ValueKey('recap-done-title'),
               style: RunSoloType.display64.copyWith(
                 color: f.ink,
-                fontSize: 52,
+                fontSize: 36,
                 height: 1.0,
               ),
             ),
@@ -1323,7 +1329,7 @@ class _DoneSlide extends StatelessWidget {
             key: const ValueKey('recap-share'),
             style: FilledButton.styleFrom(
               backgroundColor: _blue,
-              foregroundColor: Colors.white,
+              foregroundColor: SupremePalette.beatWhite,
               minimumSize: const Size.fromHeight(56),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(Ledger.radiusButton),

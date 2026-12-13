@@ -15,8 +15,8 @@ import '../widgets/home_motion/last_run_card.dart' show LastRunMilestone;
 const Color _paper = Ledger.bg;
 const Color _ink = Ledger.text;
 const Color _blue = SupremePalette.run;
-const Color _dark = Color(0xFF111317);
-const Color _darkBlue = Color(0xFF7AA0FF);
+const Color _dark = SupremePalette.beatGround;
+const Color _darkBlue = SupremePalette.beatBlue;
 
 /// The whole move, once: the dark beat, the dot opening into a ring, the
 /// number rolling, the dark clearing.
@@ -163,11 +163,12 @@ class _Stage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final w = box.maxWidth, h = box.maxHeight;
+        final scale = MediaQuery.textScalerOf(context).scale(1);
         // The ring: as wide as the screen allows, leaving room below for the
         // line and the buttons on a short phone.
         final r = math.max(
           60.0,
-          math.min(0.46 * w, (h - top - bottom - _header - 210) / 2),
+          math.min(0.46 * w, (h - top - bottom - _header - 210 * scale) / 2),
         );
         final cy = top + _header + r + 8;
         final centre = Offset(w / 2, cy);
@@ -237,7 +238,7 @@ class _Stage extends StatelessWidget {
                               Text(
                                 milestone.line,
                                 key: const ValueKey('milestone-line'),
-                                style: RunSoloType.title28.copyWith(
+                                style: RunSoloType.heading26.copyWith(
                                   color: _ink,
                                 ),
                               ),
@@ -258,7 +259,7 @@ class _Stage extends StatelessWidget {
                       key: const ValueKey('milestone-share'),
                       style: FilledButton.styleFrom(
                         backgroundColor: _blue,
-                        foregroundColor: Colors.white,
+                        foregroundColor: SupremePalette.beatWhite,
                         minimumSize: const Size.fromHeight(56),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(
@@ -314,7 +315,7 @@ class _Stage extends StatelessWidget {
                     child: Text(
                       'NEW',
                       style: RunSoloType.micro11.copyWith(
-                        color: Colors.white,
+                        color: SupremePalette.beatWhite,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -343,7 +344,7 @@ class _Header extends StatelessWidget {
             'MILESTONE',
             style: RunSoloType.kicker.copyWith(
               color: Color.lerp(
-                const Color(0xFFB4B2AC),
+                SupremePalette.beatMuted,
                 Ledger.text2,
                 seg(rest, 0, 1),
               ),
@@ -353,7 +354,10 @@ class _Header extends StatelessWidget {
         IconButton(
           key: const ValueKey('milestone-close'),
           tooltip: 'Close',
-          icon: Icon(Icons.close, color: Color.lerp(Colors.white, _ink, rest)),
+          icon: Icon(
+            Icons.close,
+            color: Color.lerp(SupremePalette.beatWhite, _ink, rest),
+          ),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ],
