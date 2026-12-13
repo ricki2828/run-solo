@@ -26,6 +26,18 @@ because FastAPI parses the body first.
 
 Timing: the call waits for a sidecar slot and a cold `claude -p`; on claude-cli a response may take up to ~35 s. The client timeout must be >= 40 s.
 
+## The Gym token (app="gym")
+- **Reaches:** `POST /v1/gym/edit` (when the flag and allowlist allow), `DELETE /v1/overlay/app` (deletes only Gym's own rows) and
+  `POST /v1/devices/self/revoke`. Everything else (`/v1/me*`, `/v1/runs*`, every `/v1/overlay*` route including GET) is 404. Tested
+  (`tests/test_token_scope.py`). Until this commit `GET /v1/overlay` was also open to it (still gated by overlay flag + allowlist + opt-in).
+- **Issue:** per-install enrolment already exists. `POST /v1/enrol/start {"app":"gym"}` returns a nonce + poll_secret + Telegram deep link;
+  the chat must be on `COMPANION_ALLOWED_IDS` (Ricki; enrolment is closed otherwise) and sends `/start <nonce>` to the companion bot; the bot replies with a
+  6-digit code (15 min TTL, 5 attempts); the app calls `POST /v1/enrol/status` to poll and `POST /v1/enrol/confirm {nonce, poll_secret, code}`,
+  which returns a 256-bit token (only its keyed hash is stored). So the phone lane can drop any compile-time token.
+- **Revoke:** `POST /v1/devices/self/revoke` (token stops working, data untouched), or re-enrolling `gym` (rotates only Gym's token, never
+  Run's). There is no operator CLI/route to revoke one device; ops would delete the `devices` row by hand. Unverified on the live host.
+- **Enable for Ricki:** enrol as above, then add his id to `COMPANION_GYM_EDIT_ALLOWLIST` and set `COMPANION_GYM_EDIT=1`.
+
 ## What is sent
 One chat completion through `llm.post` (the same choke point as the Run coach and safety screen) containing: a fixed system prompt,
 the sentence, and the catalog names. Nothing else can arrive (forbid-extra on the request). Body carries

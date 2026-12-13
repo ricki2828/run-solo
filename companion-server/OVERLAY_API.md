@@ -21,11 +21,12 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 | Route | run | health | gym |
 |---|---|---|---|
 | `/v1/runs*`, `/v1/me*`, `DELETE /v1/overlay` | yes | 404 | 404 |
-| `GET /v1/overlay` | yes | yes | yes |
+| `GET /v1/overlay` | yes | yes | 404 (Gym left it: a leaked Gym token must not read the overlay) |
 | `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
 | `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
 | `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots`, `PUT /v1/overlay/progress` | 404 | yes | 404 |
 | `DELETE /v1/overlay/app`, `POST /v1/devices/self/revoke` | yes | yes | yes |
+| `POST /v1/gym/edit` (docs/gym-edit.md) | 404 | 404 | yes (also needs the flag and allowlist) |
 
   The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
   Run and Health clients' real calls.
@@ -323,3 +324,6 @@ slots) and does not backfill by itself. The hub sees other apps' week rows only 
 - Health Supreme (S1-S4): Health Age `formula_v` 2 **resets every series**: v1 snapshots stay stored, are not shown, and
   nothing is recomputed. Accepted by the lead: `health_age_daily` had 0 rows on 2-Dec-2026 and the overlay allowlist is the
   owner only, so there is no trend to lose. No split deploy. Also added: app `health`, measured values, activities, fixed slots.
+- Gym token narrowed (Gym sentence box): `GET /v1/overlay` is no longer in the `gym` scope, so a Gym token reaches only `POST /v1/gym/edit`
+  plus the two unscoped self-service routes. No shipped Gym client called it (checked 13-Dec in the Gym repo). When Gym gets its plan link,
+  re-add `gym` to `overlay_read` (and the ownership tests read as Gym through the service until then).

@@ -92,7 +92,8 @@ def test_a_hub_reading_runs_plan_gets_no_second_dot_on_a_planned_day(oc):
     add_run(oc, "monday", "2026-03-08T17:30:00Z")                        # local Monday, not in Run's plan
     add_run(oc, "wednesday", "2026-03-11T09:00:00Z", typ="interval")     # the planned Wednesday
     gym = enrol_app(oc, "gym")
-    wk = oc.get("/v1/overlay?with=others", headers=auth(gym)).json()["week"]
+    assert oc.get("/v1/overlay?with=others", headers=auth(gym)).status_code == 404   # scope: Gym's token cannot read the overlay
+    wk = oc.svc.overlay.get(oc.svc.authenticate_device(gym)[0], app="gym", others=True)["week"]
     assert wk["source"] == "default"
     wed = [s for s in wk["slots"] if s["date"] == "2026-03-11"]
     assert [s["slot_id"] for s in wed] == ["run:w1"]

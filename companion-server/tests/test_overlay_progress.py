@@ -197,8 +197,9 @@ def test_get_shows_only_todays_row(hub):
 def test_every_app_reads_it(hub):
     put(hub, body(today_of(hub), score=64))
     gym = enrol_app(hub, "gym")
-    for token in (hub.token, hub.hub, gym):
+    for token in (hub.token, hub.hub):
         assert progress(hub, token)["score"] == 64
+    assert hub.get("/v1/overlay", headers=auth(gym)).status_code == 404   # Gym's token no longer reads the overlay
 
 
 @pytest.mark.parametrize("week_ago,delta", [

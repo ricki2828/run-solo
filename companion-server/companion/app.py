@@ -140,7 +140,7 @@ class SettingsIn(BaseModel):
 # DELETE /v1/overlay/app and POST /v1/devices/self/revoke (every app must be able to switch itself off and unlink).
 SCOPE: dict[str, frozenset[str]] = {
     "account": frozenset({"run"}),                    # /v1/runs*, /v1/me*, DELETE /v1/overlay (wipes every app's rows)
-    "overlay_read": frozenset({"run", "health", "gym"}),   # GET /v1/overlay
+    "overlay_read": frozenset({"run", "health"}),     # GET /v1/overlay (gym removed: its token reaches only /v1/gym/edit plus the unscoped self-service routes)
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
     "gym_edit": frozenset({"gym"}),                   # POST /v1/gym/edit (the sentence box)
