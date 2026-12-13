@@ -423,7 +423,7 @@ def test_b1_a_gym_confirm_leaves_runs_token_and_consent_intact(oc):
     g = enrol_app(oc, "gym")
     assert oc.get("/v1/me", headers=h).status_code == 200              # Run's token still works
     assert oc.get("/v1/me", headers=auth(g)).status_code == 404        # Gym's works, but not on account routes (token scope)
-    assert oc.get("/v1/overlay", headers=auth(g)).status_code != 401
+    assert oc.get("/v1/overlay", headers=auth(g)).status_code == 404   # a known Gym token: refused by scope, not 401
     u = q(oc, "SELECT checkin_consent, weather_optin FROM users")[0]
     assert u == {"checkin_consent": 2, "weather_optin": 1}
     assert sorted(r["app"] for r in q(oc, "SELECT app FROM devices")) == ["gym", "run"]
