@@ -120,6 +120,7 @@ def test_injection_sentence_yields_nothing_outside_the_schema(gc, llm):
     {"op": "add_block", "block": "core", "day": "fri", "minutes": 61},
     {"op": "add_block", "block": "core", "day": "fri", "minutes": True},             # bool is not an int
     {"op": "add_block", "block": "core", "day": "fri", "minutes": "20"},
+    {"op": "add_block", "day": "fri"},                                                # no block key
     {"op": "add_equipment", "gym": "Basement", "item": "Cable"},                     # gym not in catalog
     {"op": "add_equipment", "gym": "Home", "item": "Sledgehammer"},                  # item not in catalog
     {"op": "add_gym", "name": "Home", "equipment": []},                              # already exists (sentence names it)
