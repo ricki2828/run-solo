@@ -57,7 +57,7 @@ class GymEditIn(BaseModel):
 SYSTEM = """You turn one sentence a gym-goer typed into edits for their gym app's catalog. Return JSON only, exactly:
 {"edits": [...], "note": null or a short string under 100 characters}
 Each edit is one of:
-{"op":"add_block","block":<name>,"day":"mon|tue|wed|thu|fri|sat|sun" or null,"minutes":<integer 5-60> or null}
+{"op":"add_block","block":<name>,"day":"mon|tue|wed|thu|fri|sat|sun" or null,"minutes":<integer 5-60> or null} (day and minutes may be left out)
 {"op":"add_equipment","gym":<name from catalog.gyms>,"item":<name from catalog.equipment>}
 {"op":"add_gym","name":<new gym name, words taken from the sentence>,"equipment":[<names from catalog.equipment>]}
 A block name must come from catalog.blocks or this list: core, flexibility, plyometrics, mobility, cardio.
@@ -97,9 +97,9 @@ def _edit(e: Any, req: GymEditIn, blocks, equip, gyms) -> dict | None:
         return None
     op = e.get("op")
     if op == "add_block":
-        if set(e) != {"op", "block", "day", "minutes"}:
+        if not {"op", "block"} <= set(e) or set(e) - {"op", "block", "day", "minutes"}:   # day and minutes may be left out
             return None
-        block, day, mins = _lookup(blocks, e["block"]), e["day"], e["minutes"]
+        block, day, mins = _lookup(blocks, e["block"]), e.get("day"), e.get("minutes")
         if block is None or (day is not None and (not isinstance(day, str) or day not in DAYS)):
             return None
         if mins is not None and (type(mins) is not int or not 5 <= mins <= 60):

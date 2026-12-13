@@ -120,7 +120,6 @@ def test_injection_sentence_yields_nothing_outside_the_schema(gc, llm):
     {"op": "add_block", "block": "core", "day": "fri", "minutes": 61},
     {"op": "add_block", "block": "core", "day": "fri", "minutes": True},             # bool is not an int
     {"op": "add_block", "block": "core", "day": "fri", "minutes": "20"},
-    {"op": "add_block", "block": "core", "day": "fri"},                              # missing key
     {"op": "add_equipment", "gym": "Basement", "item": "Cable"},                     # gym not in catalog
     {"op": "add_equipment", "gym": "Home", "item": "Sledgehammer"},                  # item not in catalog
     {"op": "add_gym", "name": "Home", "equipment": []},                              # already exists
@@ -204,3 +203,9 @@ def test_sentence_and_catalog_never_reach_the_logs_or_the_database(gc, llm, capl
         dump = "\n".join(str(tuple(r)) for t in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
                          for r in c.execute(f"SELECT * FROM {t[0]}").fetchall())
     assert "zebra" not in dump and "Quokka" not in dump
+
+
+def test_day_and_minutes_may_be_omitted_and_come_back_null(gc, llm):
+    llm.answer = {"edits": [{"op": "add_block", "block": "flexibility"}, {"op": "add_block", "block": "core", "day": "fri"}], "note": None}
+    cat = {"blocks": ["push", "pull", "legs", "core", "engine"], "equipment": CAT["equipment"], "gyms": CAT["gyms"]}
+    assert post(gc, catalog=cat).json()["edits"] == [block(block="flexibility", day=None, minutes=None), block(minutes=None)]

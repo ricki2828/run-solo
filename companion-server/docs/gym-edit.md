@@ -7,7 +7,7 @@ Contract owner: the Gym phone lane builds to this exactly. Approved by Ricki on 
 Request (extra fields anywhere are 422; body limit 8 KB):
 `{sentence: str 1..280, catalog: {blocks: [str], equipment: [str], gyms: [str]}}` (names 1..40 chars; max 60/80/20 entries).
 Response 200: `{edits: [...], note: str|null}` with edits of exactly these shapes:
-- `{op:"add_block", block, day:'mon'..'sun'|null, minutes:int 5..60|null}`
+- `{op:"add_block", block, (day and minutes optional in the request, always returned, null if omitted) day:'mon'..'sun'|null, minutes:int 5..60|null}`
 - `{op:"add_equipment", gym, item}`
 - `{op:"add_gym", name, equipment:[str]}`
 
