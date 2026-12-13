@@ -24,6 +24,8 @@ reused); and, when `COMPANION_LLM_BACKEND=claude-cli`, the runner must also be a
 `writer._cli_scope`: that backend is Ricki's Max plan, not ZDR). Then 20 calls per runner per hour (429), in memory, one worker; a body refused with 422 still spends a call. No token = 401 for any well-formed JSON body (tested); malformed JSON gets 422 before auth,
 because FastAPI parses the body first.
 
+Timing: the call waits for a sidecar slot and a cold `claude -p`; on claude-cli a response may take up to ~35 s. The client timeout must be >= 40 s.
+
 ## What is sent
 One chat completion through `llm.post` (the same choke point as the Run coach and safety screen) containing: a fixed system prompt,
 the sentence, and the catalog names. Nothing else can arrive (forbid-extra on the request). Body carries

@@ -310,3 +310,20 @@ def test_broker_gym_calls_do_not_touch_health_counters():
 def test_broker_uncounted_title_matches_the_route_title():
     from companion import llm_broker
     assert llm_broker.UNCOUNTED_TITLE == gym_edit.TITLE
+
+
+@pytest.mark.parametrize("form", ["uid", "T", "chat"])
+def test_claude_cli_scope_accepts_each_coach_allowlist_key_form(tmp_path, llm, form):
+    app = _cli(tmp_path, llm, gym_edit_allowlist=frozenset({f"telegram:{OWNER}"}))
+    with TestClient(app) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        assert post(c, token=tok).status_code == 404
+        svc = app.state.svc
+        uid = svc.authenticate_device(tok)[0]
+        with db.tx(svc.s.db_path) as con:
+            con.execute("UPDATE users SET tester_no=7 WHERE id=?", (uid,))
+        key = {"uid": uid, "T": "T7", "chat": f"telegram:{OWNER}"}[form]
+        object.__setattr__(svc.s, "coach_allowlist", frozenset({key}))
+        assert post(c, token=tok).status_code == 200
+        object.__setattr__(svc.s, "coach_allowlist", frozenset({"T8", "u_other"}))
+        assert post(c, token=tok).status_code == 404

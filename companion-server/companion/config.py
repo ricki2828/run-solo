@@ -256,6 +256,18 @@ class Settings:
     def llm_label(self) -> str:
         return "claude-cli (Max subscription)" if self.llm_backend == "claude-cli" else "openrouter"
 
+    def cli_scope_ok(self, user_id: str, u) -> bool:
+        """claude-cli runs on Ricki's personal Max plan (not zero data retention): only operators and the coach allowlist (user
+        id, T<n> or channel:chat_ref) may use it. `u`: the user's row (tester_no, channel, chat_ref) or None. One rule for the
+        card writer and the Gym sentence box."""
+        if self.is_operator(user_id):
+            return True
+        keys = {user_id}
+        if u is not None:
+            keys |= {f"T{u['tester_no']}"} if u["tester_no"] else set()
+            keys |= {f"{u['channel']}:{u['chat_ref']}"} if u["chat_ref"] else set()
+        return bool(keys & set(self.coach_allowlist))
+
     def is_operator(self, user_id: str) -> bool:
         ops = self.coach_memory_override if self.coach_operators is None else self.coach_operators
         return user_id in ops
