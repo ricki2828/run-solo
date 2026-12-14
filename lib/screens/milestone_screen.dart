@@ -200,7 +200,7 @@ class _Stage extends StatelessWidget {
                       Odometer(
                         figure,
                         key: const ValueKey('milestone-big'),
-                        play: t >= 0.25,
+                        play: t >= 0.2,
                         semanticLabel:
                             '$figure ${milestone.unit == 'KM' ? 'kilometres' : 'runs'}',
                         style: RunSoloType.display96.copyWith(

@@ -72,6 +72,13 @@ class WeekRecap {
   /// otherwise.
   final double? usualPace;
 
+  /// This week's km within 0.05 km of the usual week: both the week slide
+  /// and the usual slide call it level, so they never disagree.
+  bool get levelWithUsual {
+    final u = usualKm;
+    return u != null && (km - u).abs() < 0.05;
+  }
+
   /// Whole percent this week's km is above (+) or below (-) the usual.
   int? get pctVsUsual {
     final u = usualKm;

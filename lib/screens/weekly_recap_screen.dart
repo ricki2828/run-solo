@@ -181,7 +181,11 @@ class _WeeklyRecapScreenState extends State<WeeklyRecapScreen> {
         final told = snap.data;
         final recap = told?.recap;
         if (recap == null) {
-          return _Empty(loading: snap.connectionState != ConnectionState.done);
+          return _Empty(
+            loading:
+                !snap.hasError && snap.connectionState != ConnectionState.done,
+            failed: snap.hasError,
+          );
         }
         return _Deck(
           key: ValueKey('recap-${recap.weekStart.toIso8601String()}'),
@@ -197,8 +201,9 @@ class _WeeklyRecapScreenState extends State<WeeklyRecapScreen> {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.loading});
+  const _Empty({required this.loading, this.failed = false});
   final bool loading;
+  final bool failed;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -217,7 +222,17 @@ class _Empty extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          if (!loading)
+          if (failed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.x24),
+              child: Text(
+                "Couldn't load your recap. Close this and try again.",
+                key: const ValueKey('recap-error'),
+                textAlign: TextAlign.center,
+                style: RunSoloType.body17.copyWith(color: _ink),
+              ),
+            )
+          else if (!loading)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.x24),
               child: Text(
@@ -341,7 +356,13 @@ class _DeckState extends State<_Deck> with SingleTickerProviderStateMixin {
                   _Curtain(
                     key: ValueKey('recap-slide-$i'),
                     reveal: i == 0 ? 1 : (_pos.value - (i - 1)).clamp(0.0, 1.0),
-                    child: _slide(slides[i], i, n),
+                    // Only the showing slide is read out: the ones under it are
+                    // still built (so a rolled figure never rolls again).
+                    child: ExcludeSemantics(
+                      key: ValueKey('recap-sem-$i'),
+                      excluding: i != _index,
+                      child: _slide(slides[i], i, n),
+                    ),
                   ),
               ],
             ),
@@ -697,8 +718,12 @@ class _WeekSlide extends StatelessWidget {
               if (pct != null)
                 _Chip(
                   key: const ValueKey('recap-vs-usual'),
-                  text: pct == 0
+                  text: recap.levelWithUsual
                       ? 'SAME AS USUAL'
+                      : pct == 0
+                      ? (recap.km > recap.usualKm!
+                            ? 'JUST ABOVE USUAL'
+                            : 'JUST BELOW USUAL')
                       : '${pct > 0 ? '+' : '-'}${pct.abs()}% VS USUAL',
                   ink: f.ink,
                 ),
@@ -881,7 +906,7 @@ class _LongestSlide extends StatelessWidget {
                 ? Align(
                     alignment: Alignment.topLeft,
                     child: Text(
-                      'No route was recorded for this run.',
+                      "The route isn't available for this run.",
                       key: const ValueKey('recap-no-route'),
                       style: RunSoloType.body15.copyWith(color: f.quiet),
                     ),
@@ -927,9 +952,8 @@ class _UsualSlide extends StatelessWidget {
     final f = frame;
     final usual = recap.usualKm!;
     final diff = recap.km - usual;
-    // One decimal is what is shown; call it level when that rounds to 0.
     final shown = _inUnit(diff, units);
-    final level = shown.abs() < 0.05;
+    final level = recap.levelWithUsual;
     final text = level
         ? '0.0'
         : '${shown > 0 ? '+' : '-'}${shown.abs().toStringAsFixed(1)}';

@@ -201,6 +201,10 @@ class LastRunCard extends StatelessWidget {
       label: s.semantics,
       excludeSemantics: true,
       onTap: onTap,
+      customSemanticsActions: {
+        if (onMilestone != null && s.milestone != null)
+          const CustomSemanticsAction(label: 'Open milestone'): onMilestone!,
+      },
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -582,10 +586,14 @@ class _Milestone extends StatelessWidget {
     final open = onOpen;
     return open == null
         ? body
-        : InkWell(
-            key: const ValueKey('last-run-milestone-open'),
-            onTap: open,
-            child: body,
+        : Semantics(
+            button: true,
+            label: 'Open milestone',
+            child: InkWell(
+              key: const ValueKey('last-run-milestone-open'),
+              onTap: open,
+              child: body,
+            ),
           );
   }
 }

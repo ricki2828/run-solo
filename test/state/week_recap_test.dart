@@ -21,6 +21,8 @@ RunSummary run(String id, DateTime day, double km, double secPerKm) =>
 final monday = DateTime(2026, 11, 2);
 DateTime at(int days, [int hour = 7]) => DateTime.utc(2026, 11, 2 + days, hour);
 
+final at0 = DateTime.utc(2026, 11, 2, 7);
+
 void main() {
   group('buildWeekRecap', () {
     final week = [
@@ -94,6 +96,23 @@ void main() {
       expect(r.usualKm, 26);
       expect(r.pctVsUsual, 12);
     });
+
+    test(
+      'level with the usual is within 0.05 km, one rule for both slides',
+      () {
+        WeekRecap at(double km) => buildWeekRecap(
+          [run('a', at0, km, 300)],
+          weekStart: monday,
+          compare: const engine.LoadCompare(
+            state: engine.LoadCompareState.ok,
+            usualKm: 30,
+          ),
+        )!;
+        expect(at(30.02).levelWithUsual, isTrue);
+        expect(at(30.1).levelWithUsual, isFalse);
+        expect(at(30.1).pctVsUsual, 0);
+      },
+    );
 
     test('usual pace needs 3 runs in the 4 weeks before', () {
       final before = [run('p1', at(-3), 8, 330), run('p2', at(-10), 8, 330)];
