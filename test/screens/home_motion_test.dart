@@ -314,6 +314,25 @@ void main() {
       expect(find.byType(RunDetailScreen), findsNothing);
     });
 
+    testWidgets('the card keeps an Open milestone action for TalkBack', (
+      tester,
+    ) async {
+      await pump(tester, tenthRunWithBest());
+      await tester.pump(const Duration(seconds: 2));
+      // The card excludes its children's semantics, so the action lives on
+      // the card's own node, which survives the exclusion.
+      final withActions = find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.excludeSemantics &&
+            (w.properties.customSemanticsActions?.keys.any(
+                  (a) => a.label == 'Open milestone',
+                ) ??
+                false),
+      );
+      expect(withActions, findsOneWidget);
+    });
+
     testWidgets('a tap opens the run', (tester) async {
       await pump(tester, [zonedLoop()]);
       await tester.tap(card);

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/theme/lanes.dart';
-import 'package:run_solo/theme/ledger_tokens.dart';
+import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/widgets/home_hero.dart';
 
 import '../helpers.dart';
@@ -179,9 +179,8 @@ void main() {
 
   test('hero inks read on the tile and on the button', () {
     for (final (ink, ground) in [
-      (Ledger.heroInk, Ledger.hero),
-      (Ledger.heroInkMuted, Ledger.hero),
-      (Ledger.hero, Ledger.heroInk),
+      (HeroColour.onField, HeroColour.cobalt),
+      (HeroColour.cobalt, HeroColour.onField),
     ]) {
       expect(contrastRatio(ink, ground), greaterThanOrEqualTo(4.5));
     }

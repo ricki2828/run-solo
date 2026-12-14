@@ -1,14 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-import 'package:run_engine/run_engine.dart' as engine;
 import 'package:supreme_visuals/supreme_visuals.dart'
     show FirstVisible, PlayOnce, barRise, entranceDuration, motionStill;
 
 import '../../state/progress_snapshot.dart';
-import '../../theme/lanes.dart';
+import '../../theme/hero_colour.dart';
 import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
-import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 import 'block_chip.dart';
 
@@ -138,7 +138,6 @@ class PackHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final p = pack;
     final words = p == null ? null : _bandWords(p.band);
     final n = p?.fasterThanInTen.clamp(0, 9);
@@ -198,9 +197,8 @@ class PackHero extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(Ledger.cardPad),
         decoration: BoxDecoration(
-          color: t.bgRaised,
+          color: HeroColour.violet,
           borderRadius: BorderRadius.circular(Ledger.radiusCard),
-          border: SupremeTheme.cardBorder(context),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -221,34 +219,57 @@ class PackHero extends StatelessWidget {
                 Expanded(
                   child: Text(
                     eyebrow,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    // Wraps rather than truncates at 1.3 text beside the chip.
+                    maxLines: 2,
                     style: RunSoloType.kicker.copyWith(
-                      color: t.inkSecondary,
+                      color: PackLook.onViolet,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 if (level.calibrating && runCount > 0)
-                  BlockChip(
+                  const BlockChip(
                     label: 'CALIBRATING',
-                    fill: t.bgSunken,
-                    ink: t.inkPrimary,
+                    fill: PackLook.onViolet,
+                    ink: PackLook.violet,
                   ),
               ],
             ),
             const SizedBox(height: Space.x8),
-            Text(
-              big,
-              key: const ValueKey('pack-hero-big'),
-              style: (compact ? RunSoloType.title28 : RunSoloType.display44)
-                  .copyWith(color: t.inkPrimary),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  // Shrinks (never wraps mid-word or runs under the ring) at
+                  // large text sizes.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      big,
+                      key: const ValueKey('pack-hero-big'),
+                      style:
+                          (compact
+                                  ? RunSoloType.title28
+                                  : RunSoloType.display44)
+                              .copyWith(color: PackLook.onViolet),
+                    ),
+                  ),
+                ),
+                // Only a real standing gets the ring.
+                if (n != null && n > 0) ...[
+                  const SizedBox(width: Space.x12),
+                  PackRing(tenths: n, size: compact ? 72 : 88),
+                ],
+              ],
             ),
             if (showSub) ...[
               const SizedBox(height: Space.x8),
               Text(
                 sub,
-                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                style: RunSoloType.body15.copyWith(
+                  color: PackLook.onVioletSoft,
+                ),
               ),
             ],
             if (moved != null) ...[
@@ -268,13 +289,13 @@ class PackHero extends StatelessWidget {
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: Space.x16),
                     decoration: BoxDecoration(
-                      color: t.inkPrimary,
+                      color: PackLook.onViolet,
                       borderRadius: BorderRadius.circular(Radii.pill),
                     ),
                     child: Text(
                       noNorms ? 'Add your birth year' : 'Add your age band',
                       style: RunSoloType.body15.copyWith(
-                        color: t.bgBase,
+                        color: PackLook.violet,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -286,7 +307,7 @@ class PackHero extends StatelessWidget {
             Container(
               padding: EdgeInsets.all(compact ? Space.x8 : Space.x12),
               decoration: BoxDecoration(
-                color: t.bgSunken,
+                color: HeroColour.panel,
                 borderRadius: BorderRadius.circular(Radii.card),
               ),
               child: Column(
@@ -295,8 +316,8 @@ class PackHero extends StatelessWidget {
                   PackHistogram(
                     bins: p?.histogram ?? PackHistogram.placeholder,
                     youBin: p?.youBin,
-                    crowd: t.inkMuted.withValues(alpha: 0.45),
-                    you: SupremeTheme.maybeOf(context)?.accent ?? Ledger.hero,
+                    crowd: HeroColour.mark,
+                    you: HeroColour.lime,
                     height: compact ? 56 : 64,
                     // Only real data rises; the placeholder bell just sits.
                     rise: p != null,
@@ -309,7 +330,7 @@ class PackHero extends StatelessWidget {
                         Text(
                           s,
                           style: RunSoloType.label13.copyWith(
-                            color: t.inkSecondary,
+                            color: PackLook.onViolet,
                           ),
                         ),
                     ],
@@ -325,7 +346,11 @@ class PackHero extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (final s in stats)
-                    BlockChip(label: s, fill: t.bgSunken, ink: t.inkPrimary),
+                    BlockChip(
+                      label: s,
+                      fill: PackLook.onViolet,
+                      ink: PackLook.violet,
+                    ),
                 ],
               ),
               if (level.calibrating && runCount > 0 && !compact) ...[
@@ -336,7 +361,9 @@ class PackHero extends StatelessWidget {
                             '${level.runsToSettle == 1 ? 'run' : 'runs'} or one '
                             'hard effort locks it in.'
                       : 'Still settling. One hard effort locks it in.',
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  style: RunSoloType.label13.copyWith(
+                    color: PackLook.onVioletSoft,
+                  ),
                 ),
               ],
             ],
@@ -345,6 +372,63 @@ class PackHero extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "6/10" in a ring: [tenths] of the way round in white on a faint track,
+/// the figure in the middle. Decorative: the card's semantics already say it.
+class PackRing extends StatelessWidget {
+  const PackRing({super.key, required this.tenths, this.size = 88});
+
+  final int tenths;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox.square(
+      key: const ValueKey('pack-ring'),
+      dimension: size,
+      child: CustomPaint(
+        painter: _RingPainter(tenths / 10),
+        child: Center(
+          child: Text(
+            '$tenths/10',
+            // Sized to the ring, not to the text setting.
+            textScaler: TextScaler.noScaling,
+            style: RunSoloType.title28.copyWith(
+              color: PackLook.onViolet,
+              fontSize: size * 0.3,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.fraction);
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.1;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = HeroColour.rail);
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      2 * math.pi * fraction,
+      false,
+      paint..color = PackLook.onViolet,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.fraction != fraction;
 }
 
 /// The month's move, above the pack: up is loud in the AEROBIC lane colour
@@ -357,14 +441,15 @@ class _Delta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final up = moved > 0;
+    // Lime and ink on the violet field (14.8:1); the old lane green with white
+    // type was 3.38:1.
     final fill = up
-        ? t.laneFill(engine.IdentityLane.aerobic)
+        ? HeroColour.lime
         : moved == 0
         ? Colors.transparent
-        : t.bgSunken;
-    final ink = up ? readableOn(fill) : t.inkPrimary;
+        : HeroColour.panel;
+    final ink = up ? HeroColour.onLime : PackLook.onViolet;
     final String label;
     if (up) {
       label = 'UP $moved ${moved == 1 ? 'LEVEL' : 'LEVELS'} IN 4 WEEKS';
@@ -382,7 +467,9 @@ class _Delta extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(Radii.pill),
-        border: moved == 0 ? Border.all(color: t.inkMuted, width: 2) : null,
+        border: moved == 0
+            ? Border.all(color: HeroColour.mark, width: 2)
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -412,7 +499,7 @@ class _Delta extends StatelessWidget {
         const SizedBox(height: Space.x4),
         Text(
           'Faster recent runs raise it.',
-          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          style: RunSoloType.label13.copyWith(color: PackLook.onVioletSoft),
         ),
       ],
     );

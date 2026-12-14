@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/progress_screen.dart';
 import 'package:run_solo/state/history_store.dart';
+import 'package:run_solo/theme/hero_colour.dart';
 
 import '../helpers.dart';
 import '../overlay/overlay_support.dart';
@@ -184,7 +185,7 @@ void main() {
     expect(find.byKey(const ValueKey('race-vo2')), findsNothing);
   });
 
-  testWidgets('Progress day one: a soft-tint hero with the mascot', (
+  testWidgets('Progress day one: a violet hero with the mascot', (
     tester,
   ) async {
     await pumpApp(
@@ -200,7 +201,7 @@ void main() {
           (w) =>
               w is Container &&
               w.decoration is BoxDecoration &&
-              (w.decoration! as BoxDecoration).color == const Color(0xFFE6EEFE),
+              (w.decoration! as BoxDecoration).color == HeroColour.violet,
         ),
       ),
       findsOneWidget,
