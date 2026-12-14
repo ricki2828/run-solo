@@ -507,14 +507,17 @@ class _Frame {
                 child: !scrolls
                     ? body
                     : LayoutBuilder(
-                        builder: (context, box) => SingleChildScrollView(
-                          // The big figure's glyphs overhang its line box.
-                          clipBehavior: Clip.none,
-                          child: SizedBox(
-                            height: math.max(box.maxHeight, _minBodyHeight),
-                            child: body,
-                          ),
-                        ),
+                        builder: (context, box) =>
+                            box.maxHeight >= _minBodyHeight
+                            ? body
+                            : SingleChildScrollView(
+                                // The big figure's glyphs overhang its line box.
+                                clipBehavior: Clip.none,
+                                child: SizedBox(
+                                  height: _minBodyHeight,
+                                  child: body,
+                                ),
+                              ),
                       ),
               ),
               const SizedBox(height: Space.x12),
@@ -796,13 +799,16 @@ class _DayBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final peak = km.fold(0.0, math.max);
+    // The value label grows with text scale; keep room for it above the
+    // tallest bar (22 px up to 1.3x, as before).
+    final label = MediaQuery.textScalerOf(context).scale(15) * 1.07 + 2;
+    final above = math.max(22.0, label);
     return Column(
       children: [
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
-              // Room for the value above the tallest bar.
-              final room = math.max(0.0, box.maxHeight - 22);
+              final room = math.max(0.0, box.maxHeight - above);
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
