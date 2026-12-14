@@ -429,6 +429,9 @@ class _CurtainClip extends CustomClipper<Rect> {
   bool shouldReclip(_CurtainClip old) => old.reveal != reveal;
 }
 
+/// The least height a slide's body is laid out in; below it the body scrolls.
+const double _minBodyHeight = 380;
+
 /// What every slide shares: its ground, the progress segments, a kicker line,
 /// close, and a Next at the foot.
 class _Frame {
@@ -457,6 +460,7 @@ class _Frame {
     required String kicker,
     required Widget body,
     Widget? footer,
+    bool scrolls = true,
   }) {
     return ColoredBox(
       color: ground,
@@ -497,7 +501,20 @@ class _Frame {
                   ),
                 ],
               ),
-              Expanded(child: body),
+              Expanded(
+                // A short phone at large text scrolls rather than overflowing;
+                // a taller one lays out exactly as it did.
+                child: !scrolls
+                    ? body
+                    : LayoutBuilder(
+                        builder: (context, box) => SingleChildScrollView(
+                          child: SizedBox(
+                            height: math.max(box.maxHeight, _minBodyHeight),
+                            child: body,
+                          ),
+                        ),
+                      ),
+              ),
               const SizedBox(height: Space.x12),
               footer ?? _NextButton(frame: this),
             ],
@@ -1286,6 +1303,7 @@ class _DoneSlide extends StatelessWidget {
     return f.build(
       context,
       kicker: 'WEEK DONE',
+      scrolls: false,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
