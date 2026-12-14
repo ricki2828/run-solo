@@ -31,7 +31,7 @@ import '../state/max_hr.dart';
 import '../state/sessions.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
-import '../theme/ledger_tokens.dart';
+import '../theme/hero_colour.dart';
 import '../theme/supreme.dart';
 import '../theme/visual_look.dart';
 import '../widgets/home_hero.dart';
@@ -582,7 +582,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required String? reason,
     required String? target,
   }) {
-    final look = RunVisualLook.hero;
+    final look = RunVisualLook.onCobalt;
     final title = _capitalised(nextTitle);
     final shape = _sessionLine(title, nextSpec);
     final next = HeroPage(
@@ -590,6 +590,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
       title: title,
       counts: false,
+      // The first figure of the title ("8" of "8 × 400 m"), ghosted behind.
+      ghost: RegExp(r'^\d+').firstMatch(title)?.group(0),
       // Why this session, said once, on the card that starts it. Under the
       // shape there is room for one more line: the plan's pace, else the
       // reason. A run with no shape (an easy day) has room for both, and an
@@ -740,14 +742,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
-      visual: (play, compact) => EffortBelt(
-        weights: byZone,
-        colors: [
-          for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
-        ],
-        thickness: compact ? 12 : 16,
-        play: play,
-        look: look,
+      // On white: every zone colour is under 1.6:1 against cobalt, so the
+      // belt gets a backing, as on the last run card.
+      visual: (play, compact) => Container(
+        padding: const EdgeInsets.all(Space.x4),
+        decoration: BoxDecoration(
+          color: HeroColour.onField,
+          borderRadius: BorderRadius.circular(Space.x8),
+        ),
+        child: EffortBelt(
+          weights: byZone,
+          colors: [
+            for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
+          ],
+          thickness: compact ? 12 : 16,
+          play: play,
+          look: RunVisualLook.card,
+        ),
       ),
     );
   }
@@ -1383,8 +1394,8 @@ class _HeroFooter extends StatelessWidget {
           child: FilledButton(
             key: const ValueKey('home-start'),
             style: FilledButton.styleFrom(
-              backgroundColor: SupremePalette.run,
-              foregroundColor: SupremePalette.bgCard,
+              backgroundColor: HeroColour.onField,
+              foregroundColor: HeroColour.cobalt,
               minimumSize: const Size(48, 56),
               shape: shape,
             ),
@@ -1398,8 +1409,8 @@ class _HeroFooter extends StatelessWidget {
         const SizedBox(width: Space.x8),
         OutlinedButton(
           style: OutlinedButton.styleFrom(
-            foregroundColor: Ledger.heroInk,
-            side: const BorderSide(color: Ledger.heroInkMuted),
+            foregroundColor: HeroColour.onField,
+            side: BorderSide(color: HeroColour.mark),
             minimumSize: const Size(48, 56),
             shape: shape,
           ),
@@ -1416,7 +1427,7 @@ class _HeroFooter extends StatelessWidget {
           why!,
           key: const ValueKey('home-hero-why'),
           style: RunSoloType.body15.copyWith(
-            color: Ledger.heroInk,
+            color: HeroColour.onField,
             fontWeight: FontWeight.w600,
           ),
         ),
