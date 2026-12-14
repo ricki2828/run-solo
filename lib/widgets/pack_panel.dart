@@ -5,8 +5,10 @@ import '../app/format.dart';
 import '../platform/gateway.dart';
 import '../state/pack_norms.dart';
 import '../state/progress_snapshot.dart';
+import '../theme/hero_colour.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/pack_look.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
@@ -73,6 +75,12 @@ class _PackPanelState extends State<PackPanel> {
           width: double.infinity,
           padding: const EdgeInsets.all(Space.x16),
           decoration: switch (SupremeTheme.maybeOf(context)) {
+            // The 5K pace card floods violet (direction A, 14-Dec-2026);
+            // streak and distance keep the soft panel.
+            _ when _chip == 0 => BoxDecoration(
+              color: HeroColour.violet,
+              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+            ),
             final s? => BoxDecoration(
               color: s.accentSoft,
               border: Border.all(color: s.accent.withValues(alpha: 0.35)),
@@ -136,9 +144,12 @@ double _panelRadius(RunSoloTokens t) =>
 Color _onPanel(RunSoloTokens t) => onLedger(t) ? t.bgSunken : t.bgRaised;
 
 class _Eyebrow extends StatelessWidget {
-  const _Eyebrow(this.text, {this.tag});
+  const _Eyebrow(this.text, {this.tag, this.onViolet = false});
   final String text;
   final String? tag;
+
+  /// On the violet pack field: white type, a white tag.
+  final bool onViolet;
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +159,9 @@ class _Eyebrow extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: RunSoloType.micro11.copyWith(color: t.inkPrimary),
+            style: RunSoloType.micro11.copyWith(
+              color: onViolet ? PackLook.onViolet : t.inkPrimary,
+            ),
           ),
         ),
         if (tag != null)
@@ -158,12 +171,14 @@ class _Eyebrow extends StatelessWidget {
               vertical: Space.x4,
             ),
             decoration: BoxDecoration(
-              color: _onPanel(t),
+              color: onViolet ? PackLook.onViolet : _onPanel(t),
               borderRadius: BorderRadius.circular(Radii.pill),
             ),
             child: Text(
               tag!,
-              style: RunSoloType.micro11.copyWith(color: t.inkPrimary),
+              style: RunSoloType.micro11.copyWith(
+                color: onViolet ? PackLook.violet : t.inkPrimary,
+              ),
             ),
           ),
       ],
@@ -171,8 +186,9 @@ class _Eyebrow extends StatelessWidget {
   }
 }
 
-TextStyle _bigStyle(RunSoloTokens t) =>
-    RunSoloType.display44.copyWith(color: t.inkPrimary, height: 0.95);
+TextStyle _bigStyle(RunSoloTokens t, {bool onViolet = false}) => RunSoloType
+    .display44
+    .copyWith(color: onViolet ? PackLook.onViolet : t.inkPrimary, height: 0.95);
 
 String _statement(int percentile) {
   if (percentile >= 75) return 'YOU ARE IN THE FAST QUARTER';
@@ -206,18 +222,19 @@ class _Pace extends StatelessWidget {
         _Eyebrow(
           '${pack.band}, AGE NORMS',
           tag: lvl.calibrating ? 'CALIBRATING' : 'LEVEL ${lvl.level}',
+          onViolet: true,
         ),
         const SizedBox(height: Space.x8),
         Text(
           _statement(pack.percentile),
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t),
+          style: _bigStyle(t, onViolet: true),
         ),
         const SizedBox(height: Space.x16),
         _Histogram(
           histogram: pack.histogram,
           youBin: pack.youBin,
-          tint: _panelFill(t),
+          tint: HeroColour.violet,
         ),
         const SizedBox(height: Space.x8),
         Row(
@@ -226,7 +243,7 @@ class _Pace extends StatelessWidget {
             for (final p in [10, 50, 90])
               Text(
                 pace(p),
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                style: RunSoloType.label13.copyWith(color: PackLook.onViolet),
               ),
           ],
         ),
@@ -277,9 +294,13 @@ class _Histogram extends StatelessWidget {
                           child: Container(
                             height: barH(i),
                             decoration: BoxDecoration(
+                              // Fast half full white, slow half a step
+                              // back, you in lime.
                               color: i == youBin
-                                  ? t.inkPrimary
-                                  : t.typeGoal.withValues(alpha: 0.75),
+                                  ? HeroColour.lime
+                                  : i >= (histogram.length + 1) ~/ 2
+                                  ? HeroColour.onField
+                                  : HeroColour.mark,
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(3),
                               ),
@@ -301,13 +322,15 @@ class _Histogram extends StatelessWidget {
                   key: const ValueKey('pack-you'),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: t.inkPrimary,
+                    color: HeroColour.lime,
                     border: Border.all(color: tint, width: 2),
                     borderRadius: BorderRadius.circular(Radii.chip),
                   ),
                   child: Text(
                     'YOU',
-                    style: RunSoloType.micro11.copyWith(color: t.bgBase),
+                    style: RunSoloType.micro11.copyWith(
+                      color: HeroColour.onLime,
+                    ),
                   ),
                 ),
               ),
@@ -645,12 +668,12 @@ class _NoPack extends StatelessWidget {
           ),
           const SizedBox(height: Space.x8),
         ],
-        const _Eyebrow('YOUR AGE BAND, FROM RUN 1'),
+        const _Eyebrow('YOUR AGE BAND, FROM RUN 1', onViolet: true),
         const SizedBox(height: Space.x8),
         Text(
           ran ? 'YOUR SPOT SHOWS SOON' : 'YOUR PACK STARTS WITH RUN 1',
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t),
+          style: _bigStyle(t, onViolet: true),
         ),
         const SizedBox(height: Space.x8),
         if (ran)
@@ -663,8 +686,9 @@ class _NoPack extends StatelessWidget {
                 'Add your sex and birth year in Settings so we can place '
                 'you in your age band.',
                 style: RunSoloType.body15.copyWith(
-                  color: t.inkPrimary,
+                  color: PackLook.onViolet,
                   decoration: TextDecoration.underline,
+                  decorationColor: PackLook.onViolet,
                 ),
               ),
             ),
@@ -672,7 +696,7 @@ class _NoPack extends StatelessWidget {
         else
           Text(
             'Everyone starts at the same line. Your first runs unlock these.',
-            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            style: RunSoloType.body15.copyWith(color: PackLook.onVioletSoft),
           ),
         const SizedBox(height: Space.x12),
         for (final (lane, name, line) in rows) ...[
@@ -711,7 +735,7 @@ class _NoPack extends StatelessWidget {
         ],
         Text(
           'FIRSTS ${snapshot.firstsDone} OF $kFirstsTotal',
-          style: RunSoloType.micro11.copyWith(color: t.inkPrimary),
+          style: RunSoloType.micro11.copyWith(color: PackLook.onViolet),
         ),
       ],
     );

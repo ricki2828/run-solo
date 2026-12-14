@@ -9,15 +9,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:run_engine/run_engine.dart' as engine;
 
 import '../../state/history_store.dart' show RunSummary;
-import '../../theme/lanes.dart';
+import '../../theme/hero_colour.dart';
 import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 import '../../theme/zones.dart';
 import '../run_type_color.dart';
-import '../section_card.dart';
 import 'motion_kit.dart';
 
 /// The picture beside the figures; null when the run has nothing honest to
@@ -202,7 +200,7 @@ class LastRunCard extends StatelessWidget {
             key: const ValueKey('last-run-frame'),
             child: ClipRRect(
               borderRadius: radius,
-              child: SectionCard(
+              child: _TealField(
                 child: PlayOnce(
                   // A new last run plays again; a rebuild never does.
                   key: ValueKey('last-run-${s.runId}'),
@@ -225,9 +223,15 @@ class LastRunCard extends StatelessWidget {
                       ),
                       if (s.zoneSeconds case final zs?) ...[
                         const SizedBox(height: Space.x12),
-                        SizedBox(
+                        Container(
                           key: const ValueKey('last-run-zones'),
-                          height: 8,
+                          height: 16,
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            // White, so the zone colours read as designed.
+                            color: HeroColour.onField,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                           child: CustomPaint(
                             painter: ZoneSweepPainter(
                               seconds: zs,
@@ -278,7 +282,8 @@ class _Visual extends StatelessWidget {
         key: const ValueKey('last-run-visual'),
         width: LastRunCard.visualSize,
         height: LastRunCard.visualSize,
-        color: t.bgSunken,
+        // White, so the zone and run-type colours read as designed.
+        color: HeroColour.onField,
         padding: visual is PaceBarsVisual
             ? const EdgeInsets.fromLTRB(10, 14, 10, 10)
             : EdgeInsets.zero,
@@ -322,7 +327,7 @@ class _Figures extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = story;
-    final stat = RunSoloType.body15.copyWith(color: t.inkSecondary);
+    final stat = RunSoloType.body15.copyWith(color: HeroColour.onField);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -330,13 +335,13 @@ class _Figures extends StatelessWidget {
         _FitKicker([
           s.kicker,
           s.kickerShort,
-        ], style: RunSoloType.kicker.copyWith(color: t.inkSecondary)),
+        ], style: RunSoloType.kicker.copyWith(color: HeroColour.onField)),
         const SizedBox(height: Space.x4),
         RiseReveal(
           p: seg(p, 0.25, 0.6),
           child: _FitFigure(
             s.figure,
-            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+            style: RunSoloType.display44.copyWith(color: HeroColour.onField),
           ),
         ),
         const SizedBox(height: Space.x4),
@@ -475,7 +480,10 @@ class _Best extends StatelessWidget {
         ),
       ),
       const SizedBox(width: Space.x8),
-      Text(text, style: RunSoloType.label13.copyWith(color: t.inkPrimary)),
+      Text(
+        text,
+        style: RunSoloType.label13.copyWith(color: HeroColour.onField),
+      ),
     ],
   );
 
@@ -490,17 +498,22 @@ class _Best extends StatelessWidget {
           Text(
             best.label,
             style: RunSoloType.kicker.copyWith(
-              color: t.accentArc,
+              color: HeroColour.onField,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: Space.x4),
-          _bar(best.oldText, best.oldFraction, t.inkMuted, seg(p, 0.2, 0.55)),
+          _bar(
+            best.oldText,
+            best.oldFraction,
+            HeroColour.mark,
+            seg(p, 0.2, 0.55),
+          ),
           const SizedBox(height: Space.x4),
           _bar(
             best.newText,
             best.newFraction,
-            t.accentArc,
+            HeroColour.lime,
             seg(p, 0.35, 0.7),
             burst: true,
           ),
@@ -525,7 +538,7 @@ class _Milestone extends StatelessWidget {
     final count = q >= 1
         ? milestone.value
         : (from + (milestone.value - from) * (1 - math.pow(1 - q, 4))).round();
-    final colour = t.laneFill(engine.IdentityLane.mid);
+    const colour = HeroColour.lime;
     return Column(
       key: const ValueKey('last-run-milestone'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -535,14 +548,12 @@ class _Milestone extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$count ${milestone.unit}',
-                style: RunSoloType.heading19.copyWith(
-                  color: t.laneText(engine.IdentityLane.mid),
-                ),
+                style: RunSoloType.heading19.copyWith(color: HeroColour.lime),
               ),
               if (milestone.line.isNotEmpty)
                 TextSpan(
                   text: '  ${milestone.line}',
-                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                  style: RunSoloType.body15.copyWith(color: HeroColour.onField),
                 ),
             ],
           ),
@@ -554,10 +565,28 @@ class _Milestone extends StatelessWidget {
         SizedBox(
           height: 8,
           child: CustomPaint(
-            painter: TicksPainter(t: q, from: t.lineHair, to: colour),
+            painter: TicksPainter(t: q, from: HeroColour.rail, to: colour),
           ),
         ),
       ],
     );
   }
+}
+
+/// The card's teal field: the same shape as the section card (radius 20, 16 dp
+/// padding), flooded with the colour of what is done.
+class _TealField extends StatelessWidget {
+  const _TealField({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(Space.x16),
+    decoration: BoxDecoration(
+      color: HeroColour.teal,
+      borderRadius: BorderRadius.circular(SupremeShapes.rMd),
+    ),
+    child: child,
+  );
 }

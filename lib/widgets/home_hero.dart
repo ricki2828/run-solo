@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart' show SettleDots;
 
+import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
@@ -26,7 +27,12 @@ class HeroPage {
     this.rises = false,
     this.visual,
     this.chip,
+    this.ghost,
   });
+
+  /// A numeral ghosted behind the tile's bottom-right corner (the "8" of
+  /// "8 × 400 m"); null shows none.
+  final String? ghost;
 
   /// The title rises out of its line when the page first shows (a figure
   /// that does not count up: "5K 23:03").
@@ -233,52 +239,74 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
       child: Container(
         key: const ValueKey('home-hero'),
         width: double.infinity,
-        padding: const EdgeInsets.all(Ledger.heroPad),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: SupremeTheme.maybeOf(context)?.accentSoft ?? Ledger.hero,
+          color: HeroColour.cobalt,
           borderRadius: BorderRadius.circular(
             SupremeTheme.maybeOf(context) == null
                 ? Ledger.radiusHero
                 : SupremeShapes.rLg,
           ),
-          border: SupremeTheme.maybeOf(context) == null
-              ? null
-              : Border.all(color: SupremePalette.run.withValues(alpha: 0.18)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: page.onTap,
-              onHorizontalDragEnd: pages.length < 2
-                  ? null
-                  : (d) {
-                      final v = d.primaryVelocity ?? 0;
-                      if (v.abs() >= _swipeVelocity) _step(v < 0 ? 1 : -1);
-                    },
-              child: KeyedSubtree(
-                key: ValueKey('hero-page-${page.id}'),
-                child: body,
-              ),
-            ),
-            const SizedBox(height: Space.x16),
-            widget.footer(page),
-            if (pages.length > 1) ...[
-              const SizedBox(height: Space.x16),
-              Semantics(
-                container: true,
-                label: 'Card ${index + 1} of ${pages.length}',
-                onIncrease: () => _step(1),
-                onDecrease: () => _step(-1),
-                child: SettleDots(
-                  count: pages.length,
-                  index: index,
-                  active: Ledger.heroInk,
-                  idle: Ledger.heroInkMuted.withValues(alpha: 0.4),
+            if (page.ghost case final ghost?)
+              Positioned(
+                right: -Space.x16,
+                bottom: -Space.x32,
+                child: ExcludeSemantics(
+                  child: Text(
+                    ghost,
+                    key: const ValueKey('hero-ghost'),
+                    softWrap: false,
+                    style: RunSoloType.display96.copyWith(
+                      fontSize: 280,
+                      color: HeroColour.ghost,
+                    ),
+                  ),
                 ),
               ),
-            ],
+            Padding(
+              padding: const EdgeInsets.all(Ledger.heroPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: page.onTap,
+                    onHorizontalDragEnd: pages.length < 2
+                        ? null
+                        : (d) {
+                            final v = d.primaryVelocity ?? 0;
+                            if (v.abs() >= _swipeVelocity) {
+                              _step(v < 0 ? 1 : -1);
+                            }
+                          },
+                    child: KeyedSubtree(
+                      key: ValueKey('hero-page-${page.id}'),
+                      child: body,
+                    ),
+                  ),
+                  const SizedBox(height: Space.x16),
+                  widget.footer(page),
+                  if (pages.length > 1) ...[
+                    const SizedBox(height: Space.x16),
+                    Semantics(
+                      container: true,
+                      label: 'Card ${index + 1} of ${pages.length}',
+                      onIncrease: () => _step(1),
+                      onDecrease: () => _step(-1),
+                      child: SettleDots(
+                        count: pages.length,
+                        index: index,
+                        active: HeroColour.onField,
+                        idle: HeroColour.onField.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -297,9 +325,9 @@ class _PageBody extends StatelessWidget {
   /// The title's rise ("5K 23:03"): as long as the old page moves were.
   static const Duration _rise = Duration(milliseconds: 800);
 
-  // Full ink on the pastel, for the pixel contrast check.
+  // White on cobalt (4.81:1), for the pixel contrast check.
   static final TextStyle _kicker = RunSoloType.kicker.copyWith(
-    color: Ledger.heroInk,
+    color: HeroColour.onField,
   );
 
   @override
@@ -351,7 +379,7 @@ class _PageBody extends StatelessWidget {
           const SizedBox(height: Space.x8),
           Text(
             line,
-            style: RunSoloType.body15.copyWith(color: Ledger.heroInkMuted),
+            style: RunSoloType.body15.copyWith(color: HeroColour.onField),
           ),
         ],
       ],
@@ -371,7 +399,7 @@ class _FittedTitle extends StatelessWidget {
     builder: (context, box) {
       // A short phone: a tighter title, so the last run fits under the hero.
       final short = HeroPage.isShort(context);
-      final base = RunSoloType.display64.copyWith(color: Ledger.heroInk);
+      final base = RunSoloType.display64.copyWith(color: HeroColour.onField);
       final style = short
           ? base.copyWith(fontSize: base.fontSize! * 0.8)
           : base;

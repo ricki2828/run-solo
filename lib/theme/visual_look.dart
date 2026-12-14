@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supreme_visuals/supreme_visuals.dart';
 
+import 'hero_colour.dart';
 import 'ledger_tokens.dart';
 import 'supreme.dart';
 import 'typography.dart';
@@ -41,6 +42,28 @@ abstract final class RunVisualLook {
     label: RunSoloType.kicker.copyWith(color: Ledger.heroInkMuted, height: 1.2),
     value: RunSoloType.label13.copyWith(
       color: Ledger.heroInk,
+      fontFeatures: _tabular,
+    ),
+  );
+
+  /// On the Home hero's cobalt field: white marks, lime for now, chips that
+  /// read on cobalt (lime for better, white for worse, a white wash for
+  /// neither).
+  static final VisualLook onCobalt = card.copyWith(
+    ink: HeroColour.onField,
+    inkMuted: HeroColour.onField,
+    rail: HeroColour.rail,
+    surface: HeroColour.cobalt,
+    accent: HeroColour.lime,
+    ghost: HeroColour.mark,
+    up: HeroColour.onLime,
+    upSoft: HeroColour.lime,
+    down: Ledger.error,
+    downSoft: HeroColour.onField,
+    neutralSoft: HeroColour.onField.withValues(alpha: 0.22),
+    label: RunSoloType.kicker.copyWith(color: HeroColour.onField, height: 1.2),
+    value: RunSoloType.label13.copyWith(
+      color: HeroColour.onField,
       fontFeatures: _tabular,
     ),
   );
