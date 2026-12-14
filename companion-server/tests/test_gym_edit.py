@@ -281,6 +281,22 @@ def test_claude_cli_backend_allows_coach_allowlisted(tmp_path, llm):
         enrol(c); tok = enrol_app(c, "gym")
         r = post(c, token=tok)
         assert r.status_code == 200 and r.json()["note"] == gym_edit.FALLBACK   # sidecar socket absent: fails closed, but it got through
+    assert not llm.calls   # inherit + claude-cli must never reach OpenRouter
+
+
+def test_inherit_on_global_cli_goes_to_the_sidecar_path(tmp_path, llm, monkeypatch):
+    from companion import llm as llm_mod
+    socks = []
+    def spy(sock):
+        socks.append(sock)
+        raise httpx.ConnectError("spy")   # llm.post turns this into Unavailable -> fallback note
+    monkeypatch.setattr(llm_mod, "_client", spy)
+    llm_mod.reset()
+    with TestClient(_cli(tmp_path, llm, coach_allowlist=frozenset({f"telegram:{OWNER}"}))) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        r = post(c, token=tok)
+    assert r.status_code == 200 and r.json()["note"] == gym_edit.FALLBACK
+    assert socks == [str(tmp_path / "none.sock")] and not llm.calls
 
 
 def test_claude_cli_backend_allows_operators(tmp_path, llm):

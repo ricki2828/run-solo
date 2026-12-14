@@ -57,7 +57,7 @@ X-Title is `Run Supreme gym sentence box`.
   is OFF (404), never a fallback to claude-cli. `inherit` follows the global backend (old behaviour: on claude-cli the sentence goes to
   `claude -p` on the Max login, not ZDR, and the operator/coach-allowlist rule applies; that rule is skipped on `openrouter`).
   Timeout on `openrouter` is 12 s (not the CLI 30 s). Unverified: the OpenRouter account-level ZDR toggle must be checked before
-  enabling (the `zdr` flag alone is per request); no real OpenRouter call has been made.
+  enabling (the `zdr` flag alone is per request); no real OpenRouter call has been made. Also unverified: whether `anthropic/claude-haiku-5.5` has a zero-retention endpoint on OpenRouter at all; with `allow_fallbacks: false` and none available, every call returns "Could not understand", visible only as a WARNING `gym_edit outcome=http_4xx`.
 - The key needs a credit limit set on the OpenRouter side (nothing here caps spend beyond 20/h/runner and max_tokens 400).
 - Cost is NOT in the coach ledger/monthly cap (not metered, also on openrouter). Bounded only by the 20/h/runner limit and max_tokens 400.
 
