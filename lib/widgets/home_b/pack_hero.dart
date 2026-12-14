@@ -219,8 +219,8 @@ class PackHero extends StatelessWidget {
                 Expanded(
                   child: Text(
                     eyebrow,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    // Wraps rather than truncates at 1.3 text beside the chip.
+                    maxLines: 2,
                     style: RunSoloType.kicker.copyWith(
                       color: PackLook.onViolet,
                       fontWeight: FontWeight.w700,
