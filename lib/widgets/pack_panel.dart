@@ -264,7 +264,6 @@ class _Histogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
     const maxH = 110.0;
     const tagW = 44.0;
     const tagH = 22.0;
