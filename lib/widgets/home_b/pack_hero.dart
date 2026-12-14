@@ -240,12 +240,20 @@ class PackHero extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  child: Text(
-                    big,
-                    key: const ValueKey('pack-hero-big'),
-                    style:
-                        (compact ? RunSoloType.title28 : RunSoloType.display44)
-                            .copyWith(color: PackLook.onViolet),
+                  // Shrinks (never wraps mid-word or runs under the ring) at
+                  // large text sizes.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      big,
+                      key: const ValueKey('pack-hero-big'),
+                      style:
+                          (compact
+                                  ? RunSoloType.title28
+                                  : RunSoloType.display44)
+                              .copyWith(color: PackLook.onViolet),
+                    ),
                   ),
                 ),
                 // Only a real standing gets the ring.
@@ -299,7 +307,7 @@ class PackHero extends StatelessWidget {
             Container(
               padding: EdgeInsets.all(compact ? Space.x8 : Space.x12),
               decoration: BoxDecoration(
-                color: PackLook.violetPanel,
+                color: HeroColour.panel,
                 borderRadius: BorderRadius.circular(Radii.card),
               ),
               child: Column(
@@ -384,6 +392,8 @@ class PackRing extends StatelessWidget {
         child: Center(
           child: Text(
             '$tenths/10',
+            // Sized to the ring, not to the text setting.
+            textScaler: TextScaler.noScaling,
             style: RunSoloType.title28.copyWith(
               color: PackLook.onViolet,
               fontSize: size * 0.3,
@@ -407,13 +417,7 @@ class _RingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      rect,
-      0,
-      2 * math.pi,
-      false,
-      paint..color = PackLook.violetPanel,
-    );
+    canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = HeroColour.rail);
     canvas.drawArc(
       rect,
       -math.pi / 2,
@@ -444,7 +448,7 @@ class _Delta extends StatelessWidget {
         ? HeroColour.lime
         : moved == 0
         ? Colors.transparent
-        : PackLook.violetPanel;
+        : HeroColour.panel;
     final ink = up ? HeroColour.onLime : PackLook.onViolet;
     final String label;
     if (up) {

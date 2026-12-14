@@ -53,14 +53,16 @@ abstract final class RunVisualLook {
     ink: HeroColour.onField,
     inkMuted: HeroColour.onField,
     rail: HeroColour.rail,
-    surface: HeroColour.cobalt,
+    // White, not cobalt: the lane strip rings each dot in the surface
+    // colour, and a white ring is what separates a dot from the field.
+    surface: HeroColour.onField,
     accent: HeroColour.lime,
     ghost: HeroColour.mark,
     up: HeroColour.onLime,
     upSoft: HeroColour.lime,
     down: Ledger.error,
     downSoft: HeroColour.onField,
-    neutralSoft: HeroColour.onField.withValues(alpha: 0.22),
+    neutralSoft: HeroColour.chipNeutral,
     label: RunSoloType.kicker.copyWith(color: HeroColour.onField, height: 1.2),
     value: RunSoloType.label13.copyWith(
       color: HeroColour.onField,

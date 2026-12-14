@@ -259,6 +259,8 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
                     ghost,
                     key: const ValueKey('hero-ghost'),
                     softWrap: false,
+                    // A decoration: it does not grow with the text size.
+                    textScaler: TextScaler.noScaling,
                     style: RunSoloType.display96.copyWith(
                       fontSize: 280,
                       color: HeroColour.ghost,
@@ -300,7 +302,7 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
                         count: pages.length,
                         index: index,
                         active: HeroColour.onField,
-                        idle: HeroColour.onField.withValues(alpha: 0.5),
+                        idle: HeroColour.mark,
                       ),
                     ),
                   ],
@@ -390,6 +392,8 @@ class _PageBody extends StatelessWidget {
 /// A title that wraps between words and shrinks until its longest word fits:
 /// a long session name is never clipped or broken mid-word (spec R6).
 class _FittedTitle extends StatelessWidget {
+  static final RegExp _figureUnit = RegExp(r'\d ?(km|m|min|mi)$');
+
   const _FittedTitle(this.text, {required this.play});
   final bool play;
   final String text;
@@ -405,9 +409,11 @@ class _FittedTitle extends StatelessWidget {
           : base;
       final scaler = MediaQuery.textScalerOf(context);
       var widest = 0.0;
-      // A short title ("8 × 400 m") is one unit: it shrinks to stay on one
-      // line rather than strand its unit on a second one at 1.3 text.
-      for (final word in text.length <= 10 ? [text] : text.split(' ')) {
+      // A title that ends in a figure and its unit ("8 × 400 m", "10 × 1000
+      // m") is one unit: it shrinks to stay on one line rather than strand
+      // its unit on a second one at 1.3 text.
+      for (final word
+          in _figureUnit.hasMatch(text) ? [text] : text.split(' ')) {
         final painter = TextPainter(
           text: TextSpan(text: word, style: style),
           textDirection: TextDirection.ltr,

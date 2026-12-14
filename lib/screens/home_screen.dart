@@ -742,14 +742,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
-      visual: (play, compact) => EffortBelt(
-        weights: byZone,
-        colors: [
-          for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
-        ],
-        thickness: compact ? 12 : 16,
-        play: play,
-        look: look,
+      // On white: every zone colour is under 1.6:1 against cobalt, so the
+      // belt gets a backing, as on the last run card.
+      visual: (play, compact) => Container(
+        padding: const EdgeInsets.all(Space.x4),
+        decoration: BoxDecoration(
+          color: HeroColour.onField,
+          borderRadius: BorderRadius.circular(Space.x8),
+        ),
+        child: EffortBelt(
+          weights: byZone,
+          colors: [
+            for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
+          ],
+          thickness: compact ? 12 : 16,
+          play: play,
+          look: RunVisualLook.card,
+        ),
       ),
     );
   }

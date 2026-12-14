@@ -4,6 +4,8 @@ import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/pack_look.dart';
+import 'package:run_solo/theme/visual_look.dart';
+import 'package:run_solo/theme/zones.dart';
 
 /// The colour fields of Home and the Progress pack card (direction A): white
 /// type must read on each field, and the reward chip must beat the old
@@ -94,5 +96,74 @@ void main() {
       contrastRatio(Ledger.error, HeroColour.onField),
       greaterThanOrEqualTo(4.5),
     );
+  });
+
+  // The pairs the widgets really draw, blended as the screen blends them.
+
+  test('white type on the violet panel (axis labels, DOWN chip) reads', () {
+    final panel = over(HeroColour.violet, HeroColour.panel);
+    expect(contrastRatio(PackLook.onViolet, panel), greaterThanOrEqualTo(4.5));
+    // The old 20% panel was 4.12:1.
+    expect(
+      contrastRatio(
+        PackLook.onViolet,
+        over(HeroColour.violet, PackLook.violetPanel),
+      ),
+      lessThan(4.5),
+    );
+  });
+
+  test('histogram bars and the YOU bar stand out on the violet panel', () {
+    final panel = over(HeroColour.violet, HeroColour.panel);
+    expect(
+      contrastRatio(over(panel, HeroColour.mark), panel),
+      greaterThanOrEqualTo(3),
+    );
+    expect(contrastRatio(HeroColour.lime, panel), greaterThanOrEqualTo(3));
+  });
+
+  test('the neutral delta chip on cobalt reads (white on deep blue)', () {
+    final look = RunVisualLook.onCobalt;
+    expect(look.neutralSoft, HeroColour.chipNeutral);
+    expect(look.ink, HeroColour.onField);
+    expect(
+      contrastRatio(look.ink, look.neutralSoft),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+
+  test('lime reads on teal (milestone figure, new-best bar)', () {
+    expect(
+      contrastRatio(HeroColour.lime, HeroColour.teal),
+      greaterThanOrEqualTo(3),
+    );
+  });
+
+  test('the worse-than-usual chip: error type on white', () {
+    final look = RunVisualLook.onCobalt;
+    expect(contrastRatio(look.down, look.downSoft), greaterThanOrEqualTo(4.5));
+  });
+
+  test('lane dots are ringed in white against cobalt', () {
+    // The kit rings each dot in look.surface; that ring is what separates a
+    // lane colour (about 1.4:1 against cobalt on its own) from the field.
+    expect(RunVisualLook.onCobalt.surface, HeroColour.onField);
+    expect(
+      contrastRatio(RunVisualLook.onCobalt.surface, HeroColour.cobalt),
+      greaterThanOrEqualTo(3),
+    );
+  });
+
+  test('zone colours read on the white backing of the zone belt', () {
+    for (var z = 1; z <= 5; z++) {
+      expect(
+        contrastRatio(
+          HrZones.distribution(z, Brightness.light),
+          HeroColour.onField,
+        ),
+        greaterThanOrEqualTo(3),
+        reason: 'Z$z on white',
+      );
+    }
   });
 }

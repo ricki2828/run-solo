@@ -42,8 +42,13 @@ abstract final class HeroColour {
   /// Quiet rails and tracks, decorative only.
   static const double railAlpha = 0.35;
 
-  /// A tile of its own on a field (the last run's picture).
-  static const double tileAlpha = 0.14;
+  /// A panel laid on the violet field (the pack histogram, a down chip). At
+  /// 12% white, white type on it is 4.83:1; the old 20% was 4.12:1.
+  static const double panelAlpha = 0.12;
+
+  /// A neutral chip on cobalt: a deeper blue, so white type on it is 6.47:1
+  /// (white at 22% over cobalt was 3.28:1).
+  static const Color chipNeutral = Color(0xFF1F57C7);
 
   /// The numeral ghosted behind a field's text.
   static Color get ghost => onField.withValues(alpha: ghostAlpha);
@@ -54,6 +59,6 @@ abstract final class HeroColour {
   /// Rails and tracks on a field.
   static Color get rail => onField.withValues(alpha: railAlpha);
 
-  /// A picture tile laid on a field.
-  static Color get tile => onField.withValues(alpha: tileAlpha);
+  /// The violet field's panel.
+  static Color get panel => onField.withValues(alpha: panelAlpha);
 }
