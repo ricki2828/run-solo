@@ -24,7 +24,7 @@ import 'state/settings.dart';
 import 'screens/shell_screen.dart';
 import 'screens/start_screen.dart';
 import 'screens/verdict_screen.dart';
-import 'screens/weekly_story_screen.dart';
+import 'screens/weekly_recap_screen.dart';
 import 'state/progress_snapshot.dart' show WeeklyStory;
 import 'splash/intro_gate.dart';
 import 'splash/intro_host.dart';
@@ -200,7 +200,7 @@ class RunSoloApp extends StatelessWidget {
                 Routes.settings => SettingsScreen(now: now),
                 Routes.offlineMaps => const OfflineMapsScreen(),
                 Routes.plan => PlanScreen(now: now),
-                Routes.weeklyStory => WeeklyStoryScreen(
+                Routes.weeklyStory => WeeklyRecapScreen(
                   story: settings.arguments is WeeklyStory
                       ? settings.arguments as WeeklyStory
                       : null,

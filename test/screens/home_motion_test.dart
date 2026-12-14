@@ -296,6 +296,43 @@ void main() {
       expect(find.textContaining('Double digits.'), findsOneWidget);
     });
 
+    testWidgets('tapping the milestone line opens the milestone screen', (
+      tester,
+    ) async {
+      await pump(tester, tenthRunWithBest());
+      await tester.pump(const Duration(seconds: 2));
+      final open = find.byKey(const ValueKey('last-run-milestone-open'));
+      await tester.ensureVisible(open);
+      await tester.pump();
+      await tester.tap(open);
+      await pumpTimes(tester, 3);
+      await settleAnimations(tester);
+      expect(find.byKey(const ValueKey('milestone')), findsOneWidget);
+      expect(find.byKey(const ValueKey('milestone-line')), findsOneWidget);
+      expect(find.text('Double digits.'), findsOneWidget);
+      // Not the run: the tap on the line must not fall through to the card.
+      expect(find.byType(RunDetailScreen), findsNothing);
+    });
+
+    testWidgets('the card keeps an Open milestone action for TalkBack', (
+      tester,
+    ) async {
+      await pump(tester, tenthRunWithBest());
+      await tester.pump(const Duration(seconds: 2));
+      // The card excludes its children's semantics, so the action lives on
+      // the card's own node, which survives the exclusion.
+      final withActions = find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.excludeSemantics &&
+            (w.properties.customSemanticsActions?.keys.any(
+                  (a) => a.label == 'Open milestone',
+                ) ??
+                false),
+      );
+      expect(withActions, findsOneWidget);
+    });
+
     testWidgets('a tap opens the run', (tester) async {
       await pump(tester, [zonedLoop()]);
       await tester.tap(card);

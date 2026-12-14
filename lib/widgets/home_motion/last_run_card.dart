@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 
 import '../../state/history_store.dart' show RunSummary;
 import '../../theme/hero_colour.dart';
@@ -160,10 +161,19 @@ class LastRunStory {
 }
 
 class LastRunCard extends StatelessWidget {
-  const LastRunCard({super.key, required this.story, required this.onTap});
+  const LastRunCard({
+    super.key,
+    required this.story,
+    required this.onTap,
+    this.onMilestone,
+  });
 
   final LastRunStory story;
   final VoidCallback onTap;
+
+  /// Tapping the milestone line opens it full screen; null leaves it plain
+  /// (a tap then opens the run).
+  final VoidCallback? onMilestone;
 
   static const double visualSize = 92;
 
@@ -190,6 +200,10 @@ class LastRunCard extends StatelessWidget {
       label: s.semantics,
       excludeSemantics: true,
       onTap: onTap,
+      customSemanticsActions: {
+        if (onMilestone != null && s.milestone != null)
+          const CustomSemanticsAction(label: 'Open milestone'): onMilestone!,
+      },
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -248,7 +262,12 @@ class LastRunCard extends StatelessWidget {
                       ],
                       if (s.milestone case final m?) ...[
                         const SizedBox(height: Space.x12),
-                        _Milestone(milestone: m, p: p, t: t),
+                        _Milestone(
+                          milestone: m,
+                          p: p,
+                          t: t,
+                          onOpen: onMilestone,
+                        ),
                       ],
                     ],
                   ),
@@ -525,8 +544,14 @@ class _Best extends StatelessWidget {
 
 /// The count climbing as its ticks land (loop.py milestone), then its line.
 class _Milestone extends StatelessWidget {
-  const _Milestone({required this.milestone, required this.p, required this.t});
+  const _Milestone({
+    required this.milestone,
+    required this.p,
+    required this.t,
+    this.onOpen,
+  });
   final LastRunMilestone milestone;
+  final VoidCallback? onOpen;
   final double p;
   final RunSoloTokens t;
 
@@ -539,7 +564,7 @@ class _Milestone extends StatelessWidget {
         ? milestone.value
         : (from + (milestone.value - from) * (1 - math.pow(1 - q, 4))).round();
     const colour = HeroColour.lime;
-    return Column(
+    final body = Column(
       key: const ValueKey('last-run-milestone'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -570,6 +595,18 @@ class _Milestone extends StatelessWidget {
         ),
       ],
     );
+    final open = onOpen;
+    return open == null
+        ? body
+        : Semantics(
+            button: true,
+            label: 'Open milestone',
+            child: InkWell(
+              key: const ValueKey('last-run-milestone-open'),
+              onTap: open,
+              child: body,
+            ),
+          );
   }
 }
 

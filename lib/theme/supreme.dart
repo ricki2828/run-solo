@@ -8,6 +8,14 @@ abstract final class SupremePalette {
   static const Color line200 = Color(0xFFE2DFD6);
   static const Color run = Color(0xFF2E6BE6);
   static const Color runSoft = Color(0xFFE6EEFE);
+
+  /// The recap's and the milestone's one dark beat: ground, its blue, its
+  /// quiet bar, its muted text, and white on it (and on the blue button).
+  static const Color beatGround = Color(0xFF111317);
+  static const Color beatBlue = Color(0xFF7AA0FF);
+  static const Color beatQuiet = Color(0xFF4A4640);
+  static const Color beatMuted = Color(0xFFB4B2AC);
+  static const Color beatWhite = Color(0xFFFFFFFF);
 }
 
 /// Radii from the system.

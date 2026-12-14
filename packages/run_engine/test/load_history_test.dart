@@ -109,6 +109,13 @@ void main() {
       expect(c.usual, 400);
       expect(c.band, LoadBand.usual);
     });
+    test('usualKm is the mean km of the same counted weeks as usual', () {
+      final runs = [...week(2, 4), ...week(4, 4), ...week(5, 4), ...week(1, 4)];
+      final ws = LoadHistory.weeks(runs, now: now, weeks: 6);
+      final c = LoadCompare.of(ws.sublist(0, 5));
+      // 4 runs of 6.5 km in each counted week; the empty week is left out.
+      expect(c.usualKm, closeTo(26, 1e-9));
+    });
     test('weeks before the first run are skipped', () {
       final runs = [...week(2, 4), ...week(3, 4), ...week(4, 4), ...week(1, 4)];
       final ws = LoadHistory.weeks(runs, now: now, weeks: 6);
