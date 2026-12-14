@@ -269,21 +269,26 @@ void main() {
       ) async {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        await open(tester);
-        tester.view.physicalSize = const Size(1080, 560 * 3.0);
-        tester.view.devicePixelRatio = 3;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        await tester.pump();
-        for (var i = 0; i < 5; i++) {
-          final e = tester.takeException();
-          expect(
-            e,
-            isNull,
-            reason: 'slide $i: ${e is FlutterError ? e.toStringDeep() : e}',
-          );
-          if (i < 4) await next(tester, i);
+        // Every framework error, in full: the overflowing RenderFlex, its
+        // creator chain and constraints.
+        final captured = <String>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = (d) =>
+            captured.add(d.toString(minLevel: DiagnosticLevel.fine));
+        try {
+          await open(tester);
+          tester.view.physicalSize = const Size(1080, 560 * 3.0);
+          tester.view.devicePixelRatio = 3;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pump();
+          for (var i = 0; i < 4; i++) {
+            await next(tester, i);
+          }
+        } finally {
+          FlutterError.onError = previous;
         }
+        expect(captured, isEmpty, reason: captured.join('\n-----\n'));
       });
     }
 
