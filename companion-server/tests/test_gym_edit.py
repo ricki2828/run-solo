@@ -265,6 +265,7 @@ def test_failures_are_logged_at_warning(gc, llm, caplog):
 
 # ---------------------------------------------------------------- claude-cli scope (same as writer._cli_scope)
 def _cli(tmp_path, llm, **over):
+    over.setdefault("gym_edit_backend", "inherit")   # these tests pin the old follow-the-global behaviour
     return mk(tmp_path, llm, llm_backend="claude-cli", llm_socket=str(tmp_path / "none.sock"), openrouter_key=None, **over)
 
 
@@ -327,3 +328,107 @@ def test_claude_cli_scope_accepts_each_coach_allowlist_key_form(tmp_path, llm, f
         assert post(c, token=tok).status_code == 200
         object.__setattr__(svc.s, "coach_allowlist", frozenset({"T8", "u_other"}))
         assert post(c, token=tok).status_code == 404
+
+
+# ---------------------------------------------------------------- per-route backend (COMPANION_GYM_EDIT_BACKEND)
+KEY = "or-test-key"
+
+
+@pytest.fixture
+def no_sidecar(monkeypatch):
+    """Any touch of the sidecar socket client fails the test."""
+    from companion import llm as llm_mod
+    def boom(sock):
+        raise AssertionError("sidecar socket touched")
+    monkeypatch.setattr(llm_mod, "_client", boom)
+
+
+def _global_cli(tmp_path, llm, **over):
+    """Global claude-cli (as live); the gym route defaults to openrouter; the runner is NOT on the coach allowlist."""
+    return mk(tmp_path, llm, llm_backend="claude-cli", llm_socket=str(tmp_path / "none.sock"), gym_edit_timeout_s=30.0, **over)
+
+
+def test_gym_openrouter_on_global_cli_uses_openrouter_pinned_and_never_the_sidecar(tmp_path, llm, no_sidecar):
+    llm.answer = {"edits": [block()], "note": None}
+    with TestClient(_global_cli(tmp_path, llm)) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        r = post(c, token=tok)   # not coach-allowlisted: the cli scope rule does not apply on openrouter
+    assert r.status_code == 200 and r.json()["edits"] == [block()]
+    assert len(llm.calls) == 1
+    req = llm.calls[0]
+    assert req.headers["Authorization"] == f"Bearer {KEY}"
+    assert json.loads(req.content)["provider"] == {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
+
+
+def test_gym_openrouter_uses_the_short_timeout_even_when_global_is_cli(tmp_path, llm, no_sidecar):
+    seen = {}
+    real = llm.handler
+    def h(req):
+        seen["t"] = req.extensions.get("timeout")
+        return real(req)
+    llm.handler = h
+    with TestClient(_global_cli(tmp_path, llm)) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        post(c, token=tok)
+    assert seen["t"]["read"] == 12.0
+
+
+@pytest.mark.parametrize("key", [None, ""])
+def test_gym_openrouter_without_a_key_is_404(tmp_path, llm, no_sidecar, key):
+    with TestClient(_global_cli(tmp_path, llm, openrouter_key=key)) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        assert post(c, token=tok).status_code == 404
+    assert not llm.calls
+
+
+@pytest.mark.parametrize("bad", ["claude-cli", "bogus", ""])
+def test_gym_bad_backend_value_is_404_never_claude_cli(tmp_path, llm, no_sidecar, bad):
+    app = _global_cli(tmp_path, llm, gym_edit_backend=bad, coach_allowlist=frozenset({f"telegram:{OWNER}"}))
+    with TestClient(app) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        assert post(c, token=tok).status_code == 404
+    assert not llm.calls
+
+
+def test_gym_inherit_on_global_openrouter_uses_openrouter(tmp_path, llm):
+    with TestClient(mk(tmp_path, llm, gym_edit_backend="inherit")) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        assert post(c, token=tok).status_code == 200
+    assert len(llm.calls) == 1
+
+
+def test_gym_inherit_on_global_cli_keeps_scope_rule_and_sidecar(tmp_path, llm):
+    with TestClient(_global_cli(tmp_path, llm, gym_edit_backend="inherit")) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        assert post(c, token=tok).status_code == 404   # scope rule kept
+    assert not llm.calls
+
+
+def test_other_routes_still_follow_the_global_backend(tmp_path, llm):
+    from companion import llm as llm_mod
+    s = make_settings(tmp_path, llm_backend="claude-cli", llm_socket=str(tmp_path / "none.sock"))
+    http = httpx.Client(transport=httpx.MockTransport(llm.handler))
+    with pytest.raises(llm_mod.Unavailable):
+        llm_mod.post(s, http, {}, 5.0, "Run Supreme coach screen")   # the shared path is unchanged: still the sidecar
+    assert not llm.calls
+
+
+def test_key_never_in_logs_or_response(tmp_path, llm, caplog, no_sidecar):
+    llm.answer = 500
+    with caplog.at_level(logging.DEBUG), TestClient(_global_cli(tmp_path, llm)) as c:
+        enrol(c); tok = enrol_app(c, "gym")
+        r = post(c, token=tok)
+    assert KEY not in r.text and KEY not in caplog.text
+
+
+def test_from_env_gym_backend_default_bad_value_and_shared_key(tmp_path):
+    from companion.config import Settings
+    env = {"COMPANION_PEPPER": "p" * 32, "COMPANION_LLM_BACKEND": "claude-cli", "COMPANION_OPENROUTER_KEY": KEY}
+    s = Settings.from_env(env)
+    assert s.gym_edit_backend == "openrouter" and s.gym_edit_route == "openrouter" and s.llm_backend == "claude-cli"
+    bad = Settings.from_env({**env, "COMPANION_GYM_EDIT_BACKEND": "nope"})   # must not crash the server
+    assert bad.gym_edit_route is None and bad.llm_backend == "claude-cli"
+    assert Settings.from_env({**env, "COMPANION_GYM_EDIT_BACKEND": " Inherit "}).gym_edit_route == "claude-cli"
+    shared = {"COMPANION_PEPPER": "p" * 32, "OPENROUTER_API_KEY": "shared"}   # shared key without COMPANION_ALLOW_SHARED_KEY
+    assert Settings.from_env(shared).gym_edit_route is None
+    assert Settings.from_env({**shared, "COMPANION_ALLOW_SHARED_KEY": "1"}).gym_edit_route == "openrouter"

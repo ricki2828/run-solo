@@ -20,11 +20,11 @@ collapsed. Unparseable answer, model error, timeout or HTTP error: `{edits: [], 
 
 Gates, in order, all 404 so the app keeps its token: token app must be `gym`; `COMPANION_GYM_EDIT=1` (kill switch, default OFF);
 runner on `COMPANION_GYM_EDIT_ALLOWLIST` (u_..., `T<n>`, or `telegram:<chat>`; empty = nobody; its own list, overlay/coach lists not
-reused); and, when `COMPANION_LLM_BACKEND=claude-cli`, the runner must also be an operator or on the coach allowlist (same rule as
+reused); route backend usable (`COMPANION_GYM_EDIT_BACKEND`, below: bad value or no key = 404); and, when the route backend is claude-cli (`inherit` on a claude-cli global), the runner must also be an operator or on the coach allowlist (same rule as
 `writer._cli_scope`: that backend is Ricki's Max plan, not ZDR). Then 20 calls per runner per hour (429), in memory, one worker; a body refused with 422 still spends a call. No token = 401 for any well-formed JSON body (tested); malformed JSON gets 422 before auth,
 because FastAPI parses the body first.
 
-Timing: the call waits for a sidecar slot and a cold `claude -p`; on claude-cli a response may take up to ~35 s. The client timeout must be >= 40 s.
+Timing (inherit + claude-cli only): the call waits for a sidecar slot and a cold `claude -p`; on claude-cli a response may take up to ~35 s. The client timeout must be >= 40 s.
 
 ## The Gym token (app="gym")
 - **Reaches:** `POST /v1/gym/edit` (when the flag and allowlist allow), `DELETE /v1/overlay/app` (deletes only Gym's own rows) and
@@ -42,7 +42,7 @@ Timing: the call waits for a sidecar slot and a cold `claude -p`; on claude-cli 
 One chat completion through `llm.post` (the same choke point as the Run coach and safety screen) containing: a fixed system prompt,
 the sentence, and the catalog names. Nothing else can arrive (forbid-extra on the request). Body carries
 `provider: {zdr: true, data_collection: "deny", allow_fallbacks: false}`, model `COMPANION_GYM_EDIT_MODEL` (default
-`anthropic/claude-haiku-5.5`), max_tokens 400, temperature 0, reasoning off, no retry. Timeout `gym_edit_timeout_s`: 12 s, raised to 30 s by `config.CLI_TIMEOUTS` on claude-cli (the sidecar slot wait counts against it).
+`anthropic/claude-haiku-5.5`), max_tokens 400, temperature 0, reasoning off, no retry. Timeout `gym_edit_timeout_s`: 12 s on the openrouter route (capped at 12 s even when the global is claude-cli), 30 s via `config.CLI_TIMEOUTS` only on `inherit` + claude-cli (the sidecar slot wait counts against it).
 X-Title is `Run Supreme gym sentence box`.
 
 ## What is retained
@@ -50,13 +50,16 @@ X-Title is `Run Supreme gym sentence box`.
   (`gym_edit outcome=<ok|unparsed|timeout|http_NNN|...> edits=<n> dropped=<n>`). Tested (caplog + full DB dump).
   Not covered: process memory during the call, and anything the host/uvicorn/proxy might log. Uvicorn access log is off
   per DEPLOY.md, and request bodies are not in access logs anyway; unverified on the live host.
-- Provider: depends on the backend, and this is NOT verified here.
-  - `COMPANION_LLM_BACKEND=openrouter`: OpenRouter honours `zdr`/`data_collection: deny` per its docs, but the Run coach's own deploy
-    notes require the account-level ZDR toggle as well. Unverified for this route; check the toggle before enabling.
-  - `claude-cli` (the code default per `config.DEFAULT_LLM_BACKEND`): the `provider` object is ignored by the sidecar; the text
-    goes to `claude -p` on the Max login, under Anthropic's consumer terms, not an OpenRouter ZDR route. If Ricki wants the sentence box
-    on ZDR only, set `COMPANION_LLM_BACKEND=openrouter` (affects every coach call) or add a per-route backend; not built.
-- Cost is NOT in the coach ledger/monthly cap (not metered). Bounded only by the 20/h/runner limit and max_tokens 400.
+- Provider: OpenRouter, pinned per route. `COMPANION_GYM_EDIT_BACKEND` = `openrouter` (default) | `inherit`. On `openrouter` the call goes
+  to OpenRouter with `provider {zdr: true, data_collection: "deny", allow_fallbacks: false}` and the companion's own key
+  (`COMPANION_OPENROUTER_KEY`; `OPENROUTER_API_KEY` only under `COMPANION_ALLOW_SHARED_KEY`), whatever `COMPANION_LLM_BACKEND` is. It never
+  touches the claude-cli sidecar socket, and the Run coach stays on claude-cli. No usable key, or any other value (typos included): the route
+  is OFF (404), never a fallback to claude-cli. `inherit` follows the global backend (old behaviour: on claude-cli the sentence goes to
+  `claude -p` on the Max login, not ZDR, and the operator/coach-allowlist rule applies; that rule is skipped on `openrouter`).
+  Timeout on `openrouter` is 12 s (not the CLI 30 s). Unverified: the OpenRouter account-level ZDR toggle must be checked before
+  enabling (the `zdr` flag alone is per request); no real OpenRouter call has been made.
+- The key needs a credit limit set on the OpenRouter side (nothing here caps spend beyond 20/h/runner and max_tokens 400).
+- Cost is NOT in the coach ledger/monthly cap (not metered, also on openrouter). Bounded only by the 20/h/runner limit and max_tokens 400.
 
 ## Operations
 - Failures (timeout, transport, http_NNN, unparsed) are logged at WARNING as `gym_edit outcome=...`; the phone only sees the fallback note.
@@ -69,7 +72,7 @@ X-Title is `Run Supreme gym sentence box`.
 
 ## Deploy steps (LATER; needs a separate yes from Ricki)
 1. Merge the PR; run the full suite on CI (>25 min locally); run `~/tools/validation/scripts/` checks.
-2. Restart the sidecar too (broker change above). Confirm the backend/provider choice above, and the OpenRouter ZDR toggle if on openrouter.
+2. Restart the sidecar too (broker change above). Check the OpenRouter ZDR toggle, set a credit limit on the key, and make sure `COMPANION_OPENROUTER_KEY` is in the env file.
 3. In `~/.secrets/companion.env`: `COMPANION_GYM_EDIT_ALLOWLIST=<Ricki's id>`; leave `COMPANION_GYM_EDIT` unset (OFF).
 4. Deploy per DEPLOY.md (restart `companion.service`), check `/healthz`.
 5. Set `COMPANION_GYM_EDIT=1`, restart, test once with a synthetic sentence from a gym-app token. Rollback: unset the flag, restart.

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from dataclasses import replace
 from typing import Annotated, Any
 
 import httpx
@@ -26,6 +27,7 @@ DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MAX_SENTENCE = 280
 MAX_EDITS = 8
 MAX_TOKENS = 400
+OPENROUTER_TIMEOUT_S = 12.0
 CALLS_PER_HOUR = 20
 NOTE_LINK = re.compile(r"://|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|nz|au|uk|me|app|dev|xyz|ly|gg|info|biz|ru|cn|tk|link|click|top)\b", re.I)
 NAME_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 '&.\-]{0,39}$")
@@ -163,7 +165,14 @@ def screen_json(data: Any) -> dict | None:
 def run(s, http: httpx.Client, req: GymEditIn) -> dict:
     """One model call, no retry. Never raises; logs counts only (never the sentence, catalog or answer)."""
     body = request_body(s.gym_edit_model, req.sentence, req.catalog)
-    data, why = screen.call(s, http, body, s.gym_edit_timeout_s, TITLE)
+    if s.gym_edit_route == "openrouter":
+        # Pinned OpenRouter whatever the global backend: a copy of the settings with the backend forced, so llm.post never
+        # reaches the sidecar socket. The coach's own settings object is untouched. Short timeout, not the CLI 30 s.
+        data, why = screen.call(replace(s, llm_backend="openrouter"), http, body, min(s.gym_edit_timeout_s, OPENROUTER_TIMEOUT_S), TITLE)
+    elif s.gym_edit_route == "claude-cli":
+        data, why = screen.call(s, http, body, s.gym_edit_timeout_s, TITLE)
+    else:   # the gate already 404s this; fail closed, never fall back
+        return {"edits": [], "note": FALLBACK}
     if data is None:
         log.warning("gym_edit outcome=%s edits=0", why)   # visible: the phone only ever sees the fallback note
         return {"edits": [], "note": FALLBACK}

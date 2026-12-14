@@ -370,7 +370,10 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if not u or not (u["id"] in a or (bool(u["tester_no"]) and f"T{u['tester_no']}" in a)
                          or f"{u['channel']}:{u['chat_ref']}" in a):
             raise _404()
-        if settings.llm_backend == "claude-cli":   # Ricki's Max plan, not ZDR: same scope as writer._cli_scope (operators + coach allowlist)
+        route = settings.gym_edit_route   # None (bad value, or openrouter without a usable key) = route off
+        if route is None:
+            raise _404()
+        if route == "claude-cli":   # Ricki's Max plan, not ZDR: same scope as writer._cli_scope (operators + coach allowlist)
             if not settings.cli_scope_ok(uid, u):
                 raise _404()
         if not gym_edit_limiter.allow(uid):
