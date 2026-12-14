@@ -276,7 +276,12 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pump();
         for (var i = 0; i < 5; i++) {
-          expect(tester.takeException(), isNull, reason: 'slide $i');
+          final e = tester.takeException();
+          expect(
+            e,
+            isNull,
+            reason: 'slide $i: ${e is FlutterError ? e.toStringDeep() : e}',
+          );
           if (i < 4) await next(tester, i);
         }
       });

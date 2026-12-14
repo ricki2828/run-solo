@@ -430,7 +430,7 @@ class _CurtainClip extends CustomClipper<Rect> {
 }
 
 /// The least height a slide's body is laid out in; below it the body scrolls.
-const double _minBodyHeight = 380;
+const double _minBodyHeight = 440;
 
 /// What every slide shares: its ground, the progress segments, a kicker line,
 /// close, and a Next at the foot.
@@ -508,6 +508,8 @@ class _Frame {
                     ? body
                     : LayoutBuilder(
                         builder: (context, box) => SingleChildScrollView(
+                          // The big figure's glyphs overhang its line box.
+                          clipBehavior: Clip.none,
                           child: SizedBox(
                             height: math.max(box.maxHeight, _minBodyHeight),
                             child: body,
