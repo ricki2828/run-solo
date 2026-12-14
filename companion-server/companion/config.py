@@ -46,7 +46,7 @@ DEFAULT_TEST_END = "2026-12-15"
 LLM_BACKENDS = ("openrouter", "claude-cli")
 DEFAULT_LLM_BACKEND = "claude-cli"   # matches the published privacy page; see Settings.llm_backend
 CLI_TIMEOUTS = {"llm_timeout_s": 30.0, "coach_screen_timeout_s": 20.0, "coach_turn_timeout_s": 60.0,
-                "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
+                "gym_edit_timeout_s": 30.0, "coach_job_deadline_s": 150.0, "coach_job_deadline_tool_s": 210.0}
 
 
 def _iso_date(v: str | None, default: str = DEFAULT_TEST_END) -> str:
@@ -236,6 +236,15 @@ class Settings:
     # telegram:<chat>, the coach allowlist's forms; the coach allowlist itself is NOT reused) AND the runner's overlay_optin.
     overlay: bool = False
     overlay_allowlist: frozenset[str] = frozenset()
+    # Gym sentence box (companion.gym_edit): COMPANION_GYM_EDIT=1 (kill switch, default OFF) AND the runner on COMPANION_GYM_EDIT_ALLOWLIST
+    # (u_..., T<n> or telegram:<chat>; empty = nobody). Its own list: the overlay and coach allowlists are not reused.
+    gym_edit: bool = False
+    gym_edit_allowlist: frozenset[str] = frozenset()
+    gym_edit_model: str = "anthropic/claude-haiku-5.5"
+    # COMPANION_GYM_EDIT_BACKEND: "openrouter" (default; zdr-pinned OpenRouter whatever the global backend) | "inherit" (follow
+    # llm_backend). Anything else turns the route OFF (404), never a silent fall back to claude-cli. See gym_edit_route.
+    gym_edit_backend: str = "openrouter"
+    gym_edit_timeout_s: float = 12.0   # CLI_TIMEOUTS raises it to 30 s on claude-cli (a cold `claude -p` takes 3-8 s, plus a wait for a sidecar slot)
 
     sends_paused: bool = False
     stale_card_hours: float = 6.0
@@ -247,8 +256,31 @@ class Settings:
         return self.llm_backend == "claude-cli" or bool(self.openrouter_key)
 
     @property
+    def gym_edit_route(self) -> str | None:
+        """The backend the Gym sentence box really uses: "openrouter", "claude-cli", or None = route OFF (bad value, or
+        openrouter without a usable key; openrouter_key is already None when the shared-key rule forbids OPENROUTER_API_KEY)."""
+        v = self.gym_edit_backend.strip().lower() if isinstance(self.gym_edit_backend, str) else ""
+        if v == "inherit":
+            return self.llm_backend if self.llm_backend in LLM_BACKENDS else None
+        if v == "openrouter":
+            return "openrouter" if self.openrouter_key else None
+        return None
+
+    @property
     def llm_label(self) -> str:
         return "claude-cli (Max subscription)" if self.llm_backend == "claude-cli" else "openrouter"
+
+    def cli_scope_ok(self, user_id: str, u) -> bool:
+        """claude-cli runs on Ricki's personal Max plan (not zero data retention): only operators and the coach allowlist (user
+        id, T<n> or channel:chat_ref) may use it. `u`: the user's row (tester_no, channel, chat_ref) or None. One rule for the
+        card writer and the Gym sentence box."""
+        if self.is_operator(user_id):
+            return True
+        keys = {user_id}
+        if u is not None:
+            keys |= {f"T{u['tester_no']}"} if u["tester_no"] else set()
+            keys |= {f"{u['channel']}:{u['chat_ref']}"} if u["chat_ref"] else set()
+        return bool(keys & set(self.coach_allowlist))
 
     def is_operator(self, user_id: str) -> bool:
         ops = self.coach_memory_override if self.coach_operators is None else self.coach_operators
@@ -345,4 +377,8 @@ class Settings:
             coach_dir=os.path.expanduser(e.get("COMPANION_COACH_DIR") or default_coach_dir()),
             overlay=_flag(e.get("COMPANION_OVERLAY")),
             overlay_allowlist=_csv(e.get("COMPANION_OVERLAY_ALLOWLIST")),
+            gym_edit=_flag(e.get("COMPANION_GYM_EDIT")),
+            gym_edit_allowlist=_csv(e.get("COMPANION_GYM_EDIT_ALLOWLIST")),
+            gym_edit_backend=(e.get("COMPANION_GYM_EDIT_BACKEND") or "openrouter").strip().lower(),
+            gym_edit_model=(e.get("COMPANION_GYM_EDIT_MODEL") or "anthropic/claude-haiku-5.5").strip(),
         )

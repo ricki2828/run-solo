@@ -14,7 +14,7 @@ from test_overlay import edit, enrol_app, frozen_clock, now_utc, oc, on, q, toda
 RUN, HEALTH, GYM = "run", "health", "gym"
 APPS = (RUN, HEALTH, GYM)
 ACCOUNT = {RUN}
-READ = {RUN, HEALTH, GYM}
+READ = {RUN, HEALTH}   # Gym left it (a leaked Gym token must not read the overlay): it reaches only /v1/gym/edit + self-service
 WRITE = {RUN, HEALTH}
 HUB = {HEALTH}
 
@@ -63,6 +63,7 @@ MATRIX = [
 # Routes that delete or revoke (each tested on its own below), and the ones with no token at all.
 DESTRUCTIVE = [("DELETE", "/v1/me"), ("DELETE", "/v1/overlay"), ("DELETE", "/v1/overlay/app"),
                ("POST", "/v1/devices/self/revoke")]
+GYM_ONLY = [("POST", "/v1/gym/edit")]   # the Gym token's one route; gate behaviour is tested in test_gym_edit.py
 NO_TOKEN = [("POST", "/v1/enrol/start"), ("POST", "/v1/enrol/status"), ("POST", "/v1/enrol/confirm")]
 
 
@@ -86,7 +87,7 @@ def refused(r):
 
 def test_every_v1_route_is_in_the_scope_table(three):
     """A new /v1 route must be added here (and to SCOPE) before it can ship."""
-    covered = {(m, p.split("?")[0]) for m, p, _, _ in MATRIX} | set(DESTRUCTIVE) | set(NO_TOKEN)
+    covered = {(m, p.split("?")[0]) for m, p, _, _ in MATRIX} | set(DESTRUCTIVE) | set(NO_TOKEN) | set(GYM_ONLY)
     covered = {(m, "/v1/runs/{run_id}/feel" if p.startswith("/v1/runs/") and p.endswith("/feel") else
                 "/v1/overlay/activities/{op_id}" if p.startswith("/v1/overlay/activities/") else p) for m, p in covered}
     live = {(m, r.path) for r in three.app.routes if getattr(r, "path", "").startswith("/v1/") for m in r.methods}
@@ -217,3 +218,19 @@ def test_healths_real_calls_all_still_work(three):
         r = call(three, method, path, three.tokens[HEALTH], body)
         assert r.status_code < 400, (method, path, r.status_code, r.text)
     assert r.json()["app"] == HEALTH and r.json()["activities"] == 1
+
+
+def test_gym_route_is_refused_to_run_and_health_tokens_before_the_body(three):
+    for app in (RUN, HEALTH):
+        for kw in ({"json": {"sentence": "x", "catalog": {"blocks": [], "equipment": [], "gyms": []}}}, {"content": b"{not json"}):
+            assert refused(three.request("POST", "/v1/gym/edit", headers=auth(three.tokens[app]), **kw)), app
+
+
+def test_a_gym_token_reaches_nothing_but_its_route_and_the_self_service_pair(three):
+    """Every overlay/account route (read or write) is 404 for it; only gym/edit, DELETE /v1/overlay/app and self-revoke answer."""
+    for m, p, body, _ in MATRIX:
+        assert refused(call(three, m, p, three.tokens[GYM], body)), (m, p)
+    for m, p in (("DELETE", "/v1/me"), ("DELETE", "/v1/overlay")):
+        assert refused(three.request(m, p, headers=auth(three.tokens[GYM]))), (m, p)
+    assert three.delete("/v1/overlay/app", headers=auth(three.tokens[GYM])).status_code == 200
+    assert three.post("/v1/devices/self/revoke", headers=auth(three.tokens[GYM])).status_code == 200

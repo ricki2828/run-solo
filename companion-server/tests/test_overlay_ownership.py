@@ -33,6 +33,12 @@ def slot(sid, day, **kw):
 
 
 def get(oc, token, others=False):
+    uid, app = oc.svc.authenticate_device(token)
+    if app == "gym":   # GET /v1/overlay is refused to Gym's token (scope); read as Gym through the service
+        assert oc.get("/v1/overlay", headers=auth(token)).status_code == 404
+        out = oc.svc.overlay.get(uid, app="gym", others=others)
+        assert out is not None
+        return out
     r = oc.get("/v1/overlay" + ("?with=others" if others else ""), headers=auth(token))
     assert r.status_code == 200, r.text
     return r.json()
