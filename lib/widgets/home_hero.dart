@@ -405,7 +405,9 @@ class _FittedTitle extends StatelessWidget {
           : base;
       final scaler = MediaQuery.textScalerOf(context);
       var widest = 0.0;
-      for (final word in text.split(' ')) {
+      // A short title ("8 × 400 m") is one unit: it shrinks to stay on one
+      // line rather than strand its unit on a second one at 1.3 text.
+      for (final word in text.length <= 10 ? [text] : text.split(' ')) {
         final painter = TextPainter(
           text: TextSpan(text: word, style: style),
           textDirection: TextDirection.ltr,
