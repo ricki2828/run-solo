@@ -1195,6 +1195,8 @@ void main() {
     );
     await pumpTimes(tester, 6);
     await tester.tap(find.text('HISTORY'));
+    // The nav pill takes 220 ms to land under the new tab.
+    await tester.pump(const Duration(milliseconds: 300));
     await pumpTimes(tester, 6);
     await tester.tap(find.byKey(const ValueKey('history-view-1')));
     await pumpTimes(tester, 2);
