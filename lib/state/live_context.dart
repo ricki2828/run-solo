@@ -44,6 +44,7 @@ class LiveContextSource {
     this.budget = const Duration(milliseconds: 150),
     this.names = kEventNames,
     DateTime Function()? now,
+    this.utcOffsetMin,
     this.trailGhosts,
     this.effortHr,
   }) : now = now ?? DateTime.now;
@@ -58,6 +59,7 @@ class LiveContextSource {
     List<engine.LiveCandidate> candidates, {
     this.names = kEventNames,
     DateTime Function()? now,
+    this.utcOffsetMin,
     this.trailGhosts,
     engine.EffortHr Function()? effortHr,
   }) : indexFile = File('/nonexistent/index.json'),
@@ -70,6 +72,9 @@ class LiveContextSource {
 
   static const String _preparedForTest = 'prepared';
   static engine.EffortHr _testEffortHr() => const engine.EffortHr(190);
+
+  /// Test seam for the phone's UTC offset.
+  final int? utcOffsetMin;
 
   final File indexFile;
   final Duration budget;
