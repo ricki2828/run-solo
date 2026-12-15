@@ -817,25 +817,31 @@ class _GoalResultScreen extends StatelessWidget {
                       style: RunSoloType.display96.copyWith(color: ink),
                     ),
                   ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          notReached
-                              ? '$figureLabel - NOT REACHED'
-                              : figureLabel,
-                          style: RunSoloType.label13.copyWith(color: ink),
+                  // Label left, chip right; at the largest text sizes the chip
+                  // drops to its own line (and wraps) rather than overflow.
+                  LayoutBuilder(
+                    builder: (context, box) => Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      runSpacing: Space.x8,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: box.maxWidth),
+                          child: Text(
+                            notReached
+                                ? '$figureLabel - NOT REACHED'
+                                : figureLabel,
+                            style: RunSoloType.label13.copyWith(color: ink),
+                          ),
                         ),
-                      ),
-                      // Lime is the reward: only for a goal really reached.
-                      if (g != null && g.reached && !eased) ...[
-                        const SizedBox(width: Space.x8),
-                        // Flexible: at the largest text sizes the chip wraps
-                        // to two lines rather than overflow the head.
-                        const Flexible(child: _GoalReachedChip()),
+                        // Lime is the reward: only for a goal really reached.
+                        if (g != null && g.reached && !eased)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: box.maxWidth),
+                            child: const _GoalReachedChip(),
+                          ),
                       ],
-                    ],
+                    ),
                   ),
                 ],
               ),
