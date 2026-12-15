@@ -237,11 +237,13 @@ class _StrideSliderState extends State<StrideSlider> {
 
 class _ShoeThumb extends SliderComponentShape {
   const _ShoeThumb({
+    this.pull = 0,
     required this.idle,
     required this.stride,
     required this.fallback,
   });
 
+  final double pull;
   final ui.Image? idle;
 
   /// Four frames in a row, set only while dragging.
