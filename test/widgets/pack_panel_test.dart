@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
+import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/pack_panel.dart';
 
@@ -101,5 +102,88 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('share-pack')));
     expect(taps, 1);
+  });
+
+  testWidgets('streak: white weeks, lime only for this week, dashed freeze', (
+    tester,
+  ) async {
+    await _pump(tester, Units.km);
+    await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
+    await tester.pump();
+    final bars = tester
+        .widgetList<Container>(find.byType(Container))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .map((d) => d.color)
+        .toList();
+    expect(bars.where((c) => c == HeroColour.lime).length, 1);
+    expect(bars.where((c) => c == HeroColour.onField).length, greaterThan(1));
+    // The legend explains the new key and the old colours are gone.
+    expect(_texts(tester).any((s) => s.startsWith('White is a week')), isTrue);
+    expect(_texts(tester).any((s) => s.contains('Lime is')), isFalse);
+  });
+
+  testWidgets('distance: lime is the longest day, said in words', (
+    tester,
+  ) async {
+    await _pump(tester, Units.km);
+    await tester.tap(find.byKey(const ValueKey('pack-chip-2')));
+    await tester.pump();
+    final limeBars = tester
+        .widgetList<Container>(find.byType(Container))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .where((d) => d.color == HeroColour.lime);
+    expect(limeBars.length, 1);
+    final story = ProgressSnapshot.sample('month3').story!;
+    final best = story.dailyKm.reduce((a, b) => a > b ? a : b);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('pack-longest-day'))).data,
+      endsWith('${best.toStringAsFixed(1)} km.'),
+    );
+    // The ghost numeral is decoration: out of semantics.
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('pack-ghost')),
+        matching: find.byType(ExcludeSemantics),
+      ),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('large text: week labels stay two lines, equal height', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: runSoloTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PackPanel(
+              snapshot: ProgressSnapshot.sample('week2'),
+              units: Units.km,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final heights = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const ValueKey('pack-week-labels')),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((t) => tester.getSize(find.byWidget(t)).height)
+        .toSet();
+    expect(heights.length, 1, reason: 'every label the same height');
   });
 }
