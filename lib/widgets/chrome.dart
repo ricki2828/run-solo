@@ -261,13 +261,22 @@ class BottomNav extends StatelessWidget {
                     color: on ? SupremePalette.run : t.inkMuted,
                   ),
                   const SizedBox(height: Space.x4),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: RunSoloType.micro11.copyWith(
-                      color: on ? t.inkPrimary : t.inkMuted,
+                  // Kept inside the pill: large text grows to 1.15 only, and
+                  // the narrowest phones shrink it back towards 11 sp.
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(maxScaleFactor: 1.15),
+                        style: RunSoloType.micro11.copyWith(
+                          color: on ? t.inkPrimary : t.inkMuted,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -285,12 +294,56 @@ class BottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Stack(
           children: [
-            tab(AppTab.home, 'HOME', SupremeGlyph.home),
-            tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
-            tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
-            tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
+            // The pill under the current tab slides to the one tapped
+            // (220 ms, no overshoot); reduced motion moves it at once.
+            Positioned.fill(
+              child: ExcludeSemantics(
+                child: AnimatedAlign(
+                  key: const ValueKey('nav-pill'),
+                  alignment: Alignment(
+                    -1 + 2 * current.index / (AppTab.values.length - 1),
+                    0,
+                  ),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / AppTab.values.length,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: Space.x8,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          // The ring carries the contrast (>= 3:1 on the
+                          // bar); the soft fill only on the light ledger,
+                          // where the label stays readable on it.
+                          color: onLedger(t) ? SupremePalette.runSoft : null,
+                          border: Border.all(
+                            color: SupremePalette.run,
+                            width: 2,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const SizedBox(height: 48),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                tab(AppTab.home, 'HOME', SupremeGlyph.home),
+                tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
+                tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
+                tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
+              ],
+            ),
           ],
         ),
       ),

@@ -11,6 +11,9 @@ Future<void> pumpSettingsTab(WidgetTester tester, AppServices services) async {
   await pumpApp(tester, services);
   await pumpTimes(tester, 4);
   await tester.tap(find.text('SETTINGS'));
+  // The nav pill starts on the next frame and takes 220 ms to land.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
   await pumpTimes(tester, 4);
 }
 
