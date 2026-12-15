@@ -14,6 +14,7 @@ import '../state/max_hr.dart';
 import '../state/progress_snapshot.dart';
 import '../state/spoken_summary.dart';
 import '../state/zone_histogram.dart';
+import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/after_run_reveal.dart';
@@ -712,6 +713,8 @@ class _GoalResultScreen extends StatelessWidget {
     // The runner eased off on purpose: an easy run, never graded as a goal.
     final eased = d.sidecar.goalTarget?.eased ?? false;
 
+    final notReached = g != null && !g.reached && !eased;
+
     // The big figure: the goal's own result.
     final String figure;
     final String figureLabel;
@@ -785,6 +788,11 @@ class _GoalResultScreen extends StatelessWidget {
             const SizedBox(height: Space.x16),
             ResultHeadBlock(
               onClose: justFinished ? null : () => Navigator.of(context).pop(),
+              // Teal is banked: the goal reached. Cobalt is effort still
+              // ahead: a goal not reached. White type on both.
+              fill: notReached ? HeroColour.cobalt : HeroColour.teal,
+              ink: HeroColour.onField,
+              ghost: name.length <= 4 ? name.toUpperCase() : null,
               builder: (context, ink) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -793,7 +801,7 @@ class _GoalResultScreen extends StatelessWidget {
                     child: Text(
                       '${eased ? 'EASY RUN' : 'GOAL'} · ${name.toUpperCase()} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
                       style: RunSoloType.label13.copyWith(
-                        color: Ledger.heroInkMuted,
+                        color: ink,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -809,12 +817,30 @@ class _GoalResultScreen extends StatelessWidget {
                       style: RunSoloType.display96.copyWith(color: ink),
                     ),
                   ),
-                  Text(
-                    g != null && !g.reached && !eased
-                        ? '$figureLabel - NOT REACHED'
-                        : figureLabel,
-                    style: RunSoloType.label13.copyWith(
-                      color: Ledger.heroInkMuted,
+                  // Label left, chip right; at the largest text sizes the chip
+                  // drops to its own line (and wraps) rather than overflow.
+                  LayoutBuilder(
+                    builder: (context, box) => Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      runSpacing: Space.x8,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: box.maxWidth),
+                          child: Text(
+                            notReached
+                                ? '$figureLabel - NOT REACHED'
+                                : figureLabel,
+                            style: RunSoloType.label13.copyWith(color: ink),
+                          ),
+                        ),
+                        // Lime is the reward: only for a goal really reached.
+                        if (g != null && g.reached && !eased)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: box.maxWidth),
+                            child: const _GoalReachedChip(),
+                          ),
+                      ],
                     ),
                   ),
                 ],
@@ -886,6 +912,42 @@ class _GoalResultScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "GOAL REACHED": ink on lime (14.5:1), the one reward mark on a result.
+class _GoalReachedChip extends StatelessWidget {
+  const _GoalReachedChip();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('goal-reached-chip'),
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.x12,
+      vertical: Space.x8,
+    ),
+    decoration: BoxDecoration(
+      color: HeroColour.lime,
+      borderRadius: BorderRadius.circular(Radii.pill),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ExcludeSemantics(
+          child: Icon(Icons.check, size: 16, color: HeroColour.onLime),
+        ),
+        const SizedBox(width: Space.x4),
+        Flexible(
+          child: Text(
+            'GOAL REACHED',
+            style: RunSoloType.label13.copyWith(
+              color: HeroColour.onLime,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class VerdictWord extends StatelessWidget {

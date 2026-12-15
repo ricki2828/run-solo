@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/supreme.dart';
+import '../../theme/hero_colour.dart';
 import '../../theme/ledger_tokens.dart';
+import '../../theme/supreme.dart';
+import '../../theme/theme.dart';
 
 /// The hero that opens a result screen: Ledger's one pastel card. [builder]
 /// gets the ink; text on the pastel uses the two hero inks and nothing else.
@@ -11,7 +13,21 @@ class ResultHeadBlock extends StatelessWidget {
     required this.builder,
     this.padding = const EdgeInsets.all(Ledger.cardPad),
     this.onClose,
+    this.fill = Ledger.hero,
+    this.ink = Ledger.heroInk,
+    this.ghost,
   });
+
+  /// The field. Ledger's pastel by default; a result in colour passes teal
+  /// (done) or cobalt (effort still ahead) with white [ink].
+  final Color fill;
+
+  /// What [builder] receives, and the close button's colour.
+  final Color ink;
+
+  /// A short numeral or word ghosted behind the corner of the card: decoration
+  /// only, out of semantics, and it does not grow with the text size.
+  final String? ghost;
 
   final Widget Function(BuildContext context, Color ink) builder;
   final EdgeInsetsGeometry padding;
@@ -25,14 +41,32 @@ class ResultHeadBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     key: const ValueKey('result-hero'),
-    color: Ledger.hero,
+    color: fill,
+    clipBehavior: ghost == null ? Clip.none : Clip.antiAlias,
     shape: SupremeTheme.heroShape(context, Ledger.radiusHero),
     child: Stack(
       children: [
+        if (ghost case final ghost?)
+          Positioned(
+            right: -Space.x16,
+            bottom: -Space.x32,
+            child: ExcludeSemantics(
+              child: Text(
+                ghost,
+                key: const ValueKey('result-ghost'),
+                softWrap: false,
+                textScaler: TextScaler.noScaling,
+                style: RunSoloType.display96.copyWith(
+                  fontSize: 220,
+                  color: HeroColour.ghost,
+                ),
+              ),
+            ),
+          ),
         Container(
           width: double.infinity,
           padding: padding,
-          child: builder(context, Ledger.heroInk),
+          child: builder(context, ink),
         ),
         if (onClose != null)
           Positioned(
@@ -41,7 +75,7 @@ class ResultHeadBlock extends StatelessWidget {
             child: IconButton(
               onPressed: onClose,
               icon: const Icon(Icons.close),
-              color: Ledger.heroInk,
+              color: ink,
               tooltip: 'Close',
               iconSize: 24,
               constraints: const BoxConstraints(
