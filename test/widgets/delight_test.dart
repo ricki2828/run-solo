@@ -141,6 +141,58 @@ void main() {
     expect(striding(tester), isNull, reason: 'after the drag');
   });
 
+  double pullOf(WidgetTester tester) =>
+      (tester
+                      .widget<SliderTheme>(
+                        find
+                            .ancestor(
+                              of: find.byType(Slider),
+                              matching: find.byType(SliderTheme),
+                            )
+                            .first,
+                      )
+                      .data
+                      .thumbShape!
+                  as dynamic)
+              .pull
+          as double;
+
+  testWidgets('rep slider magnet: a new stop leaves the shoe behind, then '
+      'pulls it on in 220 ms', (tester) async {
+    final at = await openBuilder(tester);
+    expect(pullOf(tester), 0);
+    final g = await tester.startGesture(at(math.sqrt(14 / 44)));
+    await g.moveBy(const Offset(30, 0));
+    await g.moveBy(const Offset(40, 0));
+    await tester.pump();
+    // Moved right: the art trails to the left of its stop.
+    expect(pullOf(tester), lessThan(-1));
+    await tester.pump(const Duration(milliseconds: 110));
+    final mid = pullOf(tester);
+    expect(mid.abs(), lessThan(24));
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(pullOf(tester), 0, reason: 'settles on the stop');
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(pullOf(tester), 0);
+  });
+
+  testWidgets('rep slider magnet: reduced motion jumps straight to the stop', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final at = await openBuilder(tester);
+    final g = await tester.startGesture(at(math.sqrt(14 / 44)));
+    await g.moveBy(const Offset(30, 0));
+    await g.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(index(tester), greaterThan(14));
+    expect(pullOf(tester), 0);
+    await g.up();
+  });
+
   WeeklyStreak streak({required bool done}) => WeeklyStreak(
     weeks: done ? 3 : 2,
     thisWeekDone: done,
