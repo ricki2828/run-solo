@@ -20,7 +20,8 @@ void main() {
   ) async {
     await pumpHome(tester, services);
     await tester.tap(find.text('PROGRESS'));
-    // The nav pill takes 220 ms to land under the new tab.
+    // The nav pill starts on the next frame and takes 220 ms to land.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await pumpTimes(tester, 8);
     await scrollProgressTo(tester, find.byKey(ValueKey(card)));
