@@ -55,7 +55,6 @@ class _PackPanelState extends State<PackPanel> {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final snap = widget.snapshot;
     final pack = snap.pack;
-    final tint = _panelFill(t);
     return Column(
       key: const ValueKey('pack-panel'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,29 +67,22 @@ class _PackPanelState extends State<PackPanel> {
         _Segments(
           labels: _labels,
           selected: _chip,
+          selectedFill: _fieldColour(_chip),
           onSelect: (i) => setState(() => _chip = i),
         ),
         const SizedBox(height: Space.x16),
         Container(
+          key: const ValueKey('pack-card'),
           width: double.infinity,
           padding: const EdgeInsets.all(Space.x16),
-          decoration: switch (SupremeTheme.maybeOf(context)) {
-            // The 5K pace card floods violet (direction A, 14-Dec-2026);
-            // streak and distance keep the soft panel.
-            _ when _chip == 0 => BoxDecoration(
-              color: HeroColour.violet,
-              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
-            ),
-            final s? => BoxDecoration(
-              color: s.accentSoft,
-              border: Border.all(color: s.accent.withValues(alpha: 0.35)),
-              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
-            ),
-            null => BoxDecoration(
-              color: tint,
-              borderRadius: BorderRadius.circular(_panelRadius(t)),
-            ),
-          },
+          clipBehavior: Clip.antiAlias,
+          // Each card floods with the colour of what it means (direction A,
+          // 14-Dec-2026): violet pack standing, cobalt effort repeated, teal
+          // distance banked.
+          decoration: BoxDecoration(
+            color: _fieldColour(_chip),
+            borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+          ),
           child: switch (_chip) {
             1 => _Consistency(streak: snap.streak),
             2 => _Distance(story: snap.story, units: widget.units),
@@ -131,11 +123,12 @@ class _PackPanelState extends State<PackPanel> {
   }
 }
 
-/// Ledger: a plain dark card (Progress has no hero); the lane colour stays
-/// on the bars, where it is data.
-Color _panelFill(RunSoloTokens t) => onLedger(t)
-    ? t.bgRaised
-    : Color.alphaBlend(t.typeGoal.withValues(alpha: 0.18), t.bgBase);
+/// The field of each Progress card: pace violet, streak cobalt, distance teal.
+Color _fieldColour(int chip) => switch (chip) {
+  1 => HeroColour.cobalt,
+  2 => HeroColour.teal,
+  _ => HeroColour.violet,
+};
 
 double _panelRadius(RunSoloTokens t) =>
     onLedger(t) ? Ledger.radiusCard : Radii.card;
@@ -409,13 +402,13 @@ class _RefTable extends StatelessWidget {
 }
 
 /// Per-week label under a consistency bar, two short lines: how long ago
-/// ("7 wks", "1 wk", "This wk") over what the bar means ("ran", "ice" for a
-/// freeze, "off"). The last bar is this week.
+/// ("7 wks", "1 wk", "This wk") over what the bar means ("ran", "freeze",
+/// "off"). The last bar is this week.
 String _weekLabel(int i, List<engine.StreakWeek> recent) {
   final back = recent.length - 1 - i;
   final state = switch (recent[i]) {
     engine.StreakWeek.ran => 'ran',
-    engine.StreakWeek.frozen => 'ice',
+    engine.StreakWeek.frozen => 'freeze',
     engine.StreakWeek.paused => 'paused',
     engine.StreakWeek.missed => 'off',
   };
@@ -430,21 +423,20 @@ class _Consistency extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final lime = t.laneFill(engine.IdentityLane.aerobic);
-    final ice = t.laneFill(engine.IdentityLane.long);
     final weeks = streak.weeks;
     final freezes = streak.freezesReady;
+    final last = streak.recent.length - 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _Eyebrow('CONSISTENCY, LAST 8 WEEKS'),
+        const _Eyebrow('CONSISTENCY, LAST 8 WEEKS', onViolet: true),
         const SizedBox(height: Space.x8),
         Text(
           weeks == 0
               ? 'ONE RUN STARTS YOUR STREAK'
               : '$weeks ${weeks == 1 ? 'WEEK' : 'WEEKS'} IN A ROW',
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t),
+          style: _bigStyle(t, onViolet: true),
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -452,32 +444,11 @@ class _Consistency extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              for (final w in streak.recent)
+              for (var i = 0; i < streak.recent.length; i++)
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: Container(
-                      height: switch (w) {
-                        engine.StreakWeek.ran => 72,
-                        engine.StreakWeek.frozen => 40,
-                        engine.StreakWeek.paused => 24,
-                        engine.StreakWeek.missed => 10,
-                      },
-                      decoration: BoxDecoration(
-                        color: switch (w) {
-                          engine.StreakWeek.ran => lime,
-                          engine.StreakWeek.frozen => ice,
-                          _ =>
-                            w == engine.StreakWeek.paused
-                                ? Colors.transparent
-                                : _onPanel(t),
-                        },
-                        border: w == engine.StreakWeek.paused
-                            ? Border.all(color: t.inkSecondary, width: 2)
-                            : null,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
+                    child: _WeekBar(week: streak.recent[i], current: i == last),
                   ),
                 ),
             ],
@@ -489,15 +460,19 @@ class _Consistency extends StatelessWidget {
           children: [
             for (var i = 0; i < streak.recent.length; i++)
               Expanded(
-                // Tight tracking and scale-down keep "This wk" on two lines
-                // and stop neighbours touching at 8 bars on 360 wide.
+                // Tight tracking and scale-down keep "This wk" on two
+                // lines and stop neighbours touching at 8 bars on 360
+                // wide.
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     _weekLabel(i, streak.recent),
                     textAlign: TextAlign.center,
+                    // Eight columns on 360 cannot grow: at 1.3 the labels
+                    // ran together and shrank unevenly.
+                    textScaler: TextScaler.noScaling,
                     style: RunSoloType.micro11.copyWith(
-                      color: t.inkSecondary,
+                      color: HeroColour.onField,
                       letterSpacing: 0,
                     ),
                   ),
@@ -507,20 +482,102 @@ class _Consistency extends StatelessWidget {
         ),
         const SizedBox(height: Space.x8),
         Text(
-          'Lime is a week you ran. Ice is a week a freeze covered.'
-          '${streak.recent.contains(engine.StreakWeek.paused) ? ' Hollow is a paused week.' : ''}'
+          'White is a week you ran. A dashed bar is a week a freeze '
+          'covered.'
+          '${streak.recent.contains(engine.StreakWeek.paused) ? ' A hollow bar is a paused week.' : ''}'
           ' $freezes freeze${freezes == 1 ? '' : 's'} ready.',
-          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          style: RunSoloType.label13.copyWith(color: HeroColour.onField),
         ),
       ],
     );
   }
 }
 
+/// One week on the cobalt field: white ran (lime when it is this week), dashed
+/// white outline a freeze, solid outline a pause, a faint stub a week off.
+class _WeekBar extends StatelessWidget {
+  const _WeekBar({required this.week, required this.current});
+  final engine.StreakWeek week;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = switch (week) {
+      engine.StreakWeek.ran => 72.0,
+      engine.StreakWeek.frozen => 40.0,
+      engine.StreakWeek.paused => 24.0,
+      engine.StreakWeek.missed => 10.0,
+    };
+    final radius = BorderRadius.circular(4);
+    return switch (week) {
+      engine.StreakWeek.frozen => CustomPaint(
+        size: Size.fromHeight(height),
+        painter: _DashedOutline(color: HeroColour.onField, radius: radius),
+      ),
+      engine.StreakWeek.paused => Container(
+        height: height,
+        decoration: BoxDecoration(
+          border: Border.all(color: HeroColour.mark, width: 2),
+          borderRadius: radius,
+        ),
+      ),
+      engine.StreakWeek.missed => Container(
+        height: height,
+        decoration: BoxDecoration(color: HeroColour.mark, borderRadius: radius),
+      ),
+      engine.StreakWeek.ran => Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: current ? HeroColour.lime : HeroColour.onField,
+          borderRadius: radius,
+        ),
+      ),
+    };
+  }
+}
+
+/// A 2 dp dashed rounded outline (a freeze week).
+class _DashedOutline extends CustomPainter {
+  const _DashedOutline({required this.color, required this.radius});
+  final Color color;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const dash = 5.0;
+    const gap = 4.0;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final path = Path()
+      ..addRRect(radius.toRRect((Offset.zero & size).deflate(1)));
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += dash + gap) {
+        canvas.drawPath(metric.extractPath(d, d + dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedOutline old) =>
+      old.color != color || old.radius != radius;
+}
+
 class _Distance extends StatelessWidget {
   const _Distance({required this.story, required this.units});
   final WeeklyStory? story;
   final Units units;
+
+  static const _weekdays = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -530,23 +587,28 @@ class _Distance extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _Eyebrow('DISTANCE, LAST WEEK'),
+          const _Eyebrow('DISTANCE, LAST WEEK', onViolet: true),
           const SizedBox(height: Space.x8),
           Text(
             'YOUR FIRST FULL WEEK LANDS HERE',
             key: const ValueKey('pack-statement'),
-            style: _bigStyle(t),
+            style: _bigStyle(t, onViolet: true),
           ),
           const SizedBox(height: Space.x8),
           Text(
             'Finish a Monday to Sunday week and you get the total and the '
             'day by day shape of it.',
-            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            style: RunSoloType.body15.copyWith(color: HeroColour.onField),
           ),
         ],
       );
     }
     final peak = s.dailyKm.fold<double>(1, (m, v) => v > m ? v : m);
+    // The longest day takes the lime (the first, on a tie).
+    final longest = s.dailyKm.indexOf(
+      s.dailyKm.fold<double>(0, (m, v) => v > m ? v : m),
+    );
+    final hasRuns = s.dailyKm.any((k) => k > 0);
     const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     String dayLabel(double km) {
       final v = units == Units.mi
@@ -558,13 +620,13 @@ class _Distance extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _Eyebrow('DISTANCE, LAST WEEK'),
+        const _Eyebrow('DISTANCE, LAST WEEK', onViolet: true),
         const SizedBox(height: Space.x8),
         Text(
           '${Fmt.distance1(s.km * 1000, units).toUpperCase()} IN ${s.runs} '
           '${s.runs == 1 ? 'RUN' : 'RUNS'}',
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t),
+          style: _bigStyle(t, onViolet: true),
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -579,14 +641,17 @@ class _Distance extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        // Value label: the day's distance in the runner's unit.
+                        // Value label: the day's distance in the runner's
+                        // unit.
                         SizedBox(
                           height: 16,
                           child: Text(
-                            s.dailyKm[i] == 0 ? '' : dayLabel(s.dailyKm[i]),
+                            s.dailyKm[i] == 0 ? '0' : dayLabel(s.dailyKm[i]),
                             maxLines: 1,
+                            // The 16 dp slot above each bar cannot grow.
+                            textScaler: TextScaler.noScaling,
                             style: RunSoloType.micro11.copyWith(
-                              color: t.inkPrimary,
+                              color: HeroColour.onField,
                             ),
                           ),
                         ),
@@ -595,9 +660,11 @@ class _Distance extends StatelessWidget {
                               ? 6
                               : 6 + 90 * s.dailyKm[i] / peak,
                           decoration: BoxDecoration(
-                            color: s.dailyLane[i] == null
-                                ? _onPanel(t)
-                                : t.laneFill(s.dailyLane[i]!),
+                            color: s.dailyKm[i] == 0
+                                ? HeroColour.mark
+                                : (i == longest
+                                      ? HeroColour.lime
+                                      : HeroColour.onField),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
@@ -616,11 +683,22 @@ class _Distance extends StatelessWidget {
                 child: Text(
                   d,
                   textAlign: TextAlign.center,
-                  style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                  style: RunSoloType.micro11.copyWith(
+                    color: HeroColour.onField,
+                  ),
                 ),
               ),
           ],
         ),
+        if (hasRuns && s.dailyKm.length == _weekdays.length) ...[
+          const SizedBox(height: Space.x8),
+          Text(
+            'Your longest day was ${_weekdays[longest]}: '
+            '${Fmt.distance1(s.dailyKm[longest] * 1000, units)}.',
+            key: const ValueKey('pack-longest-day'),
+            style: RunSoloType.label13.copyWith(color: HeroColour.onField),
+          ),
+        ],
       ],
     );
   }
@@ -747,10 +825,14 @@ class _Segments extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onSelect,
+    required this.selectedFill,
   });
 
   final List<String> labels;
   final int selected;
+
+  /// The selected segment takes the colour of the card below it.
+  final Color selectedFill;
   final ValueChanged<int> onSelect;
 
   @override
@@ -781,13 +863,15 @@ class _Segments extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: MotionDurations.quick,
                     alignment: Alignment.center,
-                    color: i == selected ? t.inkPrimary : Colors.transparent,
+                    color: i == selected ? selectedFill : Colors.transparent,
                     child: Text(
                       labels[i],
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: RunSoloType.label13.copyWith(
-                        color: i == selected ? t.bgBase : t.inkPrimary,
+                        color: i == selected
+                            ? HeroColour.onField
+                            : t.inkPrimary,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.4,
                       ),

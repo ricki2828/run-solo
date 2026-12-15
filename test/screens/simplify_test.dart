@@ -194,18 +194,10 @@ void main() {
       home: underLedger(const ProgressScreen()),
     );
     await pumpTimes(tester, 8);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('pack-panel')),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is Container &&
-              w.decoration is BoxDecoration &&
-              (w.decoration! as BoxDecoration).color == HeroColour.violet,
-        ),
-      ),
-      findsOneWidget,
+    final card = tester.widget<Container>(
+      find.byKey(const ValueKey('pack-card')),
     );
+    expect((card.decoration! as BoxDecoration).color, HeroColour.violet);
     expect(find.byKey(const ValueKey('pack-panel-mascot')), findsOneWidget);
     // The pack lists the unlocks; the score blocks do not repeat them.
     expect(find.text('SET YOUR SCORES'), findsNothing);
