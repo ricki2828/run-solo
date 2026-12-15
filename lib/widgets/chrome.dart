@@ -285,12 +285,46 @@ class BottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Stack(
           children: [
-            tab(AppTab.home, 'HOME', SupremeGlyph.home),
-            tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
-            tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
-            tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
+            // The pill under the current tab slides to the one tapped
+            // (220 ms, no overshoot); reduced motion moves it at once.
+            Positioned.fill(
+              child: ExcludeSemantics(
+                child: AnimatedAlign(
+                  key: const ValueKey('nav-pill'),
+                  alignment: Alignment(
+                    -1 + 2 * current.index / (AppTab.values.length - 1),
+                    0,
+                  ),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / AppTab.values.length,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.x8),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: t.bgSunken,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const SizedBox(height: 48),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                tab(AppTab.home, 'HOME', SupremeGlyph.home),
+                tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
+                tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
+                tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
+              ],
+            ),
           ],
         ),
       ),
