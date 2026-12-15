@@ -21,7 +21,7 @@ void main() {
       .dx;
 
   double tabX(WidgetTester tester, String label) =>
-      tester.getCenter(find.bySemanticsLabel(label)).dx;
+      tester.getCenter(find.text(label)).dx;
 
   testWidgets('nav pill starts under the current tab', (tester) async {
     await open(tester);
@@ -31,7 +31,7 @@ void main() {
   testWidgets('nav pill slides to the tapped tab over 220 ms', (tester) async {
     await open(tester);
     final from = pillX(tester);
-    await tester.tap(find.bySemanticsLabel('PROGRESS'));
+    await tester.tap(find.text('PROGRESS'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
     final mid = pillX(tester);
@@ -47,7 +47,7 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await open(tester);
-    await tester.tap(find.bySemanticsLabel('SETTINGS'));
+    await tester.tap(find.text('SETTINGS'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
     expect(pillX(tester), closeTo(tabX(tester, 'SETTINGS'), 0.5));
