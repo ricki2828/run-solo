@@ -32,6 +32,7 @@ import '../widgets/inrun_prompt.dart';
 import '../widgets/lap_button.dart';
 import '../widgets/odometer_distance.dart';
 import '../widgets/pace_dial.dart';
+import '../widgets/roll_text.dart';
 import '../widgets/route_to_go.dart';
 import '../widgets/start_readout.dart';
 import '../widgets/target_band.dart';
@@ -2150,9 +2151,9 @@ class _Vitals extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Text(
+                      RollText(
                         hr == null ? '--' : '$hr',
-                        key: const ValueKey('vitals-hr'),
+                        textKey: const ValueKey('vitals-hr'),
                         style: hr == null
                             ? number.copyWith(color: secondary)
                             : number,
