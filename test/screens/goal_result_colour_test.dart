@@ -58,46 +58,54 @@ void main() {
     });
   }
 
-  for (final scale in [1.0, 1.3, 2.0]) {
-    testWidgets('goal reached at 360x640, text $scale: head and chip fit', (
-      tester,
-    ) async {
-      tester.platformDispatcher.textScaleFactorTestValue = scale;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final run =
-          freeRunFile(
-            n: 1,
-            start: DateTime.utc(2026, 9, 20, 6),
-            seconds: 2000,
-          ).copyWith(
-            mode: engine.RunMode.intervals,
-            session: engine.SessionSpec.goalDistance(3000, '3K'),
-          );
-      await pumpApp(
-        tester,
-        fakeServices(files: [run]),
-        pushRoute: Routes.verdict,
-        pushArguments: run.id,
-      );
-      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
-      tester.view.devicePixelRatio = 3;
-      await pumpTimes(tester, 8);
-      expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('goal-reached-chip')), findsOneWidget);
-      expect(find.text('GOAL REACHED'), findsOneWidget);
-      // The chip sits fully inside the card.
-      final hero = tester.getRect(find.byKey(const ValueKey('result-hero')));
-      final chip = tester.getRect(
-        find.byKey(const ValueKey('goal-reached-chip')),
-      );
-      expect(hero.expandToInclude(chip), hero, reason: 'chip $chip in $hero');
-      // One line (13 sp type, about 1.3 line height) up to 1.3; it may wrap
-      // only at the biggest size.
-      final lineH = 13 * scale * 1.6;
-      final textH = tester.getSize(find.text('GOAL REACHED')).height;
-      if (scale <= 1.3) {
-        expect(textH, lessThanOrEqualTo(lineH), reason: 'one line');
-      }
-    });
+  for (final (w, h, scale) in [
+    (360.0, 640.0, 1.0),
+    (360.0, 640.0, 1.3),
+    (360.0, 640.0, 2.0),
+    // A narrower phone (large display size) and beyond the usual maximum.
+    (320.0, 568.0, 2.0),
+    (360.0, 640.0, 3.0),
+  ]) {
+    testWidgets(
+      'goal reached at ${w.round()}x${h.round()}, text $scale: chip fits',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final run =
+            freeRunFile(
+              n: 1,
+              start: DateTime.utc(2026, 9, 20, 6),
+              seconds: 2000,
+            ).copyWith(
+              mode: engine.RunMode.intervals,
+              session: engine.SessionSpec.goalDistance(3000, '3K'),
+            );
+        await pumpApp(
+          tester,
+          fakeServices(files: [run]),
+          pushRoute: Routes.verdict,
+          pushArguments: run.id,
+        );
+        tester.view.physicalSize = Size(w * 3, h * 3);
+        tester.view.devicePixelRatio = 3;
+        await pumpTimes(tester, 8);
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey('goal-reached-chip')), findsOneWidget);
+        expect(find.text('GOAL REACHED'), findsOneWidget);
+        // The chip sits fully inside the card.
+        final hero = tester.getRect(find.byKey(const ValueKey('result-hero')));
+        final chip = tester.getRect(
+          find.byKey(const ValueKey('goal-reached-chip')),
+        );
+        expect(hero.expandToInclude(chip), hero, reason: 'chip $chip in $hero');
+        // One line (13 sp type, about 1.3 line height) up to 1.3; it may wrap
+        // only at the biggest size.
+        final lineH = 13 * scale * 1.6;
+        final textH = tester.getSize(find.text('GOAL REACHED')).height;
+        if (scale <= 1.3) {
+          expect(textH, lessThanOrEqualTo(lineH), reason: 'one line');
+        }
+      },
+    );
   }
 }
