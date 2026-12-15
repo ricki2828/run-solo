@@ -397,6 +397,27 @@ def test_rolling_summary_after_ten_runner_messages(cc, fakes):
     assert q(cc, "SELECT * FROM coach_memory") == []
 
 
+def test_health_tick_turned_off_while_the_summary_is_being_written_keeps_health_out(cc, fakes):
+    uid = uid_of(cc)
+    with db.tx(cc.svc.s.db_path) as con:
+        con.execute("UPDATE users SET memory_health_optin=1 WHERE id=?", (uid,))
+        for i in range(10):
+            con.execute("INSERT INTO coach_messages (user_id, role, text, ts) VALUES (?,?,?,?)", (uid, "runner", f"m{i}", "2026-10-21T00:00:00Z"))
+
+    def handler(req):
+        with db.tx(cc.svc.s.db_path) as con:
+            con.execute("UPDATE users SET memory_health_optin=0 WHERE id=?", (uid,))
+        return httpx.Response(200, json=coach_text("Runs in the mornings. Has knee pain."))
+
+    real = cc.svc.http
+    cc.svc.http = httpx.Client(transport=httpx.MockTransport(handler))
+    try:
+        assert memory.refresh_if_due(cc.svc, uid, T0) is True
+    finally:
+        cc.svc.http = real
+    assert q(cc, "SELECT text FROM coach_memory WHERE kind='summary'") == [{"text": "Runs in the mornings."}]
+
+
 def test_a_summary_with_a_link_is_dropped(cc, fakes):
     uid = uid_of(cc)
     with db.tx(cc.svc.s.db_path) as con:

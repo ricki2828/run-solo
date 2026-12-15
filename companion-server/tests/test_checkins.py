@@ -851,6 +851,15 @@ def test_next_session_without_a_plan_is_the_default_week_and_the_json_holds_no_a
     assert out["coach_line"] is None
 
 
+def test_next_session_ignores_check_in_answers_once_consent_is_withdrawn(env, client):
+    put(env, "today", "2026-10-15", "skip", at(2026, 10, 15, 7, 0))
+    put(env, "why", "2026-10-15", "ill", at(2026, 10, 15, 7, 1))
+    assert env.svc.next_session(env.uid, at(2026, 10, 15, 8, 0))["next_session"]["moved"] is True
+    agree(client, env.token, 0)
+    n = env.svc.next_session(env.uid, at(2026, 10, 15, 8, 0))["next_session"]
+    assert n["moved"] is False and n["date"] == "2026-10-15"
+
+
 def test_next_session_is_the_same_resolver_the_questions_use(env):
     """The evening rule, the morning card and the app all read one answer: moved here means moved there."""
     put(env, "ready", "2026-10-15", "not_tomorrow", at(2026, 10, 14, 20, 0))
