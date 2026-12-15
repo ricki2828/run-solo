@@ -70,7 +70,10 @@ final class RecorderApiHost: RecorderApi {
   func undoTreadmillMark() throws -> [Double] { try host.undoTreadmillMark() }
   // Treadmill sessions are Android-only for now: nothing to undo.
   func undoRepDone() throws {}
-  func stop() throws -> String? { try host.stop() }
+  /// Dart takes this as the run id (as Android), not the file path the host answers.
+  func stop() throws -> String? {
+    try host.stop().map { String(URL(fileURLWithPath: $0).lastPathComponent.dropFirst(4).dropLast(8)) }  // run-<id>.json.gz
+  }
   func status() throws -> RecorderStatus { host.status() }
   func recover() throws -> [OrphanJournal] {
     let orphans = host.orphans()
