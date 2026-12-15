@@ -130,28 +130,6 @@ Color _fieldColour(int chip) => switch (chip) {
   _ => HeroColour.violet,
 };
 
-/// A numeral ghosted behind the corner of a field: decoration only, so it is
-/// out of semantics and does not grow with the text size.
-Widget _ghost(String numeral) => Positioned(
-  right: -Space.x32,
-  bottom: -Space.x32,
-  child: ExcludeSemantics(
-    child: Text(
-      numeral,
-      key: const ValueKey('pack-ghost'),
-      softWrap: false,
-      textScaler: TextScaler.noScaling,
-      style: RunSoloType.display96.copyWith(
-        fontSize: 220,
-        color: HeroColour.ghost,
-      ),
-    ),
-  ),
-);
-
-double _panelRadius(RunSoloTokens t) =>
-    onLedger(t) ? Ledger.radiusCard : Radii.card;
-
 /// Tags and empty bars on the panel: one step off its fill.
 Color _onPanel(RunSoloTokens t) => onLedger(t) ? t.bgSunken : t.bgRaised;
 
@@ -421,13 +399,13 @@ class _RefTable extends StatelessWidget {
 }
 
 /// Per-week label under a consistency bar, two short lines: how long ago
-/// ("7 wks", "1 wk", "This wk") over what the bar means ("ran", "ice" for a
-/// freeze, "off"). The last bar is this week.
+/// ("7 wks", "1 wk", "This wk") over what the bar means ("ran", "freeze", "off"). The last bar is this
+/// week.
 String _weekLabel(int i, List<engine.StreakWeek> recent) {
   final back = recent.length - 1 - i;
   final state = switch (recent[i]) {
     engine.StreakWeek.ran => 'ran',
-    engine.StreakWeek.frozen => 'ice',
+    engine.StreakWeek.frozen => 'freeze',
     engine.StreakWeek.paused => 'paused',
     engine.StreakWeek.missed => 'off',
   };
@@ -445,76 +423,67 @@ class _Consistency extends StatelessWidget {
     final weeks = streak.weeks;
     final freezes = streak.freezesReady;
     final last = streak.recent.length - 1;
-    return Stack(
-      clipBehavior: Clip.none,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (weeks > 0) _ghost('$weeks'),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        const _Eyebrow('CONSISTENCY, LAST 8 WEEKS', onViolet: true),
+        const SizedBox(height: Space.x8),
+        Text(
+          weeks == 0
+              ? 'ONE RUN STARTS YOUR STREAK'
+              : '$weeks ${weeks == 1 ? 'WEEK' : 'WEEKS'} IN A ROW',
+          key: const ValueKey('pack-statement'),
+          style: _bigStyle(t, onViolet: true),
+        ),
+        const SizedBox(height: Space.x16),
+        SizedBox(
+          height: 72,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < streak.recent.length; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: _WeekBar(week: streak.recent[i], current: i == last),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.x4),
+        Row(
+          key: const ValueKey('pack-week-labels'),
           children: [
-            const _Eyebrow('CONSISTENCY, LAST 8 WEEKS', onViolet: true),
-            const SizedBox(height: Space.x8),
-            Text(
-              weeks == 0
-                  ? 'ONE RUN STARTS YOUR STREAK'
-                  : '$weeks ${weeks == 1 ? 'WEEK' : 'WEEKS'} IN A ROW',
-              key: const ValueKey('pack-statement'),
-              style: _bigStyle(t, onViolet: true),
-            ),
-            const SizedBox(height: Space.x16),
-            SizedBox(
-              height: 72,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < streak.recent.length; i++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: _WeekBar(
-                          week: streak.recent[i],
-                          current: i == last,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: Space.x4),
-            Row(
-              key: const ValueKey('pack-week-labels'),
-              children: [
-                for (var i = 0; i < streak.recent.length; i++)
-                  Expanded(
-                    // Tight tracking and scale-down keep "This wk" on two
-                    // lines and stop neighbours touching at 8 bars on 360
-                    // wide.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _weekLabel(i, streak.recent),
-                        textAlign: TextAlign.center,
-                        // Eight columns on 360 cannot grow: at 1.3 the labels
-                        // ran together and shrank unevenly.
-                        textScaler: TextScaler.noScaling,
-                        style: RunSoloType.micro11.copyWith(
-                          color: HeroColour.onField,
-                          letterSpacing: 0,
-                        ),
-                      ),
+            for (var i = 0; i < streak.recent.length; i++)
+              Expanded(
+                // Tight tracking and scale-down keep "This wk" on two
+                // lines and stop neighbours touching at 8 bars on 360
+                // wide.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _weekLabel(i, streak.recent),
+                    textAlign: TextAlign.center,
+                    // Eight columns on 360 cannot grow: at 1.3 the labels
+                    // ran together and shrank unevenly.
+                    textScaler: TextScaler.noScaling,
+                    style: RunSoloType.micro11.copyWith(
+                      color: HeroColour.onField,
+                      letterSpacing: 0,
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: Space.x8),
-            Text(
-              'White is a week you ran. A dashed bar is a week a freeze '
-              'covered.'
-              '${streak.recent.contains(engine.StreakWeek.paused) ? ' A hollow bar is a paused week.' : ''}'
-              ' $freezes freeze${freezes == 1 ? '' : 's'} ready.',
-              style: RunSoloType.label13.copyWith(color: HeroColour.onField),
-            ),
+                ),
+              ),
           ],
+        ),
+        const SizedBox(height: Space.x8),
+        Text(
+          'White is a week you ran. A dashed bar is a week a freeze '
+          'covered.'
+          '${streak.recent.contains(engine.StreakWeek.paused) ? ' A hollow bar is a paused week.' : ''}'
+          ' $freezes freeze${freezes == 1 ? '' : 's'} ready.',
+          style: RunSoloType.label13.copyWith(color: HeroColour.onField),
         ),
       ],
     );
@@ -551,7 +520,7 @@ class _WeekBar extends StatelessWidget {
       ),
       engine.StreakWeek.missed => Container(
         height: height,
-        decoration: BoxDecoration(color: HeroColour.rail, borderRadius: radius),
+        decoration: BoxDecoration(color: HeroColour.mark, borderRadius: radius),
       ),
       engine.StreakWeek.ran => Container(
         height: height,
@@ -645,95 +614,88 @@ class _Distance extends StatelessWidget {
       return v.toStringAsFixed(1);
     }
 
-    final totalUnits = units == Units.mi
-        ? s.km * 1000 / engine.PaceFormat.metresPerMile
-        : s.km;
-    return Stack(
-      clipBehavior: Clip.none,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (hasRuns) _ghost('${totalUnits.floor()}'),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _Eyebrow('DISTANCE, LAST WEEK', onViolet: true),
-            const SizedBox(height: Space.x8),
-            Text(
-              '${Fmt.distance1(s.km * 1000, units).toUpperCase()} IN ${s.runs} '
-              '${s.runs == 1 ? 'RUN' : 'RUNS'}',
-              key: const ValueKey('pack-statement'),
-              style: _bigStyle(t, onViolet: true),
-            ),
-            const SizedBox(height: Space.x16),
-            SizedBox(
-              height: 96 + 16,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < s.dailyKm.length; i++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            // Value label: the day's distance in the runner's
-                            // unit.
-                            SizedBox(
-                              height: 16,
-                              child: Text(
-                                s.dailyKm[i] == 0 ? '' : dayLabel(s.dailyKm[i]),
-                                maxLines: 1,
-                                style: RunSoloType.micro11.copyWith(
-                                  color: HeroColour.onField,
-                                ),
-                              ),
+        const _Eyebrow('DISTANCE, LAST WEEK', onViolet: true),
+        const SizedBox(height: Space.x8),
+        Text(
+          '${Fmt.distance1(s.km * 1000, units).toUpperCase()} IN ${s.runs} '
+          '${s.runs == 1 ? 'RUN' : 'RUNS'}',
+          key: const ValueKey('pack-statement'),
+          style: _bigStyle(t, onViolet: true),
+        ),
+        const SizedBox(height: Space.x16),
+        SizedBox(
+          height: 96 + 16,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < s.dailyKm.length; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        // Value label: the day's distance in the runner's
+                        // unit.
+                        SizedBox(
+                          height: 16,
+                          child: Text(
+                            s.dailyKm[i] == 0 ? '0' : dayLabel(s.dailyKm[i]),
+                            maxLines: 1,
+                            // The 16 dp slot above each bar cannot grow.
+                            textScaler: TextScaler.noScaling,
+                            style: RunSoloType.micro11.copyWith(
+                              color: HeroColour.onField,
                             ),
-                            Container(
-                              height: s.dailyKm[i] == 0
-                                  ? 6
-                                  : 6 + 90 * s.dailyKm[i] / peak,
-                              decoration: BoxDecoration(
-                                color: s.dailyKm[i] == 0
-                                    ? HeroColour.rail
-                                    : (i == longest
-                                          ? HeroColour.lime
-                                          : HeroColour.onField),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: Space.x4),
-            Row(
-              children: [
-                for (final d in days)
-                  Expanded(
-                    child: Text(
-                      d,
-                      textAlign: TextAlign.center,
-                      style: RunSoloType.micro11.copyWith(
-                        color: HeroColour.onField,
-                      ),
+                        Container(
+                          height: s.dailyKm[i] == 0
+                              ? 6
+                              : 6 + 90 * s.dailyKm[i] / peak,
+                          decoration: BoxDecoration(
+                            color: s.dailyKm[i] == 0
+                                ? HeroColour.mark
+                                : (i == longest
+                                      ? HeroColour.lime
+                                      : HeroColour.onField),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-              ],
-            ),
-            if (hasRuns) ...[
-              const SizedBox(height: Space.x8),
-              Text(
-                'Your longest day was ${_weekdays[longest]}: '
-                '${Fmt.distance1(s.dailyKm[longest] * 1000, units)}.',
-                key: const ValueKey('pack-longest-day'),
-                style: RunSoloType.label13.copyWith(color: HeroColour.onField),
-              ),
+                ),
             ],
+          ),
+        ),
+        const SizedBox(height: Space.x4),
+        Row(
+          children: [
+            for (final d in days)
+              Expanded(
+                child: Text(
+                  d,
+                  textAlign: TextAlign.center,
+                  style: RunSoloType.micro11.copyWith(
+                    color: HeroColour.onField,
+                  ),
+                ),
+              ),
           ],
         ),
+        if (hasRuns && s.dailyKm.length == _weekdays.length) ...[
+          const SizedBox(height: Space.x8),
+          Text(
+            'Your longest day was ${_weekdays[longest]}: '
+            '${Fmt.distance1(s.dailyKm[longest] * 1000, units)}.',
+            key: const ValueKey('pack-longest-day'),
+            style: RunSoloType.label13.copyWith(color: HeroColour.onField),
+          ),
+        ],
       ],
     );
   }

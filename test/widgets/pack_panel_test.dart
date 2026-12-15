@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/theme/hero_colour.dart';
+import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/pack_panel.dart';
 
@@ -104,89 +105,173 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('streak: white weeks, lime only for this week, dashed freeze', (
+  // What the widgets actually draw, read back from the tree.
+  Color cardColour(WidgetTester tester) {
+    final card = tester.widget<Container>(
+      find.byKey(const ValueKey('pack-card')),
+    );
+    return (card.decoration! as BoxDecoration).color!;
+  }
+
+  Iterable<Color> barFills(WidgetTester tester) => tester
+      .widgetList<Container>(
+        find.descendant(
+          of: find.byKey(const ValueKey('pack-card')),
+          matching: find.byType(Container),
+        ),
+      )
+      .map((c) => c.decoration)
+      .whereType<BoxDecoration>()
+      .map((d) => d.color)
+      .whereType<Color>();
+
+  Iterable<Color> textColours(WidgetTester tester) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey('pack-card')),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((t) => t.style?.color)
+      .whereType<Color>();
+
+  testWidgets('streak: cobalt card, every drawn colour reads on it', (
     tester,
   ) async {
     await _pump(tester, Units.km);
     await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
     await tester.pump();
-    final bars = tester
-        .widgetList<Container>(find.byType(Container))
-        .map((c) => c.decoration)
-        .whereType<BoxDecoration>()
-        .map((d) => d.color)
-        .toList();
+    final field = cardColour(tester);
+    expect(field, HeroColour.cobalt);
+    for (final c in textColours(tester)) {
+      expect(contrastRatio(c, field), greaterThanOrEqualTo(4.5), reason: '$c');
+    }
+    // Marks (white bars, lime week, the stub of a week off): 3:1 as drawn.
+    final bars = barFills(tester).where((c) => c != field).toList();
+    for (final c in bars) {
+      expect(
+        contrastRatio(Color.alphaBlend(c, field), field),
+        greaterThanOrEqualTo(3),
+        reason: '$c',
+      );
+    }
     expect(bars.where((c) => c == HeroColour.lime).length, 1);
     expect(bars.where((c) => c == HeroColour.onField).length, greaterThan(1));
-    // The legend explains the new key and the old colours are gone.
-    expect(_texts(tester).any((s) => s.startsWith('White is a week')), isTrue);
-    expect(_texts(tester).any((s) => s.contains('Lime is')), isFalse);
+    // The freeze week is a dashed outline, not a fill.
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is CustomPaint &&
+            w.painter.runtimeType.toString() == '_DashedOutline',
+      ),
+      findsOneWidget,
+    );
+    // One word, 'freeze', in the bar label and the legend; no old colour key.
+    final texts = _texts(tester).toList();
+    expect(texts.any((s) => s.contains('4 wks\nfreeze')), isTrue);
+    expect(texts.any((s) => s.startsWith('White is a week')), isTrue);
+    expect(
+      texts.any((s) => s.contains('Lime is') || RegExp(r'\bice\b').hasMatch(s)),
+      isFalse,
+    );
   });
 
-  testWidgets('distance: lime is the longest day, said in words', (
+  testWidgets('distance: teal card, lime longest day, zero days say 0', (
     tester,
   ) async {
     await _pump(tester, Units.km);
     await tester.tap(find.byKey(const ValueKey('pack-chip-2')));
     await tester.pump();
-    final limeBars = tester
-        .widgetList<Container>(find.byType(Container))
-        .map((c) => c.decoration)
-        .whereType<BoxDecoration>()
-        .where((d) => d.color == HeroColour.lime);
-    expect(limeBars.length, 1);
+    final field = cardColour(tester);
+    expect(field, HeroColour.teal);
+    for (final c in textColours(tester)) {
+      expect(contrastRatio(c, field), greaterThanOrEqualTo(4.5), reason: '$c');
+    }
+    final bars = barFills(tester).where((c) => c != field).toList();
+    for (final c in bars) {
+      expect(
+        contrastRatio(Color.alphaBlend(c, field), field),
+        greaterThanOrEqualTo(3),
+        reason: '$c',
+      );
+    }
+    expect(bars.where((c) => c == HeroColour.lime).length, 1);
     final story = ProgressSnapshot.sample('month3').story!;
     final best = story.dailyKm.reduce((a, b) => a > b ? a : b);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('pack-longest-day'))).data,
       endsWith('${best.toStringAsFixed(1)} km.'),
     );
-    // The ghost numeral is decoration: out of semantics.
+    // A day without a run is readable without colour: its label says 0.
+    final zeroDays = story.dailyKm.where((k) => k == 0).length;
     expect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('pack-ghost')),
-        matching: find.byType(ExcludeSemantics),
+      find.descendant(
+        of: find.byKey(const ValueKey('pack-card')),
+        matching: find.text('0'),
       ),
-      findsWidgets,
+      findsNWidgets(zeroDays),
     );
+    // No ghost numeral on either panel (design A has none).
+    expect(find.byKey(const ValueKey('pack-ghost')), findsNothing);
   });
 
-  testWidgets('large text: week labels stay two lines, equal height', (
-    tester,
-  ) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: runSoloTheme(),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: PackPanel(
-              snapshot: ProgressSnapshot.sample('week2'),
-              units: Units.km,
-            ),
-          ),
-        ),
-      ),
-    );
-    // The 5K tab's pace row overflows under the test font (Ahem is wider
-    // than the bundled face); only the streak tab is under test here.
-    tester.takeException();
-    await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    final heights = tester
-        .widgetList<Text>(
-          find.descendant(
-            of: find.byKey(const ValueKey('pack-week-labels')),
-            matching: find.byType(Text),
-          ),
-        )
-        .map((t) => tester.getSize(find.byWidget(t)).height)
-        .toSet();
-    expect(heights.length, 1, reason: 'every label the same height');
+  group('large text', () {
+    Future<void> pumpAt(WidgetTester tester, double scale, int chip) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pump(tester, Units.km);
+      // The 5K tab's pace row overflows under the test font (Ahem is wider
+      // than the bundled face): that, and only that, is tolerated here.
+      final early = tester.takeException();
+      expect(
+        early == null || early.toString().contains('RenderFlex overflowed'),
+        isTrue,
+        reason: '$early',
+      );
+      await tester.tap(find.byKey(ValueKey('pack-chip-$chip')));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    double labelHeight(WidgetTester tester) {
+      final labels = find.descendant(
+        of: find.byKey(const ValueKey('pack-week-labels')),
+        matching: find.byType(Text),
+      );
+      final hs = tester
+          .widgetList<Text>(labels)
+          .map((t) => tester.getSize(find.byWidget(t)).height)
+          .toSet();
+      expect(hs.length, 1, reason: 'every label the same height');
+      return hs.single;
+    }
+
+    testWidgets('week labels do not grow with text size', (tester) async {
+      await pumpAt(tester, 1.0, 1);
+      final at1 = labelHeight(tester);
+      await pumpAt(tester, 1.3, 1);
+      expect(labelHeight(tester), at1);
+      await pumpAt(tester, 2.0, 1);
+      expect(labelHeight(tester), at1);
+    });
+
+    testWidgets('distance value labels fit their 16 dp slot at 2.0', (
+      tester,
+    ) async {
+      await pumpAt(tester, 2.0, 2);
+      final story = ProgressSnapshot.sample('month3').story!;
+      for (final km in story.dailyKm.where((k) => k > 0)) {
+        final label = find.descendant(
+          of: find.byKey(const ValueKey('pack-card')),
+          matching: find.text(km.toStringAsFixed(1)),
+        );
+        expect(label, findsWidgets);
+        expect(
+          tester.getSize(label.first).height,
+          lessThanOrEqualTo(16),
+          reason: '$km',
+        );
+      }
+    });
   });
 }

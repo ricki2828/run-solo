@@ -166,42 +166,4 @@ void main() {
       );
     }
   });
-
-  // Progress Streak (cobalt) and Distance (teal): the pairs _Consistency and
-  // _Distance really draw.
-  test('Progress cards: white type, white bars, lime mark and ghost read', () {
-    for (final field in [HeroColour.cobalt, HeroColour.teal]) {
-      // Statement, labels, legend, tab label: white on the field.
-      expect(
-        contrastRatio(HeroColour.onField, field),
-        greaterThanOrEqualTo(4.5),
-        reason: 'white on $field',
-      );
-      // Marks: white bars and the dashed outline, the lime week / longest day.
-      expect(contrastRatio(HeroColour.onField, field), greaterThanOrEqualTo(3));
-      expect(
-        contrastRatio(HeroColour.lime, field),
-        greaterThanOrEqualTo(3),
-        reason: 'lime on $field',
-      );
-      // The paused outline (white at markAlpha) and the missed stub (railAlpha,
-      // decoration only) stay visible against the field.
-      expect(
-        contrastRatio(over(field, HeroColour.mark), field),
-        greaterThanOrEqualTo(3),
-      );
-      expect(over(field, HeroColour.rail), isNot(field));
-      // The ghost numeral behind the statement leaves white type at 4.5:1.
-      expect(
-        contrastRatio(HeroColour.onField, over(field, HeroColour.ghost)),
-        greaterThanOrEqualTo(4.5),
-        reason: 'ghost on $field',
-      );
-      // The selected tab: white label on the field fill.
-      expect(
-        contrastRatio(HeroColour.onField, field),
-        greaterThanOrEqualTo(4.5),
-      );
-    }
-  });
 }
