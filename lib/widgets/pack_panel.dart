@@ -130,6 +130,9 @@ Color _fieldColour(int chip) => switch (chip) {
   _ => HeroColour.violet,
 };
 
+double _panelRadius(RunSoloTokens t) =>
+    onLedger(t) ? Ledger.radiusCard : Radii.card;
+
 /// Tags and empty bars on the panel: one step off its fill.
 Color _onPanel(RunSoloTokens t) => onLedger(t) ? t.bgSunken : t.bgRaised;
 
