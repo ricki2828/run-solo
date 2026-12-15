@@ -12,6 +12,7 @@ import '../state/history_store.dart';
 import '../state/max_hr.dart' show MaxHrSource;
 import '../state/send_runs.dart';
 import '../state/zone_histogram.dart';
+import '../theme/hero_colour.dart';
 import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
@@ -553,146 +554,213 @@ class _HeaderState extends State<_Header> {
     final avgHr = free.avgHr;
     // The test's figures, when this is one (C1 via the index row).
     final cooper = d.summary.cooper;
-    // The screen's one pastel (Ledger): the run, and its verdict when a
-    // session has one.
-    const ink = Ledger.heroInk;
+    // The run banked: a teal field with white type (direction A, 14-Dec-2026),
+    // its verdict when a session has one, a lime chip only for a real record.
+    const ink = HeroColour.onField;
     final verdict = summary.mode == RecordMode.intervals
         ? summary.verdict
         : null;
+    // The big numerals of the time, ghosted behind the corner.
+    final ghost = Fmt.clock(d.summary.durationMs).split(':').first;
     return Material(
       key: const ValueKey('detail-hero'),
-      color: Ledger.hero,
+      color: HeroColour.teal,
+      clipBehavior: Clip.antiAlias,
       shape: SupremeTheme.heroShape(context, Ledger.radiusHero),
-      child: Padding(
-        padding: const EdgeInsets.all(Ledger.cardPad),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: Stack(
+        children: [
+          Positioned(
+            right: -Space.x16,
+            bottom: -Space.x32,
+            child: ExcludeSemantics(
+              child: Text(
+                ghost,
+                key: const ValueKey('detail-ghost'),
+                softWrap: false,
+                // A decoration: it does not grow with the text size.
+                textScaler: TextScaler.noScaling,
+                style: RunSoloType.display96.copyWith(
+                  fontSize: 220,
+                  color: HeroColour.ghost,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(Ledger.cardPad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        if (custom == null) TextSpan(text: '$timeWord '),
-                        TextSpan(text: custom ?? runSessionName(summary)),
-                      ],
-                    ),
-                    key: const ValueKey('detail-title'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: RunSoloType.heading26.copyWith(color: ink),
-                  ),
-                ),
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    key: const ValueKey('rename-run'),
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Rename run',
-                    icon: const Icon(Icons.edit_outlined, size: 20, color: ink),
-                    onPressed: _rename,
-                  ),
-                ),
-              ],
-            ),
-            WhereWhenLine(
-              key: const ValueKey('detail-where-when'),
-              place: _place,
-              street: _street,
-              start: summary.start,
-              utcOffsetMin: summary.utcOffsetMin,
-              style: RunSoloType.label13.copyWith(color: Ledger.heroInkMuted),
-            ),
-            if (verdict != null)
-              _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
-            const SizedBox(height: Space.x12),
-            // Labels share one bottom edge; the numbers scale down to fit.
-            _counting(
-              context,
-              (countUp) => Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: StatTile(
-                      label: 'time',
-                      // A test's own window (27-Sep field test: total time
-                      // counted the cool-down).
-                      value: cooper == null
-                          ? Fmt.clock(d.summary.durationMs)
-                          : cooper.valid
-                          ? '12:00'
-                          : Fmt.clock(
-                              d.summary.durationMs <
-                                      engine.CooperProjection.testSeconds * 1000
-                                  ? d.summary.durationMs
-                                  : engine.CooperProjection.testSeconds * 1000,
-                            ),
-                      size: 36,
-                      valueColor: ink,
-                      labelColor: Ledger.heroInkMuted,
-                    ),
-                  ),
-                  const SizedBox(width: Space.x16),
-                  Expanded(
-                    child: StatTile(
-                      label: 'distance',
-                      value: Fmt.distance(
-                        cooper?.testDistanceM ?? free.distanceM,
-                        units,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            if (custom == null) TextSpan(text: '$timeWord '),
+                            TextSpan(text: custom ?? runSessionName(summary)),
+                          ],
+                        ),
+                        key: const ValueKey('detail-title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RunSoloType.heading26.copyWith(color: ink),
                       ),
-                      countUp: countUp,
-                      size: 36,
-                      valueColor: ink,
-                      labelColor: Ledger.heroInkMuted,
                     ),
+                    SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: IconButton(
+                        key: const ValueKey('rename-run'),
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Rename run',
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          size: 20,
+                          color: ink,
+                        ),
+                        onPressed: _rename,
+                      ),
+                    ),
+                  ],
+                ),
+                WhereWhenLine(
+                  key: const ValueKey('detail-where-when'),
+                  place: _place,
+                  street: _street,
+                  start: summary.start,
+                  utcOffsetMin: summary.utcOffsetMin,
+                  style: RunSoloType.label13.copyWith(color: ink),
+                ),
+                if (verdict != null)
+                  _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
+                const SizedBox(height: Space.x12),
+                // Labels share one bottom edge; the numbers scale down to fit.
+                _counting(
+                  context,
+                  (countUp) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: StatTile(
+                          label: 'time',
+                          // A test's own window (27-Sep field test: total time
+                          // counted the cool-down).
+                          value: cooper == null
+                              ? Fmt.clock(d.summary.durationMs)
+                              : cooper.valid
+                              ? '12:00'
+                              : Fmt.clock(
+                                  d.summary.durationMs <
+                                          engine.CooperProjection.testSeconds *
+                                              1000
+                                      ? d.summary.durationMs
+                                      : engine.CooperProjection.testSeconds *
+                                            1000,
+                                ),
+                          size: 36,
+                          valueColor: ink,
+                          labelColor: ink,
+                        ),
+                      ),
+                      const SizedBox(width: Space.x16),
+                      Expanded(
+                        child: StatTile(
+                          label: 'distance',
+                          value: Fmt.distance(
+                            cooper?.testDistanceM ?? free.distanceM,
+                            units,
+                          ),
+                          countUp: countUp,
+                          size: 36,
+                          valueColor: ink,
+                          labelColor: ink,
+                        ),
+                      ),
+                      const SizedBox(width: Space.x16),
+                      Expanded(
+                        child: StatTile(
+                          label: cooper?.primeVo2 != null
+                              ? 'VO2 est.'
+                              : avgHr == null
+                              ? 'pace'
+                              : 'avg hr',
+                          value: cooper?.primeVo2 != null
+                              ? '${cooper!.primeVo2!.round()}'
+                              : avgHr == null
+                              ? Fmt.pace(free.avgPaceSecPerKm, units)
+                              : '${avgHr.round()}',
+                          countUp: countUp,
+                          size: 36,
+                          valueColor: ink,
+                          labelColor: ink,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: Space.x16),
-                  Expanded(
-                    child: StatTile(
-                      label: cooper?.primeVo2 != null
-                          ? 'VO2 est.'
-                          : avgHr == null
-                          ? 'pace'
-                          : 'avg hr',
-                      value: cooper?.primeVo2 != null
-                          ? '${cooper!.primeVo2!.round()}'
-                          : avgHr == null
-                          ? Fmt.pace(free.avgPaceSecPerKm, units)
-                          : '${avgHr.round()}',
-                      countUp: countUp,
-                      size: 36,
-                      valueColor: ink,
-                      labelColor: Ledger.heroInkMuted,
-                    ),
+                ),
+                if (d.summary.treadmillTag case final tag?) ...[
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    tag,
+                    key: const ValueKey('detail-treadmill-tag'),
+                    style: RunSoloType.body15.copyWith(color: ink),
                   ),
                 ],
-              ),
+                if (movingGapMs(
+                      free,
+                      d.summary.durationMs,
+                      isTest: cooper != null,
+                    )
+                    case final gapMs?) ...[
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
+                    'paused ${Fmt.clock(gapMs)}',
+                    key: const ValueKey('detail-moving'),
+                    style: RunSoloType.body15.copyWith(color: ink),
+                  ),
+                ],
+                if (verdict != null && verdict.bestIn365Days) ...[
+                  const SizedBox(height: Space.x12),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: _RecordChip(),
+                  ),
+                ],
+              ],
             ),
-            if (d.summary.treadmillTag case final tag?) ...[
-              const SizedBox(height: Space.x8),
-              Text(
-                tag,
-                key: const ValueKey('detail-treadmill-tag'),
-                style: RunSoloType.body15.copyWith(color: ink),
-              ),
-            ],
-            if (movingGapMs(free, d.summary.durationMs, isTest: cooper != null)
-                case final gapMs?) ...[
-              const SizedBox(height: Space.x8),
-              Text(
-                'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
-                'paused ${Fmt.clock(gapMs)}',
-                key: const ValueKey('detail-moving'),
-                style: RunSoloType.body15.copyWith(color: ink),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// "NEW BEST": lime, ink type, only when the verdict says this run is the
+/// best of the year for its session.
+class _RecordChip extends StatelessWidget {
+  const _RecordChip();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('detail-record-chip'),
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.x12,
+      vertical: Space.x8,
+    ),
+    decoration: BoxDecoration(
+      color: HeroColour.lime,
+      borderRadius: BorderRadius.circular(Radii.pill),
+    ),
+    child: Text(
+      'NEW BEST',
+      style: RunSoloType.label13.copyWith(
+        color: HeroColour.onLime,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 /// [row] with its figures counting up while a just-finished reveal says so.
@@ -1639,8 +1707,8 @@ class _RepVerdict extends StatelessWidget {
                             color: switch (v.headline) {
                               engine.VerdictHeadline.noVerdict ||
                               engine.VerdictHeadline.indoorRun =>
-                                Ledger.heroInkMuted,
-                              _ => Ledger.heroInk,
+                                HeroColour.mark,
+                              _ => HeroColour.onField,
                             },
                           ),
                 ),
@@ -1648,7 +1716,7 @@ class _RepVerdict extends StatelessWidget {
               if (onVerdict != null)
                 const SupremeIcon(
                   SupremeGlyph.chevron,
-                  color: Ledger.heroInkMuted,
+                  color: HeroColour.onField,
                 ),
             ],
           ),

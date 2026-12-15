@@ -1,0 +1,60 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/app/routes.dart';
+import 'package:run_solo/theme/hero_colour.dart';
+
+import '../helpers.dart';
+import '../run_fixtures.dart';
+
+/// The goal result head: teal and a lime chip for a goal reached, cobalt and
+/// no chip for one not reached.
+void main() {
+  final cases = {
+    'reached': (
+      engine.SessionSpec.goalDistance(3000, '3K'),
+      HeroColour.teal,
+      true,
+    ),
+    'not reached': (
+      engine.SessionSpec.goalDistance(42195, 'Marathon'),
+      HeroColour.cobalt,
+      false,
+    ),
+  };
+  for (final MapEntry(key: name, value: (spec, field, chip)) in cases.entries) {
+    testWidgets('goal $name: ${chip ? 'teal + chip' : 'cobalt, no chip'}', (
+      tester,
+    ) async {
+      final run = freeRunFile(
+        n: 1,
+        start: DateTime.utc(2026, 9, 20, 6),
+        seconds: 2000,
+      ).copyWith(mode: engine.RunMode.intervals, session: spec);
+      await pumpApp(
+        tester,
+        fakeServices(files: [run]),
+        pushRoute: Routes.verdict,
+        pushArguments: run.id,
+      );
+      tester.view.physicalSize = const Size(1080, 800 * 3);
+      await pumpTimes(tester, 8);
+      expect(tester.takeException(), isNull);
+      final head = tester.widget<Material>(
+        find.byKey(const ValueKey('result-hero')),
+      );
+      expect(head.color, field);
+      expect(
+        find.byKey(const ValueKey('goal-reached-chip')),
+        chip ? findsOneWidget : findsNothing,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('goal-result-figure')))
+            .style
+            ?.color,
+        HeroColour.onField,
+      );
+    });
+  }
+}

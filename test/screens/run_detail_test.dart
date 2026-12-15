@@ -10,7 +10,7 @@ import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/settings.dart';
-import 'package:run_solo/theme/ledger_tokens.dart';
+import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/widgets/chrome.dart';
 import 'package:run_solo/widgets/hold_button.dart';
 
@@ -713,17 +713,55 @@ void main() {
         tester.getRect(find.text('41:00')).height,
         greaterThanOrEqualTo(30),
       );
-      // Nothing in the hero keeps a dark-ground ink.
+      // Nothing in the hero keeps the old pastel's ink: white on teal, ink
+      // only on a lime chip.
       final hero = find.byKey(const ValueKey('detail-hero'));
       for (final text in tester.widgetList<RichText>(
         find.descendant(of: hero, matching: find.byType(RichText)),
       )) {
         expect(
           text.text.style?.color,
-          isIn([Ledger.heroInk, Ledger.heroInkMuted]),
+          isIn([HeroColour.onField, HeroColour.mark, HeroColour.onLime]),
           reason: text.text.toPlainText(),
         );
       }
+    });
+
+    testWidgets('teal field; lime chip only for a real record', (tester) async {
+      await openHot(tester);
+      final hero = tester.widget<Material>(
+        find.byKey(const ValueKey('detail-hero')),
+      );
+      expect(hero.color, HeroColour.teal);
+      // BASELINE SET: nothing to celebrate, no chip.
+      expect(find.byKey(const ValueKey('detail-record-chip')), findsNothing);
+      // The ghost numeral is decoration: out of semantics.
+      expect(
+        find.ancestor(
+          of: find.byKey(const ValueKey('detail-ghost')),
+          matching: find.byType(ExcludeSemantics),
+        ),
+        findsWidgets,
+      );
+    });
+
+    testWidgets('a best of the year earns the lime chip', (tester) async {
+      final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
+      final r2 = fourByFourFile(
+        n: 2,
+        start: DateTime.utc(2026, 9, 14, 6),
+        workSecPerKm: 262,
+      );
+      await pumpApp(
+        tester,
+        fakeServices(files: [r1, r2]),
+        home: RunDetailScreen(runId: r2.id),
+      );
+      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3;
+      await pumpTimes(tester, 6);
+      expect(find.byKey(const ValueKey('detail-record-chip')), findsOneWidget);
+      expect(find.text('NEW BEST'), findsOneWidget);
     });
   });
 }
