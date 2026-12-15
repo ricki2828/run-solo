@@ -276,13 +276,13 @@ class RecorderApiImpl(
         active()?.startReps()
     }
 
-    override fun setTreadmillDistance(distanceM: Double) { active()?.setTreadmillDistance(distanceM) ?: error("No active run") }
+    override fun setTreadmillDistance(distanceM: Double) { active()?.setTreadmillDistance(distanceM) }
 
-    override fun addTreadmillMark(distanceM: Double): List<Double> = active()?.addTreadmillMark(distanceM) ?: error("No active run")
+    override fun addTreadmillMark(distanceM: Double): List<Double> = active()?.addTreadmillMark(distanceM) ?: emptyList()
 
-    override fun undoRepDone() { active()?.undoRepDone() ?: error("No active run") }
+    override fun undoRepDone() { active()?.undoRepDone() }
 
-    override fun undoTreadmillMark(): List<Double> = active()?.undoTreadmillMark() ?: error("No active run")
+    override fun undoTreadmillMark(): List<Double> = active()?.undoTreadmillMark() ?: emptyList()
 
     override fun stop(): String? {
         val svc = RecorderService.instance
