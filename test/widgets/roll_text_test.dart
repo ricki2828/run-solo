@@ -26,8 +26,7 @@ void main() {
     );
   }
 
-  double dy(WidgetTester t) =>
-      t.getTopLeft(find.byKey(const Key('roll.new'))).dy;
+  double dy(WidgetTester t) => t.getTopLeft(find.byKey(const Key('n'))).dy;
 
   testWidgets('first show does not roll', (t) async {
     await show(t);
