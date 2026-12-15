@@ -576,7 +576,11 @@ class Vo2Backtest {
     final hero = FitnessHero.latest(
       [
         for (final c in candidates)
-          if (!c.input.date.isAfter(date)) c,
+          if (!RunIdentity.localStart(
+            c.input.date,
+            c.input.utcOffsetMin,
+          ).isAfter(date))
+            c,
       ],
       now: date,
       hr: hr,
