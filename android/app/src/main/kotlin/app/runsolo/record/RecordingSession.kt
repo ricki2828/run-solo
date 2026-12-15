@@ -868,8 +868,7 @@ class RecordingSession(
 
     @Synchronized
     fun setTreadmillDistance(metres: Double) {
-        require(indoor)
-        if (finished) return // a tap that landed after STOP
+        require(indoor && !finished) // the caller tells the runner the distance was not saved
         writer.append(JournalLine.TreadmillDistance(clock(), System.currentTimeMillis(), metres))
         writer.sync()
         check(writer.ok) { "Distance could not be saved" }

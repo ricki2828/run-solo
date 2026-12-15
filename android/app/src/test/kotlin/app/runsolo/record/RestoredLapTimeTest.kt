@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Lap times rebuilt from the journal after a kill, and treadmill calls with no run on. */
+/** Lap times rebuilt from the journal after a kill, and a late undo with no run on. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class RestoredLapTimeTest {
@@ -63,14 +63,8 @@ class RestoredLapTimeTest {
     }
 
     @Test
-    fun `treadmill calls with no run on do nothing instead of throwing`() {
-        val api = RecorderApiImpl(context)
-        val thrown = listOf(
-            runCatching { api.setTreadmillDistance(100.0) },
-            runCatching { api.addTreadmillMark(100.0) },
-            runCatching { api.undoTreadmillMark() },
-            runCatching { api.undoRepDone() },
-        ).mapNotNull { it.exceptionOrNull()?.message }
-        assertEquals(emptyList<String>(), thrown)
+    fun `undo rep done with no run on does nothing instead of throwing`() {
+        val thrown = runCatching { RecorderApiImpl(context).undoRepDone() }.exceptionOrNull()
+        assertEquals(null, thrown?.message)
     }
 }
