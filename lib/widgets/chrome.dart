@@ -261,13 +261,22 @@ class BottomNav extends StatelessWidget {
                     color: on ? SupremePalette.run : t.inkMuted,
                   ),
                   const SizedBox(height: Space.x4),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: RunSoloType.micro11.copyWith(
-                      color: on ? t.inkPrimary : t.inkMuted,
+                  // Kept inside the pill: large text grows to 1.15 only, and
+                  // the narrowest phones shrink it back towards 11 sp.
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(maxScaleFactor: 1.15),
+                        style: RunSoloType.micro11.copyWith(
+                          color: on ? t.inkPrimary : t.inkMuted,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -304,10 +313,20 @@ class BottomNav extends StatelessWidget {
                   child: FractionallySizedBox(
                     widthFactor: 1 / AppTab.values.length,
                     child: Padding(
-                      padding: const EdgeInsets.all(Space.x8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: Space.x8,
+                      ),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: t.bgSunken,
+                          // The ring carries the contrast (>= 3:1 on the
+                          // bar); the soft fill only on the light ledger,
+                          // where the label stays readable on it.
+                          color: onLedger(t) ? SupremePalette.runSoft : null,
+                          border: Border.all(
+                            color: SupremePalette.run,
+                            width: 2,
+                          ),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const SizedBox(height: 48),

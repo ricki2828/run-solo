@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/supreme.dart';
 import 'package:run_solo/theme/theme.dart';
-import 'package:run_solo/theme/tokens.dart';
 import 'package:run_solo/widgets/chrome.dart';
 
 import '../helpers.dart';
