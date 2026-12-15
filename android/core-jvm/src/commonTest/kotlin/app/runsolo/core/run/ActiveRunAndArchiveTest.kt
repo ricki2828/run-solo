@@ -132,7 +132,7 @@ class ActiveRunAndArchiveTest {
     }
 
     @Test
-    fun `an empty run id is not safe, so it can never name the journals folder`() {
+    fun `an empty run id is not safe so it can never name the journals folder`() {
         assertFalse(RunPaths.isSafeId(""))
     }
 }
