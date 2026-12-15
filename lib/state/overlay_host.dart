@@ -232,6 +232,7 @@ class OverlayHost extends ChangeNotifier {
   /// then feeds the server the plan and VO2.
   Future<void> onHome({
     engine.BlockView? plan,
+    List<engine.PlanRun> runs = const [],
     engine.FitnessHero? hero,
     bool planKnown = true,
     bool force = false,
@@ -242,7 +243,7 @@ class OverlayHost extends ChangeNotifier {
     if (!force && last != null && _now().difference(last) < _homeEvery) return;
     _lastHome = _now();
     await overlay.resume();
-    if (planKnown) await syncPlan(plan);
+    if (planKnown) await syncPlan(plan, runs: runs);
     await syncVo2(hero);
     await syncProfile();
   }
@@ -251,11 +252,14 @@ class OverlayHost extends ChangeNotifier {
 
   /// This week's and next week's planned runs from the block plan.
   /// [view] null (no plan) clears the server's copy once.
-  Future<void> syncPlan(engine.BlockView? view) async {
+  Future<void> syncPlan(
+    engine.BlockView? view, {
+    List<engine.PlanRun> runs = const [],
+  }) async {
     if (!on) return;
     final today = engine.dateOnly(_now());
     final monday = engine.addDays(today, 1 - today.weekday);
-    final slots = planSlots(view, monday);
+    final slots = planSlots(view, monday, runs: runs, today: today);
     final key = '${dayKey(today)}|${_sha(jsonEncode([dayKey(monday), slots]))}';
     String? sent;
     try {
@@ -280,8 +284,10 @@ class OverlayHost extends ChangeNotifier {
   @visibleForTesting
   static List<Map<String, Object?>> planSlots(
     engine.BlockView? view,
-    DateTime monday,
-  ) {
+    DateTime monday, {
+    List<engine.PlanRun> runs = const [],
+    DateTime? today,
+  }) {
     if (view == null) return const [];
     final end = engine.addDays(monday, 13);
     final out = <Map<String, Object?>>[];
@@ -301,12 +307,58 @@ class OverlayHost extends ChangeNotifier {
         },
       });
     }
+    // A week the plan does not cover stays the server's: sending only runs
+    // would make it "the app's plan" and hide its suggestions.
+    final sunday = dayKey(engine.addDays(monday, 6));
+    final first = dayKey(monday);
+    if (out.any((s) {
+      final d = s['date']! as String;
+      return d.compareTo(first) >= 0 && d.compareTo(sunday) <= 0;
+    })) {
+      out.addAll(_unmatchedRunSlots(view, runs, monday, today));
+    }
     out.sort(
       (a, b) => '${a['date']}${a['slot_id']}'.compareTo(
         '${b['date']}${b['slot_id']}',
       ),
     );
     return out.take(28).toList();
+  }
+
+  /// One done slot per day, Monday to [today], with runs no plan session
+  /// counts, so they show in the week. Never a run's typed name.
+  static List<Map<String, Object?>> _unmatchedRunSlots(
+    engine.BlockView view,
+    List<engine.PlanRun> runs,
+    DateTime monday,
+    DateTime? today,
+  ) {
+    final counted = {for (final s in view.all) ?s.runId};
+    final last = today ?? engine.addDays(monday, 6);
+    final days = <DateTime, List<engine.PlanRun>>{};
+    for (final r in runs) {
+      final d = engine.dateOnly(r.start);
+      if (counted.contains(r.id) || d.isBefore(monday) || d.isAfter(last)) {
+        continue;
+      }
+      (days[d] ??= []).add(r);
+    }
+    return [
+      for (final MapEntry(key: day, value: ran) in days.entries)
+        {
+          'slot_id': 'r${dayKey(day).replaceAll('-', '')}',
+          'date': dayKey(day),
+          'kind': 'run',
+          'title': ran.length == 1 ? 'Run' : 'Run +${ran.length - 1}',
+          'size': _wholeKm(ran.fold(0.0, (m, r) => m + r.distanceM)),
+          'state': 'done',
+        },
+    ];
+  }
+
+  static String _wholeKm(double metres) {
+    final km = (metres / 1000).round();
+    return km == 0 ? '' : '$km km';
   }
 
   /// At most [n] characters, never cutting a surrogate pair in half.
