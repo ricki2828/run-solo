@@ -130,4 +130,9 @@ class ActiveRunAndArchiveTest {
         assertFalse(fs.exists("d/g"))
         assertEquals(2, fs.size("d/f"))
     }
+
+    @Test
+    fun `an empty run id is not safe, so it can never name the journals folder`() {
+        assertFalse(RunPaths.isSafeId(""))
+    }
 }
