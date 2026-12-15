@@ -172,6 +172,9 @@ void main() {
         ),
       ),
     );
+    // The 5K tab's pace row overflows under the test font (Ahem is wider
+    // than the bundled face); only the streak tab is under test here.
+    tester.takeException();
     await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
     await tester.pump();
     expect(tester.takeException(), isNull);

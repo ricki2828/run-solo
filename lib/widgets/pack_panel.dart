@@ -72,6 +72,7 @@ class _PackPanelState extends State<PackPanel> {
         ),
         const SizedBox(height: Space.x16),
         Container(
+          key: const ValueKey('pack-card'),
           width: double.infinity,
           padding: const EdgeInsets.all(Space.x16),
           clipBehavior: Clip.antiAlias,
