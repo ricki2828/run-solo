@@ -20,6 +20,7 @@ import '../state/true_pace_smoother.dart';
 import '../state/voice_coach_plan.dart' show CoachTarget;
 import '../theme/caps_text.dart';
 import '../theme/grade_band.dart';
+import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
@@ -2131,80 +2132,125 @@ class _Vitals extends StatelessWidget {
         value,
       ],
     );
+    // Design A (Ricki 15-Dec): the zone colour stays the signal; the heart
+    // rate sits in a white capsule with ink type, so it reads the same on
+    // every zone (ink on white 18.6:1, pinned in test/record_colour_test.dart).
+    // Free and trail runs (no TOTAL beside it) get one line: heart, bpm,
+    // percent, zone. Runs with a TOTAL keep two lines so the zone label stays
+    // clear of it (24-Oct review #10).
+    const ink = Ledger.heroInk;
+    final capNumber = number.copyWith(color: ink);
+    final capLabel = label.copyWith(color: ink);
+    final bpmText = Text(
+      hr == null ? '--' : '$hr',
+      key: const ValueKey('vitals-hr'),
+      style: hr == null
+          ? number.copyWith(color: NightSessionLight.inkSecondary)
+          : capNumber,
+    );
+    final pctText = Text(
+      hr == null ? 'lost' : '$pct%',
+      key: const ValueKey('vitals-hr-pct'),
+      softWrap: false,
+      style: hr == null
+          ? RunSoloType.runNote.copyWith(color: NightSessionLight.semWarn)
+          : AuxFigure.style.copyWith(color: ink),
+    );
+    final zoneKnown = s.zone > 0 && s.hr != null;
+    final zoneText = Text(
+      zoneKnown ? HrZones.label(s.zone, paired: true) : ' ',
+      key: zoneKnown ? const ValueKey('vitals-zone') : null,
+      softWrap: false,
+      style: capLabel,
+    );
+    const heart = Icon(
+      Icons.favorite,
+      size: 16,
+      color: NightSessionLight.hrZone,
+    );
+    Widget capsule(Widget child) => Align(
+      alignment: Alignment.centerLeft,
+      child: DecoratedBox(
+        key: const ValueKey('vitals-hr-capsule'),
+        decoration: BoxDecoration(
+          color: HeroColour.onField,
+          borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.x16,
+            vertical: Space.x4,
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: child,
+          ),
+        ),
+      ),
+    );
+    final Widget hrBody;
+    if (showTotal) {
+      hrBody = capsule(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (repMax) Text('REP MAX HR', softWrap: false, style: capLabel),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                bpmText,
+                const SizedBox(width: Space.x8),
+                pctText,
+              ],
+            ),
+            // Event and goal runs keep the line (blank) until the first HR
+            // and while the strap reconnects: their figures are centred
+            // under this row, so they would shift when HR arrives or drops.
+            if (zoneKnown || isEventRun(s) || s.isGoal)
+              ExcludeSemantics(child: zoneText),
+          ],
+        ),
+      );
+    } else {
+      hrBody = capsule(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            heart,
+            const SizedBox(width: Space.x8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                bpmText,
+                const SizedBox(width: Space.x8),
+                pctText,
+              ],
+            ),
+            if (zoneKnown) ...[
+              const SizedBox(width: Space.x8),
+              ExcludeSemantics(child: zoneText),
+            ],
+          ],
+        ),
+      );
+    }
     final cells = <Widget>[
       if (s.hrPaired)
         Expanded(
           child: Semantics(
             label: hr == null
                 ? 'Heart rate strap reconnecting'
+                : zoneKnown
+                ? 'Heart rate $hr, ${HrZones.label(s.zone, paired: true)}'
                 : 'Heart rate $hr',
-            child: cell(
-              repMax ? 'REP MAX HR' : 'HEART RATE',
-              // Founder 30-Sep: the only zone label on the screen, under the
-              // bpm; the header keeps just the gauge.
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        hr == null ? '--' : '$hr',
-                        key: const ValueKey('vitals-hr'),
-                        style: hr == null
-                            ? number.copyWith(color: secondary)
-                            : number,
-                      ),
-                      const SizedBox(width: Space.x8),
-                      // Scaled down rather than faded off beside a TOTAL
-                      // past one hour.
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            hr == null ? 'lost' : '$pct%',
-                            key: const ValueKey('vitals-hr-pct'),
-                            softWrap: false,
-                            style: hr == null
-                                ? RunSoloType.runNote.copyWith(color: t.semWarn)
-                                : AuxFigure.style.copyWith(color: secondary),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  // One line, scaled down rather than run into TOTAL
-                  // (24-Oct review #10, font scale 1.3).
-                  // Event and goal runs keep the line (blank) until the first
-                  // HR and while the strap reconnects: their figures are
-                  // centred under this row, so they would shift when HR
-                  // arrives or drops (26-Oct).
-                  if ((s.zone > 0 && s.hr != null) || isEventRun(s) || s.isGoal)
-                    ExcludeSemantics(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          s.zone > 0 && s.hr != null
-                              ? HrZones.label(s.zone, paired: true)
-                              : ' ',
-                          key: s.zone > 0 && s.hr != null
-                              ? const ValueKey('vitals-zone')
-                              : null,
-                          softWrap: false,
-                          style: label.copyWith(
-                            color: HrZones.labelOn(s.zone, secondary),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              icon: Icons.favorite,
-            ),
+            child: hrBody,
           ),
         ),
       // TOTAL sits flush right beside a heart rate, so the zone label under
@@ -3408,11 +3454,14 @@ class _FinishScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final s = ctl.snapshot;
+    // Teal = done / banked (Ricki 15-Dec, direction A): white type, a white
+    // SAVE pill, an outlined RESUME and an underlined white Discard (error
+    // red fails on teal, 3.5:1 or less).
+    const onTeal = HeroColour.onField;
     return ColoredBox(
       key: const ValueKey('finish-screen'),
-      color: t.bgBase,
+      color: HeroColour.teal,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(Space.screenGutter),
@@ -3423,7 +3472,7 @@ class _FinishScreen extends StatelessWidget {
               Text(
                 'FINISHED?',
                 textAlign: TextAlign.center,
-                style: RunSoloType.title28.copyWith(color: t.inkSecondary),
+                style: RunSoloType.title28.copyWith(color: onTeal),
               ),
               const SizedBox(height: Space.x16),
               FittedBox(
@@ -3431,7 +3480,7 @@ class _FinishScreen extends StatelessWidget {
                 child: Text(
                   Fmt.clock(elapsedMs ?? ctl.displayElapsedMs),
                   key: const ValueKey('finish-time'),
-                  style: RunSoloType.display96.copyWith(color: t.inkPrimary),
+                  style: RunSoloType.display96.copyWith(color: onTeal),
                 ),
               ),
               Text(
@@ -3440,15 +3489,29 @@ class _FinishScreen extends StatelessWidget {
                     : goalDistanceText(s.totalDistanceM, units),
                 key: const ValueKey('finish-distance'),
                 textAlign: TextAlign.center,
-                style: RunSoloType.display44.copyWith(color: t.inkSecondary),
+                style: RunSoloType.display44.copyWith(color: onTeal),
               ),
               const Spacer(),
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.x12),
-                  child: Text(
-                    error!,
-                    style: RunSoloType.runNote.copyWith(color: t.semDanger),
+                  // Red does not read on teal: the error sits on a white
+                  // card in the light theme's danger red (B00020, 7.7:1; pinned in test/record_colour_test.dart).
+                  child: DecoratedBox(
+                    key: const ValueKey('finish-error'),
+                    decoration: BoxDecoration(
+                      color: HeroColour.onField,
+                      borderRadius: BorderRadius.circular(SupremeShapes.rSm),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.x12),
+                      child: Text(
+                        error!,
+                        style: RunSoloType.runNote.copyWith(
+                          color: NightSessionLight.semDanger,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               FilledButton(
@@ -3457,6 +3520,8 @@ class _FinishScreen extends StatelessWidget {
                   shape: const StadiumBorder(),
                   minimumSize: const Size.fromHeight(96),
                   textStyle: RunSoloType.display44,
+                  backgroundColor: HeroColour.onField,
+                  foregroundColor: HeroColour.teal,
                 ),
                 onPressed: onSave,
                 child: const Text('SAVE'),
@@ -3468,6 +3533,8 @@ class _FinishScreen extends StatelessWidget {
                   minimumSize: const Size.fromHeight(64),
                   shape: const StadiumBorder(),
                   textStyle: RunSoloType.title28,
+                  foregroundColor: onTeal,
+                  side: const BorderSide(color: onTeal, width: 2),
                 ),
                 onPressed: onResume,
                 child: const Text('RESUME'),
@@ -3477,11 +3544,16 @@ class _FinishScreen extends StatelessWidget {
                 key: const ValueKey('finish-discard'),
                 style: TextButton.styleFrom(
                   minimumSize: const Size.fromHeight(56),
+                  foregroundColor: onTeal,
                 ),
                 onPressed: onDiscard,
                 child: Text(
                   'Discard run',
-                  style: RunSoloType.runNote.copyWith(color: t.semDanger),
+                  style: RunSoloType.runNote.copyWith(
+                    color: onTeal,
+                    decoration: TextDecoration.underline,
+                    decorationColor: onTeal,
+                  ),
                 ),
               ),
             ],
