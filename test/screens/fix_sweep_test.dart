@@ -62,7 +62,11 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 1));
-    expect(find.byType(ReadyScreen), findsOneWidget);
+    // Still the current route, not merely still animating out.
+    expect(
+      ModalRoute.of(tester.element(find.byType(ReadyScreen)))!.isCurrent,
+      isTrue,
+    );
     await tester.pump(const Duration(seconds: 2));
   });
 

@@ -70,8 +70,14 @@ void main() {
   test('a run finishing during a backfill pass keeps its weather', () async {
     final old = fourByFourFile(n: 1, start: d1);
     final fresh = fourByFourFile(n: 2, start: d1.add(const Duration(hours: 1)));
+    // A second queued run: the urgent one is only slotted in mid-pass when
+    // the pass still has work left.
+    final next = fourByFourFile(n: 3, start: d1.add(const Duration(hours: 2)));
     final store = FileRunStore(Directory('${dir.path}/runs'));
-    await store.importBundles([engine.RunBundle(run: old)]);
+    await store.importBundles([
+      engine.RunBundle(run: old),
+      engine.RunBundle(run: next),
+    ]);
     late final WeatherQueue q;
     late Future<void> urgent;
     final provider = _Held(() async {
@@ -90,9 +96,10 @@ void main() {
       now: () => d1.add(const Duration(days: 1)),
     );
     await q.enqueue(old.id);
+    await q.enqueue(next.id);
     await q.drain();
     await urgent;
-    expect(provider.calls, 2);
+    expect(provider.calls, 3);
   });
 
   test('every picker group names iOS types', () {
