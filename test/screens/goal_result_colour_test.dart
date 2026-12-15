@@ -58,7 +58,7 @@ void main() {
     });
   }
 
-  for (final scale in [1.3, 2.0]) {
+  for (final scale in [1.0, 1.3, 2.0]) {
     testWidgets('goal reached at 360x640, text $scale: head and chip fit', (
       tester,
     ) async {
@@ -85,6 +85,19 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byKey(const ValueKey('goal-reached-chip')), findsOneWidget);
       expect(find.text('GOAL REACHED'), findsOneWidget);
+      // The chip sits fully inside the card.
+      final hero = tester.getRect(find.byKey(const ValueKey('result-hero')));
+      final chip = tester.getRect(
+        find.byKey(const ValueKey('goal-reached-chip')),
+      );
+      expect(hero.expandToInclude(chip), hero, reason: 'chip $chip in $hero');
+      // One line (13 sp type, about 1.3 line height) up to 1.3; it may wrap
+      // only at the biggest size.
+      final lineH = 13 * scale * 1.6;
+      final textH = tester.getSize(find.text('GOAL REACHED')).height;
+      if (scale <= 1.3) {
+        expect(textH, lessThanOrEqualTo(lineH), reason: 'one line');
+      }
     });
   }
 }
