@@ -831,7 +831,9 @@ class _GoalResultScreen extends StatelessWidget {
                       // Lime is the reward: only for a goal really reached.
                       if (g != null && g.reached && !eased) ...[
                         const SizedBox(width: Space.x8),
-                        const _GoalReachedChip(),
+                        // Flexible: at the largest text sizes the chip wraps
+                        // to two lines rather than overflow the head.
+                        const Flexible(child: _GoalReachedChip()),
                       ],
                     ],
                   ),
@@ -928,11 +930,13 @@ class _GoalReachedChip extends StatelessWidget {
           child: Icon(Icons.check, size: 16, color: HeroColour.onLime),
         ),
         const SizedBox(width: Space.x4),
-        Text(
-          'GOAL REACHED',
-          style: RunSoloType.label13.copyWith(
-            color: HeroColour.onLime,
-            fontWeight: FontWeight.w700,
+        Flexible(
+          child: Text(
+            'GOAL REACHED',
+            style: RunSoloType.label13.copyWith(
+              color: HeroColour.onLime,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

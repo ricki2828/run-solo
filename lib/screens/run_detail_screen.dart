@@ -560,8 +560,20 @@ class _HeaderState extends State<_Header> {
     final verdict = summary.mode == RecordMode.intervals
         ? summary.verdict
         : null;
-    // The big numerals of the time, ghosted behind the corner.
-    final ghost = Fmt.clock(d.summary.durationMs).split(':').first;
+    // The time tile's own value (a test's 12:00 window, not the whole run).
+    final timeValue = cooper == null
+        ? Fmt.clock(d.summary.durationMs)
+        : cooper.valid
+        ? '12:00'
+        : Fmt.clock(
+            d.summary.durationMs < engine.CooperProjection.testSeconds * 1000
+                ? d.summary.durationMs
+                : engine.CooperProjection.testSeconds * 1000,
+          );
+    // Its minutes, ghosted behind the corner: none for an hour or more.
+    final timeParts = timeValue.split(':');
+    final minutes = timeParts.length == 2 ? int.parse(timeParts.first) : 0;
+    final ghost = minutes > 0 ? '$minutes' : null;
     return Material(
       key: const ValueKey('detail-hero'),
       color: HeroColour.teal,
@@ -569,23 +581,24 @@ class _HeaderState extends State<_Header> {
       shape: SupremeTheme.heroShape(context, Ledger.radiusHero),
       child: Stack(
         children: [
-          Positioned(
-            right: -Space.x16,
-            bottom: -Space.x32,
-            child: ExcludeSemantics(
-              child: Text(
-                ghost,
-                key: const ValueKey('detail-ghost'),
-                softWrap: false,
-                // A decoration: it does not grow with the text size.
-                textScaler: TextScaler.noScaling,
-                style: RunSoloType.display96.copyWith(
-                  fontSize: 220,
-                  color: HeroColour.ghost,
+          if (ghost != null)
+            Positioned(
+              right: -Space.x16,
+              bottom: -Space.x32,
+              child: ExcludeSemantics(
+                child: Text(
+                  ghost,
+                  key: const ValueKey('detail-ghost'),
+                  softWrap: false,
+                  // A decoration: it does not grow with the text size.
+                  textScaler: TextScaler.noScaling,
+                  style: RunSoloType.display96.copyWith(
+                    fontSize: 220,
+                    color: HeroColour.ghost,
+                  ),
                 ),
               ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.all(Ledger.cardPad),
             child: Column(
@@ -646,18 +659,7 @@ class _HeaderState extends State<_Header> {
                           label: 'time',
                           // A test's own window (27-Sep field test: total time
                           // counted the cool-down).
-                          value: cooper == null
-                              ? Fmt.clock(d.summary.durationMs)
-                              : cooper.valid
-                              ? '12:00'
-                              : Fmt.clock(
-                                  d.summary.durationMs <
-                                          engine.CooperProjection.testSeconds *
-                                              1000
-                                      ? d.summary.durationMs
-                                      : engine.CooperProjection.testSeconds *
-                                            1000,
-                                ),
+                          value: timeValue,
                           size: 36,
                           valueColor: ink,
                           labelColor: ink,
@@ -1702,15 +1704,9 @@ class _RepVerdict extends StatelessWidget {
                       (v.headline == engine.VerdictHeadline.baselineSet
                               ? RunSoloType.heading19
                               : RunSoloType.display44)
-                          // No verdict reads quieter than a result.
-                          .copyWith(
-                            color: switch (v.headline) {
-                              engine.VerdictHeadline.noVerdict ||
-                              engine.VerdictHeadline.indoorRun =>
-                                HeroColour.mark,
-                              _ => HeroColour.onField,
-                            },
-                          ),
+                          // White on teal (4.77:1) for every headline, the quiet
+                          // ones included: no 70% white on text.
+                          .copyWith(color: HeroColour.onField),
                 ),
               ),
               if (onVerdict != null)

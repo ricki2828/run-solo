@@ -57,4 +57,34 @@ void main() {
       );
     });
   }
+
+  for (final scale in [1.3, 2.0]) {
+    testWidgets('goal reached at 360x640, text $scale: head and chip fit', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final run =
+          freeRunFile(
+            n: 1,
+            start: DateTime.utc(2026, 9, 20, 6),
+            seconds: 2000,
+          ).copyWith(
+            mode: engine.RunMode.intervals,
+            session: engine.SessionSpec.goalDistance(3000, '3K'),
+          );
+      await pumpApp(
+        tester,
+        fakeServices(files: [run]),
+        pushRoute: Routes.verdict,
+        pushArguments: run.id,
+      );
+      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+      tester.view.devicePixelRatio = 3;
+      await pumpTimes(tester, 8);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('goal-reached-chip')), findsOneWidget);
+      expect(find.text('GOAL REACHED'), findsOneWidget);
+    });
+  }
 }

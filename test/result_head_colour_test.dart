@@ -41,11 +41,4 @@ void main() {
       );
     }
   });
-
-  test('a quiet verdict (NO VERDICT, INDOOR RUN) is large text at 3:1', () {
-    expect(
-      contrastRatio(over(HeroColour.teal, HeroColour.mark), HeroColour.teal),
-      greaterThanOrEqualTo(3),
-    );
-  });
 }

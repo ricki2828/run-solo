@@ -713,23 +713,35 @@ void main() {
         tester.getRect(find.text('41:00')).height,
         greaterThanOrEqualTo(30),
       );
-      // Nothing in the hero keeps the old pastel's ink: white on teal, ink
-      // only on a lime chip.
+      // Nothing in the hero keeps the old pastel's ink: every text is white
+      // on teal, except the lime chip's ink and the ghost numeral.
       final hero = find.byKey(const ValueKey('detail-hero'));
-      for (final text in tester.widgetList<RichText>(
-        find.descendant(of: hero, matching: find.byType(RichText)),
-      )) {
+      var checked = 0;
+      for (final element
+          in find
+              .descendant(of: hero, matching: find.byType(RichText))
+              .evaluate()) {
+        final text = element.widget as RichText;
+        bool inside(String key) => find
+            .descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byElementPredicate((e) => e == element),
+            )
+            .evaluate()
+            .isNotEmpty;
+        final expected = inside('detail-record-chip')
+            ? HeroColour.onLime
+            : inside('detail-ghost')
+            ? HeroColour.ghost
+            : HeroColour.onField;
         expect(
           text.text.style?.color,
-          isIn([
-            HeroColour.onField,
-            HeroColour.mark,
-            HeroColour.onLime,
-            HeroColour.ghost,
-          ]),
+          expected,
           reason: text.text.toPlainText(),
         );
+        checked++;
       }
+      expect(checked, greaterThan(5));
     });
 
     testWidgets('teal field; lime chip only for a real record', (tester) async {
@@ -750,9 +762,10 @@ void main() {
       );
     });
 
-    testWidgets('a best of the year earns the lime chip', (tester) async {
-      // Run 3 onward compares with the median; best of the year is more than
-      // 1% faster than every prior.
+    // Three runs, the last more than 1% faster than every prior: a best.
+    Future<void> openBest(WidgetTester tester, {double textScale = 1}) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
       final r2 = fourByFourFile(
         n: 2,
@@ -766,14 +779,51 @@ void main() {
       );
       await pumpApp(
         tester,
-        fakeServices(files: [r1, r2, r3]),
+        fakeServices(
+          files: [r1, r2, r3],
+          sidecars: {
+            r3.id: engine.RunSidecar(
+              runId: r3.id,
+              title: 'Tuesday hill repeats before the long weekend',
+            ),
+          },
+        ),
         home: RunDetailScreen(runId: r3.id),
       );
       tester.view.physicalSize = const Size(360 * 3, 640 * 3);
       tester.view.devicePixelRatio = 3;
       await pumpTimes(tester, 6);
+    }
+
+    testWidgets('a best of the year earns the lime chip', (tester) async {
+      await openBest(tester);
       expect(find.byKey(const ValueKey('detail-record-chip')), findsOneWidget);
       expect(find.text('NEW BEST'), findsOneWidget);
+      final chipText = tester.widget<RichText>(
+        find.descendant(
+          of: find.byKey(const ValueKey('detail-record-chip')),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(chipText.text.style?.color, HeroColour.onLime);
+    });
+
+    for (final scale in [1.3, 2.0]) {
+      testWidgets('360x640 at $scale: the head, chip and all, fits', (
+        tester,
+      ) async {
+        await openBest(tester, textScale: scale);
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('detail-record-chip')),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('360x640 at 2.0: the baseline head fits', (tester) async {
+      await openHot(tester, textScale: 2.0);
+      expect(tester.takeException(), isNull);
     });
   });
 }
