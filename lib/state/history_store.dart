@@ -1970,6 +1970,7 @@ class FileRunStore implements RunStore {
     );
     await runsDir.create(recursive: true);
     var imported = 0;
+    var failed = 0;
     for (final b in plan.toImport) {
       final runFile = File('${runsDir.path}/run-${b.run.id}.json.gz');
       try {
@@ -1988,6 +1989,7 @@ class FileRunStore implements RunStore {
         await tmp.rename(runFile.path);
         imported += 1;
       } catch (e) {
+        failed += 1;
         debugPrint('import: could not write ${b.run.id} ($e)');
       }
     }
@@ -1995,6 +1997,7 @@ class FileRunStore implements RunStore {
       imported: imported,
       alreadyOnDeviceIds: plan.alreadyOnDeviceIds,
       duplicateIds: plan.duplicateIds,
+      failed: failed,
     );
   }
 

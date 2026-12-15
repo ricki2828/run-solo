@@ -92,6 +92,7 @@ class ShareSheetTransferGateway implements TransferGateway {
     label: 'Run Supreme exports',
     extensions: ['json'],
     mimeTypes: ['application/json', 'application/octet-stream'],
+    uniformTypeIdentifiers: ['public.json', 'public.data'],
   );
 
   // GPX and TCX have no registered Android type of their own: the extension
@@ -106,6 +107,7 @@ class ShareSheetTransferGateway implements TransferGateway {
       'text/xml',
       'application/octet-stream',
     ],
+    uniformTypeIdentifiers: ['public.xml', 'public.data'],
   );
 
   @override

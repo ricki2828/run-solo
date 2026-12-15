@@ -173,10 +173,14 @@ class RouteBuilder {
         ? _fillElevation(pts)
         : [for (final p in pts) RoutePoint(p.lat, p.lon)];
     var tol = toleranceM;
-    var simple = _simplify(filled, tol);
+    var elevTol = elevToleranceM;
+    var simple = _simplify(filled, tol, elevTol);
     while (simple.length > SavedRoute.maxPoints) {
       tol *= 1.5;
-      simple = _simplify(filled, tol);
+      // Once shape alone cannot get there, let noisy elevation give too,
+      // or the loop never ends.
+      if (tol > 100) elevTol *= 1.5;
+      simple = _simplify(filled, tol, elevTol);
     }
     final rounded = [
       for (final p in simple)
@@ -261,7 +265,11 @@ class RouteBuilder {
 
   /// Douglas-Peucker in local metres; a point also stays when its elevation is
   /// more than [elevToleranceM] off the line between its neighbours.
-  static List<RoutePoint> _simplify(List<RoutePoint> pts, double tolM) {
+  static List<RoutePoint> _simplify(
+    List<RoutePoint> pts,
+    double tolM,
+    double elevTolM,
+  ) {
     if (pts.length <= 2) return List.of(pts);
     final cosLat = math.cos(pts.first.lat * math.pi / 180);
     const mPerDeg = 111320.0;
@@ -292,7 +300,7 @@ class RouteBuilder {
         final ea = pts[a].ele, eb = pts[b].ele, ei = pts[i].ele;
         if (ea != null && eb != null && ei != null) {
           final vert = (ei - (ea + (eb - ea) * t)).abs();
-          score = math.max(score, vert / elevToleranceM);
+          score = math.max(score, vert / elevTolM);
         }
         if (score > worst) {
           worst = score;

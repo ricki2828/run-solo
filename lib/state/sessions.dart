@@ -607,6 +607,9 @@ class SessionsController extends ChangeNotifier {
   Future<void> _persist() {
     notifyListeners();
     final snapshot = List.of(_sessions);
-    return _writes = _writes.then((_) => _store.save(snapshot));
+    final write = _writes.then((_) => _store.save(snapshot));
+    // The caller sees a failure; the next write still runs.
+    _writes = write.then((_) {}, onError: (Object _) {});
+    return write;
   }
 }
