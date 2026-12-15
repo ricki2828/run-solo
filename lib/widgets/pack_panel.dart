@@ -402,8 +402,8 @@ class _RefTable extends StatelessWidget {
 }
 
 /// Per-week label under a consistency bar, two short lines: how long ago
-/// ("7 wks", "1 wk", "This wk") over what the bar means ("ran", "freeze", "off"). The last bar is this
-/// week.
+/// ("7 wks", "1 wk", "This wk") over what the bar means ("ran", "freeze",
+/// "off"). The last bar is this week.
 String _weekLabel(int i, List<engine.StreakWeek> recent) {
   final back = recent.length - 1 - i;
   final state = switch (recent[i]) {

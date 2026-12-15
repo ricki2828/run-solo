@@ -219,6 +219,9 @@ void main() {
     Future<void> pumpAt(WidgetTester tester, double scale, int chip) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      // A fresh tree each time: PackPanel keeps its chip, and a Streak-tab
+      // overflow must not hide behind the 5K tolerance below.
+      await tester.pumpWidget(const SizedBox());
       await _pump(tester, Units.km);
       // The 5K tab's pace row overflows under the test font (Ahem is wider
       // than the bundled face): that, and only that, is tolerated here.
