@@ -11,12 +11,14 @@ void main() {
     text = ValueNotifier('150');
     await t.pumpWidget(
       MaterialApp(
-        home: MediaQuery(
-          data: MediaQueryData(disableAnimations: still),
-          child: ValueListenableBuilder<String>(
-            valueListenable: text,
-            builder: (_, v, _) => Center(
-              child: RollText(v, textKey: const Key('n'), style: style),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            child: ValueListenableBuilder<String>(
+              valueListenable: text,
+              builder: (_, v, _) => Center(
+                child: RollText(v, textKey: const Key('n'), style: style),
+              ),
             ),
           ),
         ),

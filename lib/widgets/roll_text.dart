@@ -38,7 +38,8 @@ class RollText extends StatefulWidget {
   }
 
   /// How far through the roll the slide is at [t] (0..1), easing out.
-  static double eased(double t) => Curves.easeOutCubic.transform(t.clamp(0, 1));
+  static double eased(double t) =>
+      Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
 
   @override
   State<RollText> createState() => _RollTextState();
@@ -60,7 +61,9 @@ class _RollTextState extends State<RollText>
     if (old.text == widget.text) return;
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
     final tooSoon = _lastRoll != null && now - _lastRoll! < widget.minGap;
-    if (_c.isAnimating || tooSoon || MediaQuery.disableAnimationsOf(context)) {
+    // A change while a roll plays just updates the number under it.
+    if (_c.isAnimating) return;
+    if (tooSoon || MediaQuery.disableAnimationsOf(context)) {
       _c.value = 0;
       _old = null;
       return;
@@ -113,8 +116,10 @@ class _RollTextState extends State<RollText>
                       child: CustomPaint(
                         painter: _OldNumber(
                           _old!,
-                          widget.style,
+                          DefaultTextStyle.of(context).style
+                              .merge(widget.style),
                           Directionality.of(context),
+                          MediaQuery.textScalerOf(context),
                         ),
                       ),
                     ),
@@ -129,21 +134,24 @@ class _RollTextState extends State<RollText>
 }
 
 class _OldNumber extends CustomPainter {
-  _OldNumber(this.text, this.style, this.dir);
+  _OldNumber(this.text, this.style, this.dir, this.scaler);
   final String text;
   final TextStyle style;
   final TextDirection dir;
+  final TextScaler scaler;
 
   @override
   void paint(Canvas canvas, Size size) {
     TextPainter(
         text: TextSpan(text: text, style: style),
         textDirection: dir,
+        textScaler: scaler,
       )
       ..layout()
       ..paint(canvas, Offset.zero);
   }
 
   @override
-  bool shouldRepaint(_OldNumber old) => old.text != text || old.style != style;
+  bool shouldRepaint(_OldNumber old) =>
+      old.text != text || old.style != style || old.scaler != scaler;
 }
