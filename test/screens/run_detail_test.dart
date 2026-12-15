@@ -721,7 +721,12 @@ void main() {
       )) {
         expect(
           text.text.style?.color,
-          isIn([HeroColour.onField, HeroColour.mark, HeroColour.onLime]),
+          isIn([
+            HeroColour.onField,
+            HeroColour.mark,
+            HeroColour.onLime,
+            HeroColour.ghost,
+          ]),
           reason: text.text.toPlainText(),
         );
       }
@@ -746,16 +751,23 @@ void main() {
     });
 
     testWidgets('a best of the year earns the lime chip', (tester) async {
+      // Run 3 onward compares with the median; best of the year is more than
+      // 1% faster than every prior.
       final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
       final r2 = fourByFourFile(
         n: 2,
         start: DateTime.utc(2026, 9, 14, 6),
-        workSecPerKm: 262,
+        workSecPerKm: 282,
+      );
+      final r3 = fourByFourFile(
+        n: 3,
+        start: DateTime.utc(2026, 9, 18, 6),
+        workSecPerKm: 255,
       );
       await pumpApp(
         tester,
-        fakeServices(files: [r1, r2]),
-        home: RunDetailScreen(runId: r2.id),
+        fakeServices(files: [r1, r2, r3]),
+        home: RunDetailScreen(runId: r3.id),
       );
       tester.view.physicalSize = const Size(360 * 3, 640 * 3);
       tester.view.devicePixelRatio = 3;
