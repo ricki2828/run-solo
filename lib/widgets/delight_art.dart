@@ -162,9 +162,11 @@ class _StrideSliderState extends State<StrideSlider>
     super.didUpdateWidget(old);
     final from = _indexOf(old.value, old.values);
     final to = _index;
-    if (from == to || _track == 0 || MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pullFrom = 0;
       return;
     }
+    if (from == to || _track == 0) return;
     // Where the shoe was less where it is: the art starts at the old stop's
     // place, less whatever it still trailed, and is pulled onto the new one.
     // Capped at two thirds of a step's worth so a fast drag stays subtle.
@@ -329,9 +331,9 @@ class _ShoeThumb extends SliderComponentShape {
   }) {
     final image = stride ?? idle;
     final frame0 = (center.dx / step).floor();
-    center = center.translate(pull, 0);
+    final at = center.translate(pull, 0);
     if (image == null) {
-      context.canvas.drawCircle(center, 12, Paint()..color = fallback);
+      context.canvas.drawCircle(at, 12, Paint()..color = fallback);
       return;
     }
     final frames = stride == null ? 1 : 4;
@@ -340,7 +342,7 @@ class _ShoeThumb extends SliderComponentShape {
     context.canvas.drawImageRect(
       image,
       art.shift(Offset(frame * w, 0)),
-      Rect.fromCenter(center: center, width: size.width, height: size.height),
+      Rect.fromCenter(center: at, width: size.width, height: size.height),
       Paint()..filterQuality = FilterQuality.medium,
     );
   }
