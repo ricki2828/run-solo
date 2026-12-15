@@ -494,6 +494,9 @@ class _Consistency extends StatelessWidget {
                       child: Text(
                         _weekLabel(i, streak.recent),
                         textAlign: TextAlign.center,
+                        // Eight columns on 360 cannot grow: at 1.3 the labels
+                        // ran together and shrank unevenly.
+                        textScaler: TextScaler.noScaling,
                         style: RunSoloType.micro11.copyWith(
                           color: HeroColour.onField,
                           letterSpacing: 0,
