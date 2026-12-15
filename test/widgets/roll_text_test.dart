@@ -30,17 +30,7 @@ void main() {
   testWidgets('first show does not roll', (t) async {
     await show(t);
     expect(t.widget<Text>(find.byKey(const Key('n'))).data, '150');
-    expect(
-      find
-          .byType(CustomPaint)
-          .evaluate()
-          .where(
-            (e) =>
-                e.widget is CustomPaint &&
-                (e.widget as CustomPaint).painter != null,
-          ),
-      isEmpty,
-    );
+    expect(dy(t), t.getTopLeft(find.byType(ClipRect)).dy);
   });
 
   testWidgets('a change slides the new number in a third of a font, 200 ms', (
