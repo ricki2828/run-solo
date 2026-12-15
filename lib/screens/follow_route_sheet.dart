@@ -294,7 +294,7 @@ class _FollowRouteSheetState extends State<FollowRouteSheet> {
           final routes = services.routes.routes;
           if (routes.isEmpty) {
             return Text(
-              'No saved routes yet.',
+              'No saved routes. Run a past route again to save one.',
               key: const ValueKey('follow-empty'),
               style: RunSoloType.body15.copyWith(color: t.inkMuted),
             );
