@@ -97,8 +97,8 @@ def _zone_at(splits: Sequence[Mapping[str, Any]], t: float, fallback: int) -> in
     for s in splits:
         acc += float(s["km"])
         if t <= acc / total:
-            return int(s["zone"])
-    return int(splits[-1]["zone"]) if splits else fallback
+            return int(s.get("zone") or fallback)   # a run with no HR stores its splits without "zone"
+    return int(splits[-1].get("zone") or fallback) if splits else fallback
 
 
 def _route_svg(facts: Mapping[str, Any], w: int, h: int, pad: float, stroke: float, glow: bool, mono: str | None = None) -> str:

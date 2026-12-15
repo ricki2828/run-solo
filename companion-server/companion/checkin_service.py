@@ -860,10 +860,10 @@ class CheckinMixin:
             if not u:
                 raise NotFound()
             user = dict(u)
-            ans, planned, _usual, today, res = self._ci_state(c, user, now)
+            ans, planned, _usual, today, res = self._ci_state(c, user, now, answers=self._ci_consented(c, uid))
             name_ = self._ci_session_name(planned, res.type) if res else None
             quest = cv_quest.view_for_app(c, uid, today)
-            care_weeks = ci.care_weeks(ans, today) if self._ci_consented(c, uid) else []
+            care_weeks = ci.care_weeks(ans, today)   # ans is empty without consent
             keys = self.coach.briefing.match_keys(c, user, now) if res is not None and planned is not None else None
             line = c.execute(
                 "SELECT kind, headline, body, sent_at FROM cards WHERE user_id=? AND sent_at IS NOT NULL AND sent_at<=? "
