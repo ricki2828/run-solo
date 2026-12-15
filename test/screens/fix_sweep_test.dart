@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/permissions_screen.dart';
+import 'package:run_solo/screens/ready_screen.dart';
 import 'package:run_solo/screens/settings_screen.dart';
 import 'package:run_solo/screens/start_screen.dart';
 import 'package:run_solo/screens/weekly_story_screen.dart';
@@ -59,15 +60,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ready-start')));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(seconds: 3));
-    final scope = tester.widget<PopScope>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('ready-start')),
-            matching: find.byWidgetPredicate((w) => w is PopScope),
-          )
-          .first,
-    );
-    expect(scope.canPop, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.byType(ReadyScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
   });
 

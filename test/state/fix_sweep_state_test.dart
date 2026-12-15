@@ -80,9 +80,8 @@ void main() {
       for (var i = 0; i < 500 && !(await q.queued()).contains(fresh.id); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
-      for (var i = 0; i < 20; i++) {
-        await Future<void>.delayed(Duration.zero);
-      }
+      // Long enough for fetchForVerdict to mark the run as urgent.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     q = WeatherQueue(
       file: File('${dir.path}/state/weather-queue.json'),
