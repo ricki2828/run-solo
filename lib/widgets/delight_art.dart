@@ -122,7 +122,22 @@ class StrideSlider extends StatefulWidget {
   State<StrideSlider> createState() => _StrideSliderState();
 }
 
-class _StrideSliderState extends State<StrideSlider> {
+class _StrideSliderState extends State<StrideSlider>
+    with SingleTickerProviderStateMixin {
+  /// The magnet: when the shoe moves to a new stop its art is left
+  /// [_pullFrom] px behind and pulled on (0 to 1, 220 ms, one tiny overshoot).
+  late final _pull = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+  double _pullFrom = 0;
+
+  /// The track's length in px as last laid out.
+  double _track = 0;
+
+  /// Px the shoe trails its stop right now. Public for tests.
+  double get pullPx => _pullFrom * (1 - magnetCurve.transform(_pull.value));
+
   /// A sideways drag is moving the shoe.
   bool _dragging = false;
 
@@ -136,22 +151,50 @@ class _StrideSliderState extends State<StrideSlider> {
   @override
   void initState() {
     super.initState();
+    _pull.addListener(() => setState(() {}));
     DelightArt.load([DelightArt.shoe, DelightArt.shoeStep]).then((_) {
       if (mounted) setState(() {});
     });
   }
 
+  @override
+  void didUpdateWidget(StrideSlider old) {
+    super.didUpdateWidget(old);
+    final from = _indexOf(old.value, old.values);
+    final to = _index;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pullFrom = 0;
+      return;
+    }
+    if (from == to || _track == 0) return;
+    // Where the shoe was less where it is: the art starts at the old stop's
+    // place, less whatever it still trailed, and is pulled onto the new one.
+    // Capped at two thirds of a step's worth so a fast drag stays subtle.
+    final last = widget.values.length - 1;
+    final px = _track * (math.sqrt(to / last) - math.sqrt(from / last));
+    _pullFrom = (pullPx - px).clamp(-_maxPull, _maxPull);
+    _pull.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _pull.dispose();
+    super.dispose();
+  }
+
   /// The stop nearest [StrideSlider.value] (a saved value may sit between).
-  int get _index {
+  int get _index => _indexOf(widget.value, widget.values);
+
+  static int _indexOf(int value, List<int> values) {
     var best = 0;
-    for (var i = 1; i < widget.values.length; i++) {
-      if ((widget.values[i] - widget.value).abs() <
-          (widget.values[best] - widget.value).abs()) {
-        best = i;
-      }
+    for (var i = 1; i < values.length; i++) {
+      if ((values[i] - value).abs() < (values[best] - value).abs()) best = i;
     }
     return best;
   }
+
+  /// The most the art ever trails its stop (px).
+  static const _maxPull = 24.0;
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +236,7 @@ class _StrideSliderState extends State<StrideSlider> {
               activeTrackColor: t.laneFill(engine.IdentityLane.long),
               inactiveTrackColor: t.lineHair,
               thumbShape: _ShoeThumb(
+                pull: pullPx,
                 idle: DelightArt.of(DelightArt.shoe),
                 stride: _dragging && !still
                     ? DelightArt.of(DelightArt.shoeStep)
@@ -209,6 +253,7 @@ class _StrideSliderState extends State<StrideSlider> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final track = box.maxWidth - _ShoeThumb.size.width;
+                _track = track;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onHorizontalDragStart: (_) => _at = math.sqrt(index / last),
@@ -235,13 +280,19 @@ class _StrideSliderState extends State<StrideSlider> {
   }
 }
 
+/// 220 ms pull onto a stop: one small overshoot, no wobble.
+const magnetCurve = Cubic(0.25, 1.12, 0.4, 1);
+
 class _ShoeThumb extends SliderComponentShape {
   const _ShoeThumb({
+    required this.pull,
     required this.idle,
     required this.stride,
     required this.fallback,
   });
 
+  /// Px the art trails the stop it is pulled to (see [magnetCurve]).
+  final double pull;
   final ui.Image? idle;
 
   /// Four frames in a row, set only while dragging.
@@ -279,17 +330,19 @@ class _ShoeThumb extends SliderComponentShape {
     required Size sizeWithOverflow,
   }) {
     final image = stride ?? idle;
+    final frame0 = (center.dx / step).floor();
+    final at = center.translate(pull, 0);
     if (image == null) {
-      context.canvas.drawCircle(center, 12, Paint()..color = fallback);
+      context.canvas.drawCircle(at, 12, Paint()..color = fallback);
       return;
     }
     final frames = stride == null ? 1 : 4;
-    final frame = (center.dx / step).floor() % frames;
+    final frame = frame0 % frames;
     final w = image.width / frames;
     context.canvas.drawImageRect(
       image,
       art.shift(Offset(frame * w, 0)),
-      Rect.fromCenter(center: center, width: size.width, height: size.height),
+      Rect.fromCenter(center: at, width: size.width, height: size.height),
       Paint()..filterQuality = FilterQuality.medium,
     );
   }
