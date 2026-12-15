@@ -41,6 +41,7 @@ class GhostCard extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) => Container(
+              key: ValueKey('ghost-bar-$label'),
               width: c.maxWidth * frac(d),
               height: 28,
               alignment: Alignment.centerRight,

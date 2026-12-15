@@ -674,6 +674,7 @@ ProgressSnapshot buildSnapshot(
   Set<int> pausedWeeks = const {},
   List<QuestHistoryEntry> questHistory = const [],
   engine.EffortHr? hr,
+  Units units = Units.km,
 }) {
   final clock = now.isUtc ? now.toLocal() : now;
   final runs = [

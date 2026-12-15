@@ -88,14 +88,29 @@ class ShareSheetTransferGateway implements TransferGateway {
   Future<bool> openUrl(Uri url) =>
       ul.launchUrl(url, mode: ul.LaunchMode.externalApplication);
 
+  static const exportGroup = fs.XTypeGroup(
+    label: 'Run Supreme exports',
+    extensions: ['json'],
+    mimeTypes: ['application/json', 'application/octet-stream'],
+  );
+
+  // GPX and TCX have no registered Android type of their own: the extension
+  // narrows the picker where it can, the XML types where it cannot.
+  static const routeGroup = fs.XTypeGroup(
+    label: 'GPX or TCX route',
+    extensions: ['gpx', 'tcx'],
+    mimeTypes: [
+      'application/gpx+xml',
+      'application/vnd.garmin.tcx+xml',
+      'application/xml',
+      'text/xml',
+      'application/octet-stream',
+    ],
+  );
+
   @override
   Future<List<PickedFile>> pickFiles() async {
-    const group = fs.XTypeGroup(
-      label: 'Run Supreme exports',
-      extensions: ['json'],
-      mimeTypes: ['application/json', 'application/octet-stream'],
-    );
-    final files = await fs.openFiles(acceptedTypeGroups: const [group]);
+    final files = await fs.openFiles(acceptedTypeGroups: const [exportGroup]);
     final out = <PickedFile>[];
     for (final f in files) {
       out.add(PickedFile(name: f.name, text: await f.readAsString()));
@@ -116,20 +131,7 @@ class ShareSheetTransferGateway implements TransferGateway {
 
   @override
   Future<PickedFile?> pickRouteFile() async {
-    // GPX and TCX have no registered Android type of their own: the extension
-    // narrows the picker where it can, the XML types where it cannot.
-    const group = fs.XTypeGroup(
-      label: 'GPX or TCX route',
-      extensions: ['gpx', 'tcx'],
-      mimeTypes: [
-        'application/gpx+xml',
-        'application/vnd.garmin.tcx+xml',
-        'application/xml',
-        'text/xml',
-        'application/octet-stream',
-      ],
-    );
-    final f = await fs.openFile(acceptedTypeGroups: const [group]);
+    final f = await fs.openFile(acceptedTypeGroups: const [routeGroup]);
     if (f == null) return null;
     if (await f.length() > kMaxRouteFileBytes) throw const RouteFileTooBig();
     return PickedFile(name: f.name, text: await f.readAsString());

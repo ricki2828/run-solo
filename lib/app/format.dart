@@ -27,6 +27,10 @@ abstract final class Fmt {
   static String pace(double? secPerKm, Units units) =>
       secPerKm == null ? '--' : engine.PaceFormat.paceBare(secPerKm, _u(units));
 
+  /// A spread of paces, whole seconds per km or per mile.
+  static String paceSpread(double secPerKm, Units units) =>
+      '${secPerKm.round()} s/${units == Units.mi ? 'mi' : 'km'}';
+
   /// "4:41/km".
   static String paceUnit(double? secPerKm, Units units) =>
       secPerKm == null ? '--' : engine.PaceFormat.pace(secPerKm, _u(units));

@@ -483,8 +483,12 @@ class ImportResult {
     required this.imported,
     required this.alreadyOnDeviceIds,
     required this.duplicateIds,
+    this.failed = 0,
   });
   final int imported;
+
+  /// Runs that could not be written.
+  final int failed;
 
   /// Already here: kept as is, the incoming sidecar was not merged.
   final List<String> alreadyOnDeviceIds;
