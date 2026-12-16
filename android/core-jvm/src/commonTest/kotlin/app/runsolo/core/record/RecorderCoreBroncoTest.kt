@@ -8,6 +8,7 @@ import app.runsolo.core.model.LapSource
 import app.runsolo.core.model.RunMode
 import app.runsolo.core.model.SessionSpec
 import app.runsolo.core.model.Units
+import app.runsolo.core.record.RecorderCore.LapDecision
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
