@@ -802,7 +802,9 @@ class RunFile {
       final spec = SessionSpec.fromJson(_asMap(raw, 'session'));
       final ok = switch (mode) {
         RunMode.intervals || RunMode.cooper => spec.steps.isNotEmpty,
-        RunMode.laps => spec.templateId == SessionSpec.fartlekId,
+        RunMode.laps =>
+          spec.templateId == SessionSpec.fartlekId ||
+              spec.templateId == SessionSpec.broncoId,
         RunMode.free || RunMode.treadmill || RunMode.trail => false,
       };
       if (!ok) {

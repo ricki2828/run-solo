@@ -104,7 +104,7 @@ void main() {
     expect(find.text('24 TO 30 AUG'), findsNothing);
     expect(find.text('THIS WEEK'), findsOneWidget);
     // This week has no Free run now: anchored, not dropped.
-    expect(find.text('No runs yet this week'), findsOneWidget);
+    expect(find.text('No runs this week'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('history-totals-LAST WEEK')),
       findsOneWidget,

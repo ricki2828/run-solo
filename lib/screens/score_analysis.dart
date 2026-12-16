@@ -120,6 +120,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
       hr: services.effortHr,
       birthYear: s.birthYear,
       pausedWeeks: q.pausedWeeks,
+      units: s.units,
     );
   }
 

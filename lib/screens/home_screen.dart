@@ -194,6 +194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       sex: settings.profileSex,
       birthYear: settings.birthYear,
       hr: services.effortHr,
+      units: settings.units,
       quests: runs.then((r) => syncQuests(services, r)),
     );
     services.permissions.status().then((p) {
@@ -221,6 +222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required ProfileSex sex,
     required int? birthYear,
     required engine.EffortHr hr,
+    required Units units,
     required Future<QuestSync> quests,
   }) async {
     final r = await runs;
@@ -236,6 +238,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       birthYear: birthYear,
       hr: hr,
       pausedWeeks: q.pausedWeeks,
+      units: units,
     );
     return sc == null
         ? _HomeData(r, const {}, snap, failed: true, localPaused: q.localPaused)
@@ -359,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         const SizedBox(width: Space.x8),
         Expanded(
           child: Text(
-            'No runs yet this week',
+            'No runs this week',
             textAlign: TextAlign.end,
             style: RunSoloType.label13.copyWith(color: t.inkSecondary),
           ),

@@ -285,6 +285,11 @@ String fmtDuration(int ms) {
 
 String _fmtKm(double km) => km.toStringAsFixed(1);
 
+/// A weekly-story distance in the runner's unit: "12.3 km", "7.6 mi".
+String _storyDist(double km, Units units) => units == Units.mi
+    ? '${_fmtKm(km * 1000 / engine.PaceFormat.metresPerMile)} mi'
+    : '${_fmtKm(km)} km';
+
 String _dayLabel(DateTime d) =>
     '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
@@ -460,6 +465,7 @@ WeeklyStory? buildStory(
   List<ProgressRun> runs,
   DateTime now, {
   Set<int> paused = const {},
+  Units units = Units.km,
 }) {
   final last = engine.ProgressMath.weekIndex(now) - 1;
   final inWeek = [
@@ -494,11 +500,11 @@ WeeklyStory? buildStory(
   ).weeks;
 
   final n = inWeek.length;
-  final tally = '$n ${n == 1 ? 'run' : 'runs'}, ${_fmtKm(km)} km';
+  final tally = '$n ${n == 1 ? 'run' : 'runs'}, ${_storyDist(km, units)}';
   final headline = biggest
       ? 'Your biggest week yet. $tally.'
       : longestEver
-      ? 'Your longest run yet, ${_fmtKm(longestKm)} km. $tally this week.'
+      ? 'Your longest run yet, ${_storyDist(longestKm, units)}. $tally this week.'
       : streakWeeks >= 3
       ? 'Week $streakWeeks in a row. $tally.'
       : '$tally.';
@@ -567,6 +573,7 @@ List<Moment> buildMoments({
   required Map<String, engine.Leaderboard> leaderboards,
   required Set<String> seen,
   List<QuestHistoryEntry> quests = const [],
+  Units units = Units.km,
 }) {
   final out = <Moment>[];
   final recent = now.subtract(_kRecent);
@@ -651,7 +658,7 @@ List<Moment> buildMoments({
         id: 'story:${_isoDay(story.weekStart)}',
         kind: MomentKind.story,
         eyebrow: 'YOUR WEEK',
-        big: '${_fmtKm(story.km)} km',
+        big: _storyDist(story.km, units),
         detail: story.headline,
         lane: story.laneOfWeek,
       ),
@@ -674,6 +681,7 @@ ProgressSnapshot buildSnapshot(
   Set<int> pausedWeeks = const {},
   List<QuestHistoryEntry> questHistory = const [],
   engine.EffortHr? hr,
+  Units units = Units.km,
 }) {
   final clock = now.isUtc ? now.toLocal() : now;
   final runs = [
@@ -695,7 +703,12 @@ ProgressSnapshot buildSnapshot(
     hr: hr,
   );
   final firsts = buildFirsts(runs, clock);
-  final story = buildStory(runs, clock, paused: pausedWeeks);
+  final story = buildStory(
+    runs,
+    clock,
+    paused: pausedWeeks,
+    units: units,
+  );
   return ProgressSnapshot(
     runCount: runs.length,
     level: level,
@@ -710,6 +723,7 @@ ProgressSnapshot buildSnapshot(
       level: level,
       firsts: firsts,
       story: story,
+      units: units,
       leaderboards: leaderboards,
       seen: seen,
       quests: questHistory,

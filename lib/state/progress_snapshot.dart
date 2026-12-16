@@ -9,6 +9,7 @@ library;
 
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../platform/gateway.dart' show Units;
 import 'history_store.dart';
 import 'progress/progress_build.dart';
 import 'quests/quest_store.dart';
@@ -261,6 +262,7 @@ ProgressSnapshot buildProgressSnapshot(
   Set<int> pausedWeeks = const {},
   List<QuestHistoryEntry> questHistory = const [],
   engine.EffortHr? hr,
+  Units units = Units.km,
 }) => buildSnapshot(
   runs,
   now: now,
@@ -271,6 +273,7 @@ ProgressSnapshot buildProgressSnapshot(
   pausedWeeks: pausedWeeks,
   questHistory: questHistory,
   hr: hr,
+  units: units,
 );
 
 List<double> get _histo => [
