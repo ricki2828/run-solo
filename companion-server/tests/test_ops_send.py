@@ -1,5 +1,6 @@
 """`ops send`: template approval, once per tester, the rails, the audit, delete-with-user, and that a dry run sends nothing.
 Every send here goes to the Fakes Telegram transport. Nothing in this file can reach a real chat."""
+import dataclasses
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -244,6 +245,7 @@ def test_the_audit_goes_with_the_user(env):
 
 def test_cli_wiring(env, capsys):
     out = []
+    env.s = dataclasses.replace(env.s, test_end_date="2099-01-01")   # the CLI reads the real clock
     assert ops.main(env.s, ["templates"], out.append) == 0 and any(ln.startswith("N1 sha256=") for ln in out)
     assert ops.main(env.s, ["send", "--tester", "T1", "--template", "N9"], out.append) == 2
     assert ops.main(env.s, ["send", "--bogus"], out.append) == 2
