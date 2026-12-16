@@ -199,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     ];
     if (!mounted) return;
     if (runs.isEmpty) {
-      _toast('No runs to send yet.');
+      _toast('No runs to send.');
       return;
     }
     final n = runs.length;

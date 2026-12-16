@@ -34,8 +34,8 @@ enum VerdictSource {
 ///   run overridden to intervals) is judged as the default Norwegian 4x4,
 ///   so it keeps its history key `t240x*` (plan §3.8 mapping) while the
 ///   detector stays by-feel (`RunFile.preset` is null);
-/// - cooper: the Cooper session; laps: the fartlek session when recorded as
-///   one; free: none.
+/// - cooper: the Cooper session; laps: the fartlek or bronco session when
+///   recorded as one; free: none.
 SessionSpec? effectiveSession(RunFile run, RunMode mode) {
   final own = run.session;
   return switch (mode) {
@@ -44,8 +44,11 @@ SessionSpec? effectiveSession(RunFile run, RunMode mode) {
           ? own
           : SessionSpec.norwegian4x4(),
     RunMode.cooper => SessionSpec.cooper,
-    RunMode.laps =>
-      own?.templateId == SessionSpec.fartlekId ? SessionSpec.fartlek : null,
+    RunMode.laps => switch (own?.templateId) {
+      SessionSpec.fartlekId => SessionSpec.fartlek,
+      SessionSpec.broncoId => SessionSpec.bronco,
+      _ => null,
+    },
     RunMode.free || RunMode.trail || RunMode.treadmill => null,
   };
 }
@@ -59,8 +62,11 @@ String? comparisonKeyOf(
   String? courseId,
 }) => switch (mode) {
   RunMode.free || RunMode.trail || RunMode.treadmill => null,
-  RunMode.laps =>
-    session?.templateId == SessionSpec.fartlekId ? ComparisonKey.fartlek : null,
+  RunMode.laps => switch (session?.templateId) {
+    SessionSpec.fartlekId => ComparisonKey.fartlek,
+    SessionSpec.broncoId => ComparisonKey.bronco,
+    _ => null,
+  },
   RunMode.intervals =>
     session?.templateId == SessionSpec.parkrunId
         ? ComparisonKey.parkrunOf(courseId: courseId)
