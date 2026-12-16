@@ -27,6 +27,12 @@ abstract final class Fmt {
   static String pace(double? secPerKm, Units units) =>
       secPerKm == null ? '--' : engine.PaceFormat.paceBare(secPerKm, _u(units));
 
+  /// A spread of paces, whole seconds per km or per mile.
+  static String paceSpread(double secPerKm, Units units) =>
+      units == Units.mi
+      ? '${(secPerKm * engine.PaceFormat.metresPerMile / 1000).round()} s/mi'
+      : '${secPerKm.round()} s/km';
+
   /// "4:41/km".
   static String paceUnit(double? secPerKm, Units units) =>
       secPerKm == null ? '--' : engine.PaceFormat.pace(secPerKm, _u(units));
@@ -144,11 +150,8 @@ abstract final class Fmt {
 
   /// "3 days ago" / "today" / "yesterday".
   static String ago(DateTime then, DateTime now) {
-    final days = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ).difference(DateTime(then.year, then.month, then.day)).inDays;
+    // Calendar days: a clock change must not turn yesterday into today.
+    final days = engine.calendarDays(then, now);
     return switch (days) {
       <= 0 => 'today',
       1 => 'yesterday',

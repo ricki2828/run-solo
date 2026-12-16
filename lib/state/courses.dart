@@ -101,7 +101,10 @@ class CourseNamesController extends ChangeNotifier {
     }
     notifyListeners();
     final snapshot = {..._names};
-    return _writes = _writes.then((_) => _store.save(snapshot));
+    final write = _writes.then((_) => _store.save(snapshot));
+    // The caller sees a failure; the next write still runs.
+    _writes = write.then((_) {}, onError: (Object _) {});
+    return write;
   }
 }
 
