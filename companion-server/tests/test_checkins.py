@@ -852,12 +852,39 @@ def test_next_session_without_a_plan_is_the_default_week_and_the_json_holds_no_a
 
 
 def test_next_session_ignores_check_in_answers_once_consent_is_withdrawn(env, client):
+    with db.tx(env.path) as c:
+        c.execute("UPDATE runs SET plan_next_session_ref='w1s1' WHERE run_id='last'")
+    keys = ("session_ref", "fingerprint", "reps", "date")
+    before = env.svc.next_session(env.uid, at(2026, 10, 15, 8, 0))["next_session"]
+    assert before["session_ref"] == "w1s1" and before["fingerprint"]
     put(env, "today", "2026-10-15", "skip", at(2026, 10, 15, 7, 0))
     put(env, "why", "2026-10-15", "ill", at(2026, 10, 15, 7, 1))
-    assert env.svc.next_session(env.uid, at(2026, 10, 15, 8, 0))["next_session"]["moved"] is True
+    moved = env.svc.next_session(env.uid, at(2026, 10, 15, 8, 0))["next_session"]
+    assert moved["moved"] is True and moved["fingerprint"] != before["fingerprint"]
     agree(client, env.token, 0)
     n = env.svc.next_session(env.uid, at(2026, 10, 15, 8, 0))["next_session"]
     assert n["moved"] is False and n["date"] == "2026-10-15"
+    assert {k: n.get(k) for k in keys} == {k: before.get(k) for k in keys}
+
+
+@pytest.mark.parametrize("derived", [False, True])
+def test_next_session_briefing_keys_ignore_answers_once_consent_is_withdrawn(env, client, derived):
+    with db.tx(env.path) as c:
+        if derived:   # the coach week: the ref carries the day
+            c.execute("UPDATE runs SET plan_next_type=NULL, plan_next_day=NULL")
+        else:
+            c.execute("UPDATE runs SET plan_next_session_ref='w1s1' WHERE run_id='last'")
+
+    def keys():
+        n = env.svc.next_session(env.uid, at(2026, 10, 14, 20, 30))["next_session"]
+        return {k: n.get(k) for k in ("session_ref", "fingerprint", "reps", "date")}
+
+    before = keys()
+    assert before["session_ref"] and before["fingerprint"]
+    put(env, "ready", before["date"], "not_tomorrow" if derived else "flat", at(2026, 10, 14, 20, 0))
+    assert keys() != before
+    agree(client, env.token, 0)
+    assert keys() == before
 
 
 def test_next_session_is_the_same_resolver_the_questions_use(env):
