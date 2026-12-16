@@ -69,6 +69,9 @@ data class SessionSpec(
     val reps: Int get() = workSteps.size
     val isFartlek: Boolean get() = templateId == FARTLEK_ID
 
+    /** The Bronco test (manual sets): a Laps run with no steps; its time is elapsed time. */
+    val isBronco: Boolean get() = templateId == BRONCO_ID
+
     /** A GOAL run (§G): one distance or time step from Start, then an open cool-down. */
     val isGoal: Boolean get() = templateId == GOAL_ID
 
@@ -88,7 +91,7 @@ data class SessionSpec(
         if (warmupSeconds != null && warmupSeconds != 0 && warmupSeconds !in 300..1200) out.add("warmup must be open, 0 (none) or 300..1200 s")
         if (cooldownSeconds != null && cooldownSeconds !in 300..1200) out.add("cooldown must be open or 300..1200 s")
         if (steps.isEmpty()) {
-            if (!isFartlek) out.add("only fartlek may have no steps")
+            if (!isFartlek && !isBronco) out.add("only fartlek and the bronco test may have no steps")
             return out
         }
         if (isGoal) {
@@ -162,6 +165,7 @@ data class SessionSpec(
         const val NORWEGIAN_4X4_ID = "norwegian-4x4"
         const val COOPER_ID = "cooper"
         const val FARTLEK_ID = "fartlek"
+        const val BRONCO_ID = "bronco"
         const val GOAL_ID = "goal"
         const val EVENT_ID = "parkrun" // event-name-ok: data key (the Dart `SessionSpec.parkrunId`)
 
