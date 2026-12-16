@@ -16,6 +16,20 @@ engine.LiveCandidate _cooper(int offsetMin) => engine.LiveCandidate(
     mode: engine.RunMode.cooper,
     comparisonKey: engine.ComparisonKey.cooper,
     cooperVo2: 50,
+    runDistanceM: 5000,
+  ),
+  const engine.RunDerived(
+    bestEfforts: engine.RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
+  ),
+);
+
+engine.LiveCandidate _free(int offsetMin) => engine.LiveCandidate(
+  engine.BoardInput(
+    runId: 'free',
+    date: _finished,
+    utcOffsetMin: offsetMin,
+    mode: engine.RunMode.free,
+    runDistanceM: 8000,
   ),
   const engine.RunDerived(
     bestEfforts: engine.RunBestEfforts(efforts: {}, fromStartSplitsMs: []),
@@ -23,7 +37,7 @@ engine.LiveCandidate _cooper(int offsetMin) => engine.LiveCandidate(
 );
 
 LiveContextSource _source(int offsetMin) => LiveContextSource.prepared(
-  [_cooper(offsetMin)],
+  [_cooper(offsetMin), _free(offsetMin)],
   now: now,
   utcOffsetMin: offsetMin,
 );
@@ -37,6 +51,16 @@ void main() {
 
       test('and it scores a lane', () {
         expect(_source(offset).identityScores(), isNotEmpty);
+      });
+
+      test('and it is explained by the effort note', () {
+        expect(_source(offset).effortNote()?.runId, isNotNull);
+      });
+
+      test('and it is the furthest run of the month', () {
+        final ctx = _source(offset)
+            .withCoachChoice(null, engine.CoachChoice.chase);
+        expect(ctx?.monthFurthestM, 8000);
       });
     });
   }
