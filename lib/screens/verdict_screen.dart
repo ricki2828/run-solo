@@ -143,6 +143,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
       seenMoments: await seen.load(),
       pausedWeeks: q.pausedWeeks,
       questHistory: q.history,
+      units: p.units,
     );
     if (snapshot.pending.isEmpty || !mounted) return;
     // One moment per run: the highest priority (PB, level-up, first, then
@@ -229,7 +230,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
     return FutureBuilder<(RunDetail?, RunSummary?, List<RunSummary>)>(
       future: _load,
       builder: (context, snap) {
-        if (!snap.hasData) {
+        if (!snap.hasData && !snap.hasError) {
           final history = AppServices.of(context).history;
           if (widget.justFinished &&
               history is FileRunStore &&
@@ -249,7 +250,8 @@ class _VerdictScreenState extends State<VerdictScreen> {
           }
           return const Scaffold(body: SizedBox.shrink());
         }
-        final (detail, previous, all) = snap.data!;
+        final (detail, previous, all) =
+            snap.data ?? (null, null, const <RunSummary>[]);
         if (detail == null) {
           return Scaffold(
             appBar: const RunAppBar(title: 'RUN'),

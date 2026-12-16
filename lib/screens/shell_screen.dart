@@ -120,10 +120,11 @@ class _OnboardingRoute extends StatelessWidget {
     return _OnboardingIntro(
       onContinue: () async {
         // Screen 2 (plan D3): birth year, asked once, skippable.
-        await Navigator.of(
+        // Continue or Skip pop true; system back does not move on.
+        final next = await Navigator.of(
           context,
-        ).push<void>(MaterialPageRoute(builder: (_) => const _BirthYearStep()));
-        if (!context.mounted) return;
+        ).push<bool>(MaterialPageRoute(builder: (_) => const _BirthYearStep()));
+        if (next != true || !context.mounted) return;
         // Dogfood builds only (COMPANION=1): one consent step, nothing
         // pre-selected. Skipped once answered.
         final companion = AppServices.of(context).companion;
@@ -136,7 +137,8 @@ class _OnboardingRoute extends StatelessWidget {
                 builder: (_) => const CompanionScreen(onboarding: true),
               ),
             );
-            if (!context.mounted) return;
+            // Back without answering stays on the intro.
+            if (!context.mounted || !companion.asked) return;
           }
         }
         await Navigator.of(context).push<bool>(
@@ -364,7 +366,7 @@ class _BirthYearStepState extends State<_BirthYearStep> {
                 return;
               }
               await services.settings.update((s) => s.copyWith(birthYear: v));
-              if (context.mounted) Navigator.of(context).pop();
+              if (context.mounted) Navigator.of(context).pop(true);
             },
             child: const Text('CONTINUE'),
           ),
@@ -372,7 +374,7 @@ class _BirthYearStepState extends State<_BirthYearStep> {
           Center(
             child: TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(context).pop(true),
               child: Text(
                 'Skip',
                 style: text.labelLarge?.copyWith(color: t.inkSecondary),

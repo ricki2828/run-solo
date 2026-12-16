@@ -772,7 +772,7 @@ class _NoPack extends StatelessWidget {
           )
         else
           Text(
-            'Everyone starts at the same line. Your first runs unlock these.',
+            'These unlock as you complete runs.',
             style: RunSoloType.body15.copyWith(color: PackLook.onVioletSoft),
           ),
         const SizedBox(height: Space.x12),

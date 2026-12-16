@@ -29,7 +29,8 @@ abstract final class RunTimes {
 
   /// The median moving duration of the run's complete laps, seconds, for
   /// a lap run whose laps are all about the same length. Null when:
-  /// - there are no laps, or it is a fartlek (laps are not a distance);
+  /// - there are no laps, or it is a fartlek or a Bronco (laps are not a
+  ///   run distance);
   /// - the laps have no GPS distance to judge them by (indoor);
   /// - any lap's distance is more than [lapSpreadLimit] from the median
   ///   distance (variable-length laps).
@@ -38,7 +39,10 @@ abstract final class RunTimes {
   /// it, however fast it was run. A run's only lap is kept. Time paused (or
   /// lost to a gap) inside a lap is taken out of that lap.
   static double? medianLapSec(RunFile run) {
-    if (run.session?.templateId == SessionSpec.fartlekId) return null;
+    final template = run.session?.templateId;
+    if (template == SessionSpec.fartlekId || template == SessionSpec.broncoId) {
+      return null;
+    }
     var laps = [
       for (final l in run.laps)
         if (l.kind != LapKind.pause) l,

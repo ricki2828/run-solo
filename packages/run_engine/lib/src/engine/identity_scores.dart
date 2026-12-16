@@ -122,7 +122,13 @@ abstract final class IdentityScores {
       final obs = <_Evidence>[];
       for (final c in all) {
         final input = c.input;
-        if (input.date.isAfter(now)) continue;
+        // [now] is wall clock, so the run's date must be too.
+        if (RunIdentity.localStart(
+          input.date,
+          input.utcOffsetMin,
+        ).isAfter(now)) {
+          continue;
+        }
         void add(
           double metres,
           int milliseconds,

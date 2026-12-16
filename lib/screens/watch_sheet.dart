@@ -226,7 +226,8 @@ class _WatchSheetState extends State<WatchSheet> {
             button(
               'watch-intervals-tomorrow',
               'Add for tomorrow',
-              today.add(const Duration(days: 1)),
+              // By calendar: on a 25-hour day, +24 h is still today.
+              DateTime(today.year, today.month, today.day + 1),
             ),
           ],
         ),

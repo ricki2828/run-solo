@@ -398,7 +398,14 @@ abstract final class Vo2Trend {
   }) {
     if (!hr.usable) return null;
     final from = now.subtract(const Duration(days: 2 * periodDays));
-    if (runs.any((c) => c.input.date.isAfter(from) && !c.derived.isCurrent)) {
+    if (runs.any(
+      (c) =>
+          RunIdentity.localStart(
+            c.input.date,
+            c.input.utcOffsetMin,
+          ).isAfter(from) &&
+          !c.derived.isCurrent,
+    )) {
       return null;
     }
     final hero = FitnessHero.latest(runs, now: now, hr: hr);
@@ -576,7 +583,11 @@ class Vo2Backtest {
     final hero = FitnessHero.latest(
       [
         for (final c in candidates)
-          if (!c.input.date.isAfter(date)) c,
+          if (!RunIdentity.localStart(
+            c.input.date,
+            c.input.utcOffsetMin,
+          ).isAfter(date))
+            c,
       ],
       now: date,
       hr: hr,

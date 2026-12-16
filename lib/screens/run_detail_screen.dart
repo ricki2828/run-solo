@@ -1345,8 +1345,7 @@ class _LapsTable extends StatelessWidget {
             if (view.spreadSecPerKm != null)
               StatTile(
                 label: 'lap spread',
-                value:
-                    '${view.spreadSecPerKm!.round()} s/${units == Units.mi ? 'mi' : 'km'}',
+                value: Fmt.paceSpread(view.spreadSecPerKm!, units),
                 size: 28,
               ),
             if (view.avgHr != null)
