@@ -1,5 +1,7 @@
-import 'package:run_engine/src/model/session_spec.dart';
+import 'package:run_engine/run_engine.dart';
 import 'package:test/test.dart';
+
+import 'helpers.dart';
 
 /// The Bronco test spec (manual sets, founder 28-Sep): no steps like the
 /// fartlek, its own comparison key, the 5-set shape.
@@ -24,5 +26,14 @@ void main() {
       steps: [],
     );
     expect(bogus.validate(), isNotEmpty);
+  });
+
+  test('a saved bronco laps run loads again and groups as bronco', () {
+    final run = fixture('laps_run_manual_clean_hr').run
+        .copyWith(session: SessionSpec.bronco);
+    final back = RunFileCodec.decode(RunFileCodec.encode(run));
+    expect(back.session, SessionSpec.bronco);
+    final analysis = const RunEngine().analyze(back, now: DateTime.utc(2027));
+    expect(analysis.comparisonKey, ComparisonKey.bronco);
   });
 }

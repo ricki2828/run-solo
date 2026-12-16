@@ -330,6 +330,16 @@ class _RecordingScreenState extends State<RecordingScreen>
     // #90: the paused notification's "tap to finish" lands on the finish
     // screen directly.
     if (_ctl!.takeFinishRequest() && mounted) unawaited(_tapStop());
+    // Bronco (manual sets, founder 28-Sep): the fifth set ends the test.
+    // Read off the count, not after lap(): the native lap event lands later,
+    // and volume-key and notification laps never pass through the button.
+    if (s.bronco &&
+        !_broncoEnded &&
+        s.lapIndex >= engine.SessionSpec.broncoSets &&
+        mounted) {
+      _broncoEnded = true;
+      unawaited(_tapStop());
+    }
     if (s.active && s.runId != null) _liveRunId = s.runId;
     if (s.state == RecorderState.finalising) _sawFinalising = true;
     // Auto-stop (K1 event at 5.00 km, plan §3.6): native ends the run on
@@ -369,16 +379,8 @@ class _RecordingScreenState extends State<RecordingScreen>
   /// screen then shows the live clock, since SAVE ends the run at SAVE.
   int? _stoppedAtMs;
 
-  /// Bronco (manual sets, founder 28-Sep): every tap is one 240 m set;
-  /// the [engine.SessionSpec.broncoSets]-th tap also pauses into the
-  /// finish flow, so the test ends itself exactly on the last set.
-  Future<void> _broncoLap(RecordingController ctl) async {
-    await ctl.lap();
-    if (!mounted) return;
-    if (ctl.snapshot.lapIndex >= engine.SessionSpec.broncoSets) {
-      await _tapStop();
-    }
-  }
+  /// The fifth Bronco set has ended the test once (RESUME is not re-stopped).
+  bool _broncoEnded = false;
 
   Future<void> _tapStop() async {
     if (_finishing || _stopping) return;
@@ -1247,7 +1249,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                           gap
                         else if (s.lapsEnabled)
                           LapButton(
-                            onLap: s.bronco ? () => _broncoLap(ctl) : ctl.lap,
+                            onLap: ctl.lap,
                             pulse: ctl.lapPulse,
                             haptics: settings.haptics,
                             height: lapHeight,

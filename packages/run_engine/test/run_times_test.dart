@@ -155,6 +155,14 @@ void main() {
       expect(RunTimes.medianLapSec(r), isNull);
     });
 
+    test('a bronco: null', () {
+      final r = with_(
+        laps: [lap(0, 0, 300000, 1000), lap(1, 300000, 600000, 1000)],
+        session: SessionSpec.bronco,
+      );
+      expect(RunTimes.medianLapSec(r), isNull);
+    });
+
     test('no GPS distance (indoor): null', () {
       final r = with_(laps: [lap(0, 0, 300000, 0), lap(1, 300000, 600000, 0)]);
       expect(RunTimes.medianLapSec(r), isNull);
