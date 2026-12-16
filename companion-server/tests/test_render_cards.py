@@ -197,6 +197,12 @@ def test_share_route_needs_the_opt_in():
     assert "stroke-linecap" in on and "feGaussianBlur" in on
 
 
+def test_share_route_poster_draws_splits_that_have_no_hr_zone():
+    facts = _share(_easy_5k(), route=True)
+    facts["splits"] = [{"km": 1.0, "pace_s": 300.0} for _ in range(5)]   # stored without "zone" for a run with no HR
+    assert "stroke-linecap" in _body(share_mod.build_share_html(facts, MEMORY))
+
+
 def test_share_degenerate_route_falls_back():
     line = [[1.30 + i * 0.0002, 103.85] for i in range(20)]
     flat = _share(_easy_5k() | {"route": line}, route=True)

@@ -2971,6 +2971,8 @@ class CompanionTarget extends ExportTarget {
           unawaited(controller.refreshBriefing(force: true));
           return const SendResult.ok();
         case RunSendOutcome.unauthorized:
+          // The key is dead: the same handling as every other call.
+          await controller.handleUnauthorized();
           return const SendResult.failed('Companion key not accepted');
         case RunSendOutcome.outdated:
           _outdatedAt = _now();

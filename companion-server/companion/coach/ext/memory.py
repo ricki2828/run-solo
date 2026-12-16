@@ -227,6 +227,9 @@ def refresh_if_due(svc, uid: str, now: datetime) -> bool:
     ok = bool(text) and not _BAD.search(text) and not validator.PHONE_RE.search(text)
     with db.tx(s.db_path) as c:
         budget.settle(c, s, ledger_id, now, provider=provider, outcome=outcome if ok or outcome != "ok" else "unusable", fields=fields)
+        if keep_health and not health_on(c, uid):   # the tick went off while the model was writing
+            text = _strip_health(text)
+            ok = ok and bool(text)
         if ok and c.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone() and gate(svc, c, uid) is None:
             last = new[-1]["id"]
             if prev:

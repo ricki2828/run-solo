@@ -324,9 +324,10 @@ class RecordingSession(
             when (e) {
                 is RunEvent.Pause, is RunEvent.AutoPause -> if (pauseStart == null) pauseStart = e.t
                 is RunEvent.Resume, is RunEvent.AutoResume -> pauseStart?.let { inactive += e.t - it; pauseStart = null }
-                is RunEvent.Gap -> inactive += e.endT - e.t
+                // A kill while paused: the open pause already spans the dark time.
+                is RunEvent.Gap -> if (pauseStart == null) inactive += e.endT - e.t
                 is RunEvent.Lap -> {
-                    val active = e.t - inactive
+                    val active = e.t - inactive - (pauseStart?.let { e.t - it } ?: 0L)
                     laps.add(LapSummary(index = laps.size.toLong(), tMs = e.t, activeMs = active - prevActive, distanceM = 0.0, source = e.source.toPigeon()))
                     prevActive = active
                     lapT = e.t
@@ -867,7 +868,7 @@ class RecordingSession(
 
     @Synchronized
     fun setTreadmillDistance(metres: Double) {
-        require(indoor && !finished)
+        require(indoor && !finished) // the caller tells the runner the distance was not saved
         writer.append(JournalLine.TreadmillDistance(clock(), System.currentTimeMillis(), metres))
         writer.sync()
         check(writer.ok) { "Distance could not be saved" }
@@ -876,7 +877,8 @@ class RecordingSession(
     /** Treadmill: marks [metres] as reached now (moving time). Refused while paused, not past the last mark, or at the last mark's time. Answers the marks standing. */
     @Synchronized
     fun addTreadmillMark(metres: Double): List<Double> {
-        require(indoor && !finished)
+        require(indoor)
+        if (finished) return treadmillMarks.flat() // a tap that landed after STOP
         val t = clock()
         val active = core.status(t).activeMs
         if (treadmillMarks.accepts(metres, active, paused = core.state == RecorderState.paused)) {
@@ -895,7 +897,8 @@ class RecordingSession(
      */
     @Synchronized
     fun undoRepDone() {
-        require(indoor && !finished)
+        require(indoor)
+        if (finished) return // a tap that landed after STOP
         val t = clock()
         // A press's lap waits for the next tick to be sent; send it first so what is taken back is whole.
         dispatch.flush(t, ticker.distanceM)
@@ -916,7 +919,8 @@ class RecordingSession(
     /** Treadmill: takes the latest mark back. Answers the marks left. */
     @Synchronized
     fun undoTreadmillMark(): List<Double> {
-        require(indoor && !finished)
+        require(indoor)
+        if (finished) return treadmillMarks.flat() // a tap that landed after STOP
         if (treadmillMarks.points.isNotEmpty()) {
             writer.append(JournalLine.TreadmillMarkUndo(clock(), System.currentTimeMillis()))
             writer.sync()

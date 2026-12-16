@@ -4,6 +4,7 @@ import app.runsolo.core.journal.JournalCodec
 import app.runsolo.core.journal.JournalLine
 import app.runsolo.core.journal.JournalReplay
 import app.runsolo.core.json.list
+import app.runsolo.core.model.LapSource
 import app.runsolo.core.model.RunMode
 import app.runsolo.core.model.Units
 import app.runsolo.core.replay.TraceFixture
@@ -95,6 +96,14 @@ class AutoPauseRunFileTest {
         val f = file(30_000L to apause, 35_000L to pause)
         assertEquals(0, f.pauses.size)
         assertEquals(30_000, f.elapsedMs)
+    }
+
+    @Test
+    fun `a lap pressed inside an auto-pause the run was stopped in leaves no backwards lap`() {
+        val lap: (Long, Long) -> JournalLine = { t, w -> JournalLine.Lap(t, w, LapSource.button) }
+        val f = file(30_000L to apause, 40_000L to lap)
+        assertEquals(30_000, f.elapsedMs)
+        assertEquals(listOf(0L to 30_000L), f.laps.map { it.t0 to it.t1 })
     }
 
     @Test

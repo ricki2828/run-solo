@@ -33,5 +33,5 @@ object RunPaths {
         return id.takeIf { it.isNotEmpty() && isSafeId(it) }
     }
 
-    fun isSafeId(id: String) = id.all { it.isLetterOrDigit() || it == '-' }
+    fun isSafeId(id: String) = id.isNotEmpty() && id.all { it.isLetterOrDigit() || it == '-' }
 }

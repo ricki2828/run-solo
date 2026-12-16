@@ -100,7 +100,8 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => const ChartEmptyState(
     key: ValueKey('load-empty'),
     art: ChartArt.mascot,
-    title: 'Your load builds from your first run.',
+    title:
+        'Load needs at least one run. It builds up over the following weeks.',
   );
 }
 
