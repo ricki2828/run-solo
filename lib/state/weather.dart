@@ -359,7 +359,9 @@ class WeatherQueue {
       }
       final id = ids[i];
       attempted.add(id);
-      if (!runs.containsKey(id)) {
+      // Only for ids added since the queue was read: a queued run that is
+      // missing was deleted, and needs no second look.
+      if (!runs.containsKey(id) && !queuedIds.contains(id)) {
         // Queued after the list was read (a run finished mid-pass).
         for (final (run, sidecar) in await store.weatherCandidates()) {
           runs.putIfAbsent(run.id, () => (run, sidecar));
