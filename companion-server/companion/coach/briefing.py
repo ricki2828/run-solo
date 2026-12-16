@@ -336,7 +336,7 @@ class Briefings:
     def spec_for(self, c, user: dict, now: datetime) -> Spec | None:
         """The runner's next session as it stands: the latest upload's plan_next_*, else the coach week. A session the
         check-ins made easy is easy (no minutes, no pace). None: nothing to brief."""
-        _ans, planned, _usual, _today, res = self.svc._ci_state(c, user, now)
+        _ans, planned, _usual, _today, res = self.svc._ci_state(c, user, now, answers=self.svc._ci_consented(c, user["id"]))
         if res is None or planned is None:
             return None
         uid = user["id"]

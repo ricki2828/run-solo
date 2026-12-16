@@ -329,7 +329,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
     return Theme(
       data: ledgerTheme(Theme.of(context)),
       child: PopScope(
-        canPop: !_counting || _going,
+        canPop: !_counting && !_going,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _cancel();
         },

@@ -205,7 +205,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: Space.x32),
                               child: Text(
-                                'Nothing here yet.',
+                                'No runs of this type yet.',
                                 style: text.bodyLarge?.copyWith(
                                   color: t.inkSecondary,
                                 ),
@@ -317,7 +317,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(height: Space.x4),
               Text(
-                g.runs.isEmpty ? 'No runs yet this week' : g.totals(units),
+                g.runs.isEmpty ? 'No runs this week' : g.totals(units),
                 key: ValueKey('history-totals-${g.header}'),
                 style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),

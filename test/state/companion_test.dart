@@ -1445,6 +1445,14 @@ void main() {
       },
     );
 
+    test('a 401 on a run send wipes the dead key', () async {
+      await enrol();
+      http.handler = (_) => const CompanionReply(401);
+      await coordinator.sendAuto(run.id);
+      expect(ctl.phase, CompanionPhase.off);
+      expect(await ctl.token(), isNull);
+    });
+
     test(
       'the plan facts ride on the run; a failing plan read never fails it',
       () async {

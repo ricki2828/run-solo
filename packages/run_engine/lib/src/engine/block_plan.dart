@@ -249,6 +249,14 @@ DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 DateTime addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
+/// Calendar days from [a] to [b]; a clock change (a 23-hour day) does not
+/// lose one.
+int calendarDays(DateTime a, DateTime b) => DateTime.utc(
+  b.year,
+  b.month,
+  b.day,
+).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
 /// What the planner knows about the runner, from the runs it can see.
 class BlockBaseline {
   const BlockBaseline({this.typicalRunMin, this.longestRunMin, this.vdot});
@@ -330,7 +338,7 @@ abstract final class BlockPlanner {
         ? _round5((baseline.longestRunMin ?? 60).clamp(45, 100))
         : _round5((typical * 1.5).round().clamp(40, 90));
     final sessions = <BlockSession>[];
-    final firstWeekDays = firstMonday(start).difference(dateOnly(start)).inDays;
+    final firstWeekDays = calendarDays(dateOnly(start), firstMonday(start));
     for (var w = 1; w <= weeks; w++) {
       // Weeks run Monday to Sunday. A short first week keeps the sessions it
       // has room for, one a day at most.
@@ -903,7 +911,7 @@ abstract final class BlockResolver {
         final ranToday = sorted.any((r) => dateOnly(r.start) == today);
         var from = today.isBefore(ws) ? ws : today;
         if (ranToday && !today.isBefore(ws)) from = addDays(today, 1);
-        final room = math.max(0, ends[w - 1].difference(from).inDays);
+        final room = math.max(0, calendarDays(from, ends[w - 1]));
         if (undone.length > room) {
           final order = [...undone]
             ..sort((a, b) {

@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
+import 'run_detail_screen.dart';
 
 class BroncoResultScreen extends StatelessWidget {
   const BroncoResultScreen({
@@ -134,6 +135,30 @@ class BroncoResultScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: Space.x24),
+            Row(
+              children: [
+                Expanded(
+                  child: RunButton.secondary(
+                    label: 'DETAILS',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => RunDetailScreen(runId: d.run.id),
+                      ),
+                    ),
+                  ),
+                ),
+                if (justFinished) ...[
+                  const SizedBox(width: Space.x12),
+                  Expanded(
+                    child: RunButton(
+                      label: 'DONE',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: Space.x24),
           ],

@@ -72,6 +72,47 @@ void main() {
     expect(find.text('SAVE'), findsOneWidget);
   });
 
+  testWidgets('the fifth set ends the test from a non-screen lap too', (
+    tester,
+  ) async {
+    // Android posts the lap event after lap() returns, and volume-key and
+    // notification laps never go through the screen's button.
+    final fake = FakeRecorderGateway(now: now);
+    final services = fakeServices(recorder: fake);
+    await services.recording.start(
+      RecordMode.laps,
+      engine.SessionSpec.bronco.toPigeon(),
+      Units.km,
+    );
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    await pumpTimes(tester, 4);
+    for (var i = 0; i < 5; i++) {
+      await fake.lap(LapSource.volumeKey);
+      await pumpTimes(tester, 4);
+    }
+    expect(find.text('SAVE'), findsOneWidget);
+  });
+
+  testWidgets('a just-finished bronco result has DETAILS and DONE', (
+    tester,
+  ) async {
+    final run = broncoRunFile(n: 3, start: DateTime.utc(2026, 9, 20, 6));
+    await pumpApp(
+      tester,
+      fakeServices(files: [run]),
+      pushRoute: Routes.verdictJustFinished,
+      pushArguments: run.id,
+    );
+    await pumpTimes(tester, 6);
+    await tester.scrollUntilVisible(
+      find.text('DONE'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('DONE'), findsOneWidget);
+    expect(find.text('DETAILS'), findsOneWidget);
+  });
+
   testWidgets('a bronco run shows its result, not the laps summary', (
     tester,
   ) async {
