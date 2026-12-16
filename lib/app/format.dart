@@ -150,11 +150,8 @@ abstract final class Fmt {
 
   /// "3 days ago" / "today" / "yesterday".
   static String ago(DateTime then, DateTime now) {
-    final days = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ).difference(DateTime(then.year, then.month, then.day)).inDays;
+    // Calendar days: a clock change must not turn yesterday into today.
+    final days = engine.calendarDays(then, now);
     return switch (days) {
       <= 0 => 'today',
       1 => 'yesterday',
