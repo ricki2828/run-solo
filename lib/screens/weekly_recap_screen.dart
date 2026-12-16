@@ -140,6 +140,7 @@ class _WeeklyRecapScreenState extends State<WeeklyRecapScreen> {
           now: src.now,
           sex: p.profileSex,
           birthYear: p.birthYear,
+          units: p.units,
         ).story;
     if (story == null) return _Told(units: p.units);
     List<engine.WeekLoad>? weeks;

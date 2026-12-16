@@ -54,7 +54,11 @@ class EffortNote {
     LiveCandidate? newest;
     for (final c in runs) {
       final i = c.input;
-      if (i.date.isAfter(now) || i.runDistanceM < minRunM) continue;
+      // [now] is wall clock, so the run's date must be too.
+      if (RunIdentity.localStart(i.date, i.utcOffsetMin).isAfter(now) ||
+          i.runDistanceM < minRunM) {
+        continue;
+      }
       // Trail and treadmill runs never set VO2: nothing to explain there.
       if (i.mode == RunMode.trail || i.mode == RunMode.treadmill) continue;
       // A non-goal interval session is judged by its reps, not as a 5K.
@@ -66,7 +70,8 @@ class EffortNote {
     }
     if (newest == null) return null;
     final i = newest.input;
-    if (now.difference(i.date).inDays > recentDays) return null;
+    final started = RunIdentity.localStart(i.date, i.utcOffsetMin);
+    if (now.difference(started).inDays > recentDays) return null;
     return forRun(newest, units: units);
   }
 

@@ -1505,12 +1505,15 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                                   (x) =>
                                       x.copyWith(lastMode: m, goalRun: false),
                                 ).then((_) => _syncProbe()),
-                          testsSelected: mode == RecordMode.cooper,
+                          testsSelected: !goal && mode == RecordMode.cooper,
                           testsLabel: _pickedTest == 'bronco'
                               ? 'Bronco'
                               : '12-minute test',
                           onTests: () => set(
-                            (x) => x.copyWith(lastMode: RecordMode.cooper),
+                            (x) => x.copyWith(
+                              lastMode: RecordMode.cooper,
+                              goalRun: false,
+                            ),
                           ).then((_) => _syncProbe()),
                         ),
                         const SizedBox(height: Space.x16),

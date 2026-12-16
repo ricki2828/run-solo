@@ -325,6 +325,7 @@ data class RunFile(
                 samples.removeAll { it.t > p }
                 pauses.removeAll { it[0] >= p } // an auto part a PAUSE took over: the run ends at its start, no span
                 gaps.removeAll { it[0] >= p }
+                markers.removeAll { it.first >= p } // a lap pressed in an auto-pause the run was stopped in
             }
             // The samples hold the fuser's relative series; the level GPS settled on makes it absolute for
             // every tick, the first seconds included. No level (never a usable GPS altitude): no elevation.
