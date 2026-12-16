@@ -130,6 +130,7 @@ void main() {
     store.values[IntervalsIcuTarget.keyName] = 'k3y';
     store.values[IntervalsIcuTarget.athleteName] = 'i99';
     final target = IntervalsIcuTarget(store: store, http: _OkHttp());
+    await target.load(); // as the app does at start-up
     await pumpApp(
       tester,
       fakeServices(exportTargets: [target]),
