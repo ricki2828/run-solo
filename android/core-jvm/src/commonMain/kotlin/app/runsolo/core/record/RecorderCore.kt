@@ -62,13 +62,13 @@ import app.runsolo.core.model.TargetKind
  *    not re-anchor the GPS filter on resume: the first fix steps from where the runner stopped, so
  *    the ground covered before the recorder noticed they were moving again still counts.
  *    It only acts where [autoPauseAllowed] says so:
- *    - Free, Trail, Laps and Goal runs: always (a Trail run uses its own, slower stop profile,
+ *    - Free, Trail, Laps (not the Bronco test) and Goal runs: always (a Trail run uses its own, slower stop profile,
  *      [app.runsolo.core.gps.MovingDetector.forAutoPause] with the trail mode).
- *    - Any other structured session (4x4, repeats, Bronco, ...): only in its warm-up and cool-down.
+ *    - Any other structured session (4x4, repeats, ...): only in its warm-up and cool-down.
  *      A rep or recovery must keep its own clock (a standing recovery is legitimate, a timed rep
  *      is the training), but a stop at the lights in the warm-up or cool-down is not training
  *      load, so pausing there keeps the open warm-up and the moving time honest.
- *    - Never a Cooper test or an event (timed, elapsed time is the result), nor an unknown template.
+ *    - Never a Bronco or Cooper test or an event (timed, elapsed time is the result), nor an unknown template.
  */
 class RecorderCore(
     val mode: RunMode,
@@ -260,7 +260,8 @@ class RecorderCore(
      */
     fun autoPauseAllowed(): Boolean {
         return when (mode) {
-            RunMode.free, RunMode.laps, RunMode.trail, RunMode.treadmill -> true
+            RunMode.free, RunMode.trail, RunMode.treadmill -> true
+            RunMode.laps -> spec?.isBronco != true // a timed test: elapsed time is the result
             RunMode.cooper -> false
             RunMode.intervals -> when {
                 spec == null -> false // a by-feel 4x4 from an old journal
@@ -715,7 +716,7 @@ class RecorderCore(
                     spec.steps.isEmpty() -> "intervals needs steps"
                     else -> null
                 }
-                RunMode.laps -> if (spec == null || (spec.isFartlek && spec.steps.isEmpty())) null else "laps takes no session but a fartlek"
+                RunMode.laps -> if (spec == null || ((spec.isFartlek || spec.isBronco) && spec.steps.isEmpty())) null else "laps takes no session but a fartlek or the bronco test"
                 RunMode.free, RunMode.treadmill -> if (spec == null) null else "free takes no session"
                 RunMode.trail -> if (spec == null) null else "trail takes no session"
                 RunMode.cooper -> if (spec?.templateId == SessionSpec.COOPER_ID) null else "cooper needs the Cooper session"
