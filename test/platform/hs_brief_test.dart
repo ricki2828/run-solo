@@ -104,11 +104,11 @@ void main() {
       'v': 1,
       'as_of': 1766096400,
       'derive_version': 142,
-      'max_hr_used': 150,
+      'max_hr_used': 100,
       'resting_hr': rest,
     };
-    expect(parseHsBrief(pair(149)), isNotNull);
-    expect(parseHsBrief(pair(150)), isNull);
+    expect(parseHsBrief(pair(99)), isNotNull);
+    expect(parseHsBrief(pair(100)), isNull);
   });
 
   test('staleness edges: 18 h exactly is fresh, a second more is stale', () {

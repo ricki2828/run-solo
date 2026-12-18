@@ -29,6 +29,8 @@ void main() {
     );
 
     await services.settings.update((s) => s.copyWith(typedMaxHr: 160));
+    // The same RunDetail, rebuilt (as when the runner returns from Settings).
+    await tester.binding.reassembleApplication();
     await pumpTimes(tester, 8);
     expect(
       find.byKey(const ValueKey('how-hard'), skipOffstage: false),

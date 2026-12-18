@@ -35,7 +35,7 @@ void main() {
   ) async {
     await pumpShell(tester);
     await sendLink(tester, 'runsupreme://start?workout=easy&hr_cap=145');
-    await pumpTimes(tester, 10);
+    await settleAnimations(tester);
     expect(find.byType(StartScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('start-link-note')), findsOneWidget);
     expect(
@@ -50,7 +50,8 @@ void main() {
     await pumpShell(tester);
     await sendLink(tester, 'runsupreme://start?workout=tempo');
     await sendLink(tester, 'runsupreme://start?workout=long');
-    await pumpTimes(tester, 12);
+    await settleAnimations(tester);
+    await settleAnimations(tester);
     expect(find.byType(StartScreen), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('start-link-note'))).data,
@@ -81,7 +82,7 @@ void main() {
       services,
       home: ValueListenableBuilder<int>(
         valueListenable: swap,
-        builder: (_, n, __) => StartScreen(
+        builder: (_, n, _) => StartScreen(
           key: ValueKey(n),
           preset: n == 1
               ? PlanStart.easyRun
@@ -92,7 +93,7 @@ void main() {
     await pumpTimes(tester, 8);
     expect(services.settings.settings.lastMode, RecordMode.free);
     swap.value = 2; // the old Start disposes as the new one initialises
-    await pumpTimes(tester, 12);
+    await settleAnimations(tester);
     expect(services.settings.settings.lastMode, RecordMode.laps);
   });
 }
