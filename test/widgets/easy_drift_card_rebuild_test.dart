@@ -17,7 +17,15 @@ void main() {
       files: [run],
       settings: const AppSettings(onboardingDone: true, typedMaxHr: 220),
     );
-    await pumpApp(tester, services, home: RunDetailScreen(runId: run.id));
+    final rebuild = ValueNotifier<int>(0);
+    await pumpApp(
+      tester,
+      services,
+      home: ValueListenableBuilder<int>(
+        valueListenable: rebuild,
+        builder: (_, _, _) => RunDetailScreen(runId: run.id),
+      ),
+    );
     await pumpTimes(tester, 8);
     expect(
       find.byKey(const ValueKey('easy-drift'), skipOffstage: false),
@@ -30,7 +38,7 @@ void main() {
 
     await services.settings.update((s) => s.copyWith(typedMaxHr: 160));
     // The same RunDetail, rebuilt (as when the runner returns from Settings).
-    await tester.binding.reassembleApplication();
+    rebuild.value++;
     await pumpTimes(tester, 8);
     expect(
       find.byKey(const ValueKey('how-hard'), skipOffstage: false),
