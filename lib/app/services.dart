@@ -19,6 +19,7 @@ import '../platform/fake_gateway.dart';
 import '../platform/gateway.dart';
 import '../platform/health_gateway.dart';
 import '../platform/pigeon_gateway.dart';
+import '../platform/sibling_signal.dart';
 import '../platform/transfer_gateway.dart';
 import '../state/block_plan.dart';
 import '../state/companion.dart';
@@ -44,6 +45,7 @@ import '../state/intervals_icu.dart';
 import '../state/load_guard.dart';
 import '../state/load_history.dart';
 import '../state/send_runs.dart';
+import '../state/sibling_run_signals.dart';
 import '../state/watch_export.dart';
 import '../state/sessions.dart';
 import '../state/settings.dart';
@@ -83,6 +85,7 @@ class AppServices {
     TargetPaceController? targetPaces,
     RouteLibrary? routes,
     RecordingController? recording,
+    SiblingSignal? siblingSignal,
     DateTime Function()? now,
     ZoneMementoStore? zoneMemento,
     this.weather,
@@ -122,6 +125,7 @@ class AppServices {
        ),
        watch = WatchExporter(transfer: transfer, tempDir: tempDir, now: now),
        now = now ?? DateTime.now,
+       siblingSignal = siblingSignal ?? SiblingSignal(app: 'run', now: now),
        sessions = sessions ?? SessionsController(MemorySessionsStore()),
        courseNames =
            courseNames ?? CourseNamesController(MemoryCourseNamesStore()),
@@ -372,6 +376,37 @@ class AppServices {
   /// APK. Only used when `kLiveCompare` is on (the default).
   final LiveContextSource? live;
   String? _lastFinishedRunId;
+
+  /// Health Supreme sibling signals (start/end/edit/delete of a run). Quiet
+  /// no-op without Health Supreme; never needs Telegram, Health Connect or a
+  /// link to Health.
+  final SiblingSignal siblingSignal;
+  SiblingRunSignals? _runSignals;
+
+  void startSiblingSignals() {
+    if (_runSignals != null) return;
+    _runSignals = SiblingRunSignals(
+      recording: recording,
+      signal: siblingSignal,
+      now: now,
+      runTimes: (id) async {
+        final d = await history.load(id);
+        return d == null ? null : (start: d.run.start, end: d.run.end);
+      },
+    )..attach();
+  }
+
+  /// Delete a saved run and tell Health Supreme, with the run's original times.
+  Future<void> deleteRun(RunSummary r) async {
+    unawaited(
+      siblingSignal.delete(
+        r.id,
+        r.start,
+        r.start.add(Duration(milliseconds: r.durationMs)),
+      ),
+    );
+    await history.delete(r.id);
+  }
 
   /// Queues and drains weather: once on open (runs finished or imported
   /// while the app was closed) and whenever a recording finishes. Never
@@ -745,6 +780,7 @@ class AppServices {
     services.startWeather();
     services.startPlaces();
     services.startSends();
+    services.startSiblingSignals();
     return services;
   }
 

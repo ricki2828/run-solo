@@ -1,0 +1,21 @@
+{
+  "_doc": "Canonical contract fixture. Copy byte-identical into each repo's test fixtures; a test in each repo asserts its encoder/decoder round-trips every case.",
+  "provider": {
+    "authority": "xyz.taiaroa.healthsupreme.siblings",
+    "method": "sibling_session",
+    "call": "ContentResolver.call(Uri.parse('content://xyz.taiaroa.healthsupreme.siblings'), 'sibling_session', null, extras)",
+    "callerPackagePrefixes": {"run": ["app.runsolo", "app.runsupreme"], "gym": ["app.gymsupreme"]},
+    "reply": {"ok": "Bundle{ok:true}", "rejected": "Bundle{ok:false, reason:'caller'|'payload'}"}
+  },
+  "extras": ["v:int=1", "app:string run|gym", "id:string 8..64 [A-Za-z0-9-_]", "event:string start|end|edit|delete", "kind:string run|gym", "start_ts:long epoch s", "end_ts:long epoch s (absent on start)", "sent_at:long epoch s"],
+  "cases": [
+    {"name": "run_start", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "event": "start", "kind": "run", "start_ts": 1766040000, "sent_at": 1766040001}, "valid": true},
+    {"name": "run_end", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "event": "end", "kind": "run", "start_ts": 1766040000, "end_ts": 1766043600, "sent_at": 1766043601}, "valid": true},
+    {"name": "gym_edit", "extras": {"v": 1, "app": "gym", "id": "gym-0001-abcd", "event": "edit", "kind": "gym", "start_ts": 1766050000, "end_ts": 1766053000, "sent_at": 1766053100}, "valid": true},
+    {"name": "run_delete", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "event": "delete", "kind": "run", "start_ts": 1766040000, "end_ts": 1766043600, "sent_at": 1766043700}, "valid": true},
+    {"name": "end_without_end_ts", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "event": "end", "kind": "run", "start_ts": 1766040000, "sent_at": 1766043601}, "valid": false},
+    {"name": "end_before_start", "extras": {"v": 1, "app": "gym", "id": "gym-0002-abcd", "event": "end", "kind": "gym", "start_ts": 1766053000, "end_ts": 1766050000, "sent_at": 1766053100}, "valid": false},
+    {"name": "bad_version", "extras": {"v": 2, "app": "run", "id": "run-0001-abcd", "event": "start", "kind": "run", "start_ts": 1766040000, "sent_at": 1766040001}, "valid": false},
+    {"name": "app_kind_mismatch", "extras": {"v": 1, "app": "gym", "id": "gym-0003-abcd", "event": "start", "kind": "run", "start_ts": 1766040000, "sent_at": 1766040001}, "valid": false}
+  ]
+}

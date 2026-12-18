@@ -63,7 +63,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
   Future<void> _delete(RunDetail d) async {
     final services = AppServices.of(context);
-    await services.history.delete(d.run.id);
+    await services.deleteRun(d.summary);
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 

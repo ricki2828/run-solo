@@ -94,6 +94,12 @@ class MainActivity : FlutterActivity() {
             val launch = packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE)
             when (call.method) {
                 "installed" -> result.success(launch != null)
+                // Sibling signal to Health Supreme: fire and forget, answered at once.
+                "signal" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (launch != null && args != null) SiblingSignal.send(applicationContext, args)
+                    result.success(launch != null && args != null)
+                }
                 "open" -> try {
                     if (launch != null) startActivity(launch)
                     result.success(null)
