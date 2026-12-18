@@ -217,8 +217,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       a.sessionId == b.sessionId;
 
   /// Health Supreme's fresh readiness brief for the proposal line, or null.
-  late final Future<HsBrief?> _brief =
-      (widget.hsBrief ?? HsBriefReader().read)();
+  late Future<HsBrief?> _brief = _readBrief();
+
+  Future<HsBrief?> _readBrief() =>
+      (widget.hsBrief ??
+      HsBriefReader(now: () => _services?.now() ?? DateTime.now()).read)();
 
   @override
   void initState() {
