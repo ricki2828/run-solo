@@ -91,16 +91,17 @@ class MainActivity : FlutterActivity() {
         }
         // Home's Health score chip: is Health Supreme here (the manifest's <queries>), and open it.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsupreme/health_app").setMethodCallHandler { call, result ->
-            val launch = packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE)
             when (call.method) {
-                "installed" -> result.success(launch != null)
-                // Sibling signal to Health Supreme: fire and forget, answered at once.
+                // Sibling signal to Health Supreme: acked at once, the provider call runs on
+                // a worker; an absent provider is a no-op. No package lookup on this thread.
                 "signal" -> {
                     val args = call.arguments as? Map<*, *>
-                    if (launch != null && args != null) SiblingSignal.send(applicationContext, args)
-                    result.success(launch != null && args != null)
+                    if (args != null) SiblingSignal.send(applicationContext, args)
+                    result.success(args != null)
                 }
+                "installed" -> result.success(packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE) != null)
                 "open" -> try {
+                    val launch = packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE)
                     if (launch != null) startActivity(launch)
                     result.success(null)
                 } catch (e: Exception) {

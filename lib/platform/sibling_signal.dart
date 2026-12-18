@@ -99,15 +99,12 @@ class SiblingSignal {
   SiblingSignal({
     required this.app,
     SiblingSignalTransport? transport,
-    Future<bool> Function()? installed,
     DateTime Function()? now,
   }) : _transport = transport ?? const ChannelSiblingSignalTransport(),
-       _installed = installed ?? HealthApp.installed,
        _now = now ?? DateTime.now;
 
   final String app;
   final SiblingSignalTransport _transport;
-  final Future<bool> Function() _installed;
   final DateTime Function() _now;
 
   Future<void> start(String id, DateTime start) =>
@@ -140,7 +137,6 @@ class SiblingSignal {
         sentAt: _now(),
       );
       if (extras == null) return;
-      if (!await _installed()) return;
       await _transport.send(extras);
     } catch (e) {
       debugPrint('sibling signal: ${event.name} failed ($e)');

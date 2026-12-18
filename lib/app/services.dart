@@ -411,12 +411,12 @@ class AppServices {
   /// Delete a saved run and tell Health Supreme, with the run's original times.
   Future<void> deleteRun(RunSummary r) async {
     await history.delete(r.id);
+    final end = r.start.add(Duration(milliseconds: r.durationMs));
+    final signals = _runSignals;
     unawaited(
-      siblingSignal.delete(
-        r.id,
-        r.start,
-        r.start.add(Duration(milliseconds: r.durationMs)),
-      ),
+      signals != null
+          ? signals.runDeleted(r.id, r.start, end)
+          : siblingSignal.delete(r.id, r.start, end),
     );
   }
 

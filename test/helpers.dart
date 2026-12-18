@@ -72,6 +72,7 @@ AppServices fakeServices({
   OverlayHost? overlay,
   TargetPaceController? targetPaces,
   SiblingSignal? siblingSignal,
+  DateTime Function()? clock,
 }) => AppServices.fake(
   siblingSignal: siblingSignal,
   companion: companion,
@@ -102,7 +103,7 @@ AppServices fakeServices({
   transfer: transfer,
   health: health,
   storage: storage,
-  now: now,
+  now: clock ?? now,
   customSessions: customSessions,
   courseNames: courseNames,
   seenMoments: seenMoments,

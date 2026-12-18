@@ -37,9 +37,34 @@ class SiblingRunSignals {
   final Map<String, DateTime> _started = {};
   final Set<String> _ended = {};
 
-  void attach() => recording.addListener(_onChange);
+  /// Sessions with a discard in flight, and sessions deleted: no `end` may
+  /// follow either, even one already waiting on a lookup.
+  final Set<String> _discarding = {};
+  final Set<String> _deleted = {};
 
-  void detach() => recording.removeListener(_onChange);
+  void attach() {
+    recording.addListener(_onChange);
+    recording.onDiscardBegin = _discarding.add;
+    recording.onDiscardEnd = _discardEnd;
+  }
+
+  void detach() {
+    recording.removeListener(_onChange);
+    recording.onDiscardBegin = null;
+    recording.onDiscardEnd = null;
+  }
+
+  void _discardEnd(String id, bool ok) {
+    _discarding.remove(id);
+    if (!ok) return;
+    final start = _started.remove(id) ?? _now();
+    unawaited(_sendDelete(id, start, _now()));
+  }
+
+  Future<void> _sendDelete(String id, DateTime start, DateTime end) {
+    _deleted.add(id);
+    return signal.delete(id, start, end);
+  }
 
   void _onChange() {
     final s = recording.snapshot;
@@ -52,6 +77,7 @@ class SiblingRunSignals {
       unawaited(signal.start(id, start));
     } else if (s.state == RecorderState.idle) {
       if (!_ended.add(id)) return;
+      if (_discarding.contains(id) || _deleted.contains(id)) return;
       if (s.discarded) {
         // The service threw the run away (start failed): an explicit discard.
         final start = _started.remove(id);
@@ -69,6 +95,7 @@ class SiblingRunSignals {
     for (var i = 0; i < attempts; i++) {
       try {
         final times = await runTimes(id);
+        if (_deleted.contains(id)) return; // deleted while we were reading
         if (times != null) {
           await signal.end(id, times.start, times.end);
           return;
@@ -76,6 +103,7 @@ class SiblingRunSignals {
       } catch (_) {
         // Try again below.
       }
+      if (_deleted.contains(id)) return;
       if (i + 1 < attempts) await Future<void>.delayed(retryDelay);
     }
     debugPrint('sibling signal: no times for $id, end not sent');
@@ -87,7 +115,7 @@ class SiblingRunSignals {
   /// A recovered journal was discarded. [start] and [end] are the journal's
   /// own times; call only after the discard succeeded.
   Future<void> recoveredDiscarded(String id, DateTime start, DateTime end) =>
-      signal.delete(id, start, end);
+      _sendDelete(id, start, end);
 
   /// After the run's times changed (none of Run's edits move them today).
   Future<void> runEdited(String id, DateTime start, DateTime end) =>
@@ -95,5 +123,5 @@ class SiblingRunSignals {
 
   /// A saved run is being deleted: send its original times.
   Future<void> runDeleted(String id, DateTime start, DateTime end) =>
-      signal.delete(id, start, end);
+      _sendDelete(id, start, end);
 }

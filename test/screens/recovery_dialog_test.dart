@@ -210,11 +210,7 @@ void main() {
     final rec = _Rec();
     final services = fakeServices(
       recorder: fake,
-      siblingSignal: SiblingSignal(
-        app: 'run',
-        transport: rec,
-        installed: () async => true,
-      ),
+      siblingSignal: SiblingSignal(app: 'run', transport: rec),
     )..startSiblingSignals();
     await pumpApp(tester, services, checkRecoveryOnOpen: true);
     await pumpTimes(tester, 6);
@@ -228,6 +224,34 @@ void main() {
     expect(
       (rec.sent.single['end_ts'] as int) > (rec.sent.single['start_ts'] as int),
       isTrue,
+    );
+  });
+
+  testWidgets('a delayed DISCARD keeps the journal-time boundaries', (
+    tester,
+  ) async {
+    final fake = FakeRecorderGateway(
+      now: now,
+      orphans: [orphan(readable: false, ageMinutes: 13)],
+    );
+    final rec = _Rec();
+    var clockNow = testNow;
+    final services = fakeServices(
+      recorder: fake,
+      clock: () => clockNow,
+      siblingSignal: SiblingSignal(app: 'run', transport: rec),
+    )..startSiblingSignals();
+    await pumpApp(tester, services, checkRecoveryOnOpen: true);
+    await pumpTimes(tester, 6);
+    await tester.pump(const Duration(milliseconds: 300));
+    clockNow = testNow.add(const Duration(minutes: 20)); // answered late
+    await tester.tap(find.text('DISCARD'));
+    await pumpTimes(tester, 6);
+    final end = testNow.subtract(const Duration(minutes: 13));
+    expect(rec.sent.single['end_ts'], end.millisecondsSinceEpoch ~/ 1000);
+    expect(
+      rec.sent.single['start_ts'],
+      end.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000,
     );
   });
 }

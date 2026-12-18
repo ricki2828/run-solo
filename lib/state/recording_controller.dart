@@ -1130,12 +1130,26 @@ class RecordingController extends ChangeNotifier {
   /// DISCARD on the finish screen (confirmed): the live run is dropped, no
   /// run file, journal deleted (native). Throws what the platform throws.
   Future<void> discard() async {
-    await _gateway.discard();
+    final id = _snap.runId;
+    if (id != null) onDiscardBegin?.call(id);
+    try {
+      await _gateway.discard();
+    } catch (_) {
+      if (id != null) onDiscardEnd?.call(id, false);
+      rethrow;
+    }
     unawaited(_zoneMemento.save(null));
     liveRoute.clear();
+    if (id != null) onDiscardEnd?.call(id, true);
     _snap = _snap.copyWith(state: RecorderState.idle);
     notifyListeners();
   }
+
+  /// A confirmed live-run discard is about to run / has finished ([ok]
+  /// false = it failed and the run goes on). One observer: the Health
+  /// Supreme sibling signal, which must tell a discard from a finish.
+  void Function(String runId)? onDiscardBegin;
+  void Function(String runId, bool ok)? onDiscardEnd;
 
   /// Throws what the platform throws; the screen decides what to show.
   Future<String?> stop() async {

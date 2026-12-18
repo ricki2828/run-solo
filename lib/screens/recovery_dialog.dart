@@ -43,6 +43,8 @@ class RecoveryDialog extends StatelessWidget {
   static Future<bool> checkAndShow(BuildContext context) async {
     final services = AppServices.of(context);
     final orphans = await services.recorder.recover();
+    // Journal ages are relative to this moment, not to when the runner answers.
+    final recoveredAt = services.now();
     if (orphans.isEmpty || !context.mounted) return false;
     orphans.sort((a, b) => a.lastLineAgeMs.compareTo(b.lastLineAgeMs));
     final orphan = orphans.first;
@@ -60,7 +62,7 @@ class RecoveryDialog extends StatelessWidget {
       case RecoveryChoice.discard:
         // The journal's own times, before it goes: last line = end, and the
         // elapsed time before it = start.
-        final end = DateTime.now().subtract(
+        final end = recoveredAt.subtract(
           Duration(milliseconds: orphan.lastLineAgeMs),
         );
         final start = end.subtract(Duration(milliseconds: orphan.elapsedMs));

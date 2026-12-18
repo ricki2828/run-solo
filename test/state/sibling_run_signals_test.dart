@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
@@ -20,7 +22,6 @@ void main() {
   late FakeRecorderGateway fake;
   late RecordingController ctl;
   late _Rec rec;
-  late bool installed;
   late SiblingRunSignals signals;
   ({DateTime start, DateTime end})? stored;
   var fail = false;
@@ -36,16 +37,10 @@ void main() {
     fake = FakeRecorderGateway(now: now);
     ctl = RecordingController(fake, now: now);
     rec = _Rec();
-    installed = true;
     stored = (start: testNow, end: testNow.add(const Duration(minutes: 30)));
     signals = SiblingRunSignals(
       recording: ctl,
-      signal: SiblingSignal(
-        app: 'run',
-        transport: rec,
-        installed: () async => installed,
-        now: now,
-      ),
+      signal: SiblingSignal(app: 'run', transport: rec, now: now),
       retryDelay: Duration.zero,
       runTimes: (id) async {
         lookups++;
@@ -125,14 +120,62 @@ void main() {
     );
   });
 
-  test('nothing is sent when Health Supreme is missing', () async {
-    installed = false;
+  test('a live discard sends exactly start then delete', () async {
     await ctl.start(RecordMode.free, null, Units.km);
     await settle();
+    await ctl.discard();
+    await settle();
+    expect(rec.sent.map((e) => e['event']), ['start', 'delete']);
+    expect(rec.sent.first['id'], rec.sent.last['id']);
+    expect(
+      (rec.sent.last['end_ts'] as int) > (rec.sent.last['start_ts'] as int),
+      isTrue,
+    );
+  });
+
+  test('a failed discard sends no delete and the run still ends', () async {
+    await ctl.start(RecordMode.free, null, Units.km);
+    await settle();
+    fake.discardError = StateError('refused');
+    await expectLater(ctl.discard(), throwsStateError);
+    fake.discardError = null;
     await ctl.stop();
     await settle();
-    expect(rec.sent, isEmpty);
+    expect(rec.sent.map((e) => e['event']), ['start', 'end']);
   });
+
+  test(
+    'an end waiting on a lookup is dropped when the run is deleted',
+    () async {
+      final gate = Completer<({DateTime start, DateTime end})?>();
+      final local = SiblingRunSignals(
+        recording: ctl,
+        signal: SiblingSignal(app: 'run', transport: rec, now: now),
+        runTimes: (id) => gate.future,
+        retryDelay: Duration.zero,
+        now: now,
+      );
+      signals.detach();
+      local.attach();
+      await ctl.start(RecordMode.free, null, Units.km);
+      await settle();
+      final id = rec.sent.single['id'] as String;
+      await ctl.stop();
+      await settle();
+      await local.runDeleted(
+        id,
+        testNow,
+        testNow.add(const Duration(minutes: 5)),
+      );
+      gate.complete((
+        start: testNow,
+        end: testNow.add(const Duration(minutes: 5)),
+      ));
+      await settle();
+      expect(rec.sent.map((e) => e['event']), ['start', 'delete']);
+      local.detach();
+    },
+  );
 
   test('edit sends the new times, delete the original ones', () async {
     final s = DateTime.fromMillisecondsSinceEpoch(1766040000 * 1000);
