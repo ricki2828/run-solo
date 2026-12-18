@@ -426,6 +426,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                 _BoardCard(
                   item: item,
                   units: units,
+                  actual: actual && canSwitch,
                   now: now,
                   fresh: item.isFresh(now) && unseen(item),
                   onTap: () => _openBoard(item.key),
@@ -706,12 +707,17 @@ class _BoardCard extends StatelessWidget {
   const _BoardCard({
     required this.item,
     required this.units,
+    required this.actual,
     required this.now,
     required this.fresh,
     required this.onTap,
   });
   final SortedBoardItem item;
   final Units units;
+
+  /// The overview's switch is on Actual (a board with no twins still ranks
+  /// on True pace, but reads as the switch says).
+  final bool actual;
   final DateTime now;
   final bool fresh;
   final VoidCallback onTap;
@@ -806,7 +812,7 @@ class _BoardCard extends StatelessWidget {
                     if (Boards.avgPace(board, board.rankValue(pb), units)
                         case final pace?)
                       Text(
-                        '$pace avg ${board.trueRanked ? 'true pace' : 'pace'}',
+                        '$pace avg ${actual ? 'pace' : 'true pace'}',
                         key: ValueKey('board-card-pace-${item.key}'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
