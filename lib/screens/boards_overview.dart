@@ -803,6 +803,17 @@ class _BoardCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (Boards.avgPace(board, board.rankValue(pb), units)
+                        case final pace?)
+                      Text(
+                        '$pace avg ${board.trueRanked ? 'true pace' : 'pace'}',
+                        key: ValueKey('board-card-pace-${item.key}'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: RunSoloType.micro11.copyWith(
+                          color: t.inkSecondary,
+                        ),
+                      ),
                     if (board.kind == engine.BoardKind.cooper)
                       Text(
                         'VO2 estimate',
