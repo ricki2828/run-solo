@@ -78,9 +78,9 @@ class CuePlayerBeatsTest {
         assertEquals("not before the gap is over", listOf(b1), spoken())
         advanceMs(200)
         assertEquals(listOf(b1, b2), spoken())
-        advanceMs(2_400)
-        assertEquals(listOf(b1, b2), spoken())
-        advanceMs(200)
+        advanceMs(2_300) // beat 2 was said at 2.5 s; beat 3 is due at 5.0 s
+        assertEquals("not before the second gap is over", listOf(b1, b2), spoken())
+        advanceMs(300)
         assertEquals(listOf(b1, b2, b3), spoken())
         assertEquals(CueComposer.BEAT_GAP_MS, 2_500L)
         assertEquals(listOf("spoken"), cues.drainOutcomes().map { it.outcome }.filter { it == "spoken" })
