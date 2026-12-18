@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../platform/hs_brief.dart';
 import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
@@ -11,7 +12,16 @@ import 'section_card.dart';
 /// baseline. Hidden without enough strap runs. The (i) opens the numbers and
 /// the research-based caveat. Reads index-row fields only.
 class ReadinessLine extends StatelessWidget {
-  const ReadinessLine({super.key, required this.runs, required this.now});
+  const ReadinessLine({
+    super.key,
+    required this.runs,
+    required this.now,
+    this.brief,
+  });
+
+  /// Health Supreme's readiness brief when it is here and fresh; the line
+  /// prefers it. Null: the strap-run line below, unchanged.
+  final HsBrief? brief;
 
   /// Every run (any order); only those with a resting-HR reading count.
   final List<RunSummary> runs;
