@@ -40,8 +40,8 @@ bool easyDriftCandidate(RunDetail d, AppServices services) {
       howHardOf(d, services) == null;
 }
 
-/// "21 min of steady running: drift 3%, EF 1.38". Two lines, so a narrow
-/// screen never splits a figure.
+/// "Drift 3%\nEF 1.38 (21 min at 130 bpm)". Two lines, so a narrow screen
+/// never splits a figure.
 String easyDriftLine(engine.EasyRunDrift e) =>
     'Drift ${e.driftPct}%\nEF ${e.ef.toStringAsFixed(2)} (${e.minutes} min at ${e.avgHr} bpm)';
 

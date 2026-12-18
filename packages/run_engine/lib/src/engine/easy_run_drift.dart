@@ -115,6 +115,7 @@ class EasyRunDrift {
 
     final first = half(false), second = half(true);
     if (first == null || second == null) return null;
+    if (!first.isFinite || !second.isFinite) return null;
     final drift = ((first - second) / first * 100).round();
 
     var metres = 0.0, hrMs = 0;

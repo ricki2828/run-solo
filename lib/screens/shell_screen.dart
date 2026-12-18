@@ -9,6 +9,7 @@ import '../platform/deep_link_channel.dart';
 import '../platform/deep_links.dart';
 import '../platform/gateway.dart';
 import '../state/block_plan.dart' show PlanStart;
+import '../state/deep_link_guard.dart';
 import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
@@ -115,20 +116,12 @@ class _ShellScreenState extends State<ShellScreen> {
       return; // Cannot tell whether a run is live: fail closed.
     }
     if (!mounted) return;
-    if (status.state == RecorderState.recording ||
-        status.state == RecorderState.paused) {
-      return;
-    }
-    // Never navigate away from a run or its verdict: the top route is read
-    // (popUntil stops at once, nothing is popped) and such a link is dropped.
-    String? top;
-    Navigator.of(context).popUntil((r) {
-      top = r.settings.name;
-      return true;
-    });
-    if (top == Routes.recording ||
-        top == Routes.verdict ||
-        top == Routes.verdictJustFinished) {
+    // Never navigate away from a run or its verdict: any recorder state but
+    // idle, or a recording / verdict / lap-fix screen anywhere in the stack.
+    if (deepLinkBlocked(
+      state: status.state,
+      routeNames: routeStack.namesOf(Navigator.of(context)),
+    )) {
       return;
     }
     AppSettings plain(AppSettings s) =>

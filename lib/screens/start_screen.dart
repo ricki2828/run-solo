@@ -213,8 +213,13 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   /// Two preset Starts can overlap when a link replaces an open one (the new
   /// one initialises before the old one disposes). Only the newest restores,
   /// and to the settings from before the first of them.
+  /// "Make it easy" was tapped on the recovery proposal: the same easy run
+  /// as Home's warned one, so the zone 2 voice watch applies too.
+  bool _madeEasy = false;
+
   static int _presetGen = 0;
   static AppSettings? _pendingBefore;
+  static AppSettings? _lastApplied;
   int? _myPresetGen;
 
   static bool _samePick(AppSettings a, AppSettings b) =>
@@ -242,7 +247,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     _keepIntrosSeen();
     final c = _presetController, before = _presetBefore;
     final latest = _myPresetGen != null && _myPresetGen == _presetGen;
-    if (latest) _pendingBefore = null;
+    if (latest) {
+      _pendingBefore = null;
+      _lastApplied = null;
+    }
     if (latest &&
         c != null &&
         before != null &&
@@ -461,13 +469,38 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (preset != null && _presetController == null) {
       final c = _presetController = _services!.settings;
       final gen = _myPresetGen = ++_presetGen;
-      _presetBefore = _pendingBefore ??= c.settings;
+      // Overlapping with an older preset Start whose pick is still untouched:
+      // restore to what was there before it. A pick the runner changed since
+      // is theirs, and is what to restore to.
+      final carry =
+          _pendingBefore != null &&
+          _lastApplied != null &&
+          _samePick(c.settings, _lastApplied!);
+      _presetBefore = carry ? _pendingBefore : c.settings;
+      _pendingBefore = _presetBefore;
       // After this build: the update notifies listeners.
       scheduleMicrotask(() {
-        if (gen != _presetGen) return; // a newer preset Start took over
+        // Gone or taken over by a newer preset Start: apply nothing.
+        if (!mounted || gen != _presetGen) return;
         c.update(preset).then((_) {
           if (gen != _presetGen) return;
+          if (!mounted) {
+            // Disposed while the update was in flight: put it back.
+            final before = _presetBefore;
+            if (before != null && !_presetKept) {
+              c.update(
+                (s) => s.copyWith(
+                  lastMode: before.lastMode,
+                  goalRun: before.goalRun,
+                  goalId: before.goalId,
+                  sessionId: before.sessionId,
+                ),
+              );
+            }
+            return;
+          }
           _presetApplied = c.settings;
+          _lastApplied = _presetApplied;
           _autoReady();
         });
       });
@@ -753,7 +786,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       planned: planned,
       warnedEasy:
           planned == null &&
-          identical(widget.preset, PlanStart.easyRun) &&
+          (identical(widget.preset, PlanStart.easyRun) || _madeEasy) &&
           _samePick(PlanStart.easyRun(s), s),
       vdot: _planCtx?.vdot,
       goalPaceSecPerKm: s.goalRun ? _goalAim(s) : null,
@@ -1035,6 +1068,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     _readyOpen = false;
     if (mounted) _onBelt.value = false; // each Ready visit asks again
     if (!mounted || _runStarted) return;
+    // A link may have put a newer Start on top while Ready was open: this
+    // one is no longer in front, and must not pop what covers it.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     _syncProbe();
     if (_readyPending) {
       // Came from Home: backing out of Ready goes back to Home.
@@ -1746,9 +1782,12 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                             brief: brief.data,
                             now: services.now(),
                             onEasy: s.goalRun || mode != RecordMode.free
-                                ? () => services.settings
-                                      .update(PlanStart.easyRun)
-                                      .then((_) => _syncProbe())
+                                ? () {
+                                    _madeEasy = true;
+                                    services.settings
+                                        .update(PlanStart.easyRun)
+                                        .then((_) => _syncProbe());
+                                  }
                                 : null,
                           ),
                         ),

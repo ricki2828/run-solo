@@ -86,6 +86,15 @@ void main() {
     }
   });
 
+  test('non-finite distance: null, never a throw', () {
+    final r = run(
+      hr: (_) => 130,
+      dist: (t) => t < 900 ? t * 3.0 : double.infinity,
+    );
+    expect(() => of(r), returnsNormally);
+    expect(of(r), isNull);
+  });
+
   test('short run (under 20 min): null', () {
     expect(of(run(seconds: 1100, hr: (_) => 130)), isNull);
   });

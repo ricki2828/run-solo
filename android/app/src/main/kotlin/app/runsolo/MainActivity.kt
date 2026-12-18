@@ -194,7 +194,7 @@ class MainActivity : FlutterActivity() {
     /** A VIEW intent for `runsupreme://`: hand the string to Dart and clear it so a recreate cannot replay it. */
     private fun captureLink(intent: Intent?, live: Boolean) {
         val data = intent?.data ?: return
-        if (intent.action != Intent.ACTION_VIEW || data.scheme != "runsupreme") return
+        if (!LinkIntent.accept(intent.action, data.scheme, intent.flags)) return
         val link = data.toString()
         intent.data = null
         intent.action = null
@@ -485,7 +485,7 @@ class MainActivity : FlutterActivity() {
         /** The notification's "Stop" (see [handleFinish]). */
         const val ACTION_FINISH = "app.runsolo.action.FINISH"
         private const val DEBUG_TAG = "RunSolo/debug"
-        private const val HEALTH_PACKAGE = "xyz.taiaroa.healthsupreme"
+        private const val HEALTH_PACKAGE = SessionStrainAllowlist.HS_PACKAGE
         private const val REQ_LOCATION = 41
         private const val REQ_NOTIFICATIONS = 42
         private const val REQ_BLUETOOTH = 43

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/platform/deep_link_channel.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/shell_screen.dart';
@@ -95,5 +98,33 @@ void main() {
     swap.value = 2; // the old Start disposes as the new one initialises
     await settleAnimations(tester);
     expect(services.settings.settings.lastMode, RecordMode.laps);
+  });
+
+  testWidgets('a link is dropped while a verdict is anywhere in the stack', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    // A verdict with a Moment-like unnamed route over it.
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: Routes.verdictJustFinished),
+          builder: (_) => const Scaffold(body: Text('verdict')),
+        ),
+      ),
+    );
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('moment')),
+        ),
+      ),
+    );
+    await settleAnimations(tester);
+    await sendLink(tester, 'runsupreme://start?workout=easy');
+    await settleAnimations(tester);
+    expect(find.byType(StartScreen), findsNothing);
+    expect(find.text('moment'), findsOneWidget);
   });
 }

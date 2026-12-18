@@ -20,6 +20,7 @@ import 'screens/recording_screen.dart';
 import 'screens/run_detail_screen.dart';
 import 'screens/plan_screen.dart';
 import 'screens/settings_screen.dart';
+import 'state/deep_link_guard.dart';
 import 'state/settings.dart';
 import 'screens/shell_screen.dart';
 import 'screens/start_screen.dart';
@@ -164,6 +165,7 @@ class RunSoloApp extends StatelessWidget {
                   checkRecoveryOnOpen: checkRecoveryOnOpen,
                   onboarding: onboarding,
                 ),
+            navigatorObservers: [routeStack],
             onGenerateRoute: (settings) {
               final page = switch (settings.name) {
                 Routes.start => switch (settings.arguments) {
