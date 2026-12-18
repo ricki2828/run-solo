@@ -619,10 +619,19 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                         child: child,
                       ),
                     ),
-                    child: _Lines(detail: d, units: units, flagged: flagged),
+                    // Health Supreme's strain sits in this card, not as a list
+                    // child of its own: absent, the list's extents (and the
+                    // scroll goldens) are as before.
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Lines(detail: d, units: units, flagged: flagged),
+                        StrainVerdictLine(runId: d.run.id),
+                      ],
+                    ),
                   ),
                 ),
-                StrainVerdictLine(runId: d.run.id),
                 const SizedBox(height: Space.x16),
                 // A10.3: the rank on this session's board (or its PB), in
                 // the old "New best" chip's slot; the verdict is unchanged.
