@@ -17,6 +17,7 @@ import '../state/zone_histogram.dart';
 import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/strain_chip.dart';
 import '../widgets/after_run_reveal.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
@@ -621,6 +622,7 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                     child: _Lines(detail: d, units: units, flagged: flagged),
                   ),
                 ),
+                StrainVerdictLine(runId: d.run.id),
                 const SizedBox(height: Space.x16),
                 // A10.3: the rank on this session's board (or its PB), in
                 // the old "New best" chip's slot; the verdict is unchanged.

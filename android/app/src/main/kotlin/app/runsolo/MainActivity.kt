@@ -133,6 +133,7 @@ class MainActivity : FlutterActivity() {
                 result.error("audio", e.message, null)
             }
         }
+        SessionStrainBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         handleFinish(intent)
         handleDebugIntent(intent)
     }
@@ -143,6 +144,7 @@ class MainActivity : FlutterActivity() {
             healthCallback = null
             cb(emptySet())
         }
+        SessionStrainBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

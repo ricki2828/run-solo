@@ -18,6 +18,7 @@ import '../map/topo_maplibre.dart';
 import '../platform/fake_gateway.dart';
 import '../platform/gateway.dart';
 import '../platform/health_gateway.dart';
+import '../platform/session_strain.dart';
 import '../platform/pigeon_gateway.dart';
 import '../platform/transfer_gateway.dart';
 import '../state/block_plan.dart';
@@ -46,6 +47,7 @@ import '../state/load_history.dart';
 import '../state/send_runs.dart';
 import '../state/watch_export.dart';
 import '../state/sessions.dart';
+import '../state/session_strain_store.dart';
 import '../state/settings.dart';
 import '../state/target_pace.dart';
 import '../state/weather.dart';
@@ -85,6 +87,7 @@ class AppServices {
     RecordingController? recording,
     DateTime Function()? now,
     ZoneMementoStore? zoneMemento,
+    SessionStrainStore? sessionStrain,
     this.weather,
     this.live,
     this.topo,
@@ -126,6 +129,9 @@ class AppServices {
        courseNames =
            courseNames ?? CourseNamesController(MemoryCourseNamesStore()),
        seenMoments = seenMoments ?? MemorySeenMomentsStore(),
+       sessionStrain =
+           sessionStrain ??
+           SessionStrainStore(MemorySessionStrainPersistence()),
        quests = QuestsController(questStore ?? MemoryQuestStore()),
        plans = plans ?? BlockPlanController(MemoryBlockPlanStore()),
        targetPaces =
@@ -461,6 +467,37 @@ class AppServices {
     }
   }
 
+  /// Loads the strain store, then drains what Health Supreme pushed while Run
+  /// was closed, and again on every resume and native poke. Failures only log.
+  void startSessionStrain({SessionStrainTransport? transport}) {
+    if (strainSync != null) return;
+    final sync = SessionStrainSync(
+      store: sessionStrain,
+      transport: transport ?? ChannelSessionStrainTransport(),
+      now: now,
+    );
+    strainSync = sync;
+    unawaited(() async {
+      try {
+        await sessionStrain.load();
+      } catch (e) {
+        debugPrint('session strain: load failed ($e)');
+      }
+      sync.attach();
+      WidgetsBinding.instance.addObserver(_ResumeDrain(sync.drain));
+      await sync.drain();
+    }());
+  }
+
+  /// A deleted run drops its strain. Never throws.
+  Future<void> forgetStrain(String runId) async {
+    try {
+      await sessionStrain.remove(runId);
+    } catch (e) {
+      debugPrint('session strain: could not drop $runId ($e)');
+    }
+  }
+
   Future<void> _sendPass(Future<void> Function() pass) async {
     try {
       await pass();
@@ -502,6 +539,10 @@ class AppServices {
 
   /// Which full-screen moments were shown (`state/seen_moments.json`).
   final SeenMomentsStore seenMoments;
+
+  /// Health Supreme's strain per run (display only; see [startSessionStrain]).
+  final SessionStrainStore sessionStrain;
+  SessionStrainSync? strainSync;
 
   /// Quests and the runner's paused weeks (`state/quests.json`).
   final QuestsController quests;
@@ -718,6 +759,9 @@ class AppServices {
       storage: PigeonStorageGateway(),
       placeGateway: PigeonPlaceGateway(),
       zoneMemento: FileZoneMementoStore(Directory('${support.path}/state')),
+      sessionStrain: SessionStrainStore(
+        FileSessionStrainPersistence(Directory('${support.path}/state')),
+      ),
       live: LiveContextSource(
         indexFile: history.indexFile,
         effortHr: () => effortHrOf(settings.settings, DateTime.now()),
@@ -742,6 +786,7 @@ class AppServices {
       routes: routes,
       mediaAudio: const ChannelMediaAudio(),
     );
+    services.startSessionStrain();
     services.startWeather();
     services.startPlaces();
     services.startSends();
@@ -779,4 +824,15 @@ engine.EffortHr effortHrOf(AppSettings s, DateTime now) {
     m.maxHr.toDouble(),
     zone4Bpm: HrZoneChoice.resolve(s, now).lowerBound(4),
   );
+}
+
+/// Drains Health Supreme's strain queue whenever the app comes back.
+class _ResumeDrain with WidgetsBindingObserver {
+  _ResumeDrain(this._drain);
+  final Future<void> Function() _drain;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_drain());
+  }
 }

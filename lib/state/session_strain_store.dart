@@ -1,6 +1,10 @@
 /// Health Supreme's strain per run, kept apart from the run files.
 library;
 
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import '../platform/session_strain.dart';
@@ -19,6 +23,33 @@ class StrainRecord {
   final int? avgHr;
   final bool isFinal;
   final int scoredAt;
+
+  Map<String, Object?> toJson() => {
+    'strain': strain,
+    'covered': covered,
+    'avgHr': avgHr,
+    'final': isFinal,
+    'scoredAt': scoredAt,
+  };
+
+  static StrainRecord? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final strain = j['strain'];
+    final covered = j['covered'];
+    final scoredAt = j['scoredAt'];
+    final hr = j['avgHr'];
+    final fin = j['final'];
+    if (strain is! num || covered is! num || scoredAt is! int) return null;
+    if (fin is! bool || (hr != null && hr is! int)) return null;
+    if (!strain.isFinite || !covered.isFinite) return null;
+    return StrainRecord(
+      strain: strain.toDouble(),
+      covered: covered.toDouble(),
+      avgHr: hr as int?,
+      isFinal: fin,
+      scoredAt: scoredAt,
+    );
+  }
 }
 
 abstract class SessionStrainPersistence {
@@ -42,20 +73,111 @@ class MemorySessionStrainPersistence implements SessionStrainPersistence {
   }
 }
 
+/// `<dir>/session-strain.json`, tmp then rename. Not part of any run file.
+class FileSessionStrainPersistence implements SessionStrainPersistence {
+  FileSessionStrainPersistence(this.dir);
+  final Directory dir;
+  File get _file => File('${dir.path}/session-strain.json');
+
+  @override
+  Future<Map<String, Object?>?> load() async {
+    try {
+      if (!await _file.exists()) return null;
+      final j = jsonDecode(await _file.readAsString());
+      return j is Map ? j.cast<String, Object?>() : null;
+    } catch (e) {
+      debugPrint('session strain: unreadable ($e)');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(Map<String, Object?> data) async {
+    await dir.create(recursive: true);
+    final tmp = File('${_file.path}.tmp');
+    await tmp.writeAsString(jsonEncode(data), flush: true);
+    await tmp.rename(_file.path);
+  }
+}
+
+/// Strain per run id, last write wins by `scored_at` (equal: later arrival).
+/// Kept in its own file so run files and their schema are untouched.
 class SessionStrainStore extends ChangeNotifier {
   SessionStrainStore(this._persistence, {DateTime Function()? now})
     : _now = now ?? DateTime.now;
   final SessionStrainPersistence _persistence;
   final DateTime Function() _now;
+  final Map<String, StrainRecord> _byId = {};
 
-  Future<void> load() async {}
-  StrainRecord? of(String id) => null;
-  int get length => 0;
-  Future<bool> apply(SessionStrain s) async => false;
-  Future<void> remove(String id) async {}
+  static const int pruneDays = 120;
+
+  int get length => _byId.length;
+  StrainRecord? of(String id) => _byId[id];
+
+  Future<void>? _loaded;
+
+  /// Loads once; [apply] and [remove] wait for it, so an early push cannot
+  /// overwrite what is on disk with an empty map.
+  Future<void> load() => _loaded ??= _load();
+
+  Future<void> _load() async {
+    final data = await _persistence.load();
+    final runs = data?['runs'];
+    _byId.clear();
+    if (runs is Map) {
+      final cutoff =
+          _now().millisecondsSinceEpoch ~/ 1000 - pruneDays * 24 * 3600;
+      runs.forEach((id, v) {
+        final r = StrainRecord.fromJson(v);
+        if (id is String && r != null && r.scoredAt >= cutoff) _byId[id] = r;
+      });
+    }
+    notifyListeners();
+  }
+
+  /// True when [s] became the stored value. Throws, storing nothing, when the
+  /// write fails.
+  Future<bool> apply(SessionStrain s) async {
+    await load();
+    final have = _byId[s.id];
+    if (have != null && s.scoredAt < have.scoredAt) return false;
+    final next = Map<String, StrainRecord>.of(_byId)
+      ..[s.id] = StrainRecord(
+        strain: s.strain,
+        covered: s.covered,
+        avgHr: s.avgHr,
+        isFinal: s.isFinal,
+        scoredAt: s.scoredAt,
+      );
+    await _persist(next);
+    _byId
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+    return true;
+  }
+
+  /// A deleted run drops its value.
+  Future<void> remove(String id) async {
+    await load();
+    if (!_byId.containsKey(id)) return;
+    final next = Map<String, StrainRecord>.of(_byId)..remove(id);
+    await _persist(next);
+    _byId
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+  }
+
+  Future<void> _persist(Map<String, StrainRecord> m) => _persistence.save({
+    'v': 1,
+    'runs': {for (final e in m.entries) e.key: e.value.toJson()},
+  });
 }
 
-/// Drains native's queue into [SessionStrainStore].
+/// Drains native's queue into [SessionStrainStore]: on start, on resume, and
+/// when native pokes a running app. One pass at a time; a request that arrives
+/// during a pass earns one more pass.
 class SessionStrainSync {
   SessionStrainSync({
     required this.store,
@@ -66,6 +188,58 @@ class SessionStrainSync {
   final SessionStrainTransport transport;
   final DateTime Function() _now;
 
-  void attach() {}
-  Future<void> drain() async {}
+  Future<void>? _running;
+  bool _again = false;
+
+  void attach() => transport.onPoke(() => unawaited(drain()));
+
+  Future<void> drain() {
+    final running = _running;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _running = _loop().whenComplete(() => _running = null);
+  }
+
+  Future<void> _loop() async {
+    do {
+      _again = false;
+      try {
+        await _pass();
+      } catch (e) {
+        debugPrint('session strain: drain failed ($e)');
+      }
+    } while (_again);
+  }
+
+  Future<void> _pass() async {
+    final entries = await transport.peek();
+    if (entries.isEmpty) return;
+    var ackThrough = 0;
+    for (final e in entries) {
+      final s = _decode(e.json);
+      if (s != null) {
+        try {
+          await store.apply(s);
+        } catch (err) {
+          // Not stored: leave it (and everything after it) queued to replay.
+          debugPrint('session strain: store failed ($err)');
+          break;
+        }
+      }
+      if (e.seq > ackThrough) ackThrough = e.seq;
+    }
+    if (ackThrough > 0) await transport.ack(ackThrough);
+  }
+
+  SessionStrain? _decode(String json) {
+    try {
+      final j = jsonDecode(json);
+      if (j is! Map) return null;
+      return decodeSessionStrain(j.cast<String, Object?>(), now: _now());
+    } catch (_) {
+      return null;
+    }
+  }
 }

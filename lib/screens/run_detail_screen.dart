@@ -25,6 +25,7 @@ import '../widgets/elevation_profile.dart';
 import '../widgets/followed_route_line.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/rep_bars.dart';
+import '../widgets/strain_chip.dart';
 import '../widgets/splits_bars.dart';
 import '../widgets/time_in_zone.dart';
 import '../widgets/section_card.dart';
@@ -64,6 +65,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
   Future<void> _delete(RunDetail d) async {
     final services = AppServices.of(context);
     await services.history.delete(d.run.id);
+    await services.forgetStrain(d.run.id);
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
@@ -651,55 +653,91 @@ class _HeaderState extends State<_Header> {
                 // Labels share one bottom edge; the numbers scale down to fit.
                 _counting(
                   context,
-                  (countUp) => Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: StatTile(
-                          label: 'time',
-                          // A test's own window (27-Sep field test: total time
-                          // counted the cool-down).
-                          value: timeValue,
-                          size: 36,
-                          valueColor: ink,
-                          labelColor: ink,
-                        ),
-                      ),
-                      const SizedBox(width: Space.x16),
-                      Expanded(
-                        child: StatTile(
-                          label: 'distance',
-                          value: Fmt.distance(
-                            cooper?.testDistanceM ?? free.distanceM,
-                            units,
+                  (countUp) => ListenableBuilder(
+                    listenable: AppServices.of(context).sessionStrain,
+                    builder: (context, _) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: StatTile(
+                            label: 'time',
+                            // A test's own window (27-Sep field test: total time
+                            // counted the cool-down).
+                            value: timeValue,
+                            size: 36,
+                            valueColor: ink,
+                            labelColor: ink,
                           ),
-                          countUp: countUp,
-                          size: 36,
-                          valueColor: ink,
-                          labelColor: ink,
                         ),
-                      ),
-                      const SizedBox(width: Space.x16),
-                      Expanded(
-                        child: StatTile(
-                          label: cooper?.primeVo2 != null
-                              ? 'VO2 est.'
-                              : avgHr == null
-                              ? 'pace'
-                              : 'avg hr',
-                          value: cooper?.primeVo2 != null
-                              ? '${cooper!.primeVo2!.round()}'
-                              : avgHr == null
-                              ? Fmt.pace(free.avgPaceSecPerKm, units)
-                              : '${avgHr.round()}',
-                          countUp: countUp,
-                          size: 36,
-                          valueColor: ink,
-                          labelColor: ink,
+                        const SizedBox(width: Space.x16),
+                        Expanded(
+                          child: StatTile(
+                            label: 'distance',
+                            value: Fmt.distance(
+                              cooper?.testDistanceM ?? free.distanceM,
+                              units,
+                            ),
+                            countUp: countUp,
+                            size: 36,
+                            valueColor: ink,
+                            labelColor: ink,
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: Space.x16),
+                        Expanded(
+                          child: StatTile(
+                            label: cooper?.primeVo2 != null
+                                ? 'VO2 est.'
+                                : avgHr == null
+                                ? 'pace'
+                                : 'avg hr',
+                            value: cooper?.primeVo2 != null
+                                ? '${cooper!.primeVo2!.round()}'
+                                : avgHr == null
+                                ? Fmt.pace(free.avgPaceSecPerKm, units)
+                                : '${avgHr.round()}',
+                            countUp: countUp,
+                            size: 36,
+                            valueColor: ink,
+                            labelColor: ink,
+                          ),
+                        ),
+                        // Health Supreme's band-HR strain, only when it has one.
+                        if (AppServices.of(context).sessionStrain.of(d.run.id)
+                            case final strain?) ...[
+                          const SizedBox(width: Space.x16),
+                          Expanded(
+                            child: Semantics(
+                              label: strainSpoken(strain),
+                              child: ExcludeSemantics(
+                                child: StatTile(
+                                  label: 'strain',
+                                  value: strainText(strain),
+                                  size: 36,
+                                  valueColor: ink,
+                                  labelColor: ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
+                ),
+                // No value yet, run under a day old, Health Supreme installed.
+                ListenableBuilder(
+                  listenable: AppServices.of(context).sessionStrain,
+                  builder: (context, _) =>
+                      AppServices.of(context).sessionStrain.of(d.run.id) == null
+                      ? StrainWaitingNote(
+                          runEnd: d.summary.start.add(
+                            Duration(milliseconds: d.summary.durationMs),
+                          ),
+                          now: AppServices.of(context).now(),
+                          ink: ink,
+                        )
+                      : const SizedBox.shrink(),
                 ),
                 if (d.summary.treadmillTag case final tag?) ...[
                   const SizedBox(height: Space.x8),
