@@ -293,7 +293,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    await services.history.delete(r.id);
+    await services.deleteRun(r);
     if (!mounted) return;
     final refreshed = services.history.list();
     setState(() {

@@ -19,6 +19,7 @@ import '../platform/fake_gateway.dart';
 import '../platform/gateway.dart';
 import '../platform/health_gateway.dart';
 import '../platform/pigeon_gateway.dart';
+import '../platform/sibling_signal.dart';
 import '../platform/transfer_gateway.dart';
 import '../state/block_plan.dart';
 import '../state/companion.dart';
@@ -44,6 +45,7 @@ import '../state/intervals_icu.dart';
 import '../state/load_guard.dart';
 import '../state/load_history.dart';
 import '../state/send_runs.dart';
+import '../state/sibling_run_signals.dart';
 import '../state/watch_export.dart';
 import '../state/sessions.dart';
 import '../state/settings.dart';
@@ -64,6 +66,12 @@ const String kTopoBaseUrl = String.fromEnvironment(
   defaultValue: 'https://maps.taiaroa.xyz',
 );
 
+/// Start and end of a saved run (epoch ms), read without analysis use.
+List<int>? _runBounds(engine.RunFile run, engine.RunAnalysis analysis) => [
+  run.start.millisecondsSinceEpoch,
+  run.end.millisecondsSinceEpoch,
+];
+
 class AppServices {
   AppServices({
     required this.recorder,
@@ -83,6 +91,7 @@ class AppServices {
     TargetPaceController? targetPaces,
     RouteLibrary? routes,
     RecordingController? recording,
+    SiblingSignal? siblingSignal,
     DateTime Function()? now,
     ZoneMementoStore? zoneMemento,
     this.weather,
@@ -122,6 +131,7 @@ class AppServices {
        ),
        watch = WatchExporter(transfer: transfer, tempDir: tempDir, now: now),
        now = now ?? DateTime.now,
+       siblingSignal = siblingSignal ?? SiblingSignal(app: 'run', now: now),
        sessions = sessions ?? SessionsController(MemorySessionsStore()),
        courseNames =
            courseNames ?? CourseNamesController(MemoryCourseNamesStore()),
@@ -373,6 +383,43 @@ class AppServices {
   final LiveContextSource? live;
   String? _lastFinishedRunId;
 
+  /// Health Supreme sibling signals (start/end/edit/delete of a run). Quiet
+  /// no-op without Health Supreme; never needs Telegram, Health Connect or a
+  /// link to Health.
+  final SiblingSignal siblingSignal;
+  SiblingRunSignals? _runSignals;
+  SiblingRunSignals? get runSignals => _runSignals;
+
+  void startSiblingSignals() {
+    if (_runSignals != null) return;
+    _runSignals = SiblingRunSignals(
+      recording: recording,
+      signal: siblingSignal,
+      now: now,
+      runTimes: (id) async {
+        final ms = await history.readRun<List<int>>(id, _runBounds);
+        return ms == null
+            ? null
+            : (
+                start: DateTime.fromMillisecondsSinceEpoch(ms[0]),
+                end: DateTime.fromMillisecondsSinceEpoch(ms[1]),
+              );
+      },
+    )..attach();
+  }
+
+  /// Delete a saved run and tell Health Supreme, with the run's original times.
+  Future<void> deleteRun(RunSummary r) async {
+    await history.delete(r.id);
+    final end = r.start.add(Duration(milliseconds: r.durationMs));
+    final signals = _runSignals;
+    unawaited(
+      signals != null
+          ? signals.runDeleted(r.id, r.start, end)
+          : siblingSignal.delete(r.id, r.start, end),
+    );
+  }
+
   /// Queues and drains weather: once on open (runs finished or imported
   /// while the app was closed) and whenever a recording finishes. Never
   /// during a run; failures only log.
@@ -574,6 +621,7 @@ class AppServices {
     CompanionController? companion,
     OverlayHost? overlay,
     TargetPaceController? targetPaces,
+    SiblingSignal? siblingSignal,
   }) {
     final rec = recorder ?? FakeRecorderGateway(autoTick: true, now: now);
     final settingsCtl = SettingsController(
@@ -601,6 +649,7 @@ class AppServices {
       maps: maps ?? const FakeMapSurfaceFactory(),
       transfer: xfer,
       health: fakeHealth,
+      siblingSignal: siblingSignal,
       storage: storage ?? FakeStorageGateway(),
       now: now,
       sessions: SessionsController(
@@ -745,6 +794,7 @@ class AppServices {
     services.startWeather();
     services.startPlaces();
     services.startSends();
+    services.startSiblingSignals();
     return services;
   }
 

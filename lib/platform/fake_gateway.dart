@@ -84,6 +84,9 @@ class FakeRecorderGateway implements RecorderGateway {
   /// Journals removed by [discardJournal].
   final List<String> discarded = [];
 
+  /// When set, [discard] throws it (a refused discard).
+  Object? discardError;
+
   /// Live runs thrown away by [discard] (never in [finalised]).
   final List<String> liveDiscarded = [];
 
@@ -765,6 +768,8 @@ class FakeRecorderGateway implements RecorderGateway {
 
   @override
   Future<bool> discard() async {
+    final refused = discardError;
+    if (refused != null) throw refused;
     if (_state == RecorderState.idle) return false;
     _timer?.cancel();
     _timer = null;
