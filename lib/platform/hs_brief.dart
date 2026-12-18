@@ -1,7 +1,3 @@
-import 'package:flutter/services.dart';
-
-import 'health_app.dart';
-
 /// Health Supreme readiness brief, contract v1 (`readiness_brief_v1.json`).
 ///
 /// Health Supreme caches a small brief of its own stored numbers (recovery,
@@ -10,6 +6,10 @@ import 'health_app.dart';
 /// rejected, malformed or stale all mean "no brief": the caller shows what it
 /// showed before Health Supreme existed.
 library;
+
+import 'package:flutter/services.dart';
+
+import 'health_app.dart';
 
 const int kHsBriefVersion = 1;
 
@@ -190,7 +190,9 @@ String? hsReadinessLine(HsBrief b) {
   }
   final sleep = b.sleepMin;
   if (sleep != null && sleep > 0) {
-    parts.add('slept ${sleep ~/ 60}h ${(sleep % 60).toString().padLeft(2, '0')}m');
+    parts.add(
+      'slept ${sleep ~/ 60}h ${(sleep % 60).toString().padLeft(2, '0')}m',
+    );
   }
   if (b.illnessWatch == true && rec != null) parts.add('illness watch on');
   final easy = hsBriefTakeItEasy(b);

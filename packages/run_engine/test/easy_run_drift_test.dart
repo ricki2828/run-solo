@@ -60,8 +60,8 @@ void main() {
   });
 
   test('drift is larger the more HR climbs', () {
-    final small = of(run(hr: (t) => t <= 900 ? 128 : 132))!.driftPct!;
-    final big = of(run(hr: (t) => t <= 900 ? 120 : 138))!.driftPct!;
+    final small = of(run(hr: (t) => t <= 900 ? 128 : 132))!.driftPct;
+    final big = of(run(hr: (t) => t <= 900 ? 120 : 138))!.driftPct;
     expect(big, greaterThan(small));
   });
 
