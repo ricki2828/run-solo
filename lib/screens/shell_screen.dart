@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../app/routes.dart';
 import '../app/services.dart';
+import '../platform/deep_link_channel.dart';
+import '../platform/deep_links.dart';
 import '../platform/gateway.dart';
+import '../state/block_plan.dart' show PlanStart;
 import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
@@ -14,6 +17,7 @@ import 'home_screen.dart';
 import 'permissions_screen.dart';
 import 'recovery_dialog.dart';
 import 'settings_screen.dart';
+import 'start_screen.dart' show StartArgs;
 import 'progress_screen.dart';
 
 /// Bottom-nav shell. On first frame it runs the recovery check (plan §3:
@@ -42,6 +46,44 @@ class _ShellScreenState extends State<ShellScreen> {
   AppTab _tab = AppTab.home;
   bool _checked = false;
   late bool _onboarding = widget.onboarding;
+
+  @override
+  void initState() {
+    super.initState();
+    DeepLinkChannel.listen(_onLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final link = await DeepLinkChannel.take();
+      if (link != null && mounted) _onLink(link);
+    });
+  }
+
+  @override
+  void dispose() {
+    DeepLinkChannel.stop();
+    super.dispose();
+  }
+
+  /// A `runsupreme://start` link opens Start, pre-filled. It never starts a
+  /// run, and it is ignored during onboarding or while a run is live.
+  void _onLink(String raw) {
+    final link = parseRunLink(raw);
+    if (link == null || _onboarding || !mounted) return;
+    final state = AppServices.of(context).recording.snapshot.state;
+    if (state == RecorderState.recording || state == RecorderState.paused) {
+      return;
+    }
+    AppSettings plain(AppSettings s) =>
+        s.copyWith(lastMode: RecordMode.free, goalRun: false);
+    final AppSettings Function(AppSettings)? preset = switch (link.workout) {
+      null => null,
+      RunWorkout.easy => PlanStart.easyRun,
+      _ => plain,
+    };
+    Navigator.of(context).pushNamed(
+      Routes.start,
+      arguments: StartArgs(preset: preset, note: runLinkNote(link)),
+    );
+  }
 
   @override
   void didChangeDependencies() {

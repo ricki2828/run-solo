@@ -99,6 +99,11 @@ class MainActivity : FlutterActivity() {
                     if (args != null) SiblingSignal.send(applicationContext, args)
                     result.success(args != null)
                 }
+                // Health Supreme's cached readiness brief (read-only), or null.
+                "readinessBrief" -> ReadinessBrief.fetch(applicationContext) { result.success(it) }
+                // A typed healthsupreme:// link; false when Health has no activity for it
+                // (an older Health), so Dart falls back to the plain launcher.
+                "openLink" -> result.success(openHealthLink(call.arguments as? String))
                 "installed" -> result.success(packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE) != null)
                 "open" -> try {
                     val launch = packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE)
@@ -140,6 +145,19 @@ class MainActivity : FlutterActivity() {
                 result.error("audio", e.message, null)
             }
         }
+        // runsupreme:// links (deep_links_v1): Dart takes a link that opened the app, and is told
+        // of one that arrives while it runs. Dart parses and clamps; a link never records.
+        linksChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsupreme/links").also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                if (call.method == "take") {
+                    result.success(pendingLink)
+                    pendingLink = null
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+        captureLink(intent, live = false)
         SessionStrainBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         handleFinish(intent)
         handleDebugIntent(intent)
@@ -151,6 +169,7 @@ class MainActivity : FlutterActivity() {
             healthCallback = null
             cb(emptySet())
         }
+        linksChannel = null
         SessionStrainBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -158,8 +177,34 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        captureLink(intent, live = true)
         handleFinish(intent)
         handleDebugIntent(intent)
+    }
+
+    private var pendingLink: String? = null
+    private var linksChannel: MethodChannel? = null
+
+    /** A VIEW intent for `runsupreme://`: hand the string to Dart and clear it so a recreate cannot replay it. */
+    private fun captureLink(intent: Intent?, live: Boolean) {
+        val data = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || data.scheme != "runsupreme") return
+        val link = data.toString()
+        intent.data = null
+        intent.action = null
+        if (live && linksChannel != null) linksChannel?.invokeMethod("link", link) else pendingLink = link
+    }
+
+    /** Opens Health Supreme on a typed link; false when nothing there handles it. */
+    private fun openHealthLink(link: String?): Boolean {
+        val uri = link?.let { Uri.parse(it) } ?: return false
+        if (uri.scheme != "healthsupreme") return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(HEALTH_PACKAGE))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** The paused notification's tap: the run pauses (if not yet) and the app opens its finish screen (`finishRequests`). */

@@ -29,12 +29,41 @@ class ReadinessLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hs = brief == null ? null : hsReadinessLine(brief!);
+    if (hs != null) return _hsLine(context, hs, hsBriefTakeItEasy(brief!));
     final r = engine.Readiness.of([
       for (final run in runs)
         if (run.restingHrBpm != null && !run.missing)
           (date: run.start, bpm: run.restingHrBpm!),
     ], now: now);
     if (r == null) return const SizedBox.shrink();
+    return _row(
+      context,
+      line: r.line,
+      easy: r.takeItEasy,
+      title: 'Resting heart rate',
+      detail: r.detail,
+    );
+  }
+
+  Widget _hsLine(BuildContext context, String line, bool easy) => _row(
+    context,
+    line: line,
+    easy: easy,
+    title: 'Recovery',
+    detail:
+        'From Health Supreme, as of its last update. Recovery, HRV and sleep '
+        'are its numbers, not recomputed here. Rough guide, not a medical '
+        'reading.',
+  );
+
+  Widget _row(
+    BuildContext context, {
+    required String line,
+    required bool easy,
+    required String title,
+    required String detail,
+  }) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.x16),
@@ -46,10 +75,10 @@ class ReadinessLine extends StatelessWidget {
             const SizedBox(width: Space.x8),
             Expanded(
               child: Text(
-                r.line,
+                line,
                 key: const ValueKey('readiness-line'),
                 style: RunSoloType.body15.copyWith(
-                  color: r.takeItEasy ? t.semWarn : t.inkPrimary,
+                  color: easy ? t.semWarn : t.inkPrimary,
                 ),
               ),
             ),
@@ -63,8 +92,8 @@ class ReadinessLine extends StatelessWidget {
                 onPressed: () => showDialog<void>(
                   context: context,
                   builder: (_) => AlertDialog(
-                    title: const Text('Resting heart rate'),
-                    content: Text(r.detail),
+                    title: Text(title),
+                    content: Text(detail),
                     actions: [
                       TextButton(
                         style: dialogButton(),

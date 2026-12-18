@@ -168,10 +168,12 @@ class RunSoloApp extends StatelessWidget {
               final page = switch (settings.name) {
                 Routes.start => switch (settings.arguments) {
                   // Home's session button: Ready first, on that session.
-                  StartArgs(:final preset, :final readyFirst) => StartScreen(
-                    preset: preset,
-                    readyFirst: readyFirst,
-                  ),
+                  StartArgs(:final preset, :final readyFirst, :final note) =>
+                    StartScreen(
+                      preset: preset,
+                      readyFirst: readyFirst,
+                      note: note,
+                    ),
                   final AppSettings Function(AppSettings)? preset =>
                     StartScreen(preset: preset),
                   _ => const StartScreen(),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import '../../platform/deep_links.dart';
 import '../../platform/health_app.dart';
 import '../../state/overlay_host.dart';
 import '../../theme/theme.dart';
@@ -102,6 +103,9 @@ class _HealthScoreChipState extends State<HealthScoreChip>
     );
   }
 
+  /// The typed Today link; the plain launcher when Health cannot take it.
+  static void _open() => HealthApp.openLink(healthTodayLink());
+
   Widget _chip(BuildContext context, {int? score, int? delta}) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final muted = RunSoloType.label13.copyWith(color: t.inkSecondary);
@@ -111,7 +115,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
         button: true,
         container: true,
         excludeSemantics: true,
-        onTap: HealthApp.open,
+        onTap: _open,
         label: [
           score == null ? 'No health score today' : 'Health score $score',
           if (delta != null) HealthScoreChip.deltaText(delta),
@@ -123,7 +127,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
-              onTap: HealthApp.open,
+              onTap: _open,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),
                 child: Padding(

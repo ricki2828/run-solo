@@ -10,6 +10,7 @@ import '../app/perf_diagnostics.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../platform/hs_brief.dart';
 import '../platform/host_caps.dart';
 import '../platform/session_codec.dart';
 import '../state/block_plan.dart';
@@ -37,6 +38,7 @@ import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../widgets/mode_chip.dart';
+import '../widgets/recovery_proposal_line.dart';
 import '../widgets/start_load_line.dart';
 import '../widgets/start_today_card.dart';
 import '../widgets/structure_glyph.dart';
@@ -57,9 +59,12 @@ bool debugLiveCompareAtStart = kLiveCompare;
 /// Arguments for [Routes.start] when Home sends the runner straight to the
 /// Ready screen ([readyFirst]) on a preset session.
 class StartArgs {
-  const StartArgs({this.preset, this.readyFirst = false});
+  const StartArgs({this.preset, this.readyFirst = false, this.note});
   final AppSettings Function(AppSettings)? preset;
   final bool readyFirst;
+
+  /// One plain line for a typed deep link (what the link asked for).
+  final String? note;
 }
 
 /// Start (plan §3.2, design brief A8): INTERVALS / LAPS / FREE. Tapping
@@ -68,7 +73,19 @@ class StartArgs {
 /// Cue toggles, strap status, START. Typed start errors map to copy here;
 /// permission errors route to the checklist.
 class StartScreen extends StatefulWidget {
-  const StartScreen({super.key, this.preset, this.readyFirst = false});
+  const StartScreen({
+    super.key,
+    this.preset,
+    this.readyFirst = false,
+    this.note,
+    this.hsBrief,
+  });
+
+  /// A line for a link that opened Start (never starts a run).
+  final String? note;
+
+  /// Injected for tests; defaults to reading Health Supreme's cached brief.
+  final Future<HsBrief?> Function()? hsBrief;
 
   /// Home's session button: open the Ready screen at once, on the preset.
   /// Backing out of Ready goes back to Home; its CHANGE link opens this
@@ -198,6 +215,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       a.goalRun == b.goalRun &&
       a.goalId == b.goalId &&
       a.sessionId == b.sessionId;
+
+  /// Health Supreme's fresh readiness brief for the proposal line, or null.
+  late final Future<HsBrief?> _brief =
+      (widget.hsBrief ?? HsBriefReader().read)();
 
   @override
   void initState() {
@@ -1683,6 +1704,31 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ],
+                        if (widget.note != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: Space.x16),
+                            child: Text(
+                              widget.note!,
+                              key: const ValueKey('start-link-note'),
+                              style: RunSoloType.body15.copyWith(
+                                color: t.inkPrimary,
+                              ),
+                            ),
+                          ),
+                        if (goal ||
+                            mode == RecordMode.free ||
+                            mode == RecordMode.trail)
+                          FutureBuilder<HsBrief?>(
+                            future: _brief,
+                            builder: (context, brief) => RecoveryProposalLine(
+                              brief: brief.data,
+                              onEasy: s.goalRun || mode != RecordMode.free
+                                  ? () => services.settings.update(
+                                      PlanStart.easyRun,
+                                    )
+                                  : null,
+                            ),
+                          ),
                         if (goal ||
                             mode == RecordMode.free ||
                             mode == RecordMode.trail)

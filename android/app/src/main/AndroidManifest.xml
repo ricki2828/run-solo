@@ -85,6 +85,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Typed link from Health Supreme: runsupreme://start?workout=...&hr_cap=...
+                 (deep_links_v1). Dart validates every parameter; a link only opens Start. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="runsupreme" android:host="start" />
+            </intent-filter>
         </activity>
         <!-- Health Connect needs a privacy-policy screen: Android 13 and older start the intent
              below, Android 14+ the alias. Both open the policy page and close. -->

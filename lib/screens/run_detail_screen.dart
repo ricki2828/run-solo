@@ -20,6 +20,7 @@ import '../widgets/activity_map.dart' show routeHasShape;
 import '../widgets/after_run_reveal.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
+import '../widgets/easy_drift_card.dart';
 import '../widgets/how_hard_card.dart';
 import '../widgets/elevation_profile.dart';
 import '../widgets/followed_route_line.dart';
@@ -329,6 +330,7 @@ class RunDetailBody extends StatelessWidget {
         ),
         const SizedBox(height: Space.x16),
         HowHardCard(detail: d),
+        EasyDriftCard(detail: d, factors: truePaceFactorsOf(a)),
         _revealZones(
           context,
           (fill) => TimeInZone(

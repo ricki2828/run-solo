@@ -142,4 +142,24 @@ void main() {
       );
     });
   });
+
+  group('start note', () {
+    test('says what the link asked for, nothing about starting', () {
+      final l = parseRunLink(
+        'runsupreme://start?workout=easy&hr_cap=145&strain_cap=12.5&source=hs',
+      )!;
+      expect(
+        runLinkNote(l),
+        'From Health Supreme: easy run, keep HR under 145, strain under 12.5.',
+      );
+      expect(
+        runLinkNote(parseRunLink('runsupreme://start?strain_cap=12')!),
+        'Link: strain under 12.',
+      );
+    });
+
+    test('no note when the link carries nothing valid', () {
+      expect(runLinkNote(parseRunLink('runsupreme://start?hr_cap=5')!), isNull);
+    });
+  });
 }
