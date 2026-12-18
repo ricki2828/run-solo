@@ -36,7 +36,6 @@ class SiblingRunSignals {
 
   final Map<String, DateTime> _started = {};
   final Set<String> _ended = {};
-  final Set<String> _discarded = {};
 
   void attach() => recording.addListener(_onChange);
 
