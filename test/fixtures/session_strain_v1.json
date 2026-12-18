@@ -1,0 +1,240 @@
+{
+ "_doc": "Canonical contract fixture. Copy byte-identical into each repo's test fixtures; a test in each repo asserts its decoder accepts/rejects every case. Direction: Health Supreme -> Run/Gym (reverse of sibling_signal_v1).",
+ "provider": {
+  "authorities": "<receiving applicationId>.hs (manifest placeholder ${applicationId}.hs), e.g. app.runsolo.dogfood.hs, app.runsupreme.hs, app.gymsupreme.hs, app.gymsupreme.dogfood.hs; debug builds add .debug",
+  "note": "HS finds the target by checking each known sibling package is installed (same list as its <queries>). Debug-signed builds are not allowlisted on the HS side.",
+  "method": "session_strain",
+  "call": "ContentResolver.call(Uri.parse('content://<pkg>.hs'), 'session_strain', null, extras)",
+  "callerPackage": "xyz.taiaroa.healthsupreme",
+  "callerCertSha256": [
+   "e69b802ea5b499d3bd8304c299625ebee56ef9988587fb0f2008b2c2af8b854c"
+  ],
+  "reply": {
+   "ok": "Bundle{ok:true}",
+   "rejected": "Bundle{ok:false, reason:'caller'|'payload'}"
+  }
+ },
+ "extras": [
+  "v:int=1",
+  "app:string run|gym (the RECEIVER's app)",
+  "id:string 8..64 [A-Za-z0-9-_] = the sibling session id from sibling_signal_v1",
+  "start_ts:long epoch s",
+  "end_ts:long epoch s (> start_ts, <= 24h)",
+  "strain:double 0..21 (finite)",
+  "covered:double 0.8..1.0 share of window with band HR",
+  "avg_hr:int 30..250 optional",
+  "final:bool",
+  "scored_at:long epoch s (last write wins)",
+  "sent_at:long epoch s"
+ ],
+ "rules": {
+  "display": "covered>=0.95 -> '11.4'; 0.80<=covered<0.95 -> '~11.4'; HS never sends covered<0.80 (a receiver also rejects it)",
+  "lastWriteWins": "by scored_at; equal scored_at -> later arrival",
+  "skew": "start/end/scored_at/sent_at must be <= now+300s",
+  "clear": "HS sends no clear event in v1; the receiver drops a record when its session is deleted"
+ },
+ "cases": [
+  {
+   "name": "run_final",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": true
+  },
+  {
+   "name": "run_partial",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 9.0,
+    "covered": 0.85,
+    "avg_hr": 142,
+    "final": false,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": true
+  },
+  {
+   "name": "run_no_avg_hr",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": true
+  },
+  {
+   "name": "gym_final",
+   "extras": {
+    "v": 1,
+    "app": "gym",
+    "id": "gym-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": true
+  },
+  {
+   "name": "covered_too_low",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.79,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "strain_over_21",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 21.5,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "strain_nan",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": "NaN",
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "end_before_start",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766039000,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "bad_version",
+   "extras": {
+    "v": 2,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "bad_id",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "a b",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "missing_final",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "scored_at": 1766044000,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  },
+  {
+   "name": "future_scored_at",
+   "extras": {
+    "v": 1,
+    "app": "run",
+    "id": "run-0001-abcd",
+    "start_ts": 1766040000,
+    "end_ts": 1766043600,
+    "strain": 11.4,
+    "covered": 0.99,
+    "avg_hr": 142,
+    "final": true,
+    "scored_at": 4102444800,
+    "sent_at": 1766044001
+   },
+   "valid": false
+  }
+ ]
+}
