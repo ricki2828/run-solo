@@ -150,6 +150,7 @@ class MainActivity : FlutterActivity() {
         linksChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsupreme/links").also { ch ->
             ch.setMethodCallHandler { call, result ->
                 if (call.method == "take") {
+                    linksReady = true
                     result.success(pendingLink)
                     pendingLink = null
                 } else {
@@ -170,20 +171,25 @@ class MainActivity : FlutterActivity() {
             cb(emptySet())
         }
         linksChannel = null
+        linksReady = false
         SessionStrainBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {
+        // Before super: Flutter's delegate reads intent.data in super.onNewIntent.
+        captureLink(intent, live = true)
         super.onNewIntent(intent)
         setIntent(intent)
-        captureLink(intent, live = true)
         handleFinish(intent)
         handleDebugIntent(intent)
     }
 
     private var pendingLink: String? = null
     private var linksChannel: MethodChannel? = null
+
+    /** Dart has taken its first link (its handler is attached and Start is reachable); until then links queue. */
+    private var linksReady = false
 
     /** A VIEW intent for `runsupreme://`: hand the string to Dart and clear it so a recreate cannot replay it. */
     private fun captureLink(intent: Intent?, live: Boolean) {
@@ -192,7 +198,7 @@ class MainActivity : FlutterActivity() {
         val link = data.toString()
         intent.data = null
         intent.action = null
-        if (live && linksChannel != null) linksChannel?.invokeMethod("link", link) else pendingLink = link
+        if (live && linksReady && linksChannel != null) linksChannel?.invokeMethod("link", link) else pendingLink = link
     }
 
     /** Opens Health Supreme on a typed link; false when nothing there handles it. */

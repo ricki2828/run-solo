@@ -21,7 +21,7 @@ RunSummary _run(String id, int daysAgo, int rest) => RunSummary(
 HsBrief _brief(Map<Object?, Object?> extra) => parseHsBrief({
   'ok': true,
   'v': 1,
-  'as_of': 1766096400,
+  'as_of': now().millisecondsSinceEpoch ~/ 1000 - 3600,
   'derive_version': 142,
   ...extra,
 })!;
@@ -76,6 +76,20 @@ void main() {
 
   testWidgets('brief with nothing readiness-shaped falls back', (tester) async {
     await pump(tester, _brief({'strain_today': 4.2}), runs);
+    expect(line(tester), 'Recovered: resting HR normal');
+  });
+
+  testWidgets('a brief that went stale while on screen is not shown', (
+    tester,
+  ) async {
+    final old = parseHsBrief({
+      'ok': true,
+      'v': 1,
+      'as_of': now().millisecondsSinceEpoch ~/ 1000 - 19 * 3600,
+      'derive_version': 142,
+      'recovery_pct': 84,
+    })!;
+    await pump(tester, old, runs);
     expect(line(tester), 'Recovered: resting HR normal');
   });
 

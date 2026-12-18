@@ -74,6 +74,18 @@ void main() {
     expect(e.ef, closeTo(200 / 130, 0.001));
   });
 
+  test('non-finite or zero factors: null', () {
+    for (final g in [double.nan, double.infinity, 0.0]) {
+      expect(
+        of(
+          run(hr: (_) => 130),
+          factors: TruePaceFactors(grade: g),
+        ),
+        isNull,
+      );
+    }
+  });
+
   test('short run (under 20 min): null', () {
     expect(of(run(seconds: 1100, hr: (_) => 130)), isNull);
   });

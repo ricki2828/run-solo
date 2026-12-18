@@ -28,14 +28,18 @@ void main() {
     expect(RecoveryProposalLine.textFor(null), isNull);
   });
 
-  Future<void> pump(WidgetTester tester, HsBrief? b, VoidCallback? onEasy) =>
-      pumpApp(
-        tester,
-        fakeServices(),
-        home: Scaffold(
-          body: RecoveryProposalLine(brief: b, onEasy: onEasy),
-        ),
-      );
+  Future<void> pump(
+    WidgetTester tester,
+    HsBrief? b,
+    VoidCallback? onEasy, {
+    DateTime? at,
+  }) => pumpApp(
+    tester,
+    fakeServices(),
+    home: Scaffold(
+      body: RecoveryProposalLine(brief: b, onEasy: onEasy, now: at),
+    ),
+  );
 
   testWidgets('a proposal changes nothing until the runner taps', (
     tester,
@@ -63,6 +67,18 @@ void main() {
     await pumpTimes(tester, 2);
     expect(find.byKey(const ValueKey('recovery-proposal')), findsNothing);
     await pump(tester, null, () {});
+    await pumpTimes(tester, 2);
+    expect(find.byKey(const ValueKey('recovery-proposal')), findsNothing);
+  });
+
+  testWidgets('a stale brief proposes nothing', (tester) async {
+    // as_of 1766096400 is 2025-12-18; 20 h later it is stale.
+    await pump(
+      tester,
+      _brief({'recovery_pct': 34}),
+      () {},
+      at: DateTime.fromMillisecondsSinceEpoch((1766096400 + 20 * 3600) * 1000),
+    );
     await pumpTimes(tester, 2);
     expect(find.byKey(const ValueKey('recovery-proposal')), findsNothing);
   });

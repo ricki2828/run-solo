@@ -263,6 +263,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _syncProbe();
       _reloadRuns();
+      setState(() => _brief = _readBrief());
     } else {
       _stopProbe();
       _stopStrap();
@@ -1715,20 +1716,21 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
-                        if (goal ||
-                            mode == RecordMode.free ||
-                            mode == RecordMode.trail)
-                          FutureBuilder<HsBrief?>(
-                            future: _brief,
-                            builder: (context, brief) => RecoveryProposalLine(
-                              brief: brief.data,
-                              onEasy: s.goalRun || mode != RecordMode.free
-                                  ? () => services.settings.update(
-                                      PlanStart.easyRun,
-                                    )
-                                  : null,
-                            ),
+                        // Every run type: low recovery matters most before a hard
+                        // session. The swap is offered unless the pick is already
+                        // a plain free run.
+                        FutureBuilder<HsBrief?>(
+                          future: _brief,
+                          builder: (context, brief) => RecoveryProposalLine(
+                            brief: brief.data,
+                            now: services.now(),
+                            onEasy: s.goalRun || mode != RecordMode.free
+                                ? () => services.settings
+                                      .update(PlanStart.easyRun)
+                                      .then((_) => _syncProbe())
+                                : null,
                           ),
+                        ),
                         if (goal ||
                             mode == RecordMode.free ||
                             mode == RecordMode.trail)

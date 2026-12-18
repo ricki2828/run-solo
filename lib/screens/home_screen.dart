@@ -126,6 +126,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   DateTime get _now => (widget.now ?? DateTime.now)();
 
+  Future<HsBrief?> _readBrief() =>
+      (widget.hsBrief ?? HsBriefReader(now: () => _now).read)();
+
   @override
   void initState() {
     super.initState();
@@ -137,6 +140,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Back in the app: send what the overlay queued and fetch (cheap, and
     // nothing at all while the overlay is off).
     if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _brief = _readBrief());
       unawaited(_syncOverlay(AppServices.of(context), force: true));
     }
   }
@@ -176,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _refresh() {
     final services = AppServices.of(context);
     _runs = services.history.list();
-    _brief = (widget.hsBrief ?? HsBriefReader().read)();
+    _brief = _readBrief();
     // A failed fold only means no best on the last run card.
     _boards = services.history.boards().then<Boards?>(
       (b) => b,

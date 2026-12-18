@@ -8,7 +8,15 @@ import '../theme/theme.dart';
 /// proposes: the plan is never changed unless the runner taps [onEasy].
 /// Nothing for a missing, stale or unremarkable brief.
 class RecoveryProposalLine extends StatelessWidget {
-  const RecoveryProposalLine({super.key, required this.brief, this.onEasy});
+  const RecoveryProposalLine({
+    super.key,
+    required this.brief,
+    this.onEasy,
+    this.now,
+  });
+
+  /// The clock for the 18 h staleness check; null skips it.
+  final DateTime? now;
 
   final HsBrief? brief;
 
@@ -28,7 +36,10 @@ class RecoveryProposalLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = textFor(brief);
+    final b = brief;
+    final text = b != null && now != null && hsBriefStale(b, now!)
+        ? null
+        : textFor(b);
     if (text == null) return const SizedBox.shrink();
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Padding(

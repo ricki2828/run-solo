@@ -104,7 +104,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
   }
 
   /// The typed Today link; the plain launcher when Health cannot take it.
-  static void _open() => HealthApp.openLink(healthTodayLink());
+  static void _open() => unawaited(HealthApp.openLink(healthTodayLink()));
 
   Widget _chip(BuildContext context, {int? score, int? delta}) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;

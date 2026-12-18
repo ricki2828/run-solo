@@ -40,9 +40,15 @@ final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 RunStartLink? parseRunLink(String? raw) {
   if (raw == null || raw.isEmpty || raw.length > _maxLinkLength) return null;
   final Uri u;
+  // Reading the query decodes it lazily: bad percent-encoding throws then,
+  // not in Uri.parse.
+  final Map<String, List<String>> params;
   try {
     u = Uri.parse(raw);
+    params = u.queryParametersAll;
   } on FormatException {
+    return null;
+  } on ArgumentError {
     return null;
   }
   if (u.scheme != 'runsupreme' || u.host != 'start') return null;
@@ -50,7 +56,7 @@ RunStartLink? parseRunLink(String? raw) {
   if (u.path.isNotEmpty && u.path != '/') return null;
   // Repeated parameters are ambiguous: that parameter is ignored.
   String? one(String k) {
-    final all = u.queryParametersAll[k];
+    final all = params[k];
     return all != null && all.length == 1 ? all.single : null;
   }
 
@@ -102,6 +108,6 @@ String? runLinkNote(RunStartLink l) {
       'strain under ${l.strainCap!.toStringAsFixed(l.strainCap! % 1 == 0 ? 0 : 1)}',
   ];
   if (parts.isEmpty) return null;
-  final from = l.fromHs ? 'From Health Supreme' : 'Link';
-  return '$from: ${parts.join(', ')}.';
+  // `source=hs` is an unauthenticated label, so it is never shown as a claim.
+  return 'Link: ${parts.join(', ')}.';
 }

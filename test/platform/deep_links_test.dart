@@ -101,6 +101,20 @@ void main() {
       });
     }
 
+    test('malformed percent-encoding never throws', () {
+      for (final q in [
+        'x=%',
+        'x=%ZZ',
+        'x=%FF',
+        'workout=%E0%A4%A',
+        '%=1',
+        'hr_cap=%',
+      ]) {
+        expect(() => parseRunLink('runsupreme://start?$q'), returnsNormally);
+        expect(parseRunLink('runsupreme://start?$q'), isNull);
+      }
+    });
+
     test('very long link', () {
       expect(parseRunLink('runsupreme://start?x=${'a' * 5000}'), isNull);
     });
@@ -150,7 +164,7 @@ void main() {
       )!;
       expect(
         runLinkNote(l),
-        'From Health Supreme: easy run, keep HR under 145, strain under 12.5.',
+        'Link: easy run, keep HR under 145, strain under 12.5.',
       );
       expect(
         runLinkNote(parseRunLink('runsupreme://start?strain_cap=12')!),

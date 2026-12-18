@@ -47,8 +47,9 @@ String easyDriftLine(engine.EasyRunDrift e) =>
 
 /// Small card beside "How hard": heart-rate drift and efficiency of an easy
 /// run. Absent for other runs; "n/a" when an easy-looking run lacks the
-/// inputs (HR on most of it, a steady zone 1-2 effort).
-class EasyDriftCard extends StatelessWidget {
+/// inputs (HR on most of it, a steady zone 1-2 effort). The figures are worked
+/// out once per run, not on every rebuild.
+class EasyDriftCard extends StatefulWidget {
   const EasyDriftCard({super.key, required this.detail, this.factors});
 
   final RunDetail detail;
@@ -57,16 +58,42 @@ class EasyDriftCard extends StatelessWidget {
   final engine.TruePaceFactors? factors;
 
   @override
-  Widget build(BuildContext context) {
+  State<EasyDriftCard> createState() => _EasyDriftCardState();
+}
+
+class _EasyDriftCardState extends State<EasyDriftCard> {
+  engine.EasyRunDrift? _result;
+  bool _shown = false;
+  RunDetail? _for;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _work();
+  }
+
+  @override
+  void didUpdateWidget(EasyDriftCard old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.detail, widget.detail)) _work();
+  }
+
+  void _work() {
+    if (identical(_for, widget.detail)) return;
+    _for = widget.detail;
     final services = AppServices.of(context);
-    final e = easyDriftOf(
-      detail,
+    _result = easyDriftOf(
+      widget.detail,
       services,
-      factors: factors ?? engine.TruePaceFactors.none,
+      factors: widget.factors ?? engine.TruePaceFactors.none,
     );
-    if (e == null && !easyDriftCandidate(detail, services)) {
-      return const SizedBox.shrink();
-    }
+    _shown = _result != null || easyDriftCandidate(widget.detail, services);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = _result;
+    if (!_shown) return const SizedBox.shrink();
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.x16),

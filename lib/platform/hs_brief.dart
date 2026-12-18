@@ -88,7 +88,7 @@ HsBrief? parseHsBrief(Map<Object?, Object?> reply) {
     if (reply['ok'] != true) return null;
     if (reply['v'] != kHsBriefVersion) return null;
     final asOf = _int(reply['as_of'], 1000000000, 4000000000);
-    final derive = _int(reply['derive_version'], 0, 1 << 31);
+    final derive = _int(reply['derive_version'], 0, 0x7fffffff);
     if (asOf == null || derive == null) return null;
     final lo = _num(reply['strain_lo'], 0, 21);
     final hi = _num(reply['strain_hi'], 0, 21);
@@ -194,12 +194,11 @@ String? hsReadinessLine(HsBrief b) {
       'slept ${sleep ~/ 60}h ${(sleep % 60).toString().padLeft(2, '0')}m',
     );
   }
-  if (b.illnessWatch == true && rec != null) parts.add('illness watch on');
+  if (b.illnessWatch == true) {
+    parts.add(parts.isEmpty ? 'illness watch is on' : 'illness watch on');
+  }
   final easy = hsBriefTakeItEasy(b);
   if (parts.isEmpty && !easy) return null;
-  if (easy && b.illnessWatch == true && rec == null) {
-    return 'Take it easy: illness watch is on';
-  }
   final body = parts.join(', ');
   final text = easy ? 'Take it easy: $body' : body;
   return text[0].toUpperCase() + text.substring(1);

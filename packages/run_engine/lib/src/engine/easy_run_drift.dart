@@ -124,7 +124,8 @@ class EasyRunDrift {
     final avgHr = hrMs / counted;
     final minutes = counted / 60000;
     final combined = factors.combined;
-    if (metres <= 0 || avgHr <= 0 || combined <= 0) return null;
+    if (metres <= 0 || avgHr <= 0) return null;
+    if (!combined.isFinite || combined <= 0) return null;
     // True pace = raw pace x combined, so true speed = raw speed / combined.
     final trueSpeed = metres / minutes / combined;
     return EasyRunDrift._(

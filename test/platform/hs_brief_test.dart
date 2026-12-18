@@ -162,6 +162,17 @@ void main() {
       expect(hsReadinessLine(x), 'Take it easy: illness watch is on');
       expect(hsBriefTakeItEasy(x), isTrue);
     });
+    test('illness watch keeps HRV and sleep when recovery is absent', () {
+      final x = b({
+        'illness_watch': true,
+        'hrv_delta_pct': -8.0,
+        'sleep_min': 300,
+      });
+      expect(
+        hsReadinessLine(x),
+        'Take it easy: HRV down 8%, slept 5h 00m, illness watch on',
+      );
+    });
     test('recovery 40 is not low; illness false is not shown', () {
       final x = b({'recovery_pct': 40, 'illness_watch': false});
       expect(hsReadinessLine(x), 'Recovery 40%');

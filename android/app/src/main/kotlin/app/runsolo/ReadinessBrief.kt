@@ -43,7 +43,9 @@ object ReadinessBrief {
             when (val v = reply.get(key)) {
                 is Boolean, is Int, is Long, is Double, is String -> out[key] = v
                 is Float -> out[key] = v.toDouble()
-                else -> {}
+                null -> {}
+                // A wrong-typed value is a broken reply, not an absent field.
+                else -> return null
             }
         }
         return out
@@ -51,9 +53,14 @@ object ReadinessBrief {
 
     fun fetch(context: Context, done: (Map<String, Any>?) -> Unit) {
         val resolver = context.applicationContext.contentResolver
+        val pm = context.applicationContext.packageManager
         io.execute {
             val map = try {
-                toMap(resolver.call(Uri.parse("content://$AUTHORITY"), METHOD, null, null))
+                // The authority must belong to Health Supreme: another app can claim it when
+                // Health is not installed (the same check as Health's own SiblingStrainPush).
+                val owner = pm.resolveContentProvider(AUTHORITY, 0)?.packageName
+                if (owner != SessionStrainAllowlist.HS_PACKAGE) null
+                else toMap(resolver.call(Uri.parse("content://$AUTHORITY"), METHOD, null, null))
             } catch (_: Throwable) {
                 // Not installed, killed mid-call, or refused.
                 null

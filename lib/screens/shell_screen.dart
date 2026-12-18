@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,14 +49,22 @@ class _ShellScreenState extends State<ShellScreen> {
   bool _checked = false;
   late bool _onboarding = widget.onboarding;
 
+  /// A link waiting for Start to be reachable, and whether it may be applied:
+  /// only after the live-run check, onboarding and the recovery dialog.
+  String? _pendingLink;
+  bool _linksOpen = false;
+
   @override
   void initState() {
     super.initState();
-    DeepLinkChannel.listen(_onLink);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final link = await DeepLinkChannel.take();
-      if (link != null && mounted) _onLink(link);
+    DeepLinkChannel.listen((raw) {
+      _pendingLink = raw;
+      _drainLink();
     });
+    // Without the open check (tests) nothing can be live or recovering.
+    if (!widget.checkRecoveryOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openLinks());
+    }
   }
 
   @override
@@ -63,13 +73,29 @@ class _ShellScreenState extends State<ShellScreen> {
     super.dispose();
   }
 
-  /// A `runsupreme://start` link opens Start, pre-filled. It never starts a
-  /// run, and it is ignored during onboarding or while a run is live.
-  void _onLink(String raw) {
+  /// Start taking links: the link that opened the app, then any that follow.
+  Future<void> _openLinks({bool discard = false}) async {
+    _linksOpen = true;
+    final first = await DeepLinkChannel.take();
+    if (!mounted) return;
+    if (first != null && !discard) _pendingLink = first;
+    await _drainLink();
+  }
+
+  /// A `runsupreme://start` link opens Start, pre-filled, replacing a Start
+  /// already open. It never starts a run, and it is dropped while a run is
+  /// live or recording is being recovered (checked against the recorder, not
+  /// the controller, which only knows once attached).
+  Future<void> _drainLink() async {
+    final raw = _pendingLink;
+    if (raw == null || !_linksOpen || _onboarding || !mounted) return;
+    _pendingLink = null;
     final link = parseRunLink(raw);
-    if (link == null || _onboarding || !mounted) return;
-    final state = AppServices.of(context).recording.snapshot.state;
-    if (state == RecorderState.recording || state == RecorderState.paused) {
+    if (link == null) return;
+    final status = await AppServices.of(context).recorder.status();
+    if (!mounted) return;
+    if (status.state == RecorderState.recording ||
+        status.state == RecorderState.paused) {
       return;
     }
     AppSettings plain(AppSettings s) =>
@@ -79,9 +105,12 @@ class _ShellScreenState extends State<ShellScreen> {
       RunWorkout.easy => PlanStart.easyRun,
       _ => plain,
     };
-    Navigator.of(context).pushNamed(
-      Routes.start,
-      arguments: StartArgs(preset: preset, note: runLinkNote(link)),
+    unawaited(
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        Routes.start,
+        (route) => route.isFirst,
+        arguments: StartArgs(preset: preset, note: runLinkNote(link)),
+      ),
     );
   }
 
@@ -102,6 +131,8 @@ class _ShellScreenState extends State<ShellScreen> {
       // A live run wins; onboarding waits for the next launch, as before.
       setState(() => _onboarding = false);
       await services.recording.attach();
+      // A link never interferes with a live run: queued links are dropped.
+      unawaited(_openLinks(discard: true));
       if (mounted) await Navigator.of(context).pushNamed(Routes.recording);
       return;
     }
@@ -109,13 +140,18 @@ class _ShellScreenState extends State<ShellScreen> {
     if (_onboarding) return;
     await RecoveryDialog.checkAndShow(context);
     if (mounted) setState(() {});
+    if (mounted) unawaited(_openLinks());
   }
 
   Future<void> _finishOnboarding() async {
     setState(() => _onboarding = false);
-    if (!widget.checkRecoveryOnOpen) return;
+    if (!widget.checkRecoveryOnOpen) {
+      unawaited(_drainLink());
+      return;
+    }
     await RecoveryDialog.checkAndShow(context);
     if (mounted) setState(() {});
+    if (mounted) unawaited(_openLinks());
   }
 
   @override
