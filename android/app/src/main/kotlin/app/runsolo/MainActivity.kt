@@ -62,8 +62,16 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate (plan §4): shows the Lap Line splash on API 29+ and swaps
         // LaunchTheme for NormalTheme; Flutter's first frame dismisses it.
+        // A recreated activity (config change, process death) gets the original VIEW intent
+        // again; the saved flag says its link was already taken.
+        initialLinkHandled = savedInstanceState?.getBoolean(KEY_INITIAL_LINK_HANDLED, false) == true
         installSplashScreen()
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_INITIAL_LINK_HANDLED, initialLinkHandled)
     }
 
     /** The pre-start GPS probe never runs in the background (no service, no battery drain). */
@@ -158,7 +166,10 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        captureLink(intent, live = false)
+        if (!initialLinkHandled) {
+            initialLinkHandled = true
+            captureLink(intent, live = false)
+        }
         SessionStrainBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         handleFinish(intent)
         handleDebugIntent(intent)
@@ -170,6 +181,7 @@ class MainActivity : FlutterActivity() {
             healthCallback = null
             cb(emptySet())
         }
+        linksChannel?.setMethodCallHandler(null)
         linksChannel = null
         linksReady = false
         SessionStrainBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
@@ -186,6 +198,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pendingLink: String? = null
+    private var initialLinkHandled = false
     private var linksChannel: MethodChannel? = null
 
     /** Dart has taken its first link (its handler is attached and Start is reachable); until then links queue. */
@@ -485,6 +498,7 @@ class MainActivity : FlutterActivity() {
         /** The notification's "Stop" (see [handleFinish]). */
         const val ACTION_FINISH = "app.runsolo.action.FINISH"
         private const val DEBUG_TAG = "RunSolo/debug"
+        private const val KEY_INITIAL_LINK_HANDLED = "runsupreme.initialLinkHandled"
         private const val HEALTH_PACKAGE = SessionStrainAllowlist.HS_PACKAGE
         private const val REQ_LOCATION = 41
         private const val REQ_NOTIFICATIONS = 42

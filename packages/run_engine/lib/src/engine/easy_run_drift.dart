@@ -116,7 +116,9 @@ class EasyRunDrift {
     final first = half(false), second = half(true);
     if (first == null || second == null) return null;
     if (!first.isFinite || !second.isFinite) return null;
-    final drift = ((first - second) / first * 100).round();
+    final driftRaw = (first - second) / first * 100;
+    if (!driftRaw.isFinite) return null;
+    final drift = driftRaw.round();
 
     var metres = 0.0, hrMs = 0;
     for (final x in settled) {
@@ -130,9 +132,11 @@ class EasyRunDrift {
     if (!combined.isFinite || combined <= 0) return null;
     // True pace = raw pace x combined, so true speed = raw speed / combined.
     final trueSpeed = metres / minutes / combined;
+    final ef = trueSpeed / avgHr;
+    if (!ef.isFinite) return null;
     return EasyRunDrift._(
       driftPct: drift,
-      ef: trueSpeed / avgHr,
+      ef: ef,
       avgHr: avgHr.round(),
       minutes: minutes.round(),
     );

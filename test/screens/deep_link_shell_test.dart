@@ -85,12 +85,15 @@ void main() {
       services,
       home: ValueListenableBuilder<int>(
         valueListenable: swap,
-        builder: (_, n, _) => StartScreen(
-          key: ValueKey(n),
-          preset: n == 1
-              ? PlanStart.easyRun
-              : (s) => s.copyWith(lastMode: RecordMode.laps, goalRun: false),
-        ),
+        builder: (_, n, _) => n == 0
+            ? const SizedBox()
+            : StartScreen(
+                key: ValueKey(n),
+                preset: n == 1
+                    ? PlanStart.easyRun
+                    : (s) =>
+                          s.copyWith(lastMode: RecordMode.laps, goalRun: false),
+              ),
       ),
     );
     await pumpTimes(tester, 8);
@@ -98,6 +101,11 @@ void main() {
     swap.value = 2; // the old Start disposes as the new one initialises
     await settleAnimations(tester);
     expect(services.settings.settings.lastMode, RecordMode.laps);
+    // Backing out of the newest without a run restores the runner's own pick,
+    // not the first preset's.
+    swap.value = 0;
+    await settleAnimations(tester);
+    expect(services.settings.settings.lastMode, RecordMode.intervals);
   });
 
   testWidgets('a link is dropped while a verdict is anywhere in the stack', (

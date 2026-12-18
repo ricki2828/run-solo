@@ -482,25 +482,14 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       scheduleMicrotask(() {
         // Gone or taken over by a newer preset Start: apply nothing.
         if (!mounted || gen != _presetGen) return;
-        c.update(preset).then((_) {
-          if (gen != _presetGen) return;
-          if (!mounted) {
-            // Disposed while the update was in flight: put it back.
-            final before = _presetBefore;
-            if (before != null && !_presetKept) {
-              c.update(
-                (s) => s.copyWith(
-                  lastMode: before.lastMode,
-                  goalRun: before.goalRun,
-                  goalId: before.goalId,
-                  sessionId: before.sessionId,
-                ),
-              );
-            }
-            return;
-          }
-          _presetApplied = c.settings;
-          _lastApplied = _presetApplied;
+        // update() changes the settings at once and saves afterwards: note
+        // what was applied now, so an overlapping Start or a dispose during
+        // the save sees the true state.
+        final saving = c.update(preset);
+        _presetApplied = c.settings;
+        _lastApplied = _presetApplied;
+        saving.then((_) {
+          if (!mounted || gen != _presetGen) return;
           _autoReady();
         });
       });
