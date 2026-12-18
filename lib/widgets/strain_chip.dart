@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import '../app/services.dart';
 import '../platform/health_app.dart';
 import '../state/session_strain_store.dart';
-import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
 /// `11.4`, or `~11.4` when under 95 % of the run had band HR.

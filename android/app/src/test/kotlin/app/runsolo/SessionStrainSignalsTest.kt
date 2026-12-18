@@ -62,7 +62,7 @@ class SessionStrainSignalsTest {
         assertNull(parse(base("avg_hr" to 251)))
         assertNull(parse(base("id" to "abcdefg")))
         assertNull(parse(base("id" to "a".repeat(65))))
-        assertNull(parse(base("end_ts" to 1766040000L + 24 * 3600 + 1)))
+        assertNull(parse(base("start_ts" to 1766044000L - 24 * 3600 - 1, "end_ts" to 1766044000L)))
         assertNull(parse(base("start_ts" to now + 301)))
         assertNull(parse(base("sent_at" to now + 301)))
         assertNull(parse(base("final" to "true")))
@@ -75,7 +75,7 @@ class SessionStrainSignalsTest {
         assertNotNull(parse(base("strain" to 21.0)))
         assertNotNull(parse(base("avg_hr" to 30)))
         assertNotNull(parse(base("avg_hr" to 250)))
-        assertNotNull(parse(base("end_ts" to 1766040000L + 24 * 3600)))
+        assertNotNull(parse(base("start_ts" to 1766044000L - 24 * 3600, "end_ts" to 1766044000L)))
         assertNotNull(parse(base("sent_at" to now + 300)))
     }
 

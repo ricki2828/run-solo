@@ -92,7 +92,10 @@ void main() {
       'id with a slash': {'id': 'run-0001/abcd'},
       'app unknown': {'app': 'row'},
       'end equals start': {'end_ts': 1766040000},
-      'longer than 24h': {'end_ts': 1766040000 + 24 * 3600 + 1},
+      'longer than 24h': {
+        'start_ts': 1766044000 - 24 * 3600 - 1,
+        'end_ts': 1766044000,
+      },
       'start in the future': {'start_ts': 1766044100 + 301},
       'end in the future': {'end_ts': 1766044100 + 301},
       'sent_at in the future': {'sent_at': 1766044100 + 301},
@@ -119,7 +122,10 @@ void main() {
       'avg_hr 250': {'avg_hr': 250},
       'id 8 chars': {'id': 'abcdefgh'},
       'id 64 chars': {'id': 'a-_' * 21 + 'a'},
-      'exactly 24h long': {'end_ts': 1766040000 + 24 * 3600},
+      'exactly 24h long': {
+        'start_ts': 1766044000 - 24 * 3600,
+        'end_ts': 1766044000,
+      },
       'sent_at at the skew edge': {'sent_at': 1766044100 + 300},
     };
     good.forEach((name, over) {
