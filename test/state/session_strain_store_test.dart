@@ -74,6 +74,25 @@ class FakeTransport implements SessionStrainTransport {
 SessionStrainEntry entry(int seq, Map<String, Object?> m) =>
     SessionStrainEntry(seq, jsonEncode(m));
 
+/// Memory persistence whose saves take as long as [delays] says, in call order.
+class SlowPersistence implements SessionStrainPersistence {
+  SlowPersistence(this.delays);
+  final List<Duration> delays;
+  Map<String, Object?>? data;
+  int calls = 0;
+
+  @override
+  Future<Map<String, Object?>?> load() async => data;
+
+  @override
+  Future<void> save(Map<String, Object?> d) async {
+    final wait = calls < delays.length ? delays[calls] : Duration.zero;
+    calls++;
+    await Future<void>.delayed(wait);
+    data = d;
+  }
+}
+
 void main() {
   late MemorySessionStrainPersistence disk;
   late SessionStrainStore store;
@@ -174,6 +193,53 @@ void main() {
       await again.load();
       expect(again.length, 0);
     });
+  });
+
+  group('concurrent writes', () {
+    test('a slow apply and a fast remove: no resurrection, no loss', () async {
+      final slow = SlowPersistence([
+        Duration.zero, // seeding A
+        const Duration(milliseconds: 60), // apply(B): slow
+        const Duration(milliseconds: 1), // remove(A): fast
+      ]);
+      final s = SessionStrainStore(slow, now: () => t0);
+      await s.load();
+      await s.apply(strain(id: 'run-0001-abcd'));
+      final applying = s.apply(strain(id: 'run-0002-abcd'));
+      final removing = s.remove('run-0001-abcd');
+      await Future.wait([applying, removing]);
+      expect(s.of('run-0001-abcd'), isNull, reason: 'a delete stays deleted');
+      expect(s.of('run-0002-abcd'), isNotNull, reason: 'an acked value stays');
+      final onDisk = (slow.data!['runs'] as Map).keys.toSet();
+      expect(onDisk, {'run-0002-abcd'});
+    });
+
+    test(
+      'two file saves at once: both finish, one valid file, no tmp left',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('strain-race');
+        addTearDown(() => dir.delete(recursive: true));
+        final p = FileSessionStrainPersistence(dir);
+        await Future.wait([
+          for (var i = 0; i < 8; i++)
+            p.save({
+              'v': 1,
+              'runs': {'run-$i-abcdefgh': <String, Object?>{}},
+            }),
+        ]);
+        final names = dir
+            .listSync()
+            .map((f) => f.path.split('/').last)
+            .toList();
+        expect(names, ['session-strain.json']);
+        expect(
+          jsonDecode(
+            File('${dir.path}/session-strain.json').readAsStringSync(),
+          ),
+          isA<Map>(),
+        );
+      },
+    );
   });
 
   group('file persistence', () {
