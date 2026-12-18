@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../platform/gateway.dart' show RecorderState;
 import '../platform/sibling_signal.dart';
 import 'recording_controller.dart';
@@ -19,7 +21,13 @@ class SiblingRunSignals {
     required this.signal,
     required this.runTimes,
     DateTime Function()? now,
+    this.retryDelay = const Duration(seconds: 2),
+    this.attempts = 3,
   }) : _now = now ?? DateTime.now;
+
+  /// Wait between tries when the saved run cannot be read yet.
+  final Duration retryDelay;
+  final int attempts;
 
   final RecordingController recording;
   final SiblingSignal signal;
@@ -28,6 +36,7 @@ class SiblingRunSignals {
 
   final Map<String, DateTime> _started = {};
   final Set<String> _ended = {};
+  final Set<String> _discarded = {};
 
   void attach() => recording.addListener(_onChange);
 
@@ -44,25 +53,42 @@ class SiblingRunSignals {
       unawaited(signal.start(id, start));
     } else if (s.state == RecorderState.idle) {
       if (!_ended.add(id)) return;
-      unawaited(_finish(id));
+      if (s.discarded) {
+        // The service threw the run away (start failed): an explicit discard.
+        final start = _started.remove(id);
+        if (start != null) unawaited(signal.delete(id, start, _now()));
+        return;
+      }
+      _started.remove(id);
+      unawaited(_end(id));
     }
   }
 
-  Future<void> _finish(String id) async {
-    final fallback = _started.remove(id);
-    ({DateTime start, DateTime end})? times;
-    try {
-      times = await runTimes(id);
-    } catch (_) {
-      times = null;
+  /// Sends `end` with the saved run's times. A lookup that fails or finds
+  /// nothing is retried, then skipped: a delete is never inferred from it.
+  Future<void> _end(String id) async {
+    for (var i = 0; i < attempts; i++) {
+      try {
+        final times = await runTimes(id);
+        if (times != null) {
+          await signal.end(id, times.start, times.end);
+          return;
+        }
+      } catch (_) {
+        // Try again below.
+      }
+      if (i + 1 < attempts) await Future<void>.delayed(retryDelay);
     }
-    if (times != null) {
-      await signal.end(id, times.start, times.end);
-    } else if (fallback != null) {
-      // No run file: nothing was kept. Close the session Health opened.
-      await signal.delete(id, fallback, _now());
-    }
+    debugPrint('sibling signal: no times for $id, end not sent');
   }
+
+  /// A recovered run was finished as it is (the recovery dialog).
+  Future<void> recoveredFinished(String id) => _end(id);
+
+  /// A recovered journal was discarded. [start] and [end] are the journal's
+  /// own times; call only after the discard succeeded.
+  Future<void> recoveredDiscarded(String id, DateTime start, DateTime end) =>
+      signal.delete(id, start, end);
 
   /// After the run's times changed (none of Run's edits move them today).
   Future<void> runEdited(String id, DateTime start, DateTime end) =>

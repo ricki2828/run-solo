@@ -2,10 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
+import 'package:run_solo/platform/sibling_signal.dart';
 import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/screens/recovery_dialog.dart';
 
 import '../helpers.dart';
+
+class _Rec implements SiblingSignalTransport {
+  final List<Map<String, Object>> sent = [];
+  @override
+  Future<bool> send(Map<String, Object> extras) async {
+    sent.add(extras);
+    return true;
+  }
+}
 
 OrphanJournal orphan({
   int ageMinutes = 13,
@@ -188,5 +198,36 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'RESUME'));
     await pumpTimes(tester, 8);
     expect(find.text('PAUSED'), findsOneWidget);
+  });
+
+  testWidgets('DISCARD tells Health Supreme with the journal times', (
+    tester,
+  ) async {
+    final fake = FakeRecorderGateway(
+      now: now,
+      orphans: [orphan(readable: false, ageMinutes: 13)],
+    );
+    final rec = _Rec();
+    final services = fakeServices(
+      recorder: fake,
+      siblingSignal: SiblingSignal(
+        app: 'run',
+        transport: rec,
+        installed: () async => true,
+      ),
+    )..startSiblingSignals();
+    await pumpApp(tester, services, checkRecoveryOnOpen: true);
+    await pumpTimes(tester, 6);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('DISCARD'));
+    await pumpTimes(tester, 6);
+    expect(fake.discarded, ['orphan-1']);
+    expect(rec.sent, hasLength(1));
+    expect(rec.sent.single['event'], 'delete');
+    expect(rec.sent.single['id'], 'orphan-1');
+    expect(
+      (rec.sent.single['end_ts'] as int) > (rec.sent.single['start_ts'] as int),
+      isTrue,
+    );
   });
 }

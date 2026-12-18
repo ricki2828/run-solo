@@ -47,6 +47,21 @@ void main() {
       }
     }
 
+    test('equal or sub-second end is clamped to start + 1', () {
+      final e = encodeSiblingSignal(
+        app: 'run',
+        id: 'run-0001-abcd',
+        event: SiblingEvent.end,
+        start: DateTime.fromMillisecondsSinceEpoch(100000),
+        end: DateTime.fromMillisecondsSinceEpoch(100400),
+        sentAt: _t(101),
+      );
+      expect(e!['start_ts'], 100);
+      expect(e['end_ts'], 101);
+      expect(validateSiblingExtras(e), isNull);
+      expect(validateSiblingExtras({...e, 'end_ts': 100}), isNotNull);
+    });
+
     test('encoder refuses an end without end_ts and an end before start', () {
       expect(
         encodeSiblingSignal(

@@ -66,6 +66,12 @@ const String kTopoBaseUrl = String.fromEnvironment(
   defaultValue: 'https://maps.taiaroa.xyz',
 );
 
+/// Start and end of a saved run (epoch ms), read without analysis use.
+List<int>? _runBounds(engine.RunFile run, engine.RunAnalysis analysis) => [
+  run.start.millisecondsSinceEpoch,
+  run.end.millisecondsSinceEpoch,
+];
+
 class AppServices {
   AppServices({
     required this.recorder,
@@ -382,6 +388,7 @@ class AppServices {
   /// link to Health.
   final SiblingSignal siblingSignal;
   SiblingRunSignals? _runSignals;
+  SiblingRunSignals? get runSignals => _runSignals;
 
   void startSiblingSignals() {
     if (_runSignals != null) return;
@@ -390,14 +397,20 @@ class AppServices {
       signal: siblingSignal,
       now: now,
       runTimes: (id) async {
-        final d = await history.load(id);
-        return d == null ? null : (start: d.run.start, end: d.run.end);
+        final ms = await history.readRun<List<int>>(id, _runBounds);
+        return ms == null
+            ? null
+            : (
+                start: DateTime.fromMillisecondsSinceEpoch(ms[0]),
+                end: DateTime.fromMillisecondsSinceEpoch(ms[1]),
+              );
       },
     )..attach();
   }
 
   /// Delete a saved run and tell Health Supreme, with the run's original times.
   Future<void> deleteRun(RunSummary r) async {
+    await history.delete(r.id);
     unawaited(
       siblingSignal.delete(
         r.id,
@@ -405,7 +418,6 @@ class AppServices {
         r.start.add(Duration(milliseconds: r.durationMs)),
       ),
     );
-    await history.delete(r.id);
   }
 
   /// Queues and drains weather: once on open (runs finished or imported
@@ -609,6 +621,7 @@ class AppServices {
     CompanionController? companion,
     OverlayHost? overlay,
     TargetPaceController? targetPaces,
+    SiblingSignal? siblingSignal,
   }) {
     final rec = recorder ?? FakeRecorderGateway(autoTick: true, now: now);
     final settingsCtl = SettingsController(
@@ -636,6 +649,7 @@ class AppServices {
       maps: maps ?? const FakeMapSurfaceFactory(),
       transfer: xfer,
       health: fakeHealth,
+      siblingSignal: siblingSignal,
       storage: storage ?? FakeStorageGateway(),
       now: now,
       sessions: SessionsController(

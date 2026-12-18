@@ -9,6 +9,7 @@ import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/main.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
+import 'package:run_solo/platform/sibling_signal.dart';
 import 'package:run_solo/platform/health_gateway.dart';
 import 'package:run_solo/platform/session_codec.dart';
 import 'package:run_solo/platform/transfer_gateway.dart';
@@ -70,7 +71,9 @@ AppServices fakeServices({
   CompanionController? companion,
   OverlayHost? overlay,
   TargetPaceController? targetPaces,
+  SiblingSignal? siblingSignal,
 }) => AppServices.fake(
+  siblingSignal: siblingSignal,
   companion: companion,
   overlay: overlay,
   targetPaces: targetPaces,

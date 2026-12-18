@@ -23,6 +23,8 @@ void main() {
   late bool installed;
   late SiblingRunSignals signals;
   ({DateTime start, DateTime end})? stored;
+  var fail = false;
+  var lookups = 0;
 
   Future<void> settle() async {
     for (var i = 0; i < 8; i++) {
@@ -44,7 +46,12 @@ void main() {
         installed: () async => installed,
         now: now,
       ),
-      runTimes: (id) async => stored,
+      retryDelay: Duration.zero,
+      runTimes: (id) async {
+        lookups++;
+        if (fail) throw StateError('read failed');
+        return stored;
+      },
       now: now,
     )..attach();
   });
@@ -76,13 +83,46 @@ void main() {
     );
   });
 
-  test('no file kept: the open session is closed with delete', () async {
+  for (final broken in [true, false]) {
+    test(
+      'a ${broken ? 'failed' : 'empty'} lookup never infers a delete',
+      () async {
+        fail = broken;
+        stored = null;
+        await ctl.start(RecordMode.free, null, Units.km);
+        await settle();
+        await ctl.stop();
+        await settle();
+        expect(rec.sent.map((e) => e['event']), ['start']);
+        expect(lookups, greaterThan(1)); // retried, then skipped
+      },
+    );
+  }
+
+  test('recovery: finish sends end with the saved times', () async {
+    await signals.recoveredFinished('orphan-run-1');
+    expect(rec.sent.single['event'], 'end');
+    expect(rec.sent.single['id'], 'orphan-run-1');
+    expect(rec.sent.single['start_ts'], testNow.millisecondsSinceEpoch ~/ 1000);
+  });
+
+  test('recovery: finish with an unreadable file sends nothing', () async {
     stored = null;
-    await ctl.start(RecordMode.free, null, Units.km);
-    await settle();
-    await ctl.stop();
-    await settle();
-    expect(rec.sent.map((e) => e['event']), ['start', 'delete']);
+    await signals.recoveredFinished('orphan-run-1');
+    expect(rec.sent, isEmpty);
+  });
+
+  test('recovery: discard sends delete with the journal times', () async {
+    await signals.recoveredDiscarded(
+      'orphan-run-1',
+      testNow,
+      testNow.add(const Duration(minutes: 5)),
+    );
+    expect(rec.sent.single['event'], 'delete');
+    expect(
+      rec.sent.single['end_ts'],
+      testNow.millisecondsSinceEpoch ~/ 1000 + 300,
+    );
   });
 
   test('nothing is sent when Health Supreme is missing', () async {

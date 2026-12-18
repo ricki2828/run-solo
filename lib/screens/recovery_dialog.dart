@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/format.dart';
@@ -56,10 +58,24 @@ class RecoveryDialog extends StatelessWidget {
     if (choice == null || !context.mounted) return false;
     switch (choice) {
       case RecoveryChoice.discard:
+        // The journal's own times, before it goes: last line = end, and the
+        // elapsed time before it = start.
+        final end = DateTime.now().subtract(
+          Duration(milliseconds: orphan.lastLineAgeMs),
+        );
+        final start = end.subtract(Duration(milliseconds: orphan.elapsedMs));
         await services.recorder.discardJournal(orphan.runId);
+        // An unreadable journal has no times: elapsed is 0, so these are the
+        // last write time (the contract clamps equal seconds).
+        unawaited(
+          services.runSignals?.recoveredDiscarded(orphan.runId, start, end),
+        );
         return false;
       case RecoveryChoice.finish:
         await services.recorder.finalise(orphan.runId);
+        if (orphan.readable) {
+          unawaited(services.runSignals?.recoveredFinished(orphan.runId));
+        }
         return false;
       case RecoveryChoice.resume:
         final result = await services.recorder.resumeRecovered(orphan.runId);

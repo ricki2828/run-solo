@@ -18,7 +18,7 @@ final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 
 /// The extras Health expects, or null when the inputs break the contract
 /// (bad id, an end/edit/delete without [end], an end before [start], a start
-/// carrying an end). [app] is `run` or `gym`; `kind` always equals it.
+/// carrying an end). An end in the same second as [start] is sent as start+1. [app] is `run` or `gym`; `kind` always equals it.
 Map<String, Object>? encodeSiblingSignal({
   required String app,
   required String id,
@@ -27,14 +27,21 @@ Map<String, Object>? encodeSiblingSignal({
   DateTime? end,
   required DateTime sentAt,
 }) {
+  // Sub-second or zero-length sessions truncate to equal seconds: send end =
+  // start + 1 so a valid event still goes out.
+  final startTs = _secs(start);
+  var endTs = end == null ? null : _secs(end);
+  if (event != SiblingEvent.start && endTs != null && endTs == startTs) {
+    endTs = startTs + 1;
+  }
   final extras = <String, Object>{
     'v': kSiblingSignalVersion,
     'app': app,
     'id': id,
     'event': event.name,
     'kind': app,
-    'start_ts': _secs(start),
-    if (event != SiblingEvent.start && end != null) 'end_ts': _secs(end),
+    'start_ts': startTs,
+    if (event != SiblingEvent.start && endTs != null) 'end_ts': endTs,
     'sent_at': _secs(sentAt),
   };
   return validateSiblingExtras(extras) == null ? extras : null;
@@ -63,7 +70,7 @@ String? validateSiblingExtras(Map<String, Object?> extras) {
     return null;
   }
   if (end is! int) return 'end_ts';
-  if (end < start) return 'end_before_start';
+  if (end <= start) return 'end_before_start';
   return null;
 }
 
