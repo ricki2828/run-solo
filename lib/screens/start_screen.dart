@@ -266,7 +266,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _syncProbe();
       _reloadRuns();
-      setState(() => _brief = _readBrief());
+      setState(() {
+        _brief = _readBrief();
+      });
     } else {
       _stopProbe();
       _stopStrap();

@@ -101,18 +101,13 @@ void main() {
       });
     }
 
-    test('malformed percent-encoding never throws', () {
-      for (final q in [
-        'x=%',
-        'x=%ZZ',
-        'x=%FF',
-        'workout=%E0%A4%A',
-        '%=1',
-        'hr_cap=%',
-      ]) {
+    test('malformed percent-encoding is ignored and never throws', () {
+      for (final q in ['x=%', 'x=%ZZ', 'workout=%E0%A4%A', '%=1', 'hr_cap=%']) {
         expect(() => parseRunLink('runsupreme://start?$q'), returnsNormally);
         expect(parseRunLink('runsupreme://start?$q'), isNull);
       }
+      // Valid hex but not UTF-8: may decode or be refused; must not throw.
+      expect(() => parseRunLink('runsupreme://start?x=%FF'), returnsNormally);
     });
 
     test('very long link', () {

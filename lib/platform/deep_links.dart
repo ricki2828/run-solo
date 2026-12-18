@@ -32,6 +32,9 @@ class RunStartLink {
 const int _maxLinkLength = 512;
 final RegExp _intParam = RegExp(r'^\d{1,3}$');
 final RegExp _decimalParam = RegExp(r'^\d{1,2}(\.\d{1,2})?$');
+
+/// A `%` not followed by two hex digits: broken percent-encoding.
+final RegExp _badPercent = RegExp(r'%(?![0-9A-Fa-f]{2})');
 final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 
 /// The start link in [raw], or null to ignore it (wrong scheme or host, extra
@@ -39,6 +42,7 @@ final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
 /// pre-filled Start screen; there is no way to ask for a recording.
 RunStartLink? parseRunLink(String? raw) {
   if (raw == null || raw.isEmpty || raw.length > _maxLinkLength) return null;
+  if (_badPercent.hasMatch(raw)) return null;
   final Uri u;
   // Reading the query decodes it lazily: bad percent-encoding throws then,
   // not in Uri.parse.

@@ -140,7 +140,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Back in the app: send what the overlay queued and fetch (cheap, and
     // nothing at all while the overlay is off).
     if (state == AppLifecycleState.resumed && mounted) {
-      setState(() => _brief = _readBrief());
+      setState(() {
+        _brief = _readBrief();
+      });
       unawaited(_syncOverlay(AppServices.of(context), force: true));
     }
   }
