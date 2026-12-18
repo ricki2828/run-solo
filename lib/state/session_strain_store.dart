@@ -78,6 +78,7 @@ class FileSessionStrainPersistence implements SessionStrainPersistence {
   FileSessionStrainPersistence(this.dir);
   final Directory dir;
   File get _file => File('${dir.path}/session-strain.json');
+  static int _tmpSeq = 0;
 
   @override
   Future<Map<String, Object?>?> load() async {
@@ -94,9 +95,17 @@ class FileSessionStrainPersistence implements SessionStrainPersistence {
   @override
   Future<void> save(Map<String, Object?> data) async {
     await dir.create(recursive: true);
-    final tmp = File('${_file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(data), flush: true);
-    await tmp.rename(_file.path);
+    // A name of its own per save: concurrent saves never share a temp file.
+    final tmp = File('${_file.path}.${_tmpSeq++}.${pid}.tmp');
+    try {
+      await tmp.writeAsString(jsonEncode(data), flush: true);
+      await tmp.rename(_file.path);
+    } catch (_) {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
 }
 
@@ -137,7 +146,9 @@ class SessionStrainStore extends ChangeNotifier {
 
   /// True when [s] became the stored value. Throws, storing nothing, when the
   /// write fails.
-  Future<bool> apply(SessionStrain s) async {
+  Future<bool> apply(SessionStrain s) => _serial(() => _apply(s));
+
+  Future<bool> _apply(SessionStrain s) async {
     await load();
     final have = _byId[s.id];
     if (have != null && s.scoredAt < have.scoredAt) return false;
@@ -158,7 +169,9 @@ class SessionStrainStore extends ChangeNotifier {
   }
 
   /// A deleted run drops its value.
-  Future<void> remove(String id) async {
+  Future<void> remove(String id) => _serial(() => _remove(id));
+
+  Future<void> _remove(String id) async {
     await load();
     if (!_byId.containsKey(id)) return;
     final next = Map<String, StrainRecord>.of(_byId)..remove(id);
@@ -167,6 +180,16 @@ class SessionStrainStore extends ChangeNotifier {
       ..clear()
       ..addAll(next);
     notifyListeners();
+  }
+
+  Future<void> _tail = Future<void>.value();
+
+  /// One mutation at a time, in call order, so a slow write cannot land over a
+  /// newer one. A failure reaches its own caller only.
+  Future<T> _serial<T>(Future<T> Function() job) {
+    final done = _tail.then((_) => job());
+    _tail = done.then<void>((_) {}, onError: (_) {});
+    return done;
   }
 
   Future<void> _persist(Map<String, StrainRecord> m) => _persistence.save({
@@ -199,18 +222,23 @@ class SessionStrainSync {
       _again = true;
       return running;
     }
-    return _running = _loop().whenComplete(() => _running = null);
+    return _running = _loop();
   }
 
   Future<void> _loop() async {
-    do {
-      _again = false;
-      try {
-        await _pass();
-      } catch (e) {
-        debugPrint('session strain: drain failed ($e)');
-      }
-    } while (_again);
+    try {
+      do {
+        _again = false;
+        try {
+          await _pass();
+        } catch (e) {
+          debugPrint('session strain: drain failed ($e)');
+        }
+      } while (_again);
+    } finally {
+      // Same turn as the last check of _again: no call can slip between them.
+      _running = null;
+    }
   }
 
   Future<void> _pass() async {
