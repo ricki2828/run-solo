@@ -93,8 +93,29 @@ class StrainWaitingNote extends StatefulWidget {
   State<StrainWaitingNote> createState() => _StrainWaitingNoteState();
 }
 
-class _StrainWaitingNoteState extends State<StrainWaitingNote> {
-  late final Future<bool> _installed = widget.installed();
+class _StrainWaitingNoteState extends State<StrainWaitingNote>
+    with WidgetsBindingObserver {
+  late Future<bool> _installed = widget.installed();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Health Supreme may have been installed (or removed) while away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _installed = widget.installed());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
