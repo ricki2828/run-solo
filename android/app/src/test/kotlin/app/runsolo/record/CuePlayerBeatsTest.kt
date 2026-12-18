@@ -143,6 +143,27 @@ class CuePlayerBeatsTest {
     }
 
     @Test
+    fun `turning the cues off in the gap says no more beats`() {
+        km()
+        idle()
+        advanceMs(1_000)
+        cues.enabled = false
+        advanceMs(10_000)
+        assertEquals(listOf(b1), spoken())
+        assertTrue(givenBack())
+    }
+
+    @Test
+    fun `the countdown in a gap ends the km line`() {
+        km()
+        idle()
+        advanceMs(1_000)
+        cues.play(CueKind.countdown, null)
+        advanceMs(10_000)
+        assertEquals(listOf(b1), spoken())
+    }
+
+    @Test
     fun `the speech clock counts the silences so a following cue knows when the line is done`() {
         val before = SystemClock.elapsedRealtime()
         km()

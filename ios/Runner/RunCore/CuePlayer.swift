@@ -234,10 +234,12 @@ final class CuePlayer: CueOutput {
   }
 
   /// What is left of a km line is not said: the synthesizer's queue is cleared (it cannot drop single utterances), so the
-  /// beat being said is cut too. The caller is about to say something that matters more, or the run is paused.
+  /// beat being said is cut too, and any other line it held. The caller is about to say something that matters more, or the run is paused.
   private func cancelKmBeats() {
     guard !kmBeatIds.isEmpty else { return }
-    pending.subtract(kmBeatIds)
+    // stopSpeaking clears the synthesizer's whole queue and the callback map, so no id still pending would ever be
+    // reported done: every pending id goes with it (a leftover would hold the audio session open for good).
+    pending.removeAll()
     kmBeatIds.removeAll()
     audio.stopSpeaking()
     if pending.isEmpty { scheduleRelease() } // nothing follows (a pause): the session is released; a new line's begin() cancels this

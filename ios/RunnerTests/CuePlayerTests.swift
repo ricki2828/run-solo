@@ -298,6 +298,18 @@ final class CuePlayerTests: XCTestCase {
     XCTAssertEqual(p.inFlight, 1)
   }
 
+  func testCancellingBeatsAlsoForgetsAnOrdinaryLineTheSynthesizerWasHolding() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.announce("GPS weak") // queued first, still pending
+    p.km(beats: kmBeats)
+    p.endKmBeats()
+    XCTAssertEqual(audio.stops, 1)
+    XCTAssertEqual(p.inFlight, 0, "the stopped line can never report done, so it must not stay pending")
+    later.fire()
+    XCTAssertEqual(audio.deactivations, 1)
+  }
+
   func testAnAnnounceInTheGapIsSaidAtOnce() {
     let audio = FakeAudio(), later = Later()
     let p = player(audio, NotificationCenter(), later)

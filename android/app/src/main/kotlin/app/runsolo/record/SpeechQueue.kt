@@ -58,7 +58,11 @@ class SpeechQueue(
         /** Attempts is never reset (a beat's utterance id stays unique); the retry budget counts from here. */
         var beatAttemptBase = 0
 
+        /** 0 = the line's first beat; a later beat is only worth saying as part of the line (not after a pause or mute). */
+        var beatIndex = 0
+
         fun nextBeat(now: Long, attemptsSoFar: Int) {
+            beatIndex++
             text = rest.removeFirst()
             tone = false // a beep for the middle of a km line would say nothing
             queuedAt = now
@@ -154,6 +158,8 @@ class SpeechQueue(
     ): List<Action> {
         // Another line is asked for in the middle of a km line's silence: it is not said around that line.
         val out = ArrayList<Action>(cancelGap("preempted"))
+        // A step boundary (go, rep end) is on time: a km line being said in beats is cut, not waited for.
+        if (boundary) cutChains("step", now, out)
         val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary, gapMs)
         item.rest.addAll(beats)
         if (stale(item, now)) {
@@ -186,12 +192,50 @@ class SpeechQueue(
      * The rest of the line being said in beats is not wanted ([why]: pause, mute): a line waiting in silence is ended
      * (`cut:`), a beat being said or queued is left to finish and its remaining beats are dropped (`trimmed:`).
      */
-    fun cancelBeats(why: String): List<Action> {
+    fun cancelBeats(why: String, now: Long = 0L): List<Action> {
         val out = ArrayList<Action>(cancelGap(why))
+        // A later beat already handed to the engine or held for it (refused, engine starting) has not been said: gone.
+        cutChains(why, now, out, laterBeatsOnly = true)
         for (item in flight.values) trim(item, why)
         for (item in held) trim(item, why)
         return out
     }
+
+    /**
+     * Km lines said in beats are ended now ([why]): the engine is stopped, a beat being said is cut, and what the engine
+     * held behind them is handed over again, in order (as [silence] does). [laterBeatsOnly]: only a second or later beat
+     * that has not started (a first beat, or one being said, is left to finish: its remaining beats are trimmed).
+     */
+    private fun cutChains(why: String, now: Long, out: MutableList<Action>, laterBeatsOnly: Boolean = false) {
+        val chain = flight.values.filter { it.gapMs > 0 && (!laterBeatsOnly || (it.beatIndex > 0 && !it.started)) }
+        for (item in ArrayList(held)) if (item.gapMs > 0 && (!laterBeatsOnly || item.beatIndex > 0)) {
+            held.remove(item)
+            item.rest.clear()
+            drop(item, why, out)
+        }
+        if (chain.isEmpty()) return
+        out.add(Action.Silence)
+        lastDoneAt = now
+        for (item in chain) {
+            flight.remove(item.id)
+            item.rest.clear()
+            if (item.started) cut(item, why, out) else drop(item, why, out)
+        }
+        for (item in ArrayList(flight.values)) {
+            if (item.started) {
+                flight.remove(item.id)
+                cut(item, why, out)
+            } else {
+                out.addAll(speak(item, now))
+            }
+        }
+    }
+
+    /** A km line is being said in beats (a beat in the engine or held, or its silence): a nudge waits for it to end. */
+    fun chainActive(): Boolean = gapping != null || flight.values.any { it.gapMs > 0 } || held.any { it.gapMs > 0 }
+
+    /** How long nothing has been said or queued, or null while anything is: a nudge needs its own silence after a line. */
+    fun quietForMs(now: Long): Long? = if (flight.isEmpty() && held.isEmpty() && gapping == null) now - lastDoneAt else null
 
     private fun trim(item: Item, why: String) {
         if (item.rest.isEmpty()) return

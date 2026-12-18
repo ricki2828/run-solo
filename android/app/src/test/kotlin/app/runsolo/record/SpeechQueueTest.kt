@@ -781,16 +781,92 @@ class SpeechQueueTest {
     }
 
     @Test
-    fun `a step cue queued behind a beat in the engine ends the line when that beat is done`() {
+    fun `a step cue while a beat is being said cuts it and is said at once`() {
         val q = beatQueue()
         val first = kmLine(q)
         q.utteranceStarted(first.item.id, now = 1_100)
-        val go = q.submit("Go", "cue:go", 1_500, boundary = true).single() as Action.Speak
+        val out = q.submit("Go", "cue:go", 1_500, boundary = true)
+        assertEquals(Action.Silence, out.first())
+        assertTrue(out.contains(Action.Finish(first.item)))
+        assertEquals(listOf("Go"), speaks(out))
+        assertTrue(q.gapElapsed(first.item.id, 4_500).isEmpty())
+        assertEquals(listOf("cut:step|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a step cue re-hands what the engine held behind the km beat`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val behind = q.submit("Paused", "announce", 1_200, tone = false).single() as Action.Speak
+        val out = q.submit("Go", "cue:go", 1_500, boundary = true)
+        assertEquals(listOf("Paused", "Go"), speaks(out))
+        assertEquals(1, out.count { it is Action.Finish })
+        assertEquals(behind.item.id, (out.filterIsInstance<Action.Speak>().first()).item.id)
+    }
+
+    @Test
+    fun `another line queued behind a beat ends the km line when that beat is done`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val other = q.submit("GPS weak", "announce", 1_500).single() as Action.Speak
         val end = q.utteranceDone(first.item.id, 2_000)
         assertEquals(listOf(Action.Finish(first.item)), end)
         assertTrue(q.gapElapsed(first.item.id, 4_500).isEmpty())
-        assertEquals("Go", go.item.text)
+        assertEquals("GPS weak", other.item.text)
         assertEquals(listOf("cut:preempted|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `pause drops a later beat that was refused and is waiting for the engine`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val second = q.gapElapsed(first.item.id, 5_500).single() as Action.Speak
+        // The engine refuses beat 2: it is held for the re-created engine.
+        assertTrue(q.speakResult(second.item, false, 5_501).contains(Action.Recreate))
+        assertEquals(1, q.heldCount)
+        val out = q.cancelBeats("paused", 6_000)
+        assertEquals(0, q.heldCount)
+        assertTrue(out.contains(Action.Finish(second.item)))
+        assertTrue("nothing is said once the engine is back", speaks(q.engineInit(true, 6_500)).isEmpty())
+        assertTrue(outcomes(q).contains("dropped:paused|km:3"))
+    }
+
+    @Test
+    fun `pause drops a later beat that was handed to the engine and has not started`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val second = q.gapElapsed(first.item.id, 5_500).single() as Action.Speak
+        val out = q.cancelBeats("paused", 5_501)
+        assertEquals(Action.Silence, out.first())
+        assertTrue(out.contains(Action.Finish(second.item)))
+        assertEquals(0, q.inFlightCount)
+    }
+
+    @Test
+    fun `pause during the first beat leaves it to finish`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        // Handed to the engine, not started: the first beat is not a "later beat", so it is trimmed, not cut.
+        assertTrue(q.cancelBeats("paused", 1_100).isEmpty())
+        assertEquals(1, q.inFlightCount)
+    }
+
+    @Test
+    fun `a nudge waits while a km line is in beats and for its own silence after it`() {
+        val q = beatQueue()
+        assertEquals(false, q.chainActive())
+        val first = kmLine(q)
+        assertEquals(true, q.chainActive())
+        assertEquals(null, q.quietForMs(1_500))
+        finishBeat(q, first, 3_000)
+        assertEquals("in the gap", true, q.chainActive())
+        q.cancelBeats("paused")
+        assertEquals(false, q.chainActive())
+        assertEquals("said 1.5 s ago", 1_500L, q.quietForMs(4_500))
     }
 
     @Test

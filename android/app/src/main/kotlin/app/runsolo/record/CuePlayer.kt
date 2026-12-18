@@ -97,6 +97,13 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** The quiet countdown beats among [inFlight] (not in the queue): a re-created engine never reports them done. */
     private val quiet = QuietBeats()
     var enabled: Boolean = true
+        set(value) {
+            synchronized(this) {
+                field = value
+                // Cues turned off in the silence between two beats: the rest of the km line is not said.
+                if (!value) run(queue.cancelBeats("muted", mono()))
+            }
+        }
 
     private var releaseWhenIdle = false
 
@@ -257,7 +264,11 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     // gap and music neither resumes nor ducks again between beats. The pause cap must outlast the gap.
                     capPause(a.ms + PAUSE_MARGIN_MS)
                     val id = a.item.id
-                    main.postDelayed({ synchronized(this) { if (!released) run(queue.gapElapsed(id, mono())) } }, a.ms)
+                    main.postDelayed({
+                        synchronized(this) {
+                            if (!released) run(if (enabled) queue.gapElapsed(id, mono()) else queue.cancelBeats("muted", mono()))
+                        }
+                    }, a.ms)
                 }
                 SpeechQueue.Action.Silence -> try {
                     tts?.stop()
@@ -428,6 +439,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         followUp.cancel()
         if (kind == CueKind.countdown) {
             vibrate(kind)
+            run(queue.cancelBeats("countdown", mono()))
             countdown()
             return null
         }
@@ -515,13 +527,17 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     fun dropNudge() {
         followUp.cancel()
         // The same moments end a km line part way: its remaining beats describe a run that has stopped or is muted.
-        run(queue.cancelBeats("paused"))
+        run(queue.cancelBeats("paused", mono()))
     }
 
     /** Once a tick: the follow-up nudge now due, said here; null when none is (or it was dropped). The caller journals it. */
     @Synchronized
     fun dueNudge(): LiveCoach.Nudge? {
         val t = now()
+        // The nudge is estimated to follow its km line by the beat gap, but the engine may be slower than the estimate:
+        // it waits (until its own window ends) for the line to be really over, and then for the same silence.
+        if (queue.chainActive()) return null
+        queue.quietForMs(mono())?.let { if (it < CueComposer.BEAT_GAP_MS) return null }
         val n = followUp.due(t, speech.busyUntil) ?: return null
         if (!enabled) return null
         // A nudge is the tail of its km cue: it is counted against the budget but never gated by it.
