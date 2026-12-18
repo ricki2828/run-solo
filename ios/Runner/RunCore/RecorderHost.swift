@@ -148,6 +148,7 @@ final class RecorderHost {
 
   func pause(t: Int64? = nil, w: Int64? = nil) {
     queue.sync {
+      cues?.endKmBeats()
       kotlin.pause(t: t ?? clock.monoMs(), w: w ?? clock.wallMs())
       trace("recorder pause")
       send(StateEvent(state: .paused, runId: kotlin.runId, phase: currentPhase()))
@@ -201,13 +202,15 @@ final class RecorderHost {
       cues?.cue(kind: name, text: event["text"] as? String)
       if let kind = Self.cueKinds[name] { send(CueEvent(kind: kind, value: event["value"] as? Double)) }
     case "km":
-      if let text = event["text"] as? String { cues?.km(text) }
+      // `beats` (the km line's points, said with a pause between them) when the core sends them, else the one `text`.
+      if let beats = event["beats"] as? [String], !beats.isEmpty { cues?.km(beats: beats) } else if let text = event["text"] as? String { cues?.km(text) }
     case "phase":
       send(PhaseEvent(
         phase: Self.phases[event["phase"] as? String ?? ""] ?? .none, repIndex: Self.int(event["repIndex"]),
         phaseDurationMs: Self.int(event["phaseDurationMs"])))
     case "autoPause":
       autoPaused = true
+      cues?.endKmBeats()
       trace("auto-pause t=\(t)")
       if live { cues?.announce("Paused") }
     case "autoResume":

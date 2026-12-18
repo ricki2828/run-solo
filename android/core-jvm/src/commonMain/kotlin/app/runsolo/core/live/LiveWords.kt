@@ -162,23 +162,34 @@ object LiveWords {
 object CueComposer {
     const val MAX_WORDS = 16
 
-    data class Composed(val text: String?, val compareSpoken: Boolean, val nudgeSpoken: Boolean)
+    /**
+     * The digest pause between the points of a km line (Ricki, 18-Dec-2026): distance/time/pace, a pause, the place or
+     * compare, a pause, the extras. A nudge follows after the same gap ([NudgeFollowUp.PAUSE_MS]).
+     */
+    const val BEAT_GAP_MS = 2_500L
+
+    /** [beats]: [text] as the points to say one after another ([BEAT_GAP_MS] apart); their words joined with spaces are [text]. */
+    data class Composed(val text: String?, val compareSpoken: Boolean, val nudgeSpoken: Boolean, val beats: List<String> = listOfNotNull(text))
 
     fun words(s: String?): Int = s?.trim()?.split(Regex("\\s+"))?.count { it.isNotEmpty() } ?: 0
 
     fun compose(base: String?, compare: String? = null, nudge: String? = null): Composed {
         var text = base
+        val beats = ArrayList<String>()
+        if (!base.isNullOrBlank()) beats.add(base.trim())
         var withCompare = false
         var withNudge = false
         if (compare != null && words(text) + words(compare) <= MAX_WORDS) {
             text = join(text, compare)
+            beats.add(compare.trim())
             withCompare = true
         }
         if (nudge != null && words(text) + words(nudge) <= MAX_WORDS) {
             text = join(text, nudge)
+            beats.add(nudge.trim())
             withNudge = true
         }
-        return Composed(text, withCompare, withNudge)
+        return Composed(text, withCompare, withNudge, beats)
     }
 
     private fun join(a: String?, b: String): String = when {

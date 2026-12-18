@@ -9,8 +9,17 @@ protocol CueOutput: AnyObject {
   func cue(kind: String, text: String?)
   /// A Free or Trail run's km split line.
   func km(_ text: String)
+  /// A km line as points to say one after another with a pause to digest between them ([CuePlayer.beatGap]).
+  func km(beats: [String])
+  /// A pause ends a km line part way: what is left of it (the beat being said included) is not said.
+  func endKmBeats()
   /// A line with no vibration of its own ("Paused", "GPS weak").
   func announce(_ text: String)
+}
+
+extension CueOutput {
+  func km(beats: [String]) { km(beats.joined(separator: " ")) }
+  func endKmBeats() {}
 }
 
 /// The sound and haptics `CuePlayer` drives: the real `SystemCueAudio`, or a fake in tests.
@@ -22,7 +31,8 @@ protocol CueAudio: AnyObject {
   func deactivate() throws
   /// Rebuilds the synthesizer and players after a media services reset.
   func reset()
-  func speak(_ text: String, id: Int)
+  /// [postDelay]: silence after the line before the next queued one starts (`AVSpeechUtterance.postUtteranceDelay`).
+  func speak(_ text: String, id: Int, postDelay: TimeInterval)
   func stopSpeaking()
   /// One short beep (~200 ms); [high] for the last countdown beat.
   func beep(high: Bool)
@@ -70,6 +80,10 @@ final class CuePlayer: CueOutput {
   /// Lines and beeps being played, by id: a late callback for one flushed earlier is ignored.
   private var pending = Set<Int>()
   private var nextId = 0
+  /// The ids of a km line's beats still to be said, so a later line can cancel what is left of it.
+  private var kmBeatIds = Set<Int>()
+  /// The silence between a km line's points (Ricki, 18-Dec-2026): the same 2.5 s as Android's `CueComposer.BEAT_GAP_MS`.
+  static let beatGap: TimeInterval = 2.5
   /// Tests only (read on [run]'s queue).
   var inFlight: Int { pending.count }
   /// Deactivations the system refused this process lifetime (each one is retried). Tests and diagnostics.
@@ -126,13 +140,20 @@ final class CuePlayer: CueOutput {
     }
   }
 
-  func km(_ text: String) {
+  func km(_ text: String) { km(beats: [text]) }
+
+  /// The beats are queued in the synthesizer at once, each but the last with [beatGap] of `postUtteranceDelay`: the
+  /// session stays active across the gaps (every beat is pending), so music is not released between them, and a flush
+  /// (`stopSpeaking(.immediate)`) cancels the beats being said and waiting alike.
+  func km(beats: [String]) {
     let on = enabled
     run {
       self.vibrate(kind: "km")
-      if on { self.say(text) }
+      if on { self.sayBeats(beats) }
     }
   }
+
+  func endKmBeats() { run { self.cancelKmBeats() } }
 
   func announce(_ text: String) {
     guard enabled else { return }
@@ -180,22 +201,51 @@ final class CuePlayer: CueOutput {
     configured = false
     sessionActive = false
     pending.removeAll()
+    kmBeatIds.removeAll()
     audio.reset()
   }
 
   // MARK: Internals (on run)
 
   private func say(_ text: String) {
+    cancelKmBeats() // a line asked for in the middle of a km line is said now, not after the rest of it
     guard begin() else {
       log("cue dropped (no audio session): \(text)")
       return
     }
     let id = take()
-    audio.speak(text, id: id)
+    audio.speak(text, id: id, postDelay: 0)
+  }
+
+  private func sayBeats(_ beats: [String]) {
+    let lines = beats.filter { !$0.isEmpty }
+    guard let first = lines.first else { return }
+    if lines.count == 1 { return say(first) }
+    cancelKmBeats()
+    guard begin() else {
+      log("cue dropped (no audio session): \(lines.joined(separator: " "))")
+      return
+    }
+    for (i, text) in lines.enumerated() {
+      let id = take()
+      kmBeatIds.insert(id)
+      audio.speak(text, id: id, postDelay: i < lines.count - 1 ? Self.beatGap : 0)
+    }
+  }
+
+  /// What is left of a km line is not said: the synthesizer's queue is cleared (it cannot drop single utterances), so the
+  /// beat being said is cut too. The caller is about to say something that matters more, or the run is paused.
+  private func cancelKmBeats() {
+    guard !kmBeatIds.isEmpty else { return }
+    pending.subtract(kmBeatIds)
+    kmBeatIds.removeAll()
+    audio.stopSpeaking()
+    if pending.isEmpty { scheduleRelease() } // nothing follows (a pause): the session is released; a new line's begin() cancels this
   }
 
   /// Three beeps a second apart, the last one higher (Android: ToneGenerator PROP_BEEP / BEEP2).
   private func countdown() {
+    cancelKmBeats()
     guard begin() else { return }
     for i in 0..<3 {
       let id = take()
@@ -236,6 +286,7 @@ final class CuePlayer: CueOutput {
   }
 
   private func done(_ id: Int) {
+    kmBeatIds.remove(id)
     guard pending.remove(id) != nil else { return }
     if pending.isEmpty { scheduleRelease() }
   }
@@ -254,6 +305,7 @@ final class CuePlayer: CueOutput {
   private func flush() {
     let speaking = !pending.isEmpty
     pending.removeAll()
+    kmBeatIds.removeAll()
     if speaking { audio.stopSpeaking() }
     end()
   }
@@ -332,9 +384,10 @@ final class SystemCueAudio: NSObject, CueAudio, AVSpeechSynthesizerDelegate {
 
   func deactivate() throws { try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
 
-  func speak(_ text: String, id: Int) {
+  func speak(_ text: String, id: Int, postDelay: TimeInterval) {
     let u = AVSpeechUtterance(string: text)
     u.voice = Self.voice()
+    u.postUtteranceDelay = postDelay
     ids[ObjectIdentifier(u)] = id
     synth.speak(u)
   }

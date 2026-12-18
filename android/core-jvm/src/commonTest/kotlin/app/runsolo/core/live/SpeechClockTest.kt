@@ -1,6 +1,7 @@
 package app.runsolo.core.live
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -27,5 +28,17 @@ class SpeechClockTest {
         assertTrue(c.freshAt(5_000L))
         c.queued(5_000L, 6) // Go. Rep 1 of 4
         assertTrue(c.busyUntil == 5_000L + 6 * SpeechClock.MS_PER_WORD)
+    }
+
+    @Test
+    fun `the silent gaps between a line's beats are part of when the speech is done`() {
+        val c = SpeechClock()
+        c.queued(0, 20, pauses = 2) // three beats, two digest pauses
+        assertEquals(20 * SpeechClock.MS_PER_WORD + 2 * 2_500L, c.busyUntil)
+        assertFalse(c.freshAt(0), "a cue asked for mid-line starts too late for its compare")
+        // Without the gaps the clock would already call it fresh 12.5 s in.
+        assertTrue(c.freshAt(c.busyUntil - SpeechClock.STALE_MS))
+        c.queued(0, 4)
+        assertEquals(24 * SpeechClock.MS_PER_WORD + 5_000L, c.busyUntil)
     }
 }

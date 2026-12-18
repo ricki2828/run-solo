@@ -177,6 +177,8 @@ final class CuePlayerTests: XCTestCase {
   private final class FakeAudio: CueAudio {
     var onSpeechDone: ((Int) -> Void)?
     var spoken: [(text: String, id: Int)] = []
+    /// The `postDelay` each line was handed over with, in the order of [spoken].
+    var postDelays: [TimeInterval] = []
     var activations = 0, deactivations = 0, stops = 0, vibrations = 0, configures = 0, resets = 0
     var beeps: [Bool] = []
     var failActivate = false
@@ -197,7 +199,10 @@ final class CuePlayerTests: XCTestCase {
       deactivations += 1
     }
     func reset() { resets += 1 }
-    func speak(_ text: String, id: Int) { spoken.append((text, id)) }
+    func speak(_ text: String, id: Int, postDelay: TimeInterval) {
+      spoken.append((text, id))
+      postDelays.append(postDelay)
+    }
     func stopSpeaking() { stops += 1 }
     func beep(high: Bool) { beeps.append(high) }
     func vibrate() { vibrations += 1 }
@@ -246,6 +251,102 @@ final class CuePlayerTests: XCTestCase {
     XCTAssertEqual(audio.activations, 2)
     later.fire()
     XCTAssertEqual(audio.vibrations, 4) // start: a double buzz
+  }
+
+  // MARK: A km line in beats (Ricki, 18-Dec-2026: 2.5 s to digest between points)
+
+  private let kmBeats = ["3 k, 15 minutes 20, pace 5:07.", "2nd, 4 seconds behind.", "Zone 3."]
+
+  func testAKmLineIsQueuedAsBeatsWithAPostUtteranceDelayBetweenThem() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    XCTAssertEqual(audio.texts, kmBeats)
+    XCTAssertEqual(audio.postDelays, [2.5, 2.5, 0], "a pause after each point but the last")
+    XCTAssertEqual(CuePlayer.beatGap, 2.5)
+    XCTAssertEqual(audio.vibrations, 1, "one buzz for the km, not one per beat")
+    XCTAssertEqual(audio.activations, 1)
+    XCTAssertEqual(p.inFlight, 3)
+  }
+
+  func testTheSessionIsHeldAcrossTheGapsSoMusicIsNotReleasedBetweenBeats() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    audio.finish(0)
+    later.fire()
+    XCTAssertEqual(audio.deactivations, 0, "beats 2 and 3 are still queued")
+    audio.finish(1)
+    later.fire()
+    XCTAssertEqual(audio.deactivations, 0)
+    audio.finish(2)
+    later.fire()
+    XCTAssertEqual(audio.deactivations, 1, "released once, after the last beat")
+  }
+
+  func testALineAskedForInTheMiddleCancelsWhatIsLeftOfTheKmLineAndSpeaksAtOnce() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    audio.finish(0)
+    p.cue(kind: "phaseEnd", text: "Go. Rep 2")
+    XCTAssertEqual(audio.stops, 1, "the synthesizer's queue is cleared")
+    XCTAssertEqual(audio.texts.last, "Go. Rep 2")
+    XCTAssertEqual(audio.postDelays.last, 0)
+    XCTAssertEqual(p.inFlight, 1, "only the new line is pending")
+    audio.finish(1) // a late callback of a cancelled beat changes nothing
+    XCTAssertEqual(p.inFlight, 1)
+  }
+
+  func testAnAnnounceInTheGapIsSaidAtOnce() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    p.announce("Paused")
+    XCTAssertEqual(audio.stops, 1)
+    XCTAssertEqual(audio.texts.last, "Paused")
+  }
+
+  func testEndKmBeatsOnPauseDropsTheRestAndReleasesTheSession() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    audio.finish(0)
+    p.endKmBeats()
+    XCTAssertEqual(audio.stops, 1)
+    XCTAssertEqual(p.inFlight, 0)
+    later.fire()
+    XCTAssertEqual(audio.deactivations, 1)
+    p.endKmBeats() // nothing left: no second stop
+    XCTAssertEqual(audio.stops, 1)
+  }
+
+  func testAFlushOrInterruptionCancelsTheBeats() {
+    let audio = FakeAudio(), later = Later()
+    let center = NotificationCenter()
+    let p = player(audio, center, later)
+    p.km(beats: kmBeats)
+    post(center, AVAudioSession.interruptionNotification, [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+    XCTAssertEqual(p.inFlight, 0)
+    p.cue(kind: "halfway", text: "Halfway")
+    XCTAssertEqual(audio.stops, 1, "stopped by the interruption only: the km line left nothing to cancel")
+  }
+
+  func testASingleBeatKmLineIsTheOldOneUtterance() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km("1 k, 5 minutes, pace 5:00.")
+    XCTAssertEqual(audio.texts, ["1 k, 5 minutes, pace 5:00."])
+    XCTAssertEqual(audio.postDelays, [0])
+  }
+
+  func testCuesOffSayNoBeatsButStillVibrate() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.enabled = false
+    p.km(beats: kmBeats)
+    XCTAssertTrue(audio.spoken.isEmpty)
+    XCTAssertEqual(audio.vibrations, 1)
   }
 
   func testCuesOffStillVibrateButSayNothing() {
