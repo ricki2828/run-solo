@@ -48,12 +48,13 @@ class PackPanel extends StatelessWidget {
       snapshot.story != null;
 
   void _openStreakSheet(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      backgroundColor: Ledger.bg,
+      backgroundColor: t.bgBase,
       builder: (ctx) => Padding(
         key: const ValueKey('progress-streak-sheet'),
         padding: const EdgeInsets.fromLTRB(
@@ -79,12 +80,13 @@ class PackPanel extends StatelessWidget {
   }
 
   void _openDistanceSheet(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      backgroundColor: Ledger.bg,
+      backgroundColor: t.bgBase,
       builder: (ctx) => Padding(
         key: const ValueKey('progress-distance-sheet'),
         padding: const EdgeInsets.fromLTRB(
@@ -116,7 +118,7 @@ class PackPanel extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      backgroundColor: Ledger.bg,
+      backgroundColor: t.bgBase,
       builder: (ctx) => Padding(
         key: const ValueKey('progress-pack-sheet'),
         padding: const EdgeInsets.fromLTRB(
@@ -414,27 +416,34 @@ class _Histogram extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       if (i == youBin)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 3),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: HeroColour.lime,
-                            borderRadius: BorderRadius.circular(
-                              SupremeShapes.rPill,
-                            ),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'YOU',
-                              textScaler: TextScaler.noScaling,
-                              style: RunSoloType.micro11.copyWith(
-                                fontSize: 9,
-                                color: HeroColour.onLime,
-                                fontWeight: FontWeight.w800,
+                        SizedBox(
+                          height: 18,
+                          child: OverflowBox(
+                            maxWidth: 44,
+                            maxHeight: 18,
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: HeroColour.lime,
+                                borderRadius: BorderRadius.circular(
+                                  SupremeShapes.rPill,
+                                ),
+                              ),
+                              child: Text(
+                                'YOU',
+                                maxLines: 1,
+                                softWrap: false,
+                                textScaler: TextScaler.noScaling,
+                                style: RunSoloType.micro11.copyWith(
+                                  fontSize: 10,
+                                  color: HeroColour.onLime,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),

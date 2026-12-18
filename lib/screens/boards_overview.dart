@@ -334,6 +334,9 @@ class _BoardsOverviewState extends State<BoardsOverview> {
           courseNames: services.courseNames,
           trails: trails,
         );
+        if (allItems.isEmpty) {
+          return _Empty(parkrun: kEventNames.parkrun);
+        }
         final presentCategories = [
           for (final c in BoardCategory.values)
             if (allItems.any((i) => i.category == c)) c,
@@ -615,10 +618,7 @@ class _FilterChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Ink(
           decoration: BoxDecoration(
             color: selected ? SupremePalette.runSoft : t.bgRaised,
             borderRadius: BorderRadius.circular(SupremeShapes.rPill),
@@ -627,12 +627,21 @@ class _FilterChip extends StatelessWidget {
               width: selected ? 1.5 : 1,
             ),
           ),
-          child: Text(
-            label,
-            maxLines: 1,
-            style: RunSoloType.label13.copyWith(
-              color: selected ? SupremePalette.run : t.inkSecondary,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: RunSoloType.label13.copyWith(
+                    color: selected ? SupremePalette.run : t.inkSecondary,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

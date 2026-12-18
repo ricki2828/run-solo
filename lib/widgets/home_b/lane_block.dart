@@ -115,27 +115,33 @@ class LaneBlock extends StatelessWidget {
                     ),
                     const SizedBox(height: Space.x4),
                     if (value != null)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            value!,
-                            maxLines: 1,
-                            style: RunSoloType.display44.copyWith(
-                              fontSize: 38,
-                              color: t.inkPrimary,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              value!,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: RunSoloType.display44.copyWith(
+                                fontSize: 38,
+                                color: t.inkPrimary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'pct',
-                            style: RunSoloType.micro11.copyWith(
-                              color: t.inkMuted,
-                              fontWeight: FontWeight.w600,
+                            const SizedBox(width: 4),
+                            Text(
+                              'pct',
+                              style: RunSoloType.micro11.copyWith(
+                                color: t.inkMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       )
                     else
                       const SizedBox(height: Space.x12),
