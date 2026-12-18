@@ -50,7 +50,7 @@ object SessionStrainSignals {
         nowSec: Long = System.currentTimeMillis() / 1000,
         expectApp: String? = "run",
     ): SessionStrain? {
-        if (long(extras, "v") != 1L) return null
+        if (extras["v"] != 1) return null // an Int, as the contract says (not a Long, not 1.0)
         val app = extras["app"] as? String ?: return null
         if (app != "run" && app != "gym") return null
         if (expectApp != null && app != expectApp) return null

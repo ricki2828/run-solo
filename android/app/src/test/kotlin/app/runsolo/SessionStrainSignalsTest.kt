@@ -68,6 +68,13 @@ class SessionStrainSignalsTest {
         assertNull(parse(base("final" to "true")))
     }
 
+    @Test fun versionMustBeAnInt() {
+        assertNull(parse(base("v" to 1L)))
+        assertNull(parse(base("v" to 1.0)))
+        assertNull(parse(base("sent_at" to 0L)))
+        assertNull(parse(base("avg_hr" to 142L)))
+    }
+
     @Test fun negativeZeroStrainBecomesZero() {
         val s = parse(base("strain" to -0.0))!!
         assertTrue(1.0 / s.strain > 0)
