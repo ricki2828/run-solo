@@ -329,8 +329,15 @@ class RunDetailBody extends StatelessWidget {
           },
         ),
         const SizedBox(height: Space.x16),
-        HowHardCard(detail: d),
-        EasyDriftCard(detail: d, factors: truePaceFactorsOf(a)),
+        // One list child, not two: an extra (empty) child shifts the lazy
+        // list's scroll estimate and moves other runs' goldens.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HowHardCard(detail: d),
+            EasyDriftCard(detail: d, factors: truePaceFactorsOf(a)),
+          ],
+        ),
         _revealZones(
           context,
           (fill) => TimeInZone(
