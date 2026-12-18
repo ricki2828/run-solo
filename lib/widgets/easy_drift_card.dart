@@ -64,34 +64,39 @@ class EasyDriftCard extends StatefulWidget {
 class _EasyDriftCardState extends State<EasyDriftCard> {
   engine.EasyRunDrift? _result;
   bool _shown = false;
+
+  // What the cached figures were worked out from.
   RunDetail? _for;
+  engine.TruePaceFactors? _factors;
+  int? _maxHr;
+  MaxHrSource? _maxSource;
+  engine.HrZones? _zones;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _work();
-  }
-
-  @override
-  void didUpdateWidget(EasyDriftCard old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.detail, widget.detail)) _work();
-  }
-
-  void _work() {
-    if (identical(_for, widget.detail)) return;
+  /// Works the figures out again only when an input changed (the run, its
+  /// factors, max HR or zones), not on every rebuild.
+  void _sync(AppServices services) {
+    final max = services.maxHr;
+    final zones = services.hrZones;
+    final factors = widget.factors ?? engine.TruePaceFactors.none;
+    if (identical(_for, widget.detail) &&
+        _factors == factors &&
+        _maxHr == max.maxHr &&
+        _maxSource == max.source &&
+        _zones == zones) {
+      return;
+    }
     _for = widget.detail;
-    final services = AppServices.of(context);
-    _result = easyDriftOf(
-      widget.detail,
-      services,
-      factors: widget.factors ?? engine.TruePaceFactors.none,
-    );
+    _factors = factors;
+    _maxHr = max.maxHr;
+    _maxSource = max.source;
+    _zones = zones;
+    _result = easyDriftOf(widget.detail, services, factors: factors);
     _shown = _result != null || easyDriftCandidate(widget.detail, services);
   }
 
   @override
   Widget build(BuildContext context) {
+    _sync(AppServices.of(context));
     final e = _result;
     if (!_shown) return const SizedBox.shrink();
     final t = Theme.of(context).extension<RunSoloTokens>()!;

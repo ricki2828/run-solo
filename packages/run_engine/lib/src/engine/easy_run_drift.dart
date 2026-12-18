@@ -63,7 +63,7 @@ class EasyRunDrift {
     for (var i = 1; i < s.length; i++) {
       final a = s[i - 1], b = s[i];
       final hr = b.hr;
-      if (hr == null) continue;
+      if (hr == null || a.tMs < 0 || b.tMs > run.elapsedMs) continue;
       final ms = b.tMs - a.tMs;
       if (ms <= 0 || ms > _maxStepMs) continue;
       if (run.pauses.any((p) => b.tMs > p.t0Ms && a.tMs < p.t1Ms)) continue;
@@ -71,8 +71,9 @@ class EasyRunDrift {
     }
     var paused = 0;
     for (final p in run.pauses) {
+      final lo = p.t0Ms > 0 ? p.t0Ms : 0;
       final hi = p.t1Ms < run.elapsedMs ? p.t1Ms : run.elapsedMs;
-      if (hi > p.t0Ms) paused += hi - p.t0Ms;
+      if (hi > lo) paused += hi - lo;
     }
     var total = 0, beats = 0, z3up = 0, z45 = 0;
     for (final x in steps) {

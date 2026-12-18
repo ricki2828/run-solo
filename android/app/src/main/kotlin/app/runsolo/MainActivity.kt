@@ -206,7 +206,12 @@ class MainActivity : FlutterActivity() {
         val uri = link?.let { Uri.parse(it) } ?: return false
         if (uri.scheme != "healthsupreme") return false
         return try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(HEALTH_PACKAGE))
+            startActivity(
+                Intent(Intent.ACTION_VIEW, uri)
+                    .setPackage(HEALTH_PACKAGE)
+                    // Health's own task, not an activity inside Run's stack.
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
             true
         } catch (_: Exception) {
             false

@@ -58,8 +58,13 @@ object ReadinessBrief {
             val map = try {
                 // The authority must belong to Health Supreme: another app can claim it when
                 // Health is not installed (the same check as Health's own SiblingStrainPush).
+                // Package and signing cert, the same allowlist the strain receiver uses.
                 val owner = pm.resolveContentProvider(AUTHORITY, 0)?.packageName
-                if (owner != SessionStrainAllowlist.HS_PACKAGE) null
+                val trusted = owner != null &&
+                    SessionStrainSignals.callerAllowed(listOf(owner)) { pkg ->
+                        SessionStrainAllowlist.certDigests(pm, pkg)
+                    }
+                if (!trusted) null
                 else toMap(resolver.call(Uri.parse("content://$AUTHORITY"), METHOD, null, null))
             } catch (_: Throwable) {
                 // Not installed, killed mid-call, or refused.

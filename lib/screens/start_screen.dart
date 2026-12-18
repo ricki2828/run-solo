@@ -210,6 +210,13 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   AppSettings? _presetApplied;
   bool _presetKept = false;
 
+  /// Two preset Starts can overlap when a link replaces an open one (the new
+  /// one initialises before the old one disposes). Only the newest restores,
+  /// and to the settings from before the first of them.
+  static int _presetGen = 0;
+  static AppSettings? _pendingBefore;
+  int? _myPresetGen;
+
   static bool _samePick(AppSettings a, AppSettings b) =>
       a.lastMode == b.lastMode &&
       a.goalRun == b.goalRun &&
@@ -234,7 +241,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   void dispose() {
     _keepIntrosSeen();
     final c = _presetController, before = _presetBefore;
-    if (c != null &&
+    final latest = _myPresetGen != null && _myPresetGen == _presetGen;
+    if (latest) _pendingBefore = null;
+    if (latest &&
+        c != null &&
         before != null &&
         !_presetKept &&
         _presetApplied != null &&
@@ -266,9 +276,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _syncProbe();
       _reloadRuns();
-      setState(() {
-        _brief = _readBrief();
-      });
+      if (mounted) {
+        setState(() {
+          _brief = _readBrief();
+        });
+      }
     } else {
       _stopProbe();
       _stopStrap();
@@ -448,14 +460,17 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     final preset = widget.preset;
     if (preset != null && _presetController == null) {
       final c = _presetController = _services!.settings;
-      _presetBefore = c.settings;
+      final gen = _myPresetGen = ++_presetGen;
+      _presetBefore = _pendingBefore ??= c.settings;
       // After this build: the update notifies listeners.
-      scheduleMicrotask(
-        () => c.update(preset).then((_) {
+      scheduleMicrotask(() {
+        if (gen != _presetGen) return; // a newer preset Start took over
+        c.update(preset).then((_) {
+          if (gen != _presetGen) return;
           _presetApplied = c.settings;
           _autoReady();
-        }),
-      );
+        });
+      });
     } else if (preset == null) {
       // Home with nothing to preset: Ready on the saved run.
       scheduleMicrotask(_autoReady);
@@ -914,6 +929,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     final err = result.error;
     if (err == null || err == StartError.alreadyRunning) {
       _presetKept = true;
+      _pendingBefore = null;
       _runStarted = true;
       await hold;
       if (!mounted) return true;

@@ -6,10 +6,8 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
-import android.os.Build
 import android.os.Bundle
 import android.os.Process
-import java.security.MessageDigest
 
 /**
  * Health Supreme scores a run from band heart rate and pushes the strain here:
@@ -65,21 +63,8 @@ class SiblingStrainProvider : ContentProvider() {
         putString("reason", reason)
     }
 
-    @Suppress("DEPRECATION")
-    private fun certDigests(pm: PackageManager, pkg: String): Set<String>? = try {
-        val sigs = if (Build.VERSION.SDK_INT >= 28) {
-            pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
-                .signingInfo?.apkContentsSigners
-        } else {
-            pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES).signatures
-        }
-        sigs?.map { sig ->
-            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
-                .joinToString("") { "%02x".format(it) }
-        }?.toSet()
-    } catch (e: PackageManager.NameNotFoundException) {
-        null
-    }
+    private fun certDigests(pm: PackageManager, pkg: String): Set<String>? =
+        SessionStrainAllowlist.certDigests(pm, pkg)
 
     // A call-only provider: no data is served.
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,

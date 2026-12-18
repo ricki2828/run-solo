@@ -98,6 +98,19 @@ void main() {
     expect(parseHsBrief(with_('as_of', 5)), isNull);
   });
 
+  test('resting HR must be below max HR: the boundary', () {
+    Map<Object?, Object?> pair(int rest) => {
+      'ok': true,
+      'v': 1,
+      'as_of': 1766096400,
+      'derive_version': 142,
+      'max_hr_used': 150,
+      'resting_hr': rest,
+    };
+    expect(parseHsBrief(pair(149)), isNotNull);
+    expect(parseHsBrief(pair(150)), isNull);
+  });
+
   test('staleness edges: 18 h exactly is fresh, a second more is stale', () {
     HsBrief at(int asOf) =>
         parseHsBrief({'ok': true, 'v': 1, 'as_of': asOf, 'derive_version': 1})!;

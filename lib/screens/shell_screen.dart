@@ -86,16 +86,49 @@ class _ShellScreenState extends State<ShellScreen> {
   /// already open. It never starts a run, and it is dropped while a run is
   /// live or recording is being recovered (checked against the recorder, not
   /// the controller, which only knows once attached).
+  bool _draining = false;
+
+  /// One link at a time: a newer link overwrites a waiting one, and a second
+  /// call while one is applying just returns (the loop picks the newest up).
   Future<void> _drainLink() async {
-    final raw = _pendingLink;
-    if (raw == null || !_linksOpen || _onboarding || !mounted) return;
-    _pendingLink = null;
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (true) {
+        final raw = _pendingLink;
+        if (raw == null || !_linksOpen || _onboarding || !mounted) break;
+        _pendingLink = null;
+        await _applyLink(raw);
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+
+  Future<void> _applyLink(String raw) async {
     final link = parseRunLink(raw);
     if (link == null) return;
-    final status = await AppServices.of(context).recorder.status();
+    final RecorderStatus status;
+    try {
+      status = await AppServices.of(context).recorder.status();
+    } catch (_) {
+      return; // Cannot tell whether a run is live: fail closed.
+    }
     if (!mounted) return;
     if (status.state == RecorderState.recording ||
         status.state == RecorderState.paused) {
+      return;
+    }
+    // Never navigate away from a run or its verdict: the top route is read
+    // (popUntil stops at once, nothing is popped) and such a link is dropped.
+    String? top;
+    Navigator.of(context).popUntil((r) {
+      top = r.settings.name;
+      return true;
+    });
+    if (top == Routes.recording ||
+        top == Routes.verdict ||
+        top == Routes.verdictJustFinished) {
       return;
     }
     AppSettings plain(AppSettings s) =>
@@ -138,9 +171,10 @@ class _ShellScreenState extends State<ShellScreen> {
     }
     // Recovery is offered once onboarding is done (_finishOnboarding).
     if (_onboarding) return;
-    await RecoveryDialog.checkAndShow(context);
+    // A resumed run ends on its verdict: a link must not replace that screen.
+    final resumed = await RecoveryDialog.checkAndShow(context);
     if (mounted) setState(() {});
-    if (mounted) unawaited(_openLinks());
+    if (mounted) unawaited(_openLinks(discard: resumed));
   }
 
   Future<void> _finishOnboarding() async {
@@ -149,9 +183,10 @@ class _ShellScreenState extends State<ShellScreen> {
       unawaited(_drainLink());
       return;
     }
-    await RecoveryDialog.checkAndShow(context);
+    // A resumed run ends on its verdict: a link must not replace that screen.
+    final resumed = await RecoveryDialog.checkAndShow(context);
     if (mounted) setState(() {});
-    if (mounted) unawaited(_openLinks());
+    if (mounted) unawaited(_openLinks(discard: resumed));
   }
 
   @override
