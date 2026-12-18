@@ -12,10 +12,11 @@ import '../theme/pack_look.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
-/// "Your pack" (direction B): the runner's age band drawn from published
-/// norms. Filter chips pick the lane of evidence; the pace chip carries the
-/// histogram, the YOU marker and the band reference paces.
-class PackPanel extends StatefulWidget {
+/// Progress top hero cluster (Option A redesign):
+/// - Violet Age-Band Standing card (no "5K PACE" top tab bar)
+/// - 2-up Cobalt Streak & Teal Last Week compact tiles right underneath, each
+///   tappable to open a full-chart modal bottom sheet (P1 + P4).
+class PackPanel extends StatelessWidget {
   const PackPanel({
     super.key,
     required this.snapshot,
@@ -40,137 +41,224 @@ class PackPanel extends StatefulWidget {
   /// passes it only when there is a pack to share.
   final VoidCallback? onShare;
 
-  @override
-  State<PackPanel> createState() => _PackPanelState();
-}
+  bool get _showRhythm =>
+      snapshot.pack != null ||
+      snapshot.runCount > 0 ||
+      snapshot.streak.weeks > 0 ||
+      snapshot.story != null;
 
-class _PackPanelState extends State<PackPanel> {
-  int _chip = 0;
+  void _openStreakSheet(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: t.bgBase,
+      builder: (ctx) => Padding(
+        key: const ValueKey('progress-streak-sheet'),
+        padding: const EdgeInsets.fromLTRB(
+          Space.screenGutter,
+          0,
+          Space.screenGutter,
+          Space.x24,
+        ),
+        child: SingleChildScrollView(
+          child: Container(
+            key: const ValueKey('streak-sheet-card'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(Space.x16),
+            decoration: BoxDecoration(
+              color: HeroColour.cobalt,
+              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+            ),
+            child: _Consistency(streak: snapshot.streak),
+          ),
+        ),
+      ),
+    );
+  }
 
-  /// Short enough for one row of three at 360 (UI review 24-Oct #17).
-  static const _labels = ['5K PACE', 'STREAK', 'DISTANCE'];
+  void _openDistanceSheet(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: t.bgBase,
+      builder: (ctx) => Padding(
+        key: const ValueKey('progress-distance-sheet'),
+        padding: const EdgeInsets.fromLTRB(
+          Space.screenGutter,
+          0,
+          Space.screenGutter,
+          Space.x24,
+        ),
+        child: SingleChildScrollView(
+          child: Container(
+            key: const ValueKey('distance-sheet-card'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(Space.x16),
+            decoration: BoxDecoration(
+              color: HeroColour.teal,
+              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+            ),
+            child: _Distance(story: snapshot.story, units: units),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openPackTableSheet(BuildContext context, PackStanding pack) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: t.bgBase,
+      builder: (ctx) => Padding(
+        key: const ValueKey('progress-pack-sheet'),
+        padding: const EdgeInsets.fromLTRB(
+          Space.screenGutter,
+          0,
+          Space.screenGutter,
+          Space.x24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${pack.band} · AGE NORMS',
+                style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
+              ),
+              const SizedBox(height: Space.x8),
+              _RefTable(pack: pack, units: units),
+              if (onShare != null) ...[
+                const SizedBox(height: Space.x12),
+                OutlinedButton(
+                  style: ledgerSecondary(t),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    onShare!();
+                  },
+                  child: const Text('SHARE MY PACK'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final snap = widget.snapshot;
-    final pack = snap.pack;
+    final pack = snapshot.pack;
     return Column(
       key: const ValueKey('pack-panel'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'YOUR PACK',
-          style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-        ),
-        const SizedBox(height: Space.x12),
-        _Segments(
-          labels: _labels,
-          selected: _chip,
-          selectedFill: _fieldColour(_chip),
-          onSelect: (i) => setState(() => _chip = i),
-        ),
-        const SizedBox(height: Space.x16),
         Container(
           key: const ValueKey('pack-card'),
           width: double.infinity,
-          padding: const EdgeInsets.all(Space.x16),
           clipBehavior: Clip.antiAlias,
-          // Each card floods with the colour of what it means (direction A,
-          // 14-Dec-2026): violet pack standing, cobalt effort repeated, teal
-          // distance banked.
           decoration: BoxDecoration(
-            color: _fieldColour(_chip),
+            color: HeroColour.violet,
             borderRadius: BorderRadius.circular(SupremeShapes.rLg),
           ),
-          child: switch (_chip) {
-            1 => _Consistency(streak: snap.streak),
-            2 => _Distance(story: snap.story, units: widget.units),
-            _ =>
-              pack == null
-                  ? _NoPack(
-                      loaded: widget.loaded,
-                      snapshot: snap,
-                      onOpenSettings: widget.onOpenSettings,
-                    )
-                  : _Pace(snapshot: snap, pack: pack, units: widget.units),
-          },
+          child: pack == null
+              ? Padding(
+                  padding: const EdgeInsets.all(Space.x16),
+                  child: _NoPack(
+                    loaded: loaded,
+                    snapshot: snapshot,
+                    onOpenSettings: onOpenSettings,
+                  ),
+                )
+              : Semantics(
+                  button: true,
+                  label:
+                      '${pack.band} age norms. Tap to open pace bands table.',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: () => _openPackTableSheet(context, pack),
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.x16),
+                        child: _Pace(
+                          snapshot: snapshot,
+                          pack: pack,
+                          units: units,
+                          onShare: onShare,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
-        if (_chip == 0 && pack != null) ...[
+        if (_showRhythm) ...[
           const SizedBox(height: Space.x12),
-          _RefTable(pack: pack, units: widget.units),
-          if (widget.onShare != null) ...[
-            const SizedBox(height: Space.x12),
-            OutlinedButton(
-              key: const ValueKey('share-pack'),
-              style: ledgerSecondary(t),
-              onPressed: widget.onShare,
-              child: const Text('SHARE MY PACK'),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _CompactStreakTile(
+                    streak: snapshot.streak,
+                    onTap: () => _openStreakSheet(context),
+                  ),
+                ),
+                const SizedBox(width: Space.x12),
+                Expanded(
+                  child: _CompactDistanceTile(
+                    story: snapshot.story,
+                    units: units,
+                    onTap: () => _openDistanceSheet(context),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ],
-        const SizedBox(height: Space.x12),
-        Text(
-          'Comparisons use published norms for your age band, never other '
-          'runners. Names and routes are never shown, and your runs stay on '
-          'your phone.',
-          key: const ValueKey('pack-footnote'),
-          textAlign: TextAlign.center,
-          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-        ),
       ],
     );
   }
 }
 
-/// The field of each Progress card: pace violet, streak cobalt, distance teal.
-Color _fieldColour(int chip) => switch (chip) {
-  1 => HeroColour.cobalt,
-  2 => HeroColour.teal,
-  _ => HeroColour.violet,
-};
-
 double _panelRadius(RunSoloTokens t) =>
     onLedger(t) ? Ledger.radiusCard : Radii.card;
 
-/// Tags and empty bars on the panel: one step off its fill.
-Color _onPanel(RunSoloTokens t) => onLedger(t) ? t.bgSunken : t.bgRaised;
-
 class _Eyebrow extends StatelessWidget {
-  const _Eyebrow(this.text, {this.tag, this.onViolet = false});
+  const _Eyebrow(this.text, {this.tag});
   final String text;
   final String? tag;
 
-  /// On the violet pack field: white type, a white tag.
-  final bool onViolet;
-
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Row(
       children: [
         Expanded(
           child: Text(
             text,
-            style: RunSoloType.micro11.copyWith(
-              color: onViolet ? PackLook.onViolet : t.inkPrimary,
-            ),
+            style: RunSoloType.kicker.copyWith(color: HeroColour.onField),
           ),
         ),
         if (tag != null)
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.x8,
-              vertical: Space.x4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: onViolet ? PackLook.onViolet : _onPanel(t),
-              borderRadius: BorderRadius.circular(Radii.pill),
+              color: HeroColour.lime,
+              borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             ),
             child: Text(
               tag!,
               style: RunSoloType.micro11.copyWith(
-                color: onViolet ? PackLook.violet : t.inkPrimary,
+                color: HeroColour.onLime,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -179,9 +267,8 @@ class _Eyebrow extends StatelessWidget {
   }
 }
 
-TextStyle _bigStyle(RunSoloTokens t, {bool onViolet = false}) => RunSoloType
-    .display44
-    .copyWith(color: onViolet ? PackLook.onViolet : t.inkPrimary, height: 0.95);
+TextStyle _bigStyle(RunSoloTokens t) =>
+    RunSoloType.display44.copyWith(color: HeroColour.onField, height: 0.95);
 
 String _statement(int percentile) {
   if (percentile >= 75) return 'YOU ARE IN THE FAST QUARTER';
@@ -197,10 +284,12 @@ class _Pace extends StatelessWidget {
     required this.snapshot,
     required this.pack,
     required this.units,
+    this.onShare,
   });
   final ProgressSnapshot snapshot;
   final PackStanding pack;
   final Units units;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -213,31 +302,80 @@ class _Pace extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Eyebrow(
-          '${pack.band}, AGE NORMS',
+          '${pack.band} · AGE NORMS',
           tag: lvl.calibrating ? 'CALIBRATING' : 'LEVEL ${lvl.level}',
-          onViolet: true,
         ),
         const SizedBox(height: Space.x8),
         Text(
           _statement(pack.percentile),
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t, onViolet: true),
+          style: _bigStyle(t),
         ),
-        const SizedBox(height: Space.x16),
-        _Histogram(
-          histogram: pack.histogram,
-          youBin: pack.youBin,
-          tint: HeroColour.violet,
-        ),
+        const SizedBox(height: Space.x12),
+        _Histogram(histogram: pack.histogram, youBin: pack.youBin),
         const SizedBox(height: Space.x8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             for (final p in [10, 50, 90])
-              Text(
-                pace(p),
-                style: RunSoloType.label13.copyWith(color: PackLook.onViolet),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    pace(p),
+                    style: RunSoloType.label13.copyWith(
+                      color: HeroColour.onField,
+                    ),
+                  ),
+                ),
               ),
+          ],
+        ),
+        const SizedBox(height: Space.x12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Published norms · Tap for bands',
+                style: RunSoloType.label13.copyWith(color: HeroColour.onField),
+              ),
+            ),
+            if (onShare != null) ...[
+              const SizedBox(width: Space.x8),
+              Semantics(
+                button: true,
+                label: 'Share my pack',
+                child: InkWell(
+                  key: const ValueKey('share-pack'),
+                  onTap: onShare,
+                  borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: HeroColour.panel,
+                          borderRadius: BorderRadius.circular(
+                            SupremeShapes.rPill,
+                          ),
+                        ),
+                        child: Text(
+                          'Share pack ↗',
+                          style: RunSoloType.label13.copyWith(
+                            color: HeroColour.onField,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ],
@@ -246,89 +384,345 @@ class _Pace extends StatelessWidget {
 }
 
 class _Histogram extends StatelessWidget {
-  const _Histogram({
-    required this.histogram,
-    required this.youBin,
-    required this.tint,
-  });
+  const _Histogram({required this.histogram, required this.youBin});
   final List<double> histogram;
   final int youBin;
-  final Color tint;
 
   @override
   Widget build(BuildContext context) {
-    const maxH = 110.0;
-    const tagW = 44.0;
-    const tagH = 22.0;
-    double barH(int i) => histogram[i].clamp(0.04, 1.0) * maxH;
-    return SizedBox(
+    final peak = histogram.fold<double>(0.01, (m, v) => v > m ? v : m);
+    return Container(
       key: const ValueKey('pack-histogram'),
-      height: maxH + 28,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final slot = box.maxWidth / histogram.length;
-          final left = ((youBin + 0.5) * slot - tagW / 2).clamp(
-            0.0,
-            box.maxWidth - tagW,
-          );
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < histogram.length; i++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Container(
-                            height: barH(i),
-                            decoration: BoxDecoration(
-                              // Fast half full white, slow half a step
-                              // back, you in lime.
-                              color: i == youBin
-                                  ? HeroColour.lime
-                                  : i >= (histogram.length + 1) ~/ 2
-                                  ? HeroColour.onField
-                                  : HeroColour.mark,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(3),
+      padding: const EdgeInsets.fromLTRB(
+        Space.x8,
+        Space.x12,
+        Space.x8,
+        Space.x8,
+      ),
+      decoration: BoxDecoration(
+        color: HeroColour.panel,
+        borderRadius: BorderRadius.circular(Radii.button),
+      ),
+      child: SizedBox(
+        height: 82,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < histogram.length; i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (i == youBin)
+                        SizedBox(
+                          height: 18,
+                          child: OverflowBox(
+                            maxWidth: 44,
+                            maxHeight: 18,
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: HeroColour.lime,
+                                borderRadius: BorderRadius.circular(
+                                  SupremeShapes.rPill,
+                                ),
+                              ),
+                              child: Text(
+                                'YOU',
+                                maxLines: 1,
+                                softWrap: false,
+                                textScaler: TextScaler.noScaling,
+                                style: RunSoloType.micro11.copyWith(
+                                  fontSize: 10,
+                                  color: HeroColour.onLime,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),
                         ),
+                      Container(
+                        height: 6 + 52 * (histogram[i] / peak),
+                        decoration: BoxDecoration(
+                          color: i == youBin
+                              ? HeroColour.lime
+                              : HeroColour.mark,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
                       ),
-                    ),
-                ],
-              ),
-              // Painted after the bars so a taller neighbour never covers it;
-              // the tint border leaves a gap around the tag.
-              Positioned(
-                left: left,
-                bottom: barH(youBin) + 4,
-                width: tagW,
-                height: tagH,
-                child: Container(
-                  key: const ValueKey('pack-you'),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: HeroColour.lime,
-                    border: Border.all(color: tint, width: 2),
-                    borderRadius: BorderRadius.circular(Radii.chip),
-                  ),
-                  child: Text(
-                    'YOU',
-                    style: RunSoloType.micro11.copyWith(
-                      color: HeroColour.onLime,
-                    ),
+                    ],
                   ),
                 ),
               ),
-            ],
-          );
-        },
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact Cobalt Streak tile on Overview; tapping opens the full 8-week sheet.
+class _CompactStreakTile extends StatelessWidget {
+  const _CompactStreakTile({required this.streak, required this.onTap});
+  final WeeklyStreak streak;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final weeks = streak.weeks;
+    final freezes = streak.freezesReady;
+    final last = streak.recent.length - 1;
+    return Semantics(
+      button: true,
+      label:
+          'Streak: $weeks ${weeks == 1 ? 'week' : 'weeks'}. '
+          '$freezes freeze${freezes == 1 ? '' : 's'} ready. Tap for 8-week chart.',
+      excludeSemantics: true,
+      child: Material(
+        color: HeroColour.cobalt,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey('progress-streak-tile'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'STREAK',
+                          maxLines: 1,
+                          style: RunSoloType.kicker.copyWith(
+                            color: HeroColour.onField,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      flex: 0,
+                      child: Text(
+                        '8 wks ›',
+                        maxLines: 1,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(maxScaleFactor: 1.3),
+                        style: RunSoloType.micro11.copyWith(
+                          color: HeroColour.onField,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.x4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '$weeks ${weeks == 1 ? 'wk' : 'wks'}',
+                    maxLines: 1,
+                    style: RunSoloType.display44.copyWith(
+                      fontSize: 38,
+                      color: HeroColour.onField,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.x8),
+                SizedBox(
+                  height: 24,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < streak.recent.length; i++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 1.5,
+                            ),
+                            child: _WeekBar(
+                              week: streak.recent[i],
+                              current: i == last,
+                              compact: true,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.x8),
+                Text(
+                  '$freezes freeze${freezes == 1 ? '' : 's'} ready',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RunSoloType.label13.copyWith(
+                    color: HeroColour.onField,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact Teal Last Week Distance tile on Overview; tapping opens the full
+/// 7-day breakdown sheet.
+class _CompactDistanceTile extends StatelessWidget {
+  const _CompactDistanceTile({
+    required this.story,
+    required this.units,
+    required this.onTap,
+  });
+  final WeeklyStory? story;
+  final Units units;
+  final VoidCallback onTap;
+
+  static const _shortDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  @override
+  Widget build(BuildContext context) {
+    final s = story;
+    final big = s == null ? '—' : Fmt.distance1(s.km * 1000, units);
+    final peak = s == null
+        ? 1.0
+        : s.dailyKm.fold<double>(1, (m, v) => v > m ? v : m);
+    final longest = s == null
+        ? -1
+        : s.dailyKm.indexOf(s.dailyKm.fold<double>(0, (m, v) => v > m ? v : m));
+    final hasRuns = s != null && s.dailyKm.any((k) => k > 0);
+    final sub = s == null
+        ? 'First full week'
+        : hasRuns && longest >= 0 && longest < _shortDays.length
+        ? '${s.runs} ${s.runs == 1 ? 'run' : 'runs'} · ${_shortDays[longest]} ${Fmt.distance1(s.dailyKm[longest] * 1000, units)}'
+        : '${s.runs} ${s.runs == 1 ? 'run' : 'runs'}';
+
+    return Semantics(
+      button: true,
+      label: 'Last week: $big. $sub. Tap for 7-day chart.',
+      excludeSemantics: true,
+      child: Material(
+        color: HeroColour.teal,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey('progress-distance-tile'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'LAST WEEK',
+                          maxLines: 1,
+                          style: RunSoloType.kicker.copyWith(
+                            color: HeroColour.onField,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      flex: 0,
+                      child: Text(
+                        '7 days ›',
+                        maxLines: 1,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(maxScaleFactor: 1.3),
+                        style: RunSoloType.micro11.copyWith(
+                          color: HeroColour.onField,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.x4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    big,
+                    maxLines: 1,
+                    style: RunSoloType.display44.copyWith(
+                      fontSize: 38,
+                      color: HeroColour.onField,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.x8),
+                SizedBox(
+                  height: 24,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < 7; i++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 1.5,
+                            ),
+                            child: Container(
+                              height:
+                                  s == null ||
+                                      i >= s.dailyKm.length ||
+                                      s.dailyKm[i] == 0
+                                  ? 4
+                                  : 4 + 20 * s.dailyKm[i] / peak,
+                              decoration: BoxDecoration(
+                                color:
+                                    s == null ||
+                                        i >= s.dailyKm.length ||
+                                        s.dailyKm[i] == 0
+                                    ? HeroColour.mark
+                                    : (i == longest
+                                          ? HeroColour.lime
+                                          : HeroColour.onField),
+                                borderRadius: BorderRadius.circular(2.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.x8),
+                Text(
+                  sub,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RunSoloType.label13.copyWith(
+                    color: HeroColour.onField,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -429,14 +823,14 @@ class _Consistency extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _Eyebrow('CONSISTENCY, LAST 8 WEEKS', onViolet: true),
+        const _Eyebrow('CONSISTENCY · LAST 8 WEEKS'),
         const SizedBox(height: Space.x8),
         Text(
           weeks == 0
               ? 'ONE RUN STARTS YOUR STREAK'
               : '$weeks ${weeks == 1 ? 'WEEK' : 'WEEKS'} IN A ROW',
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t, onViolet: true),
+          style: _bigStyle(t),
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -460,16 +854,11 @@ class _Consistency extends StatelessWidget {
           children: [
             for (var i = 0; i < streak.recent.length; i++)
               Expanded(
-                // Tight tracking and scale-down keep "This wk" on two
-                // lines and stop neighbours touching at 8 bars on 360
-                // wide.
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     _weekLabel(i, streak.recent),
                     textAlign: TextAlign.center,
-                    // Eight columns on 360 cannot grow: at 1.3 the labels
-                    // ran together and shrank unevenly.
                     textScaler: TextScaler.noScaling,
                     style: RunSoloType.micro11.copyWith(
                       color: HeroColour.onField,
@@ -496,19 +885,31 @@ class _Consistency extends StatelessWidget {
 /// One week on the cobalt field: white ran (lime when it is this week), dashed
 /// white outline a freeze, solid outline a pause, a faint stub a week off.
 class _WeekBar extends StatelessWidget {
-  const _WeekBar({required this.week, required this.current});
+  const _WeekBar({
+    required this.week,
+    required this.current,
+    this.compact = false,
+  });
   final engine.StreakWeek week;
   final bool current;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final height = switch (week) {
-      engine.StreakWeek.ran => 72.0,
-      engine.StreakWeek.frozen => 40.0,
-      engine.StreakWeek.paused => 24.0,
-      engine.StreakWeek.missed => 10.0,
-    };
-    final radius = BorderRadius.circular(4);
+    final height = compact
+        ? switch (week) {
+            engine.StreakWeek.ran => 22.0,
+            engine.StreakWeek.frozen => 14.0,
+            engine.StreakWeek.paused => 10.0,
+            engine.StreakWeek.missed => 5.0,
+          }
+        : switch (week) {
+            engine.StreakWeek.ran => 72.0,
+            engine.StreakWeek.frozen => 40.0,
+            engine.StreakWeek.paused => 24.0,
+            engine.StreakWeek.missed => 10.0,
+          };
+    final radius = BorderRadius.circular(compact ? 2.5 : 4);
     return switch (week) {
       engine.StreakWeek.frozen => CustomPaint(
         size: Size.fromHeight(height),
@@ -517,7 +918,7 @@ class _WeekBar extends StatelessWidget {
       engine.StreakWeek.paused => Container(
         height: height,
         decoration: BoxDecoration(
-          border: Border.all(color: HeroColour.mark, width: 2),
+          border: Border.all(color: HeroColour.mark, width: compact ? 1.5 : 2),
           borderRadius: radius,
         ),
       ),
@@ -587,12 +988,12 @@ class _Distance extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _Eyebrow('DISTANCE, LAST WEEK', onViolet: true),
+          const _Eyebrow('DISTANCE · LAST WEEK'),
           const SizedBox(height: Space.x8),
           Text(
             'YOUR FIRST FULL WEEK LANDS HERE',
             key: const ValueKey('pack-statement'),
-            style: _bigStyle(t, onViolet: true),
+            style: _bigStyle(t),
           ),
           const SizedBox(height: Space.x8),
           Text(
@@ -604,7 +1005,6 @@ class _Distance extends StatelessWidget {
       );
     }
     final peak = s.dailyKm.fold<double>(1, (m, v) => v > m ? v : m);
-    // The longest day takes the lime (the first, on a tie).
     final longest = s.dailyKm.indexOf(
       s.dailyKm.fold<double>(0, (m, v) => v > m ? v : m),
     );
@@ -620,13 +1020,13 @@ class _Distance extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _Eyebrow('DISTANCE, LAST WEEK', onViolet: true),
+        const _Eyebrow('DISTANCE · LAST WEEK'),
         const SizedBox(height: Space.x8),
         Text(
           '${Fmt.distance1(s.km * 1000, units).toUpperCase()} IN ${s.runs} '
           '${s.runs == 1 ? 'RUN' : 'RUNS'}',
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t, onViolet: true),
+          style: _bigStyle(t),
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -641,14 +1041,11 @@ class _Distance extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        // Value label: the day's distance in the runner's
-                        // unit.
                         SizedBox(
                           height: 16,
                           child: Text(
                             s.dailyKm[i] == 0 ? '0' : dayLabel(s.dailyKm[i]),
                             maxLines: 1,
-                            // The 16 dp slot above each bar cannot grow.
                             textScaler: TextScaler.noScaling,
                             style: RunSoloType.micro11.copyWith(
                               color: HeroColour.onField,
@@ -734,7 +1131,6 @@ class _NoPack extends StatelessWidget {
       key: const ValueKey('pack-empty'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Day one: the mascot, as on Home.
         if (loaded && !ran) ...[
           Image.asset(
             'assets/art/run_mascot_ready.webp',
@@ -745,12 +1141,12 @@ class _NoPack extends StatelessWidget {
           ),
           const SizedBox(height: Space.x8),
         ],
-        const _Eyebrow('YOUR AGE BAND, FROM RUN 1', onViolet: true),
+        const _Eyebrow('YOUR AGE BAND · FROM RUN 1'),
         const SizedBox(height: Space.x8),
         Text(
           ran ? 'YOUR SPOT SHOWS SOON' : 'YOUR PACK STARTS WITH RUN 1',
           key: const ValueKey('pack-statement'),
-          style: _bigStyle(t, onViolet: true),
+          style: _bigStyle(t),
         ),
         const SizedBox(height: Space.x8),
         if (ran)
@@ -815,73 +1211,6 @@ class _NoPack extends StatelessWidget {
           style: RunSoloType.micro11.copyWith(color: PackLook.onViolet),
         ),
       ],
-    );
-  }
-}
-
-/// One row of equal segments, 48 dp tall; the selected one is filled ink.
-class _Segments extends StatelessWidget {
-  const _Segments({
-    required this.labels,
-    required this.selected,
-    required this.onSelect,
-    required this.selectedFill,
-  });
-
-  final List<String> labels;
-  final int selected;
-
-  /// The selected segment takes the colour of the card below it.
-  final Color selectedFill;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.chip),
-        border: Border.all(
-          color: onLedger(t) ? t.bgRaised : t.inkPrimary,
-          width: 2,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == selected,
-                child: GestureDetector(
-                  key: ValueKey('pack-chip-$i'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelect(i),
-                  child: AnimatedContainer(
-                    duration: MotionDurations.quick,
-                    alignment: Alignment.center,
-                    color: i == selected ? selectedFill : Colors.transparent,
-                    child: Text(
-                      labels[i],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: RunSoloType.label13.copyWith(
-                        color: i == selected
-                            ? HeroColour.onField
-                            : t.inkPrimary,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

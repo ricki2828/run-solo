@@ -150,7 +150,7 @@ LastRunBest? bestOf(
   final onTrue = actual && boards.offers(chip.boardKey, units);
   return LastRunBest(
     label:
-        ('New best · ${boards.titleOf(chip.boardKey, kEventNames)}'
+        ('New best · ${boards.titleOf(chip.boardKey, kEventNames, units: units)}'
                 '${onTrue ? ' · True pace' : ''}')
             .toUpperCase(),
     oldText: 'Old best ${Boards.value(board, was, units)}',

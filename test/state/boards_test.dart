@@ -396,4 +396,119 @@ void main() {
       expect(b.companionPb('nope'), isNull);
     });
   });
+
+  group('dynamic goal board labels (P3)', () {
+    engine.RunFile goalDistanceRun(
+      int n,
+      DateTime start, {
+      required int metres,
+      required String name,
+      int secPerKm = 300,
+    }) {
+      final seconds = (metres / 1000 * secPerKm).round() + 60;
+      return steady(n, start, secPerKm, seconds).copyWith(
+        mode: engine.RunMode.intervals,
+        session: engine.SessionSpec.goalDistance(metres, name),
+      );
+    }
+
+    engine.RunFile goalTimeRun(
+      int n,
+      DateTime start, {
+      required int targetSec,
+      required String name,
+      int secPerKm = 300,
+    }) => steady(n, start, secPerKm, targetSec + 60).copyWith(
+      mode: engine.RunMode.intervals,
+      session: engine.SessionSpec.goalTime(targetSec, name),
+    );
+
+    test(
+      'titleOf labels custom distance and time goals dynamically by unit',
+      () {
+        final b = Boards.empty;
+        const names = engine.EventNames.generic;
+        expect(b.titleOf('goal:d8000', names, units: Units.km), '8km board');
+        expect(b.titleOf('goal:d8040', names, units: Units.km), '8.04km board');
+        expect(
+          b.titleOf('goal:d12300', names, units: Units.km),
+          '12.3km board',
+        );
+        expect(b.titleOf('goal:d800', names, units: Units.km), '800m board');
+        expect(b.titleOf('goal:d999.6', names, units: Units.km), '1km board');
+        expect(b.titleOf('goal:d8047', names, units: Units.mi), '5 mi board');
+        expect(
+          b.titleOf('goal:d12070', names, units: Units.mi),
+          '7.5 mi board',
+        );
+        expect(b.titleOf('goal:t2700', names, units: Units.km), '45 min board');
+        expect(
+          b.titleOf('goal:t2730', names, units: Units.km),
+          '45m 30s board',
+        );
+        expect(b.titleOf('goal:t5400', names, units: Units.mi), '90 min board');
+        // Standard boards stay clean without a "board" suffix.
+        expect(b.titleOf('be:5000', names, units: Units.km), '5K');
+        expect(b.titleOf('be:10000', names, units: Units.km), '10K');
+      },
+    );
+
+    test('8km goal chips name the distance instead of loose "goal"', () async {
+      final r1 = goalDistanceRun(
+        60,
+        day(0),
+        metres: 8000,
+        name: '8 km',
+        secPerKm: 310,
+      );
+      final r2 = goalDistanceRun(
+        61,
+        day(4),
+        metres: 8000,
+        name: '8 km',
+        secPerKm: 295,
+      );
+      final r3 = goalDistanceRun(
+        62,
+        day(8),
+        metres: 8000,
+        name: '8 km',
+        secPerKm: 305,
+      );
+      final boards = await fold([r1, r2, r3]);
+      final c1 = chips(boards, r1).first;
+      expect(c1.boardKey, 'goal:d8000');
+      expect(c1.label, 'First 8km on your board');
+      final c2 = chips(boards, r2).first;
+      expect(c2.boardKey, 'goal:d8000');
+      expect(c2.pb, isTrue);
+      expect(c2.label, startsWith('New best 8km · '));
+      final c3 = chips(boards, r3).single;
+      expect(c3.boardKey, 'goal:d8000');
+      expect(c3.label, contains('#2 of 3 8km runs'));
+    });
+
+    test(
+      '45 min goal chips name the duration instead of loose "goal"',
+      () async {
+        final r1 = goalTimeRun(
+          63,
+          day(0),
+          targetSec: 2700,
+          name: '45 min',
+          secPerKm: 300,
+        );
+        final r2 = goalTimeRun(
+          64,
+          day(4),
+          targetSec: 2700,
+          name: '45 min',
+          secPerKm: 315,
+        );
+        final boards = await fold([r1, r2]);
+        expect(chips(boards, r1).first.label, 'First 45 min on your board');
+        expect(chips(boards, r2).single.label, contains('#2 of 2 45 min runs'));
+      },
+    );
+  });
 }

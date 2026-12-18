@@ -108,7 +108,7 @@ void main() {
       testWidgets('overview, $tag', (tester) async {
         await shot(
           tester,
-          underLedger(const ProgressScreen()),
+          underLedger(const ProgressScreen(initialTab: ProgressTab.boards)),
           'overview',
           scale,
           actual: actual,

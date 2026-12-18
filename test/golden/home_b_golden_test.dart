@@ -258,8 +258,9 @@ void main() {
         ),
       ),
     );
-    tester.view.physicalSize = const Size(1080, 600);
+    tester.view.physicalSize = const Size(1080, 840);
     await pumpTimes(tester, 4);
+    expect(tester.takeException(), isNull);
     int? change(engine.IdentityLane l) =>
         ScoreNorms.change(scores[l]!, sex: ProfileSex.male, age: 44);
     final up = change(engine.IdentityLane.aerobic)!;
