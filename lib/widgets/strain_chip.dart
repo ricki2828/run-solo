@@ -13,11 +13,14 @@ import '../theme/theme.dart';
 
 /// `11.4`, or `~11.4` when under 95 % of the run had band HR.
 String strainText(StrainRecord r) =>
-    '${r.covered < 0.95 ? '~' : ''}${r.strain.toStringAsFixed(1)}';
+    '${r.covered < 0.95 ? '~' : ''}${_one(r.strain)}';
+
+/// One decimal, and never "-0.0".
+String _one(double v) => (v == 0 ? 0.0 : v).toStringAsFixed(1);
 
 /// What a screen reader says: "Strain 11.4", "Strain about 11.4".
 String strainSpoken(StrainRecord r) =>
-    'Strain ${r.covered < 0.95 ? 'about ' : ''}${r.strain.toStringAsFixed(1)}';
+    'Strain ${r.covered < 0.95 ? 'about ' : ''}${_one(r.strain)}';
 
 /// A run is "waiting for band" when it has no value, Health Supreme is on the
 /// phone, and the run ended less than 24 h ago.

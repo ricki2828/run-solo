@@ -45,9 +45,14 @@ class SessionStrainQueue(
 
     private fun write(entries: List<Entry>) {
         val tmp = File(file.parentFile, file.name + "." + java.util.UUID.randomUUID() + ".tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(entries.joinToString("") { "${it.seq}\t${it.json}\n" }.toByteArray())
-            out.fd.sync()
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(entries.joinToString("") { "${it.seq}\t${it.json}\n" }.toByteArray())
+                out.fd.sync()
+            }
+        } catch (e: java.io.IOException) {
+            tmp.delete()
+            throw e
         }
         if (!tmp.renameTo(file)) {
             file.delete()

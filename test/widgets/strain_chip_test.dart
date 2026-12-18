@@ -27,6 +27,9 @@ void main() {
       expect(strainText(rec(covered: 0.949)), '~11.4');
       expect(strainText(rec(covered: 0.8)), '~11.4');
     });
+    test('negative zero reads 0.0', () {
+      expect(strainText(rec(strain: -0.0)), '0.0');
+    });
     test('one decimal', () {
       expect(strainText(rec(strain: 9)), '9.0');
       expect(strainText(rec(strain: 11.449)), '11.4');

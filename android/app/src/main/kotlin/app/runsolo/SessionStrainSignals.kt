@@ -63,8 +63,10 @@ object SessionStrainSignals {
         if (start <= 0 || scored <= 0 || sent <= 0) return null
         if (end <= start || end - start > MAX_SESSION_SEC) return null
         for (t in longArrayOf(start, end, scored, sent)) if (t > nowSec + SKEW_SEC) return null
-        val strain = extras["strain"] as? Double ?: return null
-        if (!strain.isFinite() || strain < 0.0 || strain > 21.0) return null
+        val rawStrain = extras["strain"] as? Double ?: return null
+        if (!rawStrain.isFinite() || rawStrain < 0.0 || rawStrain > 21.0) return null
+        // -0.0 is 0.0: it must never be stored or shown as "-0.0".
+        val strain = if (rawStrain == 0.0) 0.0 else rawStrain
         val covered = extras["covered"] as? Double ?: return null
         if (!covered.isFinite() || covered < 0.8 || covered > 1.0) return null
         val hrRaw = extras["avg_hr"]

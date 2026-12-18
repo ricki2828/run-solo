@@ -42,7 +42,8 @@ String? validateSessionStrainExtras(
   required DateTime now,
 }) {
   final nowS = now.millisecondsSinceEpoch ~/ 1000;
-  if (extras['v'] != kSessionStrainVersion) return 'version';
+  final v = extras['v'];
+  if (v is! int || v != kSessionStrainVersion) return 'version';
   final app = extras['app'];
   if (app != 'run' && app != 'gym') return 'app';
   final id = extras['id'];
@@ -88,7 +89,10 @@ SessionStrain? decodeSessionStrain(
     id: extras['id']! as String,
     startTs: extras['start_ts']! as int,
     endTs: extras['end_ts']! as int,
-    strain: (extras['strain']! as num).toDouble(),
+    // -0.0 reads as 0.0: it must never show as "-0.0".
+    strain: (extras['strain']! as num) == 0
+        ? 0.0
+        : (extras['strain']! as num).toDouble(),
     covered: (extras['covered']! as num).toDouble(),
     avgHr: extras['avg_hr'] as int?,
     isFinal: extras['final']! as bool,

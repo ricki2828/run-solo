@@ -68,6 +68,12 @@ void main() {
       expect(decodeSessionStrain(m, now: fixtureNow), isNull);
     });
 
+    test('-0.0 strain decodes to 0.0, never negative zero', () {
+      final s = decodeSessionStrain(base({'strain': -0.0}), now: fixtureNow)!;
+      expect(s.strain.isNegative, isFalse);
+      expect(s.strain, 0.0);
+    });
+
     test('a whole-number strain (JSON 9) is accepted', () {
       expect(
         decodeSessionStrain(base({'strain': 9}), now: fixtureNow),
@@ -101,6 +107,7 @@ void main() {
       'sent_at in the future': {'sent_at': 1766044100 + 301},
       'final as a string': {'final': 'true'},
       'v as a string': {'v': '1'},
+      'v as a double 1.0': {'v': 1.0},
       'start_ts as a double': {'start_ts': 1766040000.5},
     };
     bad.forEach((name, over) {

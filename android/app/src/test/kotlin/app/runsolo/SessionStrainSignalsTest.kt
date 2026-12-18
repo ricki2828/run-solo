@@ -68,6 +68,12 @@ class SessionStrainSignalsTest {
         assertNull(parse(base("final" to "true")))
     }
 
+    @Test fun negativeZeroStrainBecomesZero() {
+        val s = parse(base("strain" to -0.0))!!
+        assertTrue(1.0 / s.strain > 0)
+        assertTrue(s.toJson().contains("\"strain\":0.0"))
+    }
+
     @Test fun edgesAccepted() {
         assertNotNull(parse(base("covered" to 0.8)))
         assertNotNull(parse(base("covered" to 1.0)))
