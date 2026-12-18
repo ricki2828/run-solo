@@ -429,17 +429,23 @@ void main() {
         final b = Boards.empty;
         const names = engine.EventNames.generic;
         expect(b.titleOf('goal:d8000', names, units: Units.km), '8km board');
+        expect(b.titleOf('goal:d8040', names, units: Units.km), '8.04km board');
         expect(
           b.titleOf('goal:d12300', names, units: Units.km),
           '12.3km board',
         );
         expect(b.titleOf('goal:d800', names, units: Units.km), '800m board');
+        expect(b.titleOf('goal:d999.6', names, units: Units.km), '1km board');
         expect(b.titleOf('goal:d8047', names, units: Units.mi), '5 mi board');
         expect(
           b.titleOf('goal:d12070', names, units: Units.mi),
           '7.5 mi board',
         );
         expect(b.titleOf('goal:t2700', names, units: Units.km), '45 min board');
+        expect(
+          b.titleOf('goal:t2730', names, units: Units.km),
+          '45m 30s board',
+        );
         expect(b.titleOf('goal:t5400', names, units: Units.mi), '90 min board');
         // Standard boards stay clean without a "board" suffix.
         expect(b.titleOf('be:5000', names, units: Units.km), '5K');

@@ -10,7 +10,7 @@ import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../state/settings.dart';
 import '../state/trails.dart';
-import '../theme/hero_colour.dart';
+import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
@@ -69,8 +69,8 @@ List<SortedBoardItem> buildSortedBoards({
   required Map<String, engine.Leaderboard> shown,
   required List<RunSummary> runs,
   required Units units,
-  required DateTime now,
   required CourseNamesController courseNames,
+  List<engine.TrailGroup>? trails,
 }) {
   final labels = CourseLabels(runs, courseNames);
   final runStartById = {for (final r in runs) r.id: r.start};
@@ -96,13 +96,13 @@ List<SortedBoardItem> buildSortedBoards({
     );
   }
 
-  for (final g in trailBoards(runs)) {
+  for (final g in trails ?? trailBoards(runs)) {
     if (g.runs.isEmpty) continue;
     // Use the RunSummary UTC start instant so trails compare on the exact same
     // clock as Leaderboard.BoardRun.date (TrailRunFacts.start is wall-clock).
-    final lastDone = g.runs
-        .map((r) => runStartById[r.id] ?? r.start)
-        .reduce((a, c) => a.isAfter(c) ? a : c);
+    final instants = [for (final r in g.runs) ?runStartById[r.id]];
+    if (instants.isEmpty) continue;
+    final lastDone = instants.reduce((a, c) => a.isAfter(c) ? a : c);
     items.add(
       SortedBoardItem(
         key: g.key,
@@ -135,7 +135,9 @@ int _compareBoardItems(SortedBoardItem a, SortedBoardItem b) {
     final wb = engine.BestTimeWindow.ofKey(b.key)?.seconds ?? 0;
     if (wa != wb) return wb.compareTo(wa);
   }
-  return a.title.compareTo(b.title);
+  final byTitle = a.title.compareTo(b.title);
+  if (byTitle != 0) return byTitle;
+  return a.key.compareTo(b.key);
 }
 
 /// Summary metadata for the Progress Overview tab (count, unseen PB indicator,
@@ -155,7 +157,6 @@ int _compareBoardItems(SortedBoardItem a, SortedBoardItem b) {
     shown: shown,
     runs: runs,
     units: units,
-    now: now,
     courseNames: courseNames,
   );
   final unseen = items.any((item) {
@@ -168,12 +169,13 @@ int _compareBoardItems(SortedBoardItem a, SortedBoardItem b) {
 }
 
 /// Human-readable recency stamp for a board's latest run (`Today`, `Yesterday`,
-/// `3 days ago`, or `Sun 13 Dec`).
+/// `3 days ago`, or `Sun 13 Dec`). Compares UTC calendar dates from the local
+/// y/m/d so DST spring-forward/fall-back transitions never skew day counts.
 String boardRecencyLabel(DateTime date, DateTime now) {
   final d = date.toLocal();
   final n = now.toLocal();
-  final dDay = DateTime(d.year, d.month, d.day);
-  final nDay = DateTime(n.year, n.month, n.day);
+  final dDay = DateTime.utc(d.year, d.month, d.day);
+  final nDay = DateTime.utc(n.year, n.month, n.day);
   final days = nDay.difference(dDay).inDays;
   if (days <= 0) return 'Today';
   if (days == 1) return 'Yesterday';
@@ -329,8 +331,8 @@ class _BoardsOverviewState extends State<BoardsOverview> {
           shown: shown,
           runs: data.runs,
           units: units,
-          now: now,
           courseNames: services.courseNames,
+          trails: trails,
         );
         final presentCategories = [
           for (final c in BoardCategory.values)
@@ -756,7 +758,7 @@ class _BoardCard extends StatelessWidget {
                       label: boardCategoryPillLabel(item.category),
                       dotColor: boardCategoryColor(t, item.category),
                     ),
-                    if (fresh) _Tag(text: 'NEW', color: t.accentArc),
+                    if (fresh) _Tag(text: 'NEW', filled: t.accentArc),
                     if (pb.official)
                       _Tag(text: 'official', color: t.inkSecondary),
                   ],
@@ -766,7 +768,7 @@ class _BoardCard extends StatelessWidget {
               Text(
                 recency,
                 style: RunSoloType.label13.copyWith(
-                  color: isToday ? HeroColour.teal : t.inkMuted,
+                  color: isToday ? t.textOn(t.accentArc) : t.inkMuted,
                   fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
@@ -780,10 +782,16 @@ class _BoardCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _value(board, board.rankValue(pb), units),
-                      style: RunSoloType.display44.copyWith(
-                        color: t.inkPrimary,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _value(board, board.rankValue(pb), units),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: RunSoloType.display44.copyWith(
+                          color: t.inkPrimary,
+                        ),
                       ),
                     ),
                     if (board.kind == engine.BoardKind.cooper)
@@ -891,7 +899,7 @@ class _TrailCard extends StatelessWidget {
               Text(
                 recency,
                 style: RunSoloType.label13.copyWith(
-                  color: isToday ? HeroColour.teal : t.inkMuted,
+                  color: isToday ? t.textOn(t.accentArc) : t.inkMuted,
                   fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
@@ -905,10 +913,16 @@ class _TrailCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      Fmt.clock(ms(best)),
-                      style: RunSoloType.display44.copyWith(
-                        color: t.inkPrimary,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        Fmt.clock(ms(best)),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: RunSoloType.display44.copyWith(
+                          color: t.inkPrimary,
+                        ),
                       ),
                     ),
                     const SizedBox(height: Space.x4),
@@ -966,7 +980,6 @@ class _CategoryPill extends StatelessWidget {
           Text(
             label,
             style: RunSoloType.micro11.copyWith(
-              fontSize: 10,
               color: t.inkSecondary,
               fontWeight: FontWeight.w700,
             ),
@@ -978,25 +991,29 @@ class _CategoryPill extends StatelessWidget {
 }
 
 class _Tag extends StatelessWidget {
-  const _Tag({required this.text, required this.color});
+  const _Tag({required this.text, this.color, this.filled});
   final String text;
-  final Color color;
+  final Color? color;
+  final Color? filled;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final fill = filled;
+    final fg = fill != null ? readableOn(fill) : (color ?? t.inkSecondary);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: onLedger(t) ? t.bgSunken : null,
-        border: onLedger(t) ? null : Border.all(color: t.lineHair),
+        color: fill ?? (onLedger(t) ? t.bgSunken : null),
+        border: fill != null || onLedger(t)
+            ? null
+            : Border.all(color: t.lineHair),
         borderRadius: BorderRadius.circular(SupremeShapes.rPill),
       ),
       child: Text(
         text,
-        style: RunSoloType.label13.copyWith(
-          fontSize: 10,
-          color: color,
+        style: RunSoloType.micro11.copyWith(
+          color: fg,
           fontWeight: FontWeight.w700,
         ),
       ),

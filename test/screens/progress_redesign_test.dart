@@ -299,7 +299,6 @@ void main() {
           shown: boards.byKey,
           runs: allRuns,
           units: Units.km,
-          now: base,
           courseNames: CourseNamesController(MemoryCourseNamesStore()),
         );
         final keys = [for (final item in sorted) item.key];
@@ -408,6 +407,56 @@ void main() {
         await pumpTimes(tester, 8);
         expect(find.text('8KM BOARD · 1 RUN'), findsOneWidget);
         expect(find.text('GOAL · 1 RUN'), findsNothing);
+      },
+    );
+
+    test('boardRecencyLabel counts calendar days cleanly across month/DST edges', () {
+      // Calendar-day comparison using UTC midnights prevents 23h DST gaps from
+      // collapsing Yesterday into Today.
+      expect(
+        boardRecencyLabel(DateTime(2026, 9, 27, 8), DateTime(2026, 9, 27, 22)),
+        'Today',
+      );
+      expect(
+        boardRecencyLabel(DateTime(2026, 9, 26, 23), DateTime(2026, 9, 27, 7)),
+        'Yesterday',
+      );
+      expect(
+        boardRecencyLabel(DateTime(2026, 9, 24, 6), DateTime(2026, 9, 27, 6)),
+        '3 days ago',
+      );
+      expect(
+        boardRecencyLabel(DateTime(2026, 9, 20, 6), DateTime(2026, 9, 27, 6)),
+        contains('20 Sep'),
+      );
+    });
+
+    testWidgets(
+      'Boards tab marathon-length value does not overflow at 1.3x or 2.0x text',
+      (tester) async {
+        final half = goalDistanceRun(
+          30,
+          base,
+          metres: 21097,
+          name: 'Half',
+          secPerKm: 330,
+        );
+        for (final scale in [1.3, 2.0]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await pumpApp(
+            tester,
+            fakeServices(files: [half]),
+            home: underLedger(
+              const ProgressScreen(initialTab: ProgressTab.boards),
+            ),
+          );
+          tester.view.physicalSize = const Size(1080, 2400);
+          tester.view.devicePixelRatio = 3.0;
+          addTearDown(tester.view.reset);
+          await pumpTimes(tester, 8);
+          expect(tester.takeException(), isNull, reason: 'overflow at x$scale');
+        }
       },
     );
   });

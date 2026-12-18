@@ -332,8 +332,8 @@ class Boards {
   }
 
   /// Dynamic target label for a custom goal board key (`goal:d<m>` /
-  /// `goal:t<s>`) in [units], e.g. `8km`, `12.3km`, `800m`, `5 mi`, `45 min`.
-  /// Returns null for non-goal or malformed keys.
+  /// `goal:t<s>`) in [units], e.g. `8km`, `12.3km`, `8.04km`, `800m`, `5 mi`,
+  /// `45 min`, `45m 30s`. Returns null for non-goal or malformed keys.
   static String? goalTargetLabel(String key, Units units) {
     if (!engine.ComparisonKey.isGoal(key)) return null;
     final body = key.substring(engine.ComparisonKey.goalPrefix.length);
@@ -345,28 +345,37 @@ class Boards {
       if (units == Units.mi) {
         final miles = raw / engine.PaceFormat.metresPerMile;
         if (miles < 0.1) return '${raw.round()}m';
-        final rounded = _trimTenths(miles);
-        return '$rounded mi';
+        return '${_trimDistance(miles)} mi';
       }
-      if (raw < 1000) return '${raw.round()}m';
-      final km = _trimTenths(raw / 1000);
-      return '${km}km';
+      if (raw.round() < 1000) return '${raw.round()}m';
+      return '${_trimDistance(raw / 1000)}km';
     }
     if (kind == 't') {
       final secs = raw.round();
       if (secs < 60) return '${secs}s';
-      if (secs % 60 == 0) return '${secs ~/ 60} min';
-      return Fmt.clock(secs * 1000);
+      final mins = secs ~/ 60;
+      final rem = secs % 60;
+      if (rem == 0) return '$mins min';
+      return '${mins}m ${rem}s';
     }
     return null;
   }
 
-  static String _trimTenths(double v) {
-    final s = v.toStringAsFixed(1);
-    return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+  /// Keeps whole numbers clean (`8`), tenths clean (`12.3`), and preserves
+  /// hundredths (`8.04`) when two distinct custom distances would otherwise
+  /// collide at 1 decimal place.
+  static String _trimDistance(double v) {
+    final tenths = (v * 10).round() / 10;
+    final s = (v - tenths).abs() <= 0.005
+        ? tenths.toStringAsFixed(1)
+        : v.toStringAsFixed(2);
+    if (s.endsWith('.00')) return s.substring(0, s.length - 3);
+    if (s.endsWith('.0')) return s.substring(0, s.length - 2);
+    if (s.contains('.') && s.endsWith('0')) return s.substring(0, s.length - 1);
+    return s;
   }
 
-  String _one(String key, engine.EventNames names, {Units units = Units.km}) =>
+  String _one(String key, engine.EventNames names, {required Units units}) =>
       switch (key) {
         _ when key == engine.ComparisonKey.cooper => 'test',
         _ when engine.BestTimeWindow.ofKey(key) != null =>
@@ -385,7 +394,7 @@ class Boards {
         },
       };
 
-  String _many(String key, engine.EventNames names, {Units units = Units.km}) =>
+  String _many(String key, engine.EventNames names, {required Units units}) =>
       switch (key) {
         _ when key == engine.ComparisonKey.cooper => 'tests',
         _ when engine.BestTimeWindow.ofKey(key) != null =>
@@ -442,11 +451,7 @@ class Boards {
   /// goal boards carry their dynamic target ("8km board", "45 min board").
   /// A course board reads as the event name here; the overview substitutes the
   /// course's own label (CourseLabels).
-  String titleOf(
-    String key,
-    engine.EventNames names, {
-    Units units = Units.km,
-  }) {
+  String titleOf(String key, engine.EventNames names, {required Units units}) {
     if (engine.ComparisonKey.isGoal(key)) {
       final label = goalTargetLabel(key, units);
       return label == null ? 'Goal board' : '$label board';

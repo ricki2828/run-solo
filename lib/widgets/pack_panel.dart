@@ -160,31 +160,43 @@ class PackPanel extends StatelessWidget {
       key: const ValueKey('pack-panel'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: pack == null ? null : () => _openPackTableSheet(context, pack),
-          child: Container(
-            key: const ValueKey('pack-card'),
-            width: double.infinity,
-            padding: const EdgeInsets.all(Space.x16),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: HeroColour.violet,
-              borderRadius: BorderRadius.circular(SupremeShapes.rLg),
-            ),
-            child: pack == null
-                ? _NoPack(
+        Container(
+          key: const ValueKey('pack-card'),
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: HeroColour.violet,
+            borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+          ),
+          child: pack == null
+              ? Padding(
+                  padding: const EdgeInsets.all(Space.x16),
+                  child: _NoPack(
                     loaded: loaded,
                     snapshot: snapshot,
                     onOpenSettings: onOpenSettings,
-                  )
-                : _Pace(
-                    snapshot: snapshot,
-                    pack: pack,
-                    units: units,
-                    onShare: onShare,
                   ),
-          ),
+                )
+              : Semantics(
+                  button: true,
+                  label:
+                      '${pack.band} age norms. Tap to open pace bands table.',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: () => _openPackTableSheet(context, pack),
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.x16),
+                        child: _Pace(
+                          snapshot: snapshot,
+                          pack: pack,
+                          units: units,
+                          onShare: onShare,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
         if (_showRhythm) ...[
           const SizedBox(height: Space.x12),
@@ -335,20 +347,27 @@ class _Pace extends StatelessWidget {
                   key: const ValueKey('share-pack'),
                   onTap: onShare,
                   borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: HeroColour.panel,
-                      borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-                    ),
-                    child: Text(
-                      'Share pack ↗',
-                      style: RunSoloType.label13.copyWith(
-                        color: HeroColour.onField,
-                        fontWeight: FontWeight.w700,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: HeroColour.panel,
+                          borderRadius: BorderRadius.circular(
+                            SupremeShapes.rPill,
+                          ),
+                        ),
+                        child: Text(
+                          'Share pack ↗',
+                          style: RunSoloType.label13.copyWith(
+                            color: HeroColour.onField,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -473,13 +492,15 @@ class _CompactStreakTile extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        'STREAK',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: RunSoloType.kicker.copyWith(
-                          fontSize: 11,
-                          color: HeroColour.onField,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'STREAK',
+                          maxLines: 1,
+                          style: RunSoloType.kicker.copyWith(
+                            color: HeroColour.onField,
+                          ),
                         ),
                       ),
                     ),
@@ -537,10 +558,9 @@ class _CompactStreakTile extends StatelessWidget {
                 const SizedBox(height: Space.x8),
                 Text(
                   '$freezes freeze${freezes == 1 ? '' : 's'} ready',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: RunSoloType.label13.copyWith(
-                    fontSize: 12,
                     color: HeroColour.onField,
                   ),
                 ),
@@ -604,13 +624,15 @@ class _CompactDistanceTile extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        'LAST WEEK',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: RunSoloType.kicker.copyWith(
-                          fontSize: 11,
-                          color: HeroColour.onField,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'LAST WEEK',
+                          maxLines: 1,
+                          style: RunSoloType.kicker.copyWith(
+                            color: HeroColour.onField,
+                          ),
                         ),
                       ),
                     ),
@@ -682,10 +704,9 @@ class _CompactDistanceTile extends StatelessWidget {
                 const SizedBox(height: Space.x8),
                 Text(
                   sub,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: RunSoloType.label13.copyWith(
-                    fontSize: 12,
                     color: HeroColour.onField,
                   ),
                 ),

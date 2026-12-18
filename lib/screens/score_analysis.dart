@@ -17,6 +17,7 @@ import '../state/settings.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
 import '../theme/hero_colour.dart';
+import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
@@ -593,79 +594,84 @@ class _ProgressTabBar extends StatelessWidget {
       bool showBadge = false,
     }) {
       final active = current == tab;
+      final semanticLabel = showBadge && boardCount > 0
+          ? '$label, $boardCount${hasUnseenPb ? ', new best' : ''}'
+          : label;
       return Expanded(
         child: Semantics(
           button: true,
           selected: active,
+          label: semanticLabel,
+          excludeSemantics: true,
           child: InkWell(
             key: key,
             onTap: () => onSelect(tab),
             borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-            child: AnimatedContainer(
-              duration: MotionDurations.quick,
-              constraints: const BoxConstraints(minHeight: 44),
-              alignment: Alignment.center,
+            child: Ink(
               decoration: BoxDecoration(
-                color: active ? t.inkPrimary : Colors.transparent,
+                color: active ? t.inkPrimary : null,
                 borderRadius: BorderRadius.circular(SupremeShapes.rPill),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: RunSoloType.label13.copyWith(
-                          color: active ? t.bgBase : t.inkSecondary,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: RunSoloType.label13.copyWith(
+                            color: active ? t.bgBase : t.inkSecondary,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  if (showBadge && boardCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: active
-                            ? t.bgBase.withValues(alpha: 0.18)
-                            : t.inkPrimary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(
-                          SupremeShapes.rPill,
+                    if (showBadge && boardCount > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? t.bgBase.withValues(alpha: 0.18)
+                              : t.inkPrimary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(
+                            SupremeShapes.rPill,
+                          ),
+                        ),
+                        child: Text(
+                          '$boardCount',
+                          textScaler: MediaQuery.textScalerOf(context)
+                              .clamp(maxScaleFactor: 1.2),
+                          style: RunSoloType.micro11.copyWith(
+                            color: active ? t.bgBase : t.inkSecondary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      child: Text(
-                        '$boardCount',
-                        textScaler: TextScaler.noScaling,
-                        style: RunSoloType.micro11.copyWith(
-                          fontSize: 10,
-                          color: active ? t.bgBase : t.inkSecondary,
-                          fontWeight: FontWeight.w700,
+                    ],
+                    if (showBadge && hasUnseenPb) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        key: const ValueKey('progress-boards-pb-dot'),
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: active ? HeroColour.lime : t.accentArc,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                  if (showBadge && hasUnseenPb) ...[
-                    const SizedBox(width: 5),
-                    Container(
-                      key: const ValueKey('progress-boards-pb-dot'),
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: active ? HeroColour.lime : HeroColour.teal,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -861,11 +867,11 @@ class _PeekRow extends StatelessWidget {
                       if (isNew)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
+                            horizontal: 7,
+                            vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: t.bgSunken,
+                            color: t.accentArc,
                             borderRadius: BorderRadius.circular(
                               SupremeShapes.rPill,
                             ),
@@ -873,8 +879,7 @@ class _PeekRow extends StatelessWidget {
                           child: Text(
                             'NEW',
                             style: RunSoloType.micro11.copyWith(
-                              fontSize: 9.5,
-                              color: HeroColour.teal,
+                              color: readableOn(t.accentArc),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
