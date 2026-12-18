@@ -133,6 +133,13 @@ void main() {
       },
     );
 
+    test('older than the prune cutoff: not stored, reports false', () async {
+      final nowS = t0.millisecondsSinceEpoch ~/ 1000;
+      final old = strain(scoredAt: nowS - 121 * 24 * 3600);
+      expect(await store.apply(old), isFalse);
+      expect(store.of('run-0001-abcd'), isNull);
+    });
+
     test('remove drops the run and survives a reload', () async {
       await store.apply(strain());
       await store.remove('run-0001-abcd');

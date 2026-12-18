@@ -123,6 +123,9 @@ class SessionStrainStore extends ChangeNotifier {
   int get length => _byId.length;
   StrainRecord? of(String id) => _byId[id];
 
+  int _cutoff() =>
+      _now().millisecondsSinceEpoch ~/ 1000 - pruneDays * 24 * 3600;
+
   Future<void>? _loaded;
 
   /// Loads once; [apply] and [remove] wait for it, so an early push cannot
@@ -134,8 +137,7 @@ class SessionStrainStore extends ChangeNotifier {
     final runs = data?['runs'];
     _byId.clear();
     if (runs is Map) {
-      final cutoff =
-          _now().millisecondsSinceEpoch ~/ 1000 - pruneDays * 24 * 3600;
+      final cutoff = _cutoff();
       runs.forEach((id, v) {
         final r = StrainRecord.fromJson(v);
         if (id is String && r != null && r.scoredAt >= cutoff) _byId[id] = r;
@@ -150,6 +152,8 @@ class SessionStrainStore extends ChangeNotifier {
 
   Future<bool> _apply(SessionStrain s) async {
     await load();
+    // Older than the prune cutoff: it would be dropped at the next load anyway.
+    if (s.scoredAt < _cutoff()) return false;
     final have = _byId[s.id];
     if (have != null && s.scoredAt < have.scoredAt) return false;
     final next = Map<String, StrainRecord>.of(_byId)
