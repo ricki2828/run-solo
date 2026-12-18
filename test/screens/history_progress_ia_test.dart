@@ -113,19 +113,19 @@ void main() {
     expect(find.textContaining('rough comparison'), findsOneWidget);
   });
 
-  testWidgets('Progress leads with YOUR PACK, then BOARDS & RECORDS', (
+  testWidgets('Progress opens on OVERVIEW with pack, and BOARDS one tap away', (
     tester,
   ) async {
     await pumpApp(tester, fakeServices(), home: const ProgressScreen());
     await pumpTimes(tester, 6);
     await useTallPhoneView(tester);
+    expect(find.byKey(const ValueKey('progress-tab-overview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('progress-tab-boards')), findsOneWidget);
     expect(find.byKey(const ValueKey('pack-panel')), findsOneWidget);
-    expect(find.text('YOUR PACK'), findsOneWidget);
-    expect(find.text('BOARDS & RECORDS'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('YOUR PACK')).dy,
-      lessThan(tester.getTopLeft(find.text('BOARDS & RECORDS')).dy),
-    );
+    expect(find.byKey(const ValueKey('boards-overview')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('progress-tab-boards')));
+    await pumpTimes(tester, 6);
+    expect(find.text('Nothing to rank yet'), findsOneWidget);
   });
 
   testWidgets('Progress: a missing sex says what to add and opens Settings', (

@@ -140,6 +140,8 @@
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Home's Health score chip: shown only with Health Supreme installed. -->
         <package android:name="xyz.taiaroa.healthsupreme" />
+        <!-- Sibling signal: Health Supreme's exported provider. -->
+        <provider android:authorities="xyz.taiaroa.healthsupreme.siblings" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

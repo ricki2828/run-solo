@@ -8,6 +8,7 @@ import '../app/quest_sync.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../state/boards.dart';
 import '../state/history_store.dart';
 import '../state/live_context.dart';
 import '../state/progress_snapshot.dart';
@@ -15,6 +16,8 @@ import '../state/quests/quest_build.dart';
 import '../state/settings.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
+import '../theme/hero_colour.dart';
+import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
@@ -24,14 +27,25 @@ import '../widgets/home_scores.dart' show laneUnlockApply;
 import '../widgets/pack_panel.dart';
 import '../widgets/quests_section.dart';
 import '../widgets/race_estimates_card.dart';
+import 'board_detail_screen.dart';
 import 'boards_overview.dart';
 import 'counted_runs_screen.dart';
+import 'trail_board_screen.dart';
 
-/// The Progress tab body: QUESTS, YOUR PACK (age band from published norms),
-/// the four scores, the runner's own figures, BOARDS & RECORDS, then, closed
-/// until asked, each score's evidence and its age-group context.
+/// Top-level surfaces of the Progress tab (Option A redesign).
+enum ProgressTab { overview, boards }
+
+/// The Progress tab body: pinned OVERVIEW | BOARDS top switcher. Overview
+/// shows Standing + Streak/Last Week bento, 2x2 Four Scores, Quests, Recent
+/// Boards peek, VO2/Paces/Race Times and How You Compare. Boards shows all
+/// earned boards (including Trails) ordered by last done.
 class ScoreAnalysis extends StatefulWidget {
-  const ScoreAnalysis({super.key, this.snapshot, this.questBoard});
+  const ScoreAnalysis({
+    super.key,
+    this.snapshot,
+    this.questBoard,
+    this.initialTab = ProgressTab.overview,
+  });
 
   /// Goldens and widget tests pass a fixture; production builds one from the
   /// run history with [buildProgressSnapshot].
@@ -39,6 +53,9 @@ class ScoreAnalysis extends StatefulWidget {
 
   /// Goldens pass a fixture board; production builds one from the runs.
   final QuestBoard? questBoard;
+
+  /// Initial top tab (defaults to [ProgressTab.overview]).
+  final ProgressTab initialTab;
 
   @override
   State<ScoreAnalysis> createState() => _ScoreAnalysisState();
@@ -50,7 +67,10 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
   Future<ProgressSnapshot>? _snap;
   Future<QuestBoard>? _board;
   Future<List<RunSummary>>? _runs;
+  Future<({Boards boards, List<RunSummary> runs})>? _boardsData;
   AppServices? _services;
+
+  late ProgressTab _tab = widget.initialTab;
 
   /// Each score's evidence, and the published sources: closed by default.
   bool _compare = false;
@@ -88,8 +108,10 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
       _snap = null;
       _board = null;
       _runs = null;
+      _boardsData = null;
     }
     _runs ??= services.history.list();
+    _boardsData ??= _loadBoardsData(services);
     _snap ??= _loadSnapshot(services);
     _board ??= _loadBoard(services);
     final live = services.live;
@@ -97,6 +119,14 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
         ? Future.value(<engine.IdentityLane, engine.IdentityScore>{})
         : live.prepare().then((_) => live.identityScores());
     _race ??= _loadRace(live);
+  }
+
+  Future<({Boards boards, List<RunSummary> runs})> _loadBoardsData(
+    AppServices services,
+  ) async {
+    final boards = await services.history.boards();
+    final runs = await services.history.list();
+    return (boards: boards, runs: runs);
   }
 
   static Future<engine.RaceEstimates?> _loadRace(LiveContextSource? live) =>
@@ -158,6 +188,7 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
     final live = _services?.live;
     setState(() {
       _runs = _services!.history.list();
+      _boardsData = _loadBoardsData(_services!);
       _snap = _loadSnapshot(_services!);
       _board = _loadBoard(_services!);
       _scores = live == null
@@ -180,249 +211,696 @@ class _ScoreAnalysisState extends State<ScoreAnalysis> {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return ListenableBuilder(
       listenable: services.settings,
-      builder: (context, _) => FutureBuilder(
-        future: _scores,
-        builder: (context, snap) {
-          final settings = services.settings.settings;
-          final scores =
-              snap.data ?? const <engine.IdentityLane, engine.IdentityScore>{};
-          final age = settings.birthYear == null
-              ? null
-              : services.now().year - settings.birthYear!;
-          return ListView(
-            key: const ValueKey('score-analysis'),
-            // The whole page is a short list: build it all, so every lane
-            // card exists for finders and screen readers.
-            scrollCacheExtent: const ScrollCacheExtent.pixels(10000),
-            padding: const EdgeInsets.fromLTRB(
-              Space.screenGutter,
-              Space.x8,
-              Space.screenGutter,
-              Space.x32,
-            ),
-            children: [
-              FutureBuilder<QuestBoard>(
-                future: _board,
-                initialData: widget.questBoard,
-                builder: (context, snap) {
-                  final board = snap.data ?? QuestBoard.empty;
-                  if (board.isEmpty) {
-                    return const SizedBox.shrink(key: ValueKey('quests-none'));
-                  }
-                  final quests = services.quests;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: Space.x32),
-                    child: QuestsSection(
-                      board: board,
-                      onTake: () => quests.accept(services.now()),
-                      onAnother: quests.another,
-                      onSkip: quests.skip,
-                      onDrop: () => quests.drop(services.now()),
-                    ),
+      builder: (context, _) {
+        final settings = services.settings.settings;
+        return FutureBuilder<({Boards boards, List<RunSummary> runs})>(
+          future: _boardsData,
+          builder: (context, boardsSnap) {
+            final bd = boardsSnap.data;
+            final summary = bd == null
+                ? null
+                : boardsSummary(
+                    boards: bd.boards,
+                    runs: bd.runs,
+                    units: settings.units,
+                    now: services.now(),
+                    courseNames: services.courseNames,
+                    pbSeen: settings.pbSeen,
+                    actual: settings.boardsActual,
                   );
-                },
-              ),
-              FutureBuilder<ProgressSnapshot>(
-                future: _snap,
-                initialData: widget.snapshot,
-                builder: (context, snap) => PackPanel(
-                  snapshot: snap.data ?? ProgressSnapshot.empty,
-                  loaded: snap.data != null,
-                  units: settings.units,
-                  onOpenSettings: () =>
-                      Navigator.of(context).pushNamed(Routes.settings),
-                  onShare: packShareData(snap.data?.pack) == null
-                      ? null
-                      : () => showShareCardSheet(
-                          context,
-                          data: PackCardData(
-                            pack: packShareData(snap.data?.pack)!,
-                          ),
-                        ),
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.screenGutter,
+                    Space.x8,
+                    Space.screenGutter,
+                    Space.x12,
+                  ),
+                  child: _ProgressTabBar(
+                    current: _tab,
+                    boardCount: summary?.count ?? 0,
+                    hasUnseenPb: summary?.hasUnseenPb ?? false,
+                    onSelect: (tab) => setState(() => _tab = tab),
+                  ),
                 ),
-              ),
-              // Day one the pack above already lists what unlocks each score.
-              FutureBuilder<ProgressSnapshot>(
-                future: _snap,
-                initialData: widget.snapshot,
-                builder: (context, snap) =>
-                    scores.isEmpty && snap.data?.pack == null
-                    ? const SizedBox.shrink()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: Space.x24),
-                          Text(
-                            scores.isEmpty
-                                ? 'SET YOUR SCORES'
-                                : 'YOUR FOUR SCORES',
-                            style: RunSoloType.kicker.copyWith(
-                              color: t.inkSecondary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: Space.x8),
-                          HomeLaneBlocks(
-                            scores: scores,
-                            profileSex: settings.profileSex,
-                            age: age,
-                            onOpen: _showCompare,
-                            onUnlock: (apply) =>
-                                Navigator.of(context)
-                                    .pushNamed(Routes.start, arguments: apply),
-                          ),
-                        ],
+                Expanded(
+                  child: _tab == ProgressTab.boards
+                      ? const BoardsOverview(embedded: false)
+                      : _buildOverview(context, services, t, settings, summary),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildOverview(
+    BuildContext context,
+    AppServices services,
+    RunSoloTokens t,
+    AppSettings settings,
+    ({int count, bool hasUnseenPb, List<SortedBoardItem> recent})? boardSummary,
+  ) {
+    return FutureBuilder(
+      future: _scores,
+      builder: (context, snap) {
+        final scores =
+            snap.data ?? const <engine.IdentityLane, engine.IdentityScore>{};
+        final age = settings.birthYear == null
+            ? null
+            : services.now().year - settings.birthYear!;
+        return ListView(
+          key: const ValueKey('score-analysis'),
+          // The whole page is a short list: build it all, so every lane
+          // card exists for finders and screen readers.
+          scrollCacheExtent: const ScrollCacheExtent.pixels(10000),
+          padding: const EdgeInsets.fromLTRB(
+            Space.screenGutter,
+            Space.x4,
+            Space.screenGutter,
+            Space.x32,
+          ),
+          children: [
+            FutureBuilder<ProgressSnapshot>(
+              future: _snap,
+              initialData: widget.snapshot,
+              builder: (context, snap) => PackPanel(
+                snapshot: snap.data ?? ProgressSnapshot.empty,
+                loaded: snap.data != null,
+                units: settings.units,
+                onOpenSettings: () =>
+                    Navigator.of(context).pushNamed(Routes.settings),
+                onShare: packShareData(snap.data?.pack) == null
+                    ? null
+                    : () => showShareCardSheet(
+                        context,
+                        data: PackCardData(
+                          pack: packShareData(snap.data?.pack)!,
+                        ),
                       ),
               ),
-              const SizedBox(height: Space.x12),
-              // The last run by km, VO2, 5K best and training paces: each
-              // only when it has something real.
-              FutureBuilder<engine.RaceEstimates?>(
-                future: _race,
-                builder: (context, race) => HomeDataCards(
-                  vo2Notes: [
-                    // Read after prepare, like [race].
-                    if (race.data != null) ?services.live?.vo2TrendLine(),
-                    ?race.data?.aerobicNote,
-                  ],
-                  load: _runs!,
-                  runs: _runs!,
-                  units: settings.units,
-                  now: services.now(),
-                  onOpenRun: (r) => Navigator.of(context).pushNamed(
-                    r.isFourByFour ? Routes.verdict : Routes.runDetail,
-                    arguments: r.id,
-                  ),
-                  onTest: () => Navigator.of(context).pushNamed(
-                    Routes.start,
-                    arguments: laneUnlockApply(engine.IdentityLane.aerobic),
-                  ),
-                ),
-              ),
-              FutureBuilder<ProgressSnapshot>(
-                future: _snap,
-                initialData: widget.snapshot,
-                builder: (context, snap) {
-                  final ghost = snap.data?.ghost;
-                  final story = snap.data?.story;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (ghost != null) ...[
-                        GhostCard(ghost: ghost),
-                        const SizedBox(height: Space.x12),
-                      ],
-                      if (story != null) ...[
-                        StoryButton(
-                          story: story,
-                          units: settings.units,
-                          onTap: () => Navigator.of(context)
-                              .pushNamed(Routes.weeklyStory, arguments: story),
+            ),
+            // Day one the pack above already lists what unlocks each score.
+            FutureBuilder<ProgressSnapshot>(
+              future: _snap,
+              initialData: widget.snapshot,
+              builder: (context, snap) =>
+                  scores.isEmpty && snap.data?.pack == null
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: Space.x24),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                scores.isEmpty
+                                    ? 'SET YOUR SCORES'
+                                    : 'YOUR FOUR SCORES',
+                                style: RunSoloType.kicker.copyWith(
+                                  color: t.inkSecondary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: _showCompare,
+                              borderRadius: BorderRadius.circular(Radii.chip),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: Space.x4,
+                                    ),
+                                    child: Text(
+                                      'How you compare ›',
+                                      style: RunSoloType.label13.copyWith(
+                                        color: SupremePalette.run,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: Space.x12),
+                        const SizedBox(height: Space.x8),
+                        HomeLaneBlocks(
+                          scores: scores,
+                          profileSex: settings.profileSex,
+                          age: age,
+                          onOpen: _showCompare,
+                          onUnlock: (apply) =>
+                              Navigator.of(context)
+                                  .pushNamed(Routes.start, arguments: apply),
+                        ),
                       ],
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: Space.x12),
-              Text(
-                'BOARDS & RECORDS',
-                style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-              ),
-              const SizedBox(height: Space.x8),
-              const BoardsOverview(embedded: true),
-              const SizedBox(height: Space.x24),
-              FutureBuilder<engine.RaceEstimates?>(
-                future: _race,
-                builder: (context, snap) {
-                  final race = snap.data;
-                  if (race == null) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: Space.x24),
-                    child: RaceEstimatesCard(
-                      estimates: race,
-                      showVo2: false,
-                      note: services.live
-                          ?.effortNote(
-                            units: settings.units == Units.mi
-                                ? engine.Units.mi
-                                : engine.Units.km,
-                          )
-                          ?.line,
                     ),
-                  );
+            ),
+            FutureBuilder<QuestBoard>(
+              future: _board,
+              initialData: widget.questBoard,
+              builder: (context, snap) {
+                final board = snap.data ?? QuestBoard.empty;
+                if (board.isEmpty) {
+                  return const SizedBox.shrink(key: ValueKey('quests-none'));
+                }
+                final quests = services.quests;
+                return Padding(
+                  padding: const EdgeInsets.only(top: Space.x24),
+                  child: QuestsSection(
+                    board: board,
+                    onTake: () => quests.accept(services.now()),
+                    onAnother: quests.another,
+                    onSkip: quests.skip,
+                    onDrop: () => quests.drop(services.now()),
+                  ),
+                );
+              },
+            ),
+            if (boardSummary != null && boardSummary.recent.isNotEmpty) ...[
+              const SizedBox(height: Space.x24),
+              _RecentBoardsPeek(
+                items: boardSummary.recent.take(2).toList(),
+                totalCount: boardSummary.count,
+                units: settings.units,
+                actual: settings.boardsActual,
+                now: services.now(),
+                pbSeen: settings.pbSeen,
+                onSeeAll: () => setState(() => _tab = ProgressTab.boards),
+                onOpenBoard: (item) {
+                  if (item.trail case final g?) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TrailBoardScreen(trailKey: g.key),
+                      ),
+                    );
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BoardDetailScreen(boardKey: item.key),
+                      ),
+                    );
+                  }
                 },
               ),
-              KeyedSubtree(
-                key: _compareKey,
-                child: _Disclosure(
-                  key: const ValueKey('compare-toggle'),
-                  title: 'HOW YOU COMPARE',
-                  open: _compare,
-                  onTap: () => setState(() => _compare = !_compare),
+            ],
+            const SizedBox(height: Space.x16),
+            // VO2 estimate and training paces (last-run splits & standalone 5K
+            // tile retired from Progress in Option A).
+            FutureBuilder<engine.RaceEstimates?>(
+              future: _race,
+              builder: (context, race) => HomeDataCards(
+                vo2Notes: [
+                  // Read after prepare, like [race].
+                  if (race.data != null) ?services.live?.vo2TrendLine(),
+                  ?race.data?.aerobicNote,
+                ],
+                load: _runs!,
+                runs: _runs!,
+                units: settings.units,
+                now: services.now(),
+                showSplits: false,
+                showBest5k: false,
+                onOpenRun: (r) => Navigator.of(context).pushNamed(
+                  r.isFourByFour ? Routes.verdict : Routes.runDetail,
+                  arguments: r.id,
+                ),
+                onTest: () => Navigator.of(context).pushNamed(
+                  Routes.start,
+                  arguments: laneUnlockApply(engine.IdentityLane.aerobic),
                 ),
               ),
-              if (_compare) ...[
-                Text(
-                  'Your best qualifying run in the last 42 days, or an older '
-                  'one marked rough.',
-                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            ),
+            FutureBuilder<ProgressSnapshot>(
+              future: _snap,
+              initialData: widget.snapshot,
+              builder: (context, snap) {
+                final ghost = snap.data?.ghost;
+                final story = snap.data?.story;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (ghost != null) ...[
+                      GhostCard(ghost: ghost),
+                      const SizedBox(height: Space.x12),
+                    ],
+                    if (story != null) ...[
+                      StoryButton(
+                        story: story,
+                        units: settings.units,
+                        onTap: () => Navigator.of(context)
+                            .pushNamed(Routes.weeklyStory, arguments: story),
+                      ),
+                      const SizedBox(height: Space.x12),
+                    ],
+                  ],
+                );
+              },
+            ),
+            FutureBuilder<engine.RaceEstimates?>(
+              future: _race,
+              builder: (context, snap) {
+                final race = snap.data;
+                if (race == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: Space.x24),
+                  child: RaceEstimatesCard(
+                    estimates: race,
+                    showVo2: false,
+                    note: services.live
+                        ?.effortNote(
+                          units: settings.units == Units.mi
+                              ? engine.Units.mi
+                              : engine.Units.km,
+                        )
+                        ?.line,
+                  ),
+                );
+              },
+            ),
+            KeyedSubtree(
+              key: _compareKey,
+              child: _Disclosure(
+                key: const ValueKey('compare-toggle'),
+                title: 'HOW YOU COMPARE',
+                open: _compare,
+                onTap: () => setState(() => _compare = !_compare),
+              ),
+            ),
+            if (_compare) ...[
+              Text(
+                'Your best qualifying run in the last 42 days, or an older '
+                'one marked rough.',
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+              ),
+              const SizedBox(height: Space.x12),
+              for (final lane in engine.IdentityLane.values) ...[
+                _LaneAnalysis(
+                  lane: lane,
+                  score: scores[lane],
+                  age: age,
+                  profileSex: settings.profileSex,
                 ),
                 const SizedBox(height: Space.x12),
-                for (final lane in engine.IdentityLane.values) ...[
-                  _LaneAnalysis(
-                    lane: lane,
-                    score: scores[lane],
-                    age: age,
-                    profileSex: settings.profileSex,
-                  ),
-                  const SizedBox(height: Space.x12),
-                ],
-                _Disclosure(
-                  key: const ValueKey('sources-toggle'),
-                  title: 'SOURCES',
-                  open: _sources,
-                  onTap: () => setState(() => _sources = !_sources),
-                ),
-                if (_sources) ...[
-                  Text(
-                    engine.FriendFitnessNorms.caveat,
-                    style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-                  ),
-                  const SizedBox(height: Space.x8),
-                  Text(
-                    'MID/LONG: ${engine.RacePercentileNorms.source}. '
-                    'runrepeat.com/how-do-you-masure-up-the-runners-percentile-calculator',
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-                  const SizedBox(height: Space.x8),
-                  Text(
-                    '${engine.FriendFitnessNorms.source}. '
-                    'Kaminsky et al., Mayo Clinic Proceedings 2022;97:285-293, Table 3. doi.org/10.1016/j.mayocp.2021.08.020',
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-                ],
               ],
-              if (scores.isNotEmpty) ...[
-                const SizedBox(height: Space.x16),
-                OutlinedButton(
-                  key: const ValueKey('share-scores'),
-                  style: ledgerSecondary(t),
-                  onPressed: () => showShareCardSheet(
-                    context,
-                    data: scoresCardData(
-                      scores,
-                      sex: settings.profileSex,
-                      age: age,
-                    ),
-                  ),
-                  child: const Text('SHARE MY SCORES'),
+              _Disclosure(
+                key: const ValueKey('sources-toggle'),
+                title: 'SOURCES',
+                open: _sources,
+                onTap: () => setState(() => _sources = !_sources),
+              ),
+              if (_sources) ...[
+                Text(
+                  engine.FriendFitnessNorms.caveat,
+                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                ),
+                const SizedBox(height: Space.x8),
+                Text(
+                  'MID/LONG: ${engine.RacePercentileNorms.source}. '
+                  'runrepeat.com/how-do-you-masure-up-the-runners-percentile-calculator',
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                ),
+                const SizedBox(height: Space.x8),
+                Text(
+                  '${engine.FriendFitnessNorms.source}. '
+                  'Kaminsky et al., Mayo Clinic Proceedings 2022;97:285-293, Table 3. doi.org/10.1016/j.mayocp.2021.08.020',
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                 ),
               ],
             ],
-          );
-        },
+            if (scores.isNotEmpty) ...[
+              const SizedBox(height: Space.x16),
+              OutlinedButton(
+                key: const ValueKey('share-scores'),
+                style: ledgerSecondary(t),
+                onPressed: () => showShareCardSheet(
+                  context,
+                  data: scoresCardData(
+                    scores,
+                    sex: settings.profileSex,
+                    age: age,
+                  ),
+                ),
+                child: const Text('SHARE MY SCORES'),
+              ),
+            ],
+            const SizedBox(height: Space.x16),
+            Text(
+              'Comparisons use published norms for your age band, never other '
+              'runners. Names and routes are never shown, and your runs stay '
+              'on your phone.',
+              key: const ValueKey('pack-footnote'),
+              textAlign: TextAlign.center,
+              style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Top pill switcher for Progress: OVERVIEW | BOARDS (count + unseen PB dot).
+class _ProgressTabBar extends StatelessWidget {
+  const _ProgressTabBar({
+    required this.current,
+    required this.boardCount,
+    required this.hasUnseenPb,
+    required this.onSelect,
+  });
+
+  final ProgressTab current;
+  final int boardCount;
+  final bool hasUnseenPb;
+  final ValueChanged<ProgressTab> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    Widget segment({
+      required Key key,
+      required ProgressTab tab,
+      required String label,
+      bool showBadge = false,
+    }) {
+      final active = current == tab;
+      final semanticLabel = showBadge && boardCount > 0
+          ? '$label, $boardCount${hasUnseenPb ? ', new best' : ''}'
+          : label;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          label: semanticLabel,
+          excludeSemantics: true,
+          child: InkWell(
+            key: key,
+            onTap: () => onSelect(tab),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: active ? t.inkPrimary : null,
+                borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: RunSoloType.label13.copyWith(
+                            color: active ? t.bgBase : t.inkSecondary,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (showBadge && boardCount > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? t.bgBase.withValues(alpha: 0.18)
+                              : t.inkPrimary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(
+                            SupremeShapes.rPill,
+                          ),
+                        ),
+                        child: Text(
+                          '$boardCount',
+                          textScaler: MediaQuery.textScalerOf(context)
+                              .clamp(maxScaleFactor: 1.2),
+                          style: RunSoloType.micro11.copyWith(
+                            color: active ? t.bgBase : t.inkSecondary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (showBadge && hasUnseenPb) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        key: const ValueKey('progress-boards-pb-dot'),
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: active ? HeroColour.lime : t.accentArc,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      key: const ValueKey('progress-tab-bar'),
+      color: t.bgSunken,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+        side: const BorderSide(color: SupremePalette.line200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Row(
+          children: [
+            segment(
+              key: const ValueKey('progress-tab-overview'),
+              tab: ProgressTab.overview,
+              label: 'OVERVIEW',
+            ),
+            segment(
+              key: const ValueKey('progress-tab-boards'),
+              tab: ProgressTab.boards,
+              label: 'BOARDS',
+              showBadge: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Top 2 most recently completed boards shown on Overview with a one-tap jump
+/// to the full BOARDS tab.
+class _RecentBoardsPeek extends StatelessWidget {
+  const _RecentBoardsPeek({
+    required this.items,
+    required this.totalCount,
+    required this.units,
+    required this.actual,
+    required this.now,
+    required this.pbSeen,
+    required this.onSeeAll,
+    required this.onOpenBoard,
+  });
+
+  final List<SortedBoardItem> items;
+  final int totalCount;
+  final Units units;
+  final bool actual;
+  final DateTime now;
+  final Map<String, String> pbSeen;
+  final VoidCallback onSeeAll;
+  final ValueChanged<SortedBoardItem> onOpenBoard;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Column(
+      key: const ValueKey('progress-recent-boards'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'RECENT BOARDS',
+                style: RunSoloType.kicker.copyWith(
+                  color: t.inkSecondary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            InkWell(
+              key: const ValueKey('progress-see-all-boards'),
+              onTap: onSeeAll,
+              borderRadius: BorderRadius.circular(Radii.chip),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.x4),
+                    child: Text(
+                      'All $totalCount ${totalCount == 1 ? 'board' : 'boards'} →',
+                      style: RunSoloType.label13.copyWith(
+                        color: SupremePalette.run,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.x8),
+        Material(
+          color: t.bgRaised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(SupremeShapes.rMd),
+            side: BorderSide(color: SupremeTheme.edge(context, t.lineHair)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: t.lineHair),
+                _PeekRow(
+                  item: items[i],
+                  units: units,
+                  actual: actual,
+                  now: now,
+                  isNew:
+                      items[i].board?.pb != null &&
+                      items[i].isFresh(now) &&
+                      !Boards.pbIsSeen(
+                        pbSeen,
+                        items[i].key,
+                        items[i].board!.pb!.runId,
+                        actual: actual,
+                      ),
+                  onTap: () => onOpenBoard(items[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PeekRow extends StatelessWidget {
+  const _PeekRow({
+    required this.item,
+    required this.units,
+    required this.actual,
+    required this.now,
+    required this.isNew,
+    required this.onTap,
+  });
+
+  final SortedBoardItem item;
+  final Units units;
+  final bool actual;
+  final DateTime now;
+  final bool isNew;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final recency = boardRecencyLabel(item.lastDoneAt, now);
+    final count = item.trail?.runs.length ?? item.board!.length;
+    final unitNoun = item.category == BoardCategory.interval
+        ? (count == 1 ? 'session' : 'sessions')
+        : (count == 1 ? 'run' : 'runs');
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        item.title,
+                        style: RunSoloType.body15.copyWith(
+                          color: t.inkPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: boardCategoryColor(t, item.category),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      if (isNew)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.accentArc,
+                            borderRadius: BorderRadius.circular(
+                              SupremeShapes.rPill,
+                            ),
+                          ),
+                          child: Text(
+                            'NEW',
+                            style: RunSoloType.micro11.copyWith(
+                              color: readableOn(t.accentArc),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$recency · $count $unitNoun',
+                    style: RunSoloType.label13.copyWith(color: t.inkMuted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.x12),
+            Text(
+              boardHeadlineValue(item, units, actual: actual),
+              style: RunSoloType.heading26.copyWith(color: t.inkPrimary),
+            ),
+          ],
+        ),
       ),
     );
   }

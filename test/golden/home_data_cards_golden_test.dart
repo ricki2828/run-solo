@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/services.dart';
 import 'package:run_solo/state/settings.dart';
+import 'package:run_solo/theme/tokens.dart';
+import 'package:run_solo/widgets/home_data_cards.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
@@ -60,10 +62,46 @@ void main() {
   );
 
   testWidgets('home data: last run by km and the 5K tile', (tester) async {
-    await golden(tester, freeRuns(), 'home-last-splits', 'home_data_splits');
+    // Progress retires duplicate splits & 5K tile (living on Run Detail and
+    // Boards); render HomeDataCards directly to keep the card golden covered.
+    final services = freeRuns();
+    await pumpApp(
+      tester,
+      services,
+      home: underLedger(
+        Scaffold(
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(Space.screenGutter),
+              child: HomeDataCards(
+                load: 0,
+                runs: services.history.list(),
+                units: services.settings.settings.units,
+                now: services.now(),
+                onOpenRun: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await pumpTimes(tester, 8);
+    expect(find.byKey(const ValueKey('home-last-splits')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-5k-tile')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(
+      File('test/golden/goldens/home_data_splits.png').existsSync() ||
+          autoUpdateGoldenFiles,
+      isTrue,
+      reason: 'golden home_data_splits.png missing: commit it from CI',
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/home_data_splits.png'),
+    );
   });
 
-  // Both tiles side by side: VO2 from the live context, the 5K from files.
+  // VO2 tile on Progress (5K best lives on Boards in Option A).
   AppServices bothTiles() => heroServices(
     reducedMotion: true,
     files: [
@@ -82,9 +120,9 @@ void main() {
     ],
   );
 
-  testWidgets('home data: VO2 and 5K tiles', (tester) async {
+  testWidgets('home data: VO2 tile (5K tile moved to Boards)', (tester) async {
     await golden(tester, bothTiles(), 'home-vo2-tile', 'home_data_tiles');
-    expect(find.byKey(const ValueKey('home-5k-tile')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-5k-tile')), findsNothing);
   });
 
   testWidgets('home data: tiles at large text', (tester) async {

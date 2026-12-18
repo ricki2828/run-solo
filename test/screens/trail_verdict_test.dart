@@ -230,7 +230,7 @@ void main() {
         home: const Scaffold(body: BoardsOverview()),
       );
       await pumpTimes(tester, 6);
-      expect(find.text('TRAILS'), findsOneWidget);
+      expect(find.text('TRAIL'), findsOneWidget);
       expect(find.text('Kastro loop'), findsOneWidget);
       expect(find.text('Elsewhere loop'), findsNothing);
       expect(find.text('40:00'), findsOneWidget);
