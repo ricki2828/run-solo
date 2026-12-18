@@ -54,12 +54,16 @@ class SessionStrainQueue(
             tmp.delete()
             throw e
         }
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            if (!tmp.renameTo(file)) {
-                tmp.delete()
-                throw java.io.IOException("queue rename failed")
-            }
+        // Replace in place: the live file is never deleted before the new one is in.
+        try {
+            java.nio.file.Files.move(
+                tmp.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (e: java.io.IOException) {
+            tmp.delete()
+            throw e
         }
     }
 

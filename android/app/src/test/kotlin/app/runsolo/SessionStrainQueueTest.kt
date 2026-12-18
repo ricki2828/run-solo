@@ -33,5 +33,12 @@ class SessionStrainQueueTest {
         assertEquals(listOf("{\"n\":3}", "{\"n\":4}", "{\"n\":5}"), q.peek().map { it.json })
     }
 
+    @Test fun anExistingFileIsReplacedNotLost() {
+        val q = queue()
+        for (i in 1..4) q.append("{\"n\":$i}")
+        assertEquals(4, q.peek().size)
+        assertEquals(listOf("q"), tmp.root.list()!!.toList())
+    }
+
     @Test fun missingFileIsEmpty() = assertTrue(queue().peek().isEmpty())
 }
