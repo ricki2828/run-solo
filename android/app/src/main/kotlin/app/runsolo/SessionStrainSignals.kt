@@ -79,6 +79,14 @@ object SessionStrainSignals {
     }
 
     /**
+     * The packages to check for a call: ALL of the uid's packages. Where Android names the calling
+     * package it must be one of them (else nothing is allowed), but it never narrows the list: a
+     * shared-uid sibling could name Health as the caller.
+     */
+    fun packagesToCheck(uidPackages: List<String>, callingPackage: String?): List<String> =
+        if (callingPackage == null || callingPackage in uidPackages) uidPackages else emptyList()
+
+    /**
      * Whether the caller may be believed: [packages] are the packages of the calling uid and
      * [certsOf] their signing-cert digests (null: unreadable). Every package must be exactly
      * [allowedPackage] (no prefix match: `.debug` is refused) with a non-empty cert set inside

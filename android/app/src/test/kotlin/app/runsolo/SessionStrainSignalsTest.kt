@@ -113,4 +113,18 @@ class SessionStrainSignalsTest {
         assertFalse(allowed(listOf(hs, "evil.app")) { good })
         assertFalse(allowed(listOf(hs, "evil.app")) { if (it == hs) good else null })
     }
+
+    @Test fun callingPackageNeverNarrowsASharedUid() {
+        val uid = listOf(hs, "evil.app")
+        // Evil names Health as the caller: the whole uid is still checked, and fails.
+        val checked = SessionStrainSignals.packagesToCheck(uid, hs)
+        assertEquals(uid, checked)
+        assertFalse(allowed(checked) { good })
+        // A named package that is not the uid's: nothing allowed.
+        assertTrue(SessionStrainSignals.packagesToCheck(listOf(hs), "evil.app").isEmpty())
+        assertFalse(allowed(SessionStrainSignals.packagesToCheck(listOf(hs), "evil.app")) { good })
+        // Honest single-package caller, named or not.
+        assertTrue(allowed(SessionStrainSignals.packagesToCheck(listOf(hs), hs)) { good })
+        assertTrue(allowed(SessionStrainSignals.packagesToCheck(listOf(hs), null)) { good })
+    }
 }
