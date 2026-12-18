@@ -2,7 +2,7 @@ package app.runsolo.core.live
 
 /**
  * A nudge's own line (founder 26-Sep, plan §3.2): the cue with its compare is said as before,
- * then the nudge follows as a separate line [PAUSE_MS] after that cue is done speaking. It is
+ * then the nudge follows as a separate line [PAUSE_MS] (the km line's beat gap) after that cue is done speaking. It is
  * dropped, never queued behind other speech, when another cue is queued before it (no pile-up),
  * or when it could not start within [WINDOW_MS] of the first cue finishing. The one exception to
  * WARN-2's "an extra is never queued as a cue of its own". Times are the speaker's clock.
@@ -36,7 +36,7 @@ class NudgeFollowUp {
 
     companion object {
         /** The pause between the cue and its nudge. */
-        const val PAUSE_MS = 2_000L
+        const val PAUSE_MS = CueComposer.BEAT_GAP_MS
 
         /** The latest a nudge may start, after the first cue is done speaking. */
         const val WINDOW_MS = 6_000L

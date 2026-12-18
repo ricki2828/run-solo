@@ -103,4 +103,21 @@ class LiveWordsTest {
         assertTrue(over.nudgeSpoken)
         assertEquals(base, CueComposer.compose(base, null, null).text)
     }
+
+    @Test
+    fun `a km line is composed as beats - distance time pace then the place`() {
+        val c = CueComposer.compose("3 k, 15 minutes 20, pace 5:07.", "2nd, 4 seconds behind.")
+        assertEquals(listOf("3 k, 15 minutes 20, pace 5:07.", "2nd, 4 seconds behind."), c.beats)
+        assertEquals("3 k, 15 minutes 20, pace 5:07. 2nd, 4 seconds behind.", c.text)
+        assertEquals(c.text, c.beats.joinToString(" "), "the beats are the text, point for point")
+    }
+
+    @Test
+    fun `a compare that does not fit is not a beat and a null base is no empty beat`() {
+        val long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
+        assertEquals(listOf("3 k."), CueComposer.compose("3 k.", long).beats)
+        assertEquals(listOf("2nd."), CueComposer.compose(null, "2nd.").beats)
+        assertEquals(emptyList(), CueComposer.compose(null, null).beats)
+        assertEquals(listOf("3 k.", "2nd.", "Easy."), CueComposer.compose("3 k.", "2nd.", "Easy.").beats)
+    }
 }

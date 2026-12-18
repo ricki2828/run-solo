@@ -197,4 +197,20 @@ class TalkBudgetTest {
         g.update(62_000L, 186.0, 8.0)
         assertNull(g.update(92_000L, 276.0, 8.0))
     }
+
+    @Test
+    fun `the silent pauses inside a km line count for the gap`() {
+        val b = coach()
+        b.offer(TalkLine(CueSlot.km, "km:1", "one two.", pauses = 2), 0L, 0L)
+        assertEquals(2 * SpeechClock.MS_PER_WORD + 2 * CueComposer.BEAT_GAP_MS + TalkBudget.MIN_GAP_MS, b.gapOpensAt(1_000L, 0L))
+    }
+
+    @Test
+    fun `a km line merged with an event is one utterance - no pauses left`() {
+        val km = TalkLine(CueSlot.km, "km:4", "4 k. 31 minutes. pace 5:00.", pauses = 2)
+        val event = TalkLine(CueSlot.climbAhead, "climb:1", "Climb ahead.")
+        val merged = TalkBudget.merge(km, event)
+        assertEquals("4 k. Climb ahead.", merged.text)
+        assertEquals(0, merged.pauses)
+    }
 }

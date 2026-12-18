@@ -35,13 +35,40 @@ class SpeechQueue(
      */
     class Item(
         val id: Long,
-        val text: String,
+        text: String,
         val tag: String,
-        val tone: Boolean,
-        val queuedAt: Long,
+        tone: Boolean,
+        queuedAt: Long,
         val accent: Boolean = false,
         val boundary: Boolean = false,
+        /** The silence between this line's beats (see [rest]). */
+        val gapMs: Long = 0L,
     ) {
+        /** The beat being said now: a line of several beats ([rest]) is said one beat at a time. */
+        var text: String = text
+            private set
+        var tone: Boolean = tone
+            private set
+        var queuedAt: Long = queuedAt
+            private set
+
+        /** The beats still to say after the current one, [gapMs] apart. Empty for an ordinary line. */
+        val rest = ArrayDeque<String>()
+
+        /** Attempts is never reset (a beat's utterance id stays unique); the retry budget counts from here. */
+        var beatAttemptBase = 0
+
+        /** 0 = the line's first beat; a later beat is only worth saying as part of the line (not after a pause or mute). */
+        var beatIndex = 0
+
+        fun nextBeat(now: Long, attemptsSoFar: Int) {
+            beatIndex++
+            text = rest.removeFirst()
+            tone = false // a beep for the middle of a km line would say nothing
+            queuedAt = now
+            beatAttemptBase = attemptsSoFar
+        }
+
         var attempts = 0
         var speakAt = 0L
         var started = false
@@ -74,6 +101,12 @@ class SpeechQueue(
 
         /** [item] is finished without a tone (said, or dropped): the player's in-flight count goes down. */
         data class Finish(val item: Item) : Action()
+
+        /**
+         * A beat of [item] is said and more follow: the player waits [ms] (the line stays in flight, so music is not
+         * released between beats) and then calls [gapElapsed].
+         */
+        data class Gap(val item: Item, val ms: Long) : Action()
     }
 
     /** [engineFault]: a line was toned because the engine itself was not usable, not just because it was late. */
@@ -90,6 +123,10 @@ class SpeechQueue(
     private var nextId = 1L
     private val held = ArrayDeque<Item>()
     private val flight = LinkedHashMap<Long, Item>()
+
+    /** The line waiting out the silence between two of its beats (not in [flight]: the engine has nothing of it). */
+    private var gapping: Item? = null
+    private var gapStartedAt = 0L
     private val log = ArrayList<Outcome>()
 
     val heldCount: Int get() = held.size
@@ -116,23 +153,129 @@ class SpeechQueue(
         accent: Boolean = false,
         boundary: Boolean = false,
         askedAt: Long = now,
+        beats: List<String> = emptyList(),
+        gapMs: Long = 0L,
     ): List<Action> {
-        val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary)
+        // Another line is asked for in the middle of a km line's silence: it is not said around that line.
+        val out = ArrayList<Action>(cancelGap("preempted"))
+        // A step boundary (go, rep end) is on time: a km line being said in beats is cut, not waited for.
+        if (boundary) cutChains("step", now, out)
+        // Only a line with more beats to say is a chain: a plain line is never cut as one (cutChains), whatever gap is passed.
+        val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary, if (beats.isEmpty()) 0L else gapMs)
+        item.rest.addAll(beats)
         if (stale(item, now)) {
-            val out = ArrayList<Action>()
             expire(item, out, engineFault = engine != Engine.ready)
             return out
         }
-        return when (engine) {
-            Engine.ready -> speak(item, now)
-            Engine.starting -> hold(item, now, "engine_starting")
+        when (engine) {
+            Engine.ready -> out.addAll(speak(item, now))
+            Engine.starting -> hold(item, now, "engine_starting", out)
             Engine.failed -> {
-                val out = ArrayList<Action>()
                 hold(item, now, "engine_failed", out)
                 if (!tryRecreate(now, out)) giveUp(now, out, "engine_failed")
-                out
             }
         }
+        return out
+    }
+
+    /** The silence between two beats is over: the next beat is said (nothing when the line was cancelled meanwhile). */
+    fun gapElapsed(id: Long, now: Long): List<Action> {
+        val item = gapping?.takeIf { it.id == id } ?: return emptyList()
+        gapping = null
+        // The timer came back far too late (the looper was stalled): the point it makes is about a moment long gone.
+        if (now - gapStartedAt >= item.gapMs + GAP_GRACE_MS) {
+            item.rest.clear()
+            if (!item.closed) note(item.tag, "cut:gap_late")
+            return listOf(Action.Finish(item))
+        }
+        item.nextBeat(now, item.attempts)
+        if (engine == Engine.ready) return speak(item, now)
+        val out = ArrayList<Action>()
+        hold(item, now, "engine_starting", out)
+        return out
+    }
+
+    /**
+     * The rest of the line being said in beats is not wanted ([why]: pause, mute): a line waiting in silence is ended
+     * (`cut:`), a beat being said or queued is left to finish and its remaining beats are dropped (`trimmed:`).
+     */
+    fun cancelBeats(why: String, now: Long = 0L): List<Action> {
+        val out = ArrayList<Action>(cancelGap(why))
+        // A later beat already handed to the engine or held for it (refused, engine starting) has not been said: gone.
+        cutChains(why, now, out, laterBeatsOnly = true)
+        for (item in flight.values) trim(item, why)
+        for (item in held) trim(item, why)
+        return out
+    }
+
+    /**
+     * Km lines said in beats are ended now ([why]): the engine is stopped, a beat being said is cut, and what the engine
+     * held behind them is handed over again, in order (as [silence] does). [laterBeatsOnly]: only a second or later beat
+     * that has not started (a first beat, or one being said, is left to finish: its remaining beats are trimmed).
+     */
+    private fun cutChains(why: String, now: Long, out: MutableList<Action>, laterBeatsOnly: Boolean = false) {
+        val chain = flight.values.filter { it.gapMs > 0 && (!laterBeatsOnly || (it.beatIndex > 0 && !it.started)) }
+        for (item in ArrayList(held)) if (item.gapMs > 0 && (!laterBeatsOnly || item.beatIndex > 0)) {
+            held.remove(item)
+            item.rest.clear()
+            drop(item, why, out)
+        }
+        if (chain.isEmpty()) return
+        out.add(Action.Silence)
+        lastDoneAt = now
+        for (item in chain) {
+            flight.remove(item.id)
+            item.rest.clear()
+            if (item.started) cut(item, why, out) else drop(item, why, out)
+        }
+        for (item in ArrayList(flight.values)) {
+            if (item.started) {
+                flight.remove(item.id)
+                cut(item, why, out)
+            } else {
+                out.addAll(speak(item, now))
+            }
+        }
+    }
+
+    /** A km line is waiting out the silence between two beats: any line asked for now cuts it. */
+    fun isGapping(): Boolean = gapping != null
+
+    /** A km line is being said in beats (a beat in the engine or held, or its silence): a nudge waits for it to end. */
+    fun chainActive(): Boolean = gapping != null || flight.values.any { it.gapMs > 0 } || held.any { it.gapMs > 0 }
+
+    /** How long nothing has been said or queued, or null while anything is: a nudge needs its own silence after a line. */
+    fun quietForMs(now: Long): Long? = if (flight.isEmpty() && held.isEmpty() && gapping == null) now - lastDoneAt else null
+
+    private fun trim(item: Item, why: String) {
+        if (item.rest.isEmpty()) return
+        item.rest.clear()
+        note(item.tag, "trimmed:$why")
+    }
+
+    private fun cancelGap(why: String): List<Action> {
+        val item = gapping ?: return emptyList()
+        gapping = null
+        item.rest.clear()
+        if (!item.closed) note(item.tag, "cut:$why")
+        return listOf(Action.Finish(item))
+    }
+
+    /** A beat of [item] is done: said whole (the line ends), or the silence before the next beat starts. */
+    private fun beatDone(item: Item, now: Long): List<Action> {
+        if (item.rest.isEmpty()) {
+            if (!item.closed) note(item.tag, "spoken")
+            return listOf(Action.Finish(item))
+        }
+        // Something else is queued behind it already: the rest of the km line would come after it, late.
+        if (flight.isNotEmpty() || held.isNotEmpty()) {
+            item.rest.clear()
+            if (!item.closed) note(item.tag, "cut:preempted")
+            return listOf(Action.Finish(item))
+        }
+        gapping = item
+        gapStartedAt = now
+        return listOf(Action.Gap(item, item.gapMs))
     }
 
     /**
@@ -202,6 +345,8 @@ class SpeechQueue(
     /** The engine stopped the utterance: before it started, it was never said. */
     fun utteranceStopped(id: Long, now: Long, attempt: Int = ANY): List<Action> {
         val item = flight[id]
+        // A beat that had started and is stopped from outside was cut: the rest of its line is not said after it.
+        if (item != null && item.started && matches(item, attempt)) item.rest.clear()
         if (item == null || item.started || !matches(item, attempt)) return utteranceDone(id, now, attempt)
         flight.remove(id)
         lastDoneAt = now
@@ -217,15 +362,13 @@ class SpeechQueue(
             flight.remove(id)
             // Done means the engine is free for the next line, whether or not its onStart arrived.
             lastDoneAt = now
-            note(item.tag, "spoken")
-            return listOf(Action.Finish(item))
+            return beatDone(item, now)
         }
         // Done on the old engine while it waited, re-queued, for a new one: said (it was not marked started), finished once.
         val late = held.firstOrNull { it.id == id && matches(it, attempt) } ?: return emptyList()
         held.remove(late)
         lastDoneAt = now
-        note(late.tag, "spoken")
-        return listOf(Action.Finish(late))
+        return beatDone(late, now)
     }
 
     /** The engine reported an error for the utterance (or stopped it before it started). */
@@ -268,6 +411,8 @@ class SpeechQueue(
                 return out
             }
         }
+        // The player's timer never came back: the line is ended, not left holding the focus.
+        gapping?.let { if (now - gapStartedAt >= it.gapMs + GAP_GRACE_MS) out.addAll(cancelGap("gap_stuck")) }
         val stuck = flight.values.firstOrNull { it.started && now - it.startedAt >= doneCapMs(it) }
         if (stuck != null) {
             flight.remove(stuck.id)
@@ -311,7 +456,7 @@ class SpeechQueue(
      * waiting for the engine are forgotten too. The engine's late `onStop` then finds nothing.
      */
     fun flushed(why: String, dropHeld: Boolean): List<Action> {
-        val out = ArrayList<Action>()
+        val out = ArrayList<Action>(cancelGap(why))
         val items = ArrayList(flight.values)
         flight.clear()
         for (item in items) if (item.started) cut(item, why, out) else drop(item, why, out)
@@ -325,6 +470,8 @@ class SpeechQueue(
 
     /** Held lines and anything in flight are forgotten (the player was released). */
     fun clear() {
+        gapping?.let { if (!it.closed) note(it.tag, "cut:released") }
+        gapping = null
         for (item in held) note(item.tag, "dropped:released")
         for (item in flight.values) if (!item.closed) note(item.tag, if (item.started) "cut:released" else "dropped:released")
         held.clear()
@@ -341,6 +488,10 @@ class SpeechQueue(
 
     /** The run is closing: lines still waiting, or handed to the engine with no call back yet, are logged as such. */
     fun noteUnfinished() {
+        gapping?.let {
+            note(it.tag, "unconfirmed:gap")
+            it.closed = true // its outcome is logged: whatever happens to it later is not a second one
+        }
         for (item in held) note(item.tag, "unconfirmed:held")
         for (item in flight.values) {
             note(item.tag, if (item.started) "unconfirmed:speaking" else "unconfirmed:sent")
@@ -428,7 +579,7 @@ class SpeechQueue(
             flight.remove(item.id)
             when {
                 stale(item, now) -> expire(item, out, engineFault = true)
-                item.attempts >= maxAttempts -> {
+                item.attempts - item.beatAttemptBase >= maxAttempts -> {
                     if (item.tone) toneIt(item, "retries_exhausted", out) else drop(item, "retries_exhausted", out)
                 }
                 else -> keep.add(item)
@@ -486,6 +637,9 @@ class SpeechQueue(
         const val ANY = -1
 
         private const val MAX_LOG = 256
+
+        /** How long past its gap a line may wait for the player's timer before it is ended. */
+        private const val GAP_GRACE_MS = 5_000L
 
         /** A generous spoken pace (150 words a minute) for the stuck-line cap. */
         private const val MS_PER_WORD = 400L
