@@ -182,6 +182,12 @@ class SpeechQueue(
     fun gapElapsed(id: Long, now: Long): List<Action> {
         val item = gapping?.takeIf { it.id == id } ?: return emptyList()
         gapping = null
+        // The timer came back far too late (the looper was stalled): the point it makes is about a moment long gone.
+        if (now - gapStartedAt >= item.gapMs + GAP_GRACE_MS) {
+            item.rest.clear()
+            if (!item.closed) note(item.tag, "cut:gap_late")
+            return listOf(Action.Finish(item))
+        }
         item.nextBeat(now, item.attempts)
         if (engine == Engine.ready) return speak(item, now)
         val out = ArrayList<Action>()
@@ -336,6 +342,8 @@ class SpeechQueue(
     /** The engine stopped the utterance: before it started, it was never said. */
     fun utteranceStopped(id: Long, now: Long, attempt: Int = ANY): List<Action> {
         val item = flight[id]
+        // A beat that had started and is stopped from outside was cut: the rest of its line is not said after it.
+        if (item != null && item.started && matches(item, attempt)) item.rest.clear()
         if (item == null || item.started || !matches(item, attempt)) return utteranceDone(id, now, attempt)
         flight.remove(id)
         lastDoneAt = now
@@ -459,7 +467,7 @@ class SpeechQueue(
 
     /** Held lines and anything in flight are forgotten (the player was released). */
     fun clear() {
-        gapping?.let { note(it.tag, "cut:released") }
+        gapping?.let { if (!it.closed) note(it.tag, "cut:released") }
         gapping = null
         for (item in held) note(item.tag, "dropped:released")
         for (item in flight.values) if (!item.closed) note(item.tag, if (item.started) "cut:released" else "dropped:released")

@@ -181,7 +181,7 @@ class RecordingSession(
     @Volatile
     private var snapshot: RecorderStatus? = null
     private val handler = Handler(thread.looper)
-    private val cues = CuePlayer(this.context) { clock() }
+    private val cues = CuePlayer(this.context, wallClock = replay == null) { clock() }
     internal val lapInput = LapInput(
         this.context,
         onLap = { lap(LapSource.volumeKey) },

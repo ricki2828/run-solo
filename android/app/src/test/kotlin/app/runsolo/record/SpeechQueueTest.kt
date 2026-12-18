@@ -912,13 +912,35 @@ class SpeechQueueTest {
     }
 
     @Test
-    fun `the middle beats are never turned into a beep`() {
+    fun `a beat whose timer came back far too late is dropped not said`() {
         val q = beatQueue()
         val first = kmLine(q)
         finishBeat(q, first, 3_000)
-        // Said 60 s late (the player was frozen): dropped, not a stray tone for the middle of a line.
+        // The looper stalled: the gap timer fires 67 s late.
         val out = q.gapElapsed(first.item.id, 70_000)
-        assertTrue(out.none { it is Action.Tone })
+        assertEquals(listOf(Action.Finish(first.item)), out)
+        assertEquals(listOf("cut:gap_late|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a beat stopped from outside while it was being said does not chain the next one`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val out = q.utteranceStopped(first.item.id, 1_500)
+        assertTrue(out.none { it is Action.Gap })
+        assertEquals(0, q.inFlightCount)
+        assertTrue(q.gapElapsed(first.item.id, 4_000).isEmpty())
+    }
+
+    @Test
+    fun `release after the stop journal logs the gapping line once`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        q.noteUnfinished()
+        q.clear()
+        assertEquals(listOf("unconfirmed:gap|km:3"), outcomes(q))
     }
 
     @Test

@@ -310,6 +310,26 @@ final class CuePlayerTests: XCTestCase {
     XCTAssertEqual(audio.deactivations, 1)
   }
 
+  func testTurningCuesOffMidLineStopsTheBeats() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    audio.finish(0)
+    p.enabled = false
+    XCTAssertEqual(audio.stops, 1)
+    XCTAssertEqual(p.inFlight, 0)
+  }
+
+  func testACountdownMidLineCancelsTheBeatsFirst() {
+    let audio = FakeAudio(), later = Later()
+    let p = player(audio, NotificationCenter(), later)
+    p.km(beats: kmBeats)
+    p.cue(kind: "countdown", text: nil)
+    XCTAssertEqual(audio.stops, 1)
+    later.fire()
+    XCTAssertEqual(audio.beeps, [false, false, true])
+  }
+
   func testAnAnnounceInTheGapIsSaidAtOnce() {
     let audio = FakeAudio(), later = Later()
     let p = player(audio, NotificationCenter(), later)

@@ -40,7 +40,12 @@ import java.util.Locale
  * [now]: the session's clock for the 3 s stale rule; a replay passes its trace clock, so what is
  * dropped depends on trace time only, as in the JVM transcript fixture (T4).
  */
-class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.elapsedRealtime() }) {
+class CuePlayer(
+    context: Context,
+    /** False for a replay: [now] is trace time then, so what is judged against the real engine clock is left out ([dueNudge]). */
+    private val wallClock: Boolean = true,
+    private val now: () -> Long = { SystemClock.elapsedRealtime() },
+) {
     private val context = context.applicationContext
     private val audio = this.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
@@ -101,7 +106,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
             synchronized(this) {
                 field = value
                 // Cues turned off in the silence between two beats: the rest of the km line is not said.
-                if (!value) run(queue.cancelBeats("muted", mono()))
+                if (!value) cancelBeats("muted")
             }
         }
 
@@ -266,7 +271,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     val id = a.item.id
                     main.postDelayed({
                         synchronized(this) {
-                            if (!released) run(if (enabled) queue.gapElapsed(id, mono()) else queue.cancelBeats("muted", mono()))
+                            if (!released) if (enabled) run(queue.gapElapsed(id, mono())) else cancelBeats("muted")
                         }
                     }, a.ms)
                 }
@@ -291,6 +296,13 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** Logs lines the engine has not confirmed yet, for the journal's last read before it closes. */
     @Synchronized
     fun noteUnfinished() = queue.noteUnfinished()
+
+    /** Ends what is left of a km line said in beats ([SpeechQueue.cancelBeats]); the clock forgets the beats that will not be said. */
+    private fun cancelBeats(why: String) {
+        val actions = queue.cancelBeats(why, mono())
+        if (actions.isNotEmpty()) speech.interrupt(now())
+        run(actions)
+    }
 
     private fun capPause(ms: Long) {
         main.removeCallbacks(pauseCap)
@@ -439,7 +451,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         followUp.cancel()
         if (kind == CueKind.countdown) {
             vibrate(kind)
-            run(queue.cancelBeats("countdown", mono()))
+            cancelBeats("countdown")
             countdown()
             return null
         }
@@ -527,7 +539,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     fun dropNudge() {
         followUp.cancel()
         // The same moments end a km line part way: its remaining beats describe a run that has stopped or is muted.
-        run(queue.cancelBeats("paused", mono()))
+        cancelBeats("paused")
     }
 
     /** Once a tick: the follow-up nudge now due, said here; null when none is (or it was dropped). The caller journals it. */
@@ -536,8 +548,10 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         val t = now()
         // The nudge is estimated to follow its km line by the beat gap, but the engine may be slower than the estimate:
         // it waits (until its own window ends) for the line to be really over, and then for the same silence.
-        if (queue.chainActive()) return null
-        queue.quietForMs(mono())?.let { if (it < CueComposer.BEAT_GAP_MS) return null }
+        if (wallClock) {
+            val quiet = queue.quietForMs(mono())
+            if (queue.chainActive() || quiet == null || quiet < CueComposer.BEAT_GAP_MS) return null
+        }
         val n = followUp.due(t, speech.busyUntil) ?: return null
         if (!enabled) return null
         // A nudge is the tail of its km cue: it is counted against the budget but never gated by it.
@@ -592,6 +606,8 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** Releases now when nothing is being said, else once the last line is done, and in any case within [IDLE_CAP_MS]. */
     @Synchronized
     fun releaseWhenIdle() {
+        // A km line waiting out its silence belongs to a run that is over: not started again.
+        cancelBeats("released")
         if (inFlight == 0) return release()
         releaseWhenIdle = true
         main.postDelayed({ release() }, IDLE_CAP_MS)
