@@ -566,10 +566,11 @@ class HistoryRow extends StatelessWidget {
                         color: t.inkSecondary,
                       ),
                     ),
-                    StrainChip(
-                      key: ValueKey('strain-${run.id}'),
-                      record: strain,
-                    ),
+                    if (strain != null)
+                      StrainChip(
+                        key: ValueKey('strain-${run.id}'),
+                        record: strain,
+                      ),
                     if (run.treadmillTag case final tag?)
                       Text(
                         tag,
