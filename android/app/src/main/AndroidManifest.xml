@@ -51,6 +51,18 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         tools:targetApi="s">
+        <!-- Health Supreme pushes the strain it scored for a run here. Exported on purpose:
+             another app has to call it, and no permission can stand in (different signing
+             keys). The caller is checked inside (calling uid, exact package name, signing-cert
+             allowlist, fail closed) before the payload is read; it only appends a validated
+             record to a bounded queue. Authority is <applicationId>.hs (play app.runsupreme.hs,
+             dogfood app.runsolo.dogfood.hs, debug adds .debug). See SiblingStrainProvider.kt. -->
+        <provider
+            android:name=".SiblingStrainProvider"
+            android:authorities="${applicationId}.hs"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

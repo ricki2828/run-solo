@@ -8,6 +8,7 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/history_weeks.dart';
+import '../state/session_strain_store.dart' show StrainRecord;
 import '../theme/supreme.dart';
 import '../theme/caps_text.dart';
 import '../theme/theme.dart';
@@ -17,6 +18,7 @@ import '../widgets/delight_art.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_type_color.dart';
 import '../widgets/run_card.dart';
+import '../widgets/strain_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../widgets/zone_strip.dart';
 import 'trend_screen.dart';
@@ -386,6 +388,14 @@ class HistoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = AppServices.of(context).sessionStrain;
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _row(context, store.of(run.id)),
+    );
+  }
+
+  Widget _row(BuildContext context, StrainRecord? strain) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final muted = run.missing ? t.inkMuted : t.inkPrimary;
     final (direction, glyph, glyphColor) = verdictGlyph(run.verdict, t);
@@ -397,7 +407,7 @@ class HistoryRow extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       label:
-          '$label, ${runWhereWhen(run)}${run.verdict == null ? '' : ', ${run.verdict!.headline.text}'}',
+          '$label, ${runWhereWhen(run)}${run.verdict == null ? '' : ', ${run.verdict!.headline.text}'}${strain == null ? '' : ', ${strainSpoken(strain).toLowerCase()}'}',
       child: RunCard(
         accent: run.missing ? t.inkMuted : runTypeColor(run, t),
         onTap: onTap,
@@ -555,6 +565,11 @@ class HistoryRow extends StatelessWidget {
                         color: t.inkSecondary,
                       ),
                     ),
+                    if (strain != null)
+                      StrainChip(
+                        key: ValueKey('strain-${run.id}'),
+                        record: strain,
+                      ),
                     if (run.treadmillTag case final tag?)
                       Text(
                         tag,
