@@ -25,7 +25,7 @@ void main() {
           ),
         ],
       ),
-      home: underLedger(const ProgressScreen()),
+      home: underLedger(const ProgressScreen(initialTab: ProgressTab.boards)),
     );
     await pumpTimes(tester, 6);
     tester.view.physicalSize = const Size(1080, 3200 * 3);

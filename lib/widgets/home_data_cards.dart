@@ -32,6 +32,8 @@ class HomeDataCards extends StatefulWidget {
     this.onOpenProgress,
     this.onTest,
     this.vo2Notes = const [],
+    this.showSplits = true,
+    this.showBest5k = true,
   });
 
   /// A fitness figure older than this asks for a new test.
@@ -50,6 +52,10 @@ class HomeDataCards extends StatefulWidget {
 
   /// Lines under the VO2 tile's source: the trend and the aerobic note.
   final List<String> vo2Notes;
+
+  /// Progress Option A hides duplicate last-run splits and standalone 5K best.
+  final bool showSplits;
+  final bool showBest5k;
 
   @override
   State<HomeDataCards> createState() => _HomeDataCardsState();
@@ -147,7 +153,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
         listenable: AppServices.of(context).settings,
         builder: (context, _) {
           final cards = <Widget>[
-            ?_splits(context, f.last),
+            if (widget.showSplits) ?_splits(context, f.last),
             ?_tiles(context, f),
             ?_paces(context, f.paces),
           ];
@@ -235,7 +241,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           action: _wantsTest(v) ? _testNudge(context) : null,
           onTap: widget.onOpenProgress,
         ),
-      ?_best5k(f.boards),
+      if (widget.showBest5k) ?_best5k(f.boards),
     ];
     if (tiles.isEmpty) return null;
     return IntrinsicHeight(

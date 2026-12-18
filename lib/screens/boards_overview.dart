@@ -10,7 +10,9 @@ import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../state/settings.dart';
 import '../state/trails.dart';
+import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../widgets/board_pace_switch.dart';
 import '../widgets/board_spark.dart';
@@ -18,16 +20,219 @@ import '../widgets/run_card.dart';
 import 'board_detail_screen.dart';
 import 'trail_board_screen.dart';
 
-/// The boards overview (LB3c, mockup frames 1-9): every board the runs
-/// have earned, grouped Distance, parkrun, Goals, Intervals, Tests. Each
-/// card is the board's best, how the last run stood against it, and the
-/// spark-bars of the last 8 results. A best set in the last 14 days gets
-/// the "New best" strip on top and a NEW tag on its card.
+/// Category tag for a board card and its optional filter chip.
+enum BoardCategory { goal, interval, distance, parkrun, trail, test }
+
+/// One unified entry on the Boards tab (either a standard/goal/interval/test
+/// [board] or a repeated [trail] group), ready for last-done-first rendering.
+class SortedBoardItem {
+  const SortedBoardItem({
+    required this.key,
+    required this.title,
+    required this.category,
+    required this.lastDoneAt,
+    required this.isIncidentalSlice,
+    this.board,
+    this.trail,
+  }) : assert(board != null || trail != null);
+
+  final String key;
+  final String title;
+  final BoardCategory category;
+  final DateTime lastDoneAt;
+
+  /// True for auto-extracted `be:*` distance or `bt:*` time slices. On an
+  /// exact timestamp tie (same run), the primary workout board sorts above its
+  /// incidental slices (P2).
+  final bool isIncidentalSlice;
+  final engine.Leaderboard? board;
+  final engine.TrailGroup? trail;
+
+  static const freshWindow = Duration(days: 14);
+
+  bool isFresh(DateTime now) {
+    final pb = board?.pb;
+    return pb != null && !pb.date.isBefore(now.subtract(freshWindow));
+  }
+}
+
+/// Builds the unified list of all earned boards (standard, goal, interval,
+/// course, test and trail), sorted most recently completed first (P2):
+/// 1. [SortedBoardItem.lastDoneAt] descending.
+/// 2. Primary workout board before incidental `be:*` / `bt:*` slices on the
+///    same timestamp (e.g. `8km board` ranks #1 with `5K`/`mile`/`1 km`
+///    directly below it).
+/// 3. Longest distance / time window first among tied incidental slices.
+/// 4. Alphabetical title fallback.
+List<SortedBoardItem> buildSortedBoards({
+  required Boards boards,
+  required Map<String, engine.Leaderboard> shown,
+  required List<RunSummary> runs,
+  required Units units,
+  required DateTime now,
+  required CourseNamesController courseNames,
+}) {
+  final labels = CourseLabels(runs, courseNames);
+  final runStartById = {for (final r in runs) r.id: r.start};
+  final items = <SortedBoardItem>[];
+
+  for (final e in shown.entries) {
+    final b = e.value;
+    if (b.length == 0) continue;
+    final lastDone = b.ranked
+        .map((r) => r.date)
+        .reduce((a, c) => a.isAfter(c) ? a : c);
+    items.add(
+      SortedBoardItem(
+        key: e.key,
+        title: _titleOf(boards, labels, e.key, units),
+        category: _categoryOf(e.key),
+        lastDoneAt: lastDone,
+        isIncidentalSlice:
+            engine.BestEffortDistance.ofKey(e.key) != null ||
+            engine.BestTimeWindow.ofKey(e.key) != null,
+        board: b,
+      ),
+    );
+  }
+
+  for (final g in trailBoards(runs)) {
+    if (g.runs.isEmpty) continue;
+    // Use the RunSummary UTC start instant so trails compare on the exact same
+    // clock as Leaderboard.BoardRun.date (TrailRunFacts.start is wall-clock).
+    final lastDone = g.runs
+        .map((r) => runStartById[r.id] ?? r.start)
+        .reduce((a, c) => a.isAfter(c) ? a : c);
+    items.add(
+      SortedBoardItem(
+        key: g.key,
+        title: g.name,
+        category: BoardCategory.trail,
+        lastDoneAt: lastDone,
+        isIncidentalSlice: false,
+        trail: g,
+      ),
+    );
+  }
+
+  items.sort(_compareBoardItems);
+  return items;
+}
+
+int _compareBoardItems(SortedBoardItem a, SortedBoardItem b) {
+  final byDate = b.lastDoneAt.compareTo(a.lastDoneAt);
+  if (byDate != 0) return byDate;
+  if (a.isIncidentalSlice != b.isIncidentalSlice) {
+    return a.isIncidentalSlice ? 1 : -1;
+  }
+  if (a.isIncidentalSlice && b.isIncidentalSlice) {
+    final ma = engine.Leaderboards.metresOf(a.key);
+    final mb = engine.Leaderboards.metresOf(b.key);
+    if (ma != null && mb != null && ma != mb) return mb.compareTo(ma);
+    if (ma != null && mb == null) return -1;
+    if (ma == null && mb != null) return 1;
+    final wa = engine.BestTimeWindow.ofKey(a.key)?.seconds ?? 0;
+    final wb = engine.BestTimeWindow.ofKey(b.key)?.seconds ?? 0;
+    if (wa != wb) return wb.compareTo(wa);
+  }
+  return a.title.compareTo(b.title);
+}
+
+/// Summary metadata for the Progress Overview tab (count, unseen PB indicator,
+/// and top recent boards peek).
+({int count, bool hasUnseenPb, List<SortedBoardItem> recent}) boardsSummary({
+  required Boards boards,
+  required List<RunSummary> runs,
+  required Units units,
+  required DateTime now,
+  required CourseNamesController courseNames,
+  required Map<String, String> pbSeen,
+  required bool actual,
+}) {
+  final shown = boards.ranked(actual: actual, units: units);
+  final items = buildSortedBoards(
+    boards: boards,
+    shown: shown,
+    runs: runs,
+    units: units,
+    now: now,
+    courseNames: courseNames,
+  );
+  final unseen = items.any((item) {
+    final pb = item.board?.pb;
+    return pb != null &&
+        item.isFresh(now) &&
+        !Boards.pbIsSeen(pbSeen, item.key, pb.runId, actual: actual);
+  });
+  return (count: items.length, hasUnseenPb: unseen, recent: items);
+}
+
+/// Human-readable recency stamp for a board's latest run (`Today`, `Yesterday`,
+/// `3 days ago`, or `Sun 13 Dec`).
+String boardRecencyLabel(DateTime date, DateTime now) {
+  final d = date.toLocal();
+  final n = now.toLocal();
+  final dDay = DateTime(d.year, d.month, d.day);
+  final nDay = DateTime(n.year, n.month, n.day);
+  final days = nDay.difference(dDay).inDays;
+  if (days <= 0) return 'Today';
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return '$days days ago';
+  if (d.year == n.year) return Fmt.dayDate(date);
+  return '${Fmt.dayMonth(date)} ${d.year}';
+}
+
+/// Formats one board item's headline value (for cards and the Overview peek).
+String boardHeadlineValue(
+  SortedBoardItem item,
+  Units units, {
+  required bool actual,
+}) {
+  if (item.trail case final g?) {
+    final best = g.bestBy(actual: actual);
+    return Fmt.clock(g.timeMs(best, actual: actual));
+  }
+  final b = item.board!;
+  return _value(b, b.rankValue(b.pb!), units);
+}
+
+/// Accent dot colour for a board category pill.
+Color boardCategoryColor(RunSoloTokens t, BoardCategory category) =>
+    switch (category) {
+      BoardCategory.goal || BoardCategory.parkrun => t.typeGoal,
+      BoardCategory.interval => t.typeIntervals,
+      BoardCategory.distance => t.typeFree,
+      BoardCategory.trail => t.typeTrail,
+      BoardCategory.test => t.typeTests,
+    };
+
+/// Short pill label for a board category.
+String boardCategoryPillLabel(BoardCategory category) => switch (category) {
+  BoardCategory.goal => 'GOAL',
+  BoardCategory.interval => 'INTERVALS',
+  BoardCategory.distance => 'DISTANCE',
+  BoardCategory.parkrun => kEventNames.parkrun.toUpperCase(),
+  BoardCategory.trail => 'TRAIL',
+  BoardCategory.test => 'TEST',
+};
+
+String _filterLabel(BoardCategory category) => switch (category) {
+  BoardCategory.goal => 'Goals',
+  BoardCategory.interval => 'Intervals',
+  BoardCategory.distance => 'Distance',
+  BoardCategory.parkrun => kEventNames.parkrun,
+  BoardCategory.trail => 'Trails',
+  BoardCategory.test => 'Tests',
+};
+
+/// The boards overview (Option A Progress redesign): every board the runs have
+/// earned — distance, goals, intervals, courses, tests and trails — unified and
+/// ordered by last done (most recently completed first).
 class BoardsOverview extends StatefulWidget {
   const BoardsOverview({super.key, this.embedded = false});
 
-  /// Inside another scroll view (the Progress tab): wraps its content and
-  /// leaves the scrolling and the outer padding to the parent.
+  /// Inside another scroll view: wraps its content and leaves the scrolling
+  /// and outer padding to the parent.
   final bool embedded;
 
   @override
@@ -37,18 +242,35 @@ class BoardsOverview extends StatefulWidget {
 class _BoardsOverviewState extends State<BoardsOverview> {
   Future<({Boards boards, List<RunSummary> runs})>? _load;
   SettingsController? _settings;
+  AppServices? _services;
+  BoardCategory? _filter;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final services = AppServices.of(context);
-    // A board detail marks its PB seen (A11.6): the NEW tags refresh.
-    _settings ??= services.settings..addListener(_settingsChanged);
-    _load ??= () async {
-      final boards = await services.history.boards();
-      final runs = await services.history.list();
-      return (boards: boards, runs: runs);
-    }();
+    if (_services != services) {
+      _settings?.removeListener(_settingsChanged);
+      _services?.history.derivedChanged.removeListener(_reload);
+      _services = services;
+      // A board detail marks its PB seen (A11.6): the NEW tags refresh.
+      _settings = services.settings..addListener(_settingsChanged);
+      services.history.derivedChanged.addListener(_reload);
+      _load = _fetch(services);
+    }
+  }
+
+  Future<({Boards boards, List<RunSummary> runs})> _fetch(
+    AppServices services,
+  ) async {
+    final boards = await services.history.boards();
+    final runs = await services.history.list();
+    return (boards: boards, runs: runs);
+  }
+
+  void _reload() {
+    if (!mounted || _services == null) return;
+    setState(() => _load = _fetch(_services!));
   }
 
   void _settingsChanged() {
@@ -58,6 +280,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
   @override
   void dispose() {
     _settings?.removeListener(_settingsChanged);
+    _services?.history.derivedChanged.removeListener(_reload);
     super.dispose();
   }
 
@@ -65,6 +288,12 @@ class _BoardsOverviewState extends State<BoardsOverview> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => BoardDetailScreen(boardKey: key)));
+  }
+
+  void _openTrail(String trailKey) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => TrailBoardScreen(trailKey: trailKey)),
+    );
   }
 
   @override
@@ -84,30 +313,52 @@ class _BoardsOverviewState extends State<BoardsOverview> {
           );
         }
         final boards = data.boards;
-        // A trail with two runs has a board, whatever the other boards say.
         final trails = trailBoards(data.runs);
         if (boards.isEmpty && trails.isEmpty) {
           return _Empty(parkrun: kEventNames.parkrun);
         }
         final units = services.settings.settings.units;
-        // A11.2 + A11.4: NEW marks a fresh best the runner has not opened.
         final seen = services.settings.settings.pbSeen;
         final canSwitch =
             boards.hasTwins(units) || trails.any((g) => g.hasTwins);
         final actual = services.settings.settings.boardsActual;
         final shown = boards.ranked(actual: actual, units: units);
-        bool unseen(_CardData c) {
-          final pb = c.board.pb;
+        final now = services.now();
+        final allItems = buildSortedBoards(
+          boards: boards,
+          shown: shown,
+          runs: data.runs,
+          units: units,
+          now: now,
+          courseNames: services.courseNames,
+        );
+        final presentCategories = [
+          for (final c in BoardCategory.values)
+            if (allItems.any((i) => i.category == c)) c,
+        ];
+        final activeFilter = presentCategories.contains(_filter)
+            ? _filter
+            : null;
+        final visible = activeFilter == null
+            ? allItems
+            : [
+                for (final i in allItems)
+                  if (i.category == activeFilter) i,
+              ];
+
+        bool unseen(SortedBoardItem item) {
+          final pb = item.board?.pb;
           return pb != null &&
-              !Boards.pbIsSeen(seen, c.key, pb.runId, actual: actual);
+              !Boards.pbIsSeen(seen, item.key, pb.runId, actual: actual);
         }
 
-        final now = services.now();
         final labels = CourseLabels(data.runs, services.courseNames);
-        String titleOf(String key) => _titleOf(boards, labels, key);
-        final sections = _sections(shown, titleOf);
+        String titleOf(String key) => _titleOf(boards, labels, key, units);
         // A new best is a True Pace one, whatever the switch shows.
-        final strip = _latestBest(boards.byKey, titleOf, now);
+        final strip = activeFilter == null
+            ? _latestBest(boards.byKey, titleOf, now)
+            : null;
+
         return ListView(
           key: const ValueKey('boards-overview'),
           shrinkWrap: widget.embedded,
@@ -123,7 +374,22 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                   Space.x32,
                 ),
           children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.x12),
+              child: Text(
+                'SORTED · LAST DONE FIRST',
+                style: RunSoloType.kicker.copyWith(color: t.inkMuted),
+              ),
+            ),
             if (canSwitch) const BoardPaceSwitch(),
+            if (presentCategories.length >= 2) ...[
+              _FilterStrip(
+                categories: presentCategories,
+                selected: activeFilter,
+                onSelect: (c) => setState(() => _filter = c),
+              ),
+              const SizedBox(height: Space.x12),
+            ],
             if (boards.updating)
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.x12),
@@ -137,38 +403,29 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                 spot: strip,
                 units: units,
                 // Say so where the cards below are on the clock.
-                labelTrue: actual && boards.offers(strip.card.key, units),
-                onTap: () => _openBoard(strip.card.key),
+                labelTrue: actual && boards.offers(strip.key, units),
+                onTap: () => _openBoard(strip.key),
               ),
-              const SizedBox(height: Space.x24),
-            ],
-            for (final section in sections) ...[
-              _SectionHeader(section.title),
-              for (final card in section.cards) ...[
-                _BoardCard(
-                  card: card,
-                  units: units,
-                  fresh: card.isFresh(now) && unseen(card),
-                  onTap: () => _openBoard(card.key),
-                ),
-                const SizedBox(height: Space.x12),
-              ],
               const SizedBox(height: Space.x16),
             ],
-            if (trails.isNotEmpty) ...[
-              const _SectionHeader('TRAILS'),
-              for (final g in trails) ...[
+            for (final item in visible) ...[
+              if (item.trail case final g?)
                 _TrailCard(
+                  item: item,
                   group: g,
                   actual: actual,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => TrailBoardScreen(trailKey: g.key),
-                    ),
-                  ),
+                  now: now,
+                  onTap: () => _openTrail(g.key),
+                )
+              else
+                _BoardCard(
+                  item: item,
+                  units: units,
+                  now: now,
+                  fresh: item.isFresh(now) && unseen(item),
+                  onTap: () => _openBoard(item.key),
                 ),
-                const SizedBox(height: Space.x12),
-              ],
+              const SizedBox(height: Space.x12),
             ],
           ],
         );
@@ -178,8 +435,9 @@ class _BoardsOverviewState extends State<BoardsOverview> {
 }
 
 /// A board's display name: the course's own label for a course board, the
-/// test's name, otherwise the engine's distance / window / session title.
-String _titleOf(Boards boards, CourseLabels labels, String key) {
+/// test's name, otherwise the engine's dynamic goal / distance / window /
+/// session title.
+String _titleOf(Boards boards, CourseLabels labels, String key, Units units) {
   if (key == engine.ComparisonKey.cooper) return '12-minute test';
   if (engine.ComparisonKey.isParkrun(key) &&
       key != engine.ComparisonKey.parkrun) {
@@ -187,97 +445,32 @@ String _titleOf(Boards boards, CourseLabels labels, String key) {
       key.substring(engine.ComparisonKey.parkrun.length + 1),
     );
   }
-  return boards.titleOf(key, kEventNames);
+  return boards.titleOf(key, kEventNames, units: units);
 }
 
-/// The mockup's sections, in its order. Interval boards are anything left
-/// over (session comparison keys).
-enum _Section { distance, parkrun, goals, intervals, tests }
-
-_Section _sectionOf(String key) {
-  if (engine.BestEffortDistance.ofKey(key) != null) return _Section.distance;
-  if (engine.ComparisonKey.isParkrun(key)) return _Section.parkrun;
-  if (engine.BestTimeWindow.ofKey(key) != null ||
-      engine.ComparisonKey.isGoal(key)) {
-    return _Section.goals;
+BoardCategory _categoryOf(String key) {
+  if (engine.ComparisonKey.isGoal(key) ||
+      engine.BestTimeWindow.ofKey(key) != null) {
+    return BoardCategory.goal;
   }
-  if (key == engine.ComparisonKey.cooper) return _Section.tests;
-  return _Section.intervals;
+  if (engine.BestEffortDistance.ofKey(key) != null) {
+    return BoardCategory.distance;
+  }
+  if (engine.ComparisonKey.isParkrun(key)) return BoardCategory.parkrun;
+  if (key == engine.ComparisonKey.cooper) return BoardCategory.test;
+  return BoardCategory.interval;
 }
 
-/// Distance cards read the way the mockup lays them out: 5K and 10K first,
-/// then the short and long boards.
-const _distanceOrder = [5000, 10000, 1000, 1609, 21097, 42195];
-
-class _CardData {
-  const _CardData({
+class _SpotData {
+  const _SpotData({
     required this.key,
     required this.title,
     required this.board,
+    required this.previous,
   });
   final String key;
   final String title;
   final engine.Leaderboard board;
-
-  static const freshWindow = Duration(days: 14);
-
-  bool isFresh(DateTime now) {
-    final pb = board.pb;
-    return pb != null && !pb.date.isBefore(now.subtract(freshWindow));
-  }
-}
-
-class _SectionData {
-  const _SectionData(this.title, this.cards);
-  final String title;
-  final List<_CardData> cards;
-}
-
-List<_SectionData> _sections(
-  Map<String, engine.Leaderboard> boards,
-  String Function(String) titleOf,
-) {
-  final bySection = <_Section, List<_CardData>>{};
-  for (final e in boards.entries) {
-    if (e.value.length == 0) continue;
-    bySection
-        .putIfAbsent(_sectionOf(e.key), () => [])
-        .add(_CardData(key: e.key, title: titleOf(e.key), board: e.value));
-  }
-  for (final cards in bySection.values) {
-    cards.sort((a, b) => a.title.compareTo(b.title));
-  }
-  bySection[_Section.distance]?.sort((a, b) {
-    final ma = engine.Leaderboards.metresOf(a.key)?.round() ?? 0;
-    final mb = engine.Leaderboards.metresOf(b.key)?.round() ?? 0;
-    final ia = _distanceOrder.indexOf(ma);
-    final ib = _distanceOrder.indexOf(mb);
-    if (ia >= 0 && ib >= 0) return ia.compareTo(ib);
-    if (ia >= 0) return -1;
-    if (ib >= 0) return 1;
-    return ma.compareTo(mb);
-  });
-  return [
-    for (final (section, heading) in [
-      (_Section.distance, 'DISTANCE'),
-      (_Section.parkrun, kEventNames.parkrun.toUpperCase()),
-      (_Section.goals, 'GOALS'),
-      (_Section.intervals, 'INTERVALS'),
-      (_Section.tests, 'TESTS'),
-    ])
-      if (bySection[section]?.isNotEmpty ?? false)
-        _SectionData(heading, bySection[section]!),
-  ];
-}
-
-/// The newest best across every board (the mockup's "latest best" strip):
-/// only a board with something to beat earns the "quicker than" line, so a
-/// first entry stays a NEW tag on its card instead.
-class _SpotData {
-  const _SpotData(this.card, this.previous);
-  final _CardData card;
-
-  /// The best this one replaced.
   final engine.BoardRun previous;
 }
 
@@ -290,10 +483,46 @@ _SpotData? _latestBest(
   for (final e in boards.entries) {
     final b = e.value;
     if (b.length < 2) continue;
-    final card = _CardData(key: e.key, title: titleOf(e.key), board: b);
-    if (!card.isFresh(now)) continue;
-    if (found == null || b.pb!.date.isAfter(found.card.board.pb!.date)) {
-      found = _SpotData(card, b.ranked[1]);
+    final pb = b.pb;
+    if (pb == null ||
+        pb.date.isBefore(now.subtract(SortedBoardItem.freshWindow))) {
+      continue;
+    }
+    final isPrimary =
+        engine.BestEffortDistance.ofKey(e.key) == null &&
+        engine.BestTimeWindow.ofKey(e.key) == null;
+    if (found == null) {
+      found = _SpotData(
+        key: e.key,
+        title: titleOf(e.key),
+        board: b,
+        previous: b.ranked[1],
+      );
+      continue;
+    }
+    final foundDate = found.board.pb!.date;
+    final foundPrimary =
+        engine.BestEffortDistance.ofKey(found.key) == null &&
+        engine.BestTimeWindow.ofKey(found.key) == null;
+    bool beatsFound() {
+      if (pb.date.isAfter(foundDate)) return true;
+      if (!pb.date.isAtSameMomentAs(foundDate)) return false;
+      if (isPrimary != foundPrimary) return isPrimary;
+      final m = engine.Leaderboards.metresOf(e.key) ?? 0;
+      final fm = engine.Leaderboards.metresOf(found!.key) ?? 0;
+      if (m != fm) return m > fm;
+      final w = engine.BestTimeWindow.ofKey(e.key)?.seconds ?? 0;
+      final fw = engine.BestTimeWindow.ofKey(found.key)?.seconds ?? 0;
+      return w > fw;
+    }
+
+    if (beatsFound()) {
+      found = _SpotData(
+        key: e.key,
+        title: titleOf(e.key),
+        board: b,
+        previous: b.ranked[1],
+      );
     }
   }
   return found;
@@ -324,6 +553,92 @@ String _value(engine.Leaderboard board, double metric, Units units) =>
       _ => Boards.value(board, metric, units),
     };
 
+class _FilterStrip extends StatelessWidget {
+  const _FilterStrip({
+    required this.categories,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<BoardCategory> categories;
+  final BoardCategory? selected;
+  final ValueChanged<BoardCategory?> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      key: const ValueKey('boards-filter-strip'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _FilterChip(
+            key: const ValueKey('boards-filter-all'),
+            label: 'All · Recent',
+            selected: selected == null,
+            onTap: () => onSelect(null),
+          ),
+          for (final c in categories) ...[
+            const SizedBox(width: Space.x8),
+            _FilterChip(
+              key: ValueKey('boards-filter-${c.name}'),
+              label: _filterLabel(c),
+              selected: selected == c,
+              onTap: () => onSelect(c),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? SupremePalette.runSoft : t.bgRaised,
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+            border: Border.all(
+              color: selected ? SupremePalette.run : SupremePalette.line200,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: RunSoloType.label13.copyWith(
+              color: selected ? SupremePalette.run : t.inkSecondary,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _LatestBestStrip extends StatelessWidget {
   const _LatestBestStrip({
     required this.spot,
@@ -339,7 +654,7 @@ class _LatestBestStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final board = spot.card.board;
+    final board = spot.board;
     final pb = board.pb!;
     final gap = (board.rankValue(pb) - board.rankValue(spot.previous)).abs();
     final how = switch (board.kind) {
@@ -357,9 +672,9 @@ class _LatestBestStrip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'NEW BEST · ${spot.card.title.toUpperCase()}'
+            'NEW BEST · ${spot.title.toUpperCase()}'
             '${labelTrue ? ' · TRUE PACE' : ''}',
-            style: RunSoloType.micro11.copyWith(color: t.accentArc),
+            style: RunSoloType.kicker.copyWith(color: t.accentArc),
           ),
           const SizedBox(height: Space.x4),
           Text(
@@ -376,39 +691,24 @@ class _LatestBestStrip extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.x8),
-      child: Text(
-        title,
-        style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
-      ),
-    );
-  }
-}
-
 class _BoardCard extends StatelessWidget {
   const _BoardCard({
-    required this.card,
+    required this.item,
     required this.units,
+    required this.now,
     required this.fresh,
     required this.onTap,
   });
-  final _CardData card;
+  final SortedBoardItem item;
   final Units units;
+  final DateTime now;
   final bool fresh;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final board = card.board;
+    final board = item.board!;
     final pb = board.pb!;
     final byDate = [...board.ranked]..sort((a, b) => a.date.compareTo(b.date));
     final last = byDate.last;
@@ -426,48 +726,95 @@ class _BoardCard extends StatelessWidget {
     final spark = byDate.length > 8
         ? byDate.sublist(byDate.length - 8)
         : byDate;
+    final recency = boardRecencyLabel(item.lastDoneAt, now);
+    final isToday = recency == 'Today';
+
     return RunCard(
-      key: ValueKey('board-card-${card.key}'),
+      key: ValueKey('board-card-${item.key}'),
       accent: boardAccent(t, board.kind),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  card.title,
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                child: Wrap(
+                  spacing: Space.x8,
+                  runSpacing: Space.x4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      item.title,
+                      style: RunSoloType.body15.copyWith(
+                        color: t.inkPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    _CategoryPill(
+                      label: boardCategoryPillLabel(item.category),
+                      dotColor: boardCategoryColor(t, item.category),
+                    ),
+                    if (fresh) _Tag(text: 'NEW', color: t.accentArc),
+                    if (pb.official)
+                      _Tag(text: 'official', color: t.inkSecondary),
+                  ],
                 ),
               ),
-              if (fresh) _Tag(text: 'NEW', color: t.accentArc),
-              if (pb.official) ...[
-                const SizedBox(width: Space.x8),
-                _Tag(text: 'official', color: t.inkSecondary),
-              ],
+              const SizedBox(width: Space.x8),
+              Text(
+                recency,
+                style: RunSoloType.label13.copyWith(
+                  color: isToday ? HeroColour.teal : t.inkMuted,
+                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: Space.x4),
-          Text(
-            _value(board, board.rankValue(pb), units),
-            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
-          ),
-          if (board.kind == engine.BoardKind.cooper)
-            Text(
-              'VO2 estimate',
-              style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
-            ),
-          const SizedBox(height: Space.x4),
-          Text(sub, style: RunSoloType.body15.copyWith(color: t.inkSecondary)),
-          const SizedBox(height: Space.x12),
-          BoardSpark(
-            values: [for (final r in spark) board.rankValue(r)],
-            lowerBetter: !higher,
-            best: board.rankValue(pb),
-            bestColor: t.accentArc,
-            newestColor: t.inkPrimary,
-            barColor: t.inkMuted,
+          const SizedBox(height: Space.x8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _value(board, board.rankValue(pb), units),
+                      style: RunSoloType.display44.copyWith(
+                        color: t.inkPrimary,
+                      ),
+                    ),
+                    if (board.kind == engine.BoardKind.cooper)
+                      Text(
+                        'VO2 estimate',
+                        style: RunSoloType.micro11.copyWith(
+                          color: t.inkSecondary,
+                        ),
+                      ),
+                    const SizedBox(height: Space.x4),
+                    Text(
+                      sub,
+                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.x12),
+              SizedBox(
+                width: 96,
+                child: BoardSpark(
+                  values: [for (final r in spark) board.rankValue(r)],
+                  lowerBetter: !higher,
+                  best: board.rankValue(pb),
+                  bestColor: t.accentArc,
+                  newestColor: t.inkPrimary,
+                  barColor: t.inkMuted,
+                  height: 38,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -475,16 +822,21 @@ class _BoardCard extends StatelessWidget {
   }
 }
 
-/// One trail's card on the Boards tab: its best time (heat-adjusted pace over
-/// the trail's distance), how the last run stood, the bars of the last 8.
+/// One trail's card on the Boards tab: unified into the last-done list with
+/// its best time (heat-adjusted pace over the trail's distance), recency, and
+/// spark-bars of the last 8 runs.
 class _TrailCard extends StatelessWidget {
   const _TrailCard({
+    required this.item,
     required this.group,
     required this.actual,
+    required this.now,
     required this.onTap,
   });
+  final SortedBoardItem item;
   final engine.TrailGroup group;
   final bool actual;
+  final DateTime now;
   final VoidCallback onTap;
 
   @override
@@ -502,6 +854,9 @@ class _TrailCard extends StatelessWidget {
     final shown = group.runs.length > 8
         ? group.runs.sublist(group.runs.length - 8)
         : group.runs;
+    final recency = boardRecencyLabel(item.lastDoneAt, now);
+    final isToday = recency == 'Today';
+
     return RunCard(
       key: ValueKey('board-card-${group.key}'),
       accent: t.typeTrail,
@@ -509,25 +864,112 @@ class _TrailCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            group.name,
-            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: Space.x8,
+                  runSpacing: Space.x4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      group.name,
+                      style: RunSoloType.body15.copyWith(
+                        color: t.inkPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    _CategoryPill(
+                      label: boardCategoryPillLabel(BoardCategory.trail),
+                      dotColor: t.typeTrail,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.x8),
+              Text(
+                recency,
+                style: RunSoloType.label13.copyWith(
+                  color: isToday ? HeroColour.teal : t.inkMuted,
+                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: Space.x4),
-          Text(
-            Fmt.clock(ms(best)),
-            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+          const SizedBox(height: Space.x8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      Fmt.clock(ms(best)),
+                      style: RunSoloType.display44.copyWith(
+                        color: t.inkPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: Space.x4),
+                    Text(
+                      sub,
+                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.x12),
+              SizedBox(
+                width: 96,
+                child: BoardSpark(
+                  values: [for (final r in shown) ms(r) / 1000],
+                  lowerBetter: true,
+                  best: ms(best) / 1000,
+                  bestColor: t.accentArc,
+                  newestColor: t.inkPrimary,
+                  barColor: t.inkMuted,
+                  height: 38,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: Space.x4),
-          Text(sub, style: RunSoloType.body15.copyWith(color: t.inkSecondary)),
-          const SizedBox(height: Space.x12),
-          BoardSpark(
-            values: [for (final r in shown) ms(r) / 1000],
-            lowerBetter: true,
-            best: ms(best) / 1000,
-            bestColor: t.accentArc,
-            newestColor: t.inkPrimary,
-            barColor: t.inkMuted,
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill({required this.label, required this.dotColor});
+  final String label;
+  final Color dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: onLedger(t) ? t.bgSunken : t.bgBase,
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: RunSoloType.micro11.copyWith(
+              fontSize: 10,
+              color: t.inkSecondary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),
@@ -544,15 +986,19 @@ class _Tag extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: onLedger(t) ? t.bgSunken : null,
         border: onLedger(t) ? null : Border.all(color: t.lineHair),
-        borderRadius: BorderRadius.circular(Radii.chip),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
       ),
       child: Text(
         text,
-        style: RunSoloType.label13.copyWith(fontSize: 10, color: color),
+        style: RunSoloType.label13.copyWith(
+          fontSize: 10,
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

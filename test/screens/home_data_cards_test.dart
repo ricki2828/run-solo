@@ -42,7 +42,54 @@ void main() {
     }
   });
 
-  testWidgets('free runs: pace by km and the 5K best with its gain', (
+  testWidgets('HomeDataCards free runs: pace by km and the 5K best with gain', (
+    tester,
+  ) async {
+    final services = fakeServices(
+      files: [
+        freeRunFile(
+          n: 1,
+          start: testNow.subtract(const Duration(days: 8)),
+          seconds: 2100,
+          secPerKm: 360,
+        ),
+        freeRunFile(
+          n: 2,
+          start: testNow.subtract(const Duration(days: 1)),
+          seconds: 2100,
+          secPerKm: 330,
+        ),
+      ],
+    );
+    await pumpApp(
+      tester,
+      services,
+      home: underLedger(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDataCards(
+              load: 0,
+              runs: services.history.list(),
+              units: Units.km,
+              now: testNow,
+              onOpenRun: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await useTallPhoneView(tester);
+    await pumpTimes(tester, 8);
+    expect(splits, findsOneWidget);
+    expect(find.text('LAST RUN · PACE PER KM'), findsOneWidget);
+    expect(best, findsOneWidget);
+    expect(find.textContaining('quicker than before'), findsOneWidget);
+    // No prepared live context in this fixture: no VO2 figure, no paces.
+    expect(vo2, findsNothing);
+    expect(paces, findsNothing);
+  });
+
+  testWidgets('Progress hides duplicate last-run splits and 5K tile', (
     tester,
   ) async {
     await pump(
@@ -51,12 +98,6 @@ void main() {
         files: [
           freeRunFile(
             n: 1,
-            start: testNow.subtract(const Duration(days: 8)),
-            seconds: 2100,
-            secPerKm: 360,
-          ),
-          freeRunFile(
-            n: 2,
             start: testNow.subtract(const Duration(days: 1)),
             seconds: 2100,
             secPerKm: 330,
@@ -64,13 +105,8 @@ void main() {
         ],
       ),
     );
-    expect(splits, findsOneWidget);
-    expect(find.text('LAST RUN · PACE PER KM'), findsOneWidget);
-    expect(best, findsOneWidget);
-    expect(find.textContaining('quicker than before'), findsOneWidget);
-    // No prepared live context in this fixture: no VO2 figure, no paces.
-    expect(vo2, findsNothing);
-    expect(paces, findsNothing);
+    expect(splits, findsNothing);
+    expect(best, findsNothing);
   });
 
   testWidgets('a session last: no km chart; VO2 and paces from live', (
@@ -148,19 +184,35 @@ void main() {
   });
 
   testWidgets('a 5K best from another year says which', (tester) async {
-    await pump(
+    final services = fakeServices(
+      files: [
+        freeRunFile(
+          n: 1,
+          start: testNow.subtract(const Duration(days: 400)),
+          seconds: 2100,
+          secPerKm: 330,
+        ),
+      ],
+    );
+    await pumpApp(
       tester,
-      fakeServices(
-        files: [
-          freeRunFile(
-            n: 1,
-            start: testNow.subtract(const Duration(days: 400)),
-            seconds: 2100,
-            secPerKm: 330,
+      services,
+      home: underLedger(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: HomeDataCards(
+              load: 0,
+              runs: services.history.list(),
+              units: Units.km,
+              now: testNow,
+              onOpenRun: (_) {},
+            ),
           ),
-        ],
+        ),
       ),
     );
+    await useTallPhoneView(tester);
+    await pumpTimes(tester, 8);
     expect(
       find.descendant(of: best, matching: find.textContaining(' 2025')),
       findsOneWidget,
