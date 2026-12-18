@@ -96,7 +96,7 @@ class FileSessionStrainPersistence implements SessionStrainPersistence {
   Future<void> save(Map<String, Object?> data) async {
     await dir.create(recursive: true);
     // A name of its own per save: concurrent saves never share a temp file.
-    final tmp = File('${_file.path}.${_tmpSeq++}.${pid}.tmp');
+    final tmp = File('${_file.path}.${_tmpSeq++}.$pid.tmp');
     try {
       await tmp.writeAsString(jsonEncode(data), flush: true);
       await tmp.rename(_file.path);
