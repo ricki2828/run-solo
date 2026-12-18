@@ -172,6 +172,19 @@ class CuePlayerBeatsTest {
     }
 
     @Test
+    fun `a line that cuts the km line in its gap takes the unsaid beats out of the clock`() {
+        km()
+        idle()
+        advanceMs(1_000) // in the first gap; the line was estimated to end about 5 s later
+        val busyBefore = cues.speechBusyUntil
+        cues.announce("Paused")
+        idle()
+        val t = SystemClock.elapsedRealtime()
+        assertTrue("busy until ${cues.speechBusyUntil} now $t", cues.speechBusyUntil < busyBefore)
+        assertTrue("only the new line's words remain", cues.speechBusyUntil <= t + 2 * SpeechClock.MS_PER_WORD)
+    }
+
+    @Test
     fun `hard effort keeps the pauses`() {
         cues.hardEffort = true
         km()

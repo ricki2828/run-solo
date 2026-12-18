@@ -304,6 +304,11 @@ class CuePlayer(
         run(actions)
     }
 
+    /** A line about to be queued cuts a km line out of its silence (or a step line cuts a beat): its unsaid beats leave the clock. */
+    private fun forgetUnsaidBeats(t: Long, boundary: Boolean = false) {
+        if (queue.isGapping() || (boundary && queue.chainActive())) speech.interrupt(t)
+    }
+
     private fun capPause(ms: Long) {
         main.removeCallbacks(pauseCap)
         if (focus != null && focusGain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) main.postDelayed(pauseCap, ms)
@@ -456,6 +461,7 @@ class CuePlayer(
             return null
         }
         val t = now()
+        forgetUnsaidBeats(t, boundary = kind == CueKind.start || kind == CueKind.phaseEnd)
         val fresh = speech.freshAt(t)
         val composed = CueComposer.compose(text, extra?.takeIf { fresh })
         val head = composed.text
@@ -509,6 +515,7 @@ class CuePlayer(
     }
 
     private fun sayMoment(line: TalkLine, t: Long) {
+        forgetUnsaidBeats(t)
         followUp.cancel()
         vibrate(CueKind.minuteMark)
         speech.queued(t, line.words)
@@ -567,6 +574,7 @@ class CuePlayer(
         vibrate(longArrayOf(0, 400, 150, 400))
         if (!enabled) return
         followUp.cancel()
+        forgetUnsaidBeats(now())
         budget.record(TalkLine(CueSlot.finish, "goal:${seq++}", text), now(), speech.busyUntil)
         speech.queued(now(), CueComposer.words(text))
         say(CueKind.phaseEnd, text, "goal")
@@ -596,6 +604,7 @@ class CuePlayer(
         }
         releaseWhenIdle = thenRelease
         followUp.cancel()
+        forgetUnsaidBeats(now())
         budget.record(TalkLine(CueSlot.structure, "summary:${seq++}", text), now(), speech.busyUntil)
         speech.queued(now(), CueComposer.words(text))
         if (briefing) briefingEndsAt = speech.busyUntil
@@ -622,6 +631,7 @@ class CuePlayer(
         if (!enabled) return
         val t = now()
         budget.offer(TalkLine(slot, "${slot.name}:${seq++}", text), t, speech.busyUntil, hardEffort) ?: return
+        forgetUnsaidBeats(t)
         followUp.cancel()
         speech.queued(t, CueComposer.words(text))
         say(null, text, "announce:${slot.name}")

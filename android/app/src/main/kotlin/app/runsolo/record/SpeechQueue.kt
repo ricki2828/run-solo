@@ -238,6 +238,9 @@ class SpeechQueue(
         }
     }
 
+    /** A km line is waiting out the silence between two beats: any line asked for now cuts it. */
+    fun isGapping(): Boolean = gapping != null
+
     /** A km line is being said in beats (a beat in the engine or held, or its silence): a nudge waits for it to end. */
     fun chainActive(): Boolean = gapping != null || flight.values.any { it.gapMs > 0 } || held.any { it.gapMs > 0 }
 
