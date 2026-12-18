@@ -97,8 +97,8 @@ void main() {
     // "m:ss" over 5 km -> "m:ss/km".
     String paceOf(String clock) {
       final p = clock.split(':');
-      final per = (int.parse(p[0]) * 60 + int.parse(p[1])) / 5;
-      return '${per ~/ 60}:${(per % 60).round().toString().padLeft(2, '0')}/km';
+      final per = ((int.parse(p[0]) * 60 + int.parse(p[1])) / 5).round();
+      return '${per ~/ 60}:${(per % 60).toString().padLeft(2, '0')}/km';
     }
 
     expect(

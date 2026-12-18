@@ -648,25 +648,30 @@ class _Hero extends StatelessWidget {
                   ],
                 ],
               );
-              return FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: hero,
+              final pace = Boards.avgPace(board, shown, units);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: hero,
+                  ),
+                  if (pace != null) ...[
+                    const SizedBox(height: Space.x4),
+                    Text(
+                      '$pace avg ${board.trueRanked ? 'true pace' : 'pace'}',
+                      key: const ValueKey('board-hero-pace'),
+                      style: RunSoloType.title28.copyWith(
+                        fontSize: 20,
+                        color: t.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               );
             },
           ),
-          if (Boards.avgPace(board, board.rankValue(pbRun), units)
-              case final pace?) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              '$pace avg ${board.trueRanked ? 'true pace' : 'pace'}',
-              key: const ValueKey('board-hero-pace'),
-              style: RunSoloType.title28.copyWith(
-                fontSize: 20,
-                color: t.inkSecondary,
-              ),
-            ),
-          ],
           const SizedBox(height: Space.x8),
           Row(
             children: [

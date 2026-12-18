@@ -60,6 +60,12 @@ void main() {
     expect(Boards.avgPace(pr, 1500, Units.km), '5:00/km');
   });
 
+  test('pace agrees with the printed (floored) time', () {
+    // 281.8 s prints 4:41, so 1 km reads 4:41/km, not a rounded 4:42.
+    final b = board('be:1000', engine.BoardKind.bestEffort, metres: 1000);
+    expect(Boards.avgPace(b, 281.8, Units.km), '4:41/km');
+  });
+
   test('time-goal, interval and Cooper boards show none', () {
     final t = board('goal:t1800', engine.BoardKind.distanceInTime);
     expect(Boards.avgPace(t, 5400, Units.km), isNull);
