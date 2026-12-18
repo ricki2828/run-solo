@@ -159,26 +159,26 @@ void main() {
     expect(find.textContaining('actual time'), findsNothing);
   });
 
-  testWidgets('Progress: the 5K panel follows, the NEW BEST strip does not', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      parkruns(files()),
-      home: underLedger(const ProgressScreen()),
-    );
-    await tall(tester);
-    final tile = find.byKey(const ValueKey('home-5k-tile'));
-    Finder inTile(String text) =>
-        find.descendant(of: tile, matching: find.textContaining(text));
-    final strip = find.byKey(const ValueKey('boards-latest-best'));
-    final stripOnTrue = strip.evaluate().length;
-    expect(inTile('True time, '), findsOneWidget);
+  testWidgets(
+    'Progress Boards: 5K card follows switch, NEW BEST stays True pace',
+    (tester) async {
+      await pumpApp(
+        tester,
+        parkruns(files()),
+        home: underLedger(const ProgressScreen(initialTab: ProgressTab.boards)),
+      );
+      await tall(tester);
+      final card = find.byKey(const ValueKey('board-card-be:5000'));
+      Finder inCard(String text) =>
+          find.descendant(of: card, matching: find.textContaining(text));
+      final strip = find.byKey(const ValueKey('boards-latest-best'));
+      final stripOnTrue = strip.evaluate().length;
+      expect(inCard('24:31'), findsNothing);
 
-    await choose(tester, 'actual');
-    expect(inTile('Actual time, '), findsOneWidget);
-    expect(inTile('True time'), findsNothing);
-    expect(inTile('24:31'), findsOneWidget);
-    expect(strip.evaluate().length, stripOnTrue);
-  });
+      await choose(tester, 'actual');
+      expect(inCard('24:31'), findsOneWidget);
+      // NEW BEST stays True Pace: switching to Actual does not mint a strip.
+      expect(strip.evaluate().length, stripOnTrue);
+    },
+  );
 }

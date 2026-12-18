@@ -75,7 +75,11 @@ void main() {
     tester,
   ) async {
     final services = fakeServices(files: fiveParkruns());
-    await pumpApp(tester, services, home: const ProgressScreen());
+    await pumpApp(
+      tester,
+      services,
+      home: const ProgressScreen(initialTab: ProgressTab.boards),
+    );
     await pumpTimes(tester, 6);
     tester.view.physicalSize = const Size(1080, 3600);
     tester.view.devicePixelRatio = 1.0;

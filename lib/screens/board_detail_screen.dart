@@ -280,7 +280,7 @@ class _BoardView {
       );
       noun = 'runs';
     } else {
-      title = boards.titleOf(key, kEventNames);
+      title = boards.titleOf(key, kEventNames, units: units);
       noun = switch (board.kind) {
         engine.BoardKind.interval => 'sessions',
         _ => 'runs',

@@ -15,9 +15,9 @@ class SpeechClock {
     /** True when an utterance queued at [nowMs] would start within [STALE_MS]. */
     fun freshAt(nowMs: Long): Boolean = busyUntil - nowMs <= STALE_MS
 
-    /** [words] were queued at [nowMs]. */
-    fun queued(nowMs: Long, words: Int) {
-        busyUntil = maxOf(busyUntil, nowMs) + words * MS_PER_WORD
+    /** [words] were queued at [nowMs], said in [pauses] + 1 beats with [CueComposer.BEAT_GAP_MS] of silence between them. */
+    fun queued(nowMs: Long, words: Int, pauses: Int = 0) {
+        busyUntil = maxOf(busyUntil, nowMs) + words * MS_PER_WORD + pauses * CueComposer.BEAT_GAP_MS
     }
 
     /** The speech queued so far was cut off at [nowMs] (a flush): nothing is queued any more. */

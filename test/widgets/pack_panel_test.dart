@@ -32,57 +32,87 @@ Future<void> _pump(
   );
 }
 
-Iterable<String> _texts(WidgetTester tester) => tester
-    .widgetList<Text>(find.byType(Text))
+Iterable<String> _texts(WidgetTester tester, {Finder? within}) => tester
+    .widgetList<Text>(
+      within == null
+          ? find.byType(Text)
+          : find.descendant(of: within, matching: find.byType(Text)),
+    )
     .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '');
 
 void main() {
-  testWidgets('km: paces read per km', (tester) async {
+  testWidgets('km: paces read per km on card and band sheet', (tester) async {
     await _pump(tester, Units.km);
     expect(_texts(tester).any((s) => s.endsWith('/km')), isTrue);
-    expect(_texts(tester).any((s) => s.endsWith('/KM')), isTrue);
     expect(_texts(tester).any((s) => s.contains('/mi')), isFalse);
+    // Tap the standing card to open the age-band reference table sheet.
+    await tester.tap(find.byKey(const ValueKey('pack-card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pack-table')), findsOneWidget);
+    expect(_texts(tester).any((s) => s.endsWith('/KM')), isTrue);
   });
 
-  testWidgets('miles: pace axis, table and distance chart convert', (
+  testWidgets('miles: pace axis, band table and distance sheet convert', (
     tester,
   ) async {
     await _pump(tester, Units.mi);
     final texts = _texts(tester).toList();
     expect(texts.any((s) => s.endsWith('/mi')), isTrue);
-    expect(texts.any((s) => s.endsWith('/MI')), isTrue);
     expect(texts.any((s) => s.contains('/km') || s.contains('/KM')), isFalse);
-    // The table keeps the per-km norm internally: 6:18/km = 10:08/mi.
+    // The norm stays per-km internally: 6:18/km = 10:08/mi.
     expect(texts, contains('10:08/mi'));
 
-    await tester.tap(find.byKey(const ValueKey('pack-chip-2')));
-    await tester.pump();
+    // Reference table sheet also converts to /MI.
+    await tester.tap(find.byKey(const ValueKey('pack-card')));
+    await tester.pumpAndSettle();
+    expect(_texts(tester).any((s) => s.endsWith('/MI')), isTrue);
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('progress-pack-sheet'))),
+    ).pop();
+    await tester.pumpAndSettle();
+
+    // Distance tap-to-sheet converts total and daily bars to miles.
+    await tester.tap(find.byKey(const ValueKey('progress-distance-tile')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('distance-sheet-card'));
     final story = ProgressSnapshot.sample('month3').story!;
     final headline = tester
-        .widget<Text>(find.byKey(const ValueKey('pack-statement')))
+        .widget<Text>(
+          find.descendant(
+            of: sheet,
+            matching: find.byKey(const ValueKey('pack-statement')),
+          ),
+        )
         .data!;
     expect(headline, contains(' MI IN '));
     expect(headline, isNot(contains(' KM ')));
     expect(headline, startsWith((story.km / 1.609344).toStringAsFixed(1)));
-    // Value label per day, in miles.
     final biggest = story.dailyKm.reduce((a, b) => a > b ? a : b);
-    expect(_texts(tester), contains((biggest / 1.609344).toStringAsFixed(1)));
+    expect(
+      _texts(tester, within: sheet),
+      contains((biggest / 1.609344).toStringAsFixed(1)),
+    );
   });
 
-  testWidgets('distance bars carry a km label per run day', (tester) async {
+  testWidgets('distance sheet bars carry a km label per run day', (
+    tester,
+  ) async {
     await _pump(tester, Units.km);
-    await tester.tap(find.byKey(const ValueKey('pack-chip-2')));
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('progress-distance-tile')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('distance-sheet-card'));
     final story = ProgressSnapshot.sample('month3').story!;
     for (final km in story.dailyKm.where((k) => k > 0)) {
-      expect(_texts(tester), contains(km.toStringAsFixed(1)));
+      expect(_texts(tester, within: sheet), contains(km.toStringAsFixed(1)));
     }
   });
 
-  testWidgets('consistency bars carry a per-week label', (tester) async {
+  testWidgets('streak sheet consistency bars carry a per-week label', (
+    tester,
+  ) async {
     await _pump(tester, Units.km);
-    await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('progress-streak-tile')));
+    await tester.pumpAndSettle();
     final labels = tester.widgetList<Text>(
       find.descendant(
         of: find.byKey(const ValueKey('pack-week-labels')),
@@ -105,49 +135,40 @@ void main() {
     expect(taps, 1);
   });
 
-  // What the widgets actually draw, read back from the tree.
-  Color cardColour(WidgetTester tester) {
-    final card = tester.widget<Container>(
-      find.byKey(const ValueKey('pack-card')),
-    );
+  Color cardColour(WidgetTester tester, Key key) {
+    final card = tester.widget<Container>(find.byKey(key));
     return (card.decoration! as BoxDecoration).color!;
   }
 
-  Iterable<Color> barFills(WidgetTester tester) => tester
+  Iterable<Color> barFills(WidgetTester tester, Key key) => tester
       .widgetList<Container>(
-        find.descendant(
-          of: find.byKey(const ValueKey('pack-card')),
-          matching: find.byType(Container),
-        ),
+        find.descendant(of: find.byKey(key), matching: find.byType(Container)),
       )
       .map((c) => c.decoration)
       .whereType<BoxDecoration>()
       .map((d) => d.color)
       .whereType<Color>();
 
-  Iterable<Color> textColours(WidgetTester tester) => tester
+  Iterable<Color> textColours(WidgetTester tester, Key key) => tester
       .widgetList<Text>(
-        find.descendant(
-          of: find.byKey(const ValueKey('pack-card')),
-          matching: find.byType(Text),
-        ),
+        find.descendant(of: find.byKey(key), matching: find.byType(Text)),
       )
       .map((t) => t.style?.color)
       .whereType<Color>();
 
-  testWidgets('streak: cobalt card, every drawn colour reads on it', (
+  testWidgets('streak sheet: cobalt card, every drawn colour reads on it', (
     tester,
   ) async {
     await _pump(tester, Units.km);
-    await tester.tap(find.byKey(const ValueKey('pack-chip-1')));
-    await tester.pump();
-    final field = cardColour(tester);
+    await tester.tap(find.byKey(const ValueKey('progress-streak-tile')));
+    await tester.pumpAndSettle();
+    const sheetKey = ValueKey('streak-sheet-card');
+    final field = cardColour(tester, sheetKey);
     expect(field, HeroColour.cobalt);
-    for (final c in textColours(tester)) {
+    for (final c in textColours(tester, sheetKey)) {
       expect(contrastRatio(c, field), greaterThanOrEqualTo(4.5), reason: '$c');
     }
-    // Marks (white bars, lime week, the stub of a week off): 3:1 as drawn.
-    final bars = barFills(tester).where((c) => c != field).toList();
+    final bars = barFills(tester, sheetKey).where((c) => c != field).toList();
     for (final c in bars) {
       expect(
         contrastRatio(Color.alphaBlend(c, field), field),
@@ -157,17 +178,18 @@ void main() {
     }
     expect(bars.where((c) => c == HeroColour.lime).length, 1);
     expect(bars.where((c) => c == HeroColour.onField).length, greaterThan(1));
-    // The freeze week is a dashed outline, not a fill.
     expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is CustomPaint &&
-            w.painter.runtimeType.toString() == '_DashedOutline',
+      find.descendant(
+        of: find.byKey(sheetKey),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_DashedOutline',
+        ),
       ),
       findsOneWidget,
     );
-    // One word, 'freeze', in the bar label and the legend; no old colour key.
-    final texts = _texts(tester).toList();
+    final texts = _texts(tester, within: find.byKey(sheetKey)).toList();
     expect(texts.any((s) => s.contains('4 wks\nfreeze')), isTrue);
     expect(texts.any((s) => s.startsWith('White is a week')), isTrue);
     expect(
@@ -176,18 +198,19 @@ void main() {
     );
   });
 
-  testWidgets('distance: teal card, lime longest day, zero days say 0', (
+  testWidgets('distance sheet: teal card, lime longest day, zero days say 0', (
     tester,
   ) async {
     await _pump(tester, Units.km);
-    await tester.tap(find.byKey(const ValueKey('pack-chip-2')));
-    await tester.pump();
-    final field = cardColour(tester);
+    await tester.tap(find.byKey(const ValueKey('progress-distance-tile')));
+    await tester.pumpAndSettle();
+    const sheetKey = ValueKey('distance-sheet-card');
+    final field = cardColour(tester, sheetKey);
     expect(field, HeroColour.teal);
-    for (final c in textColours(tester)) {
+    for (final c in textColours(tester, sheetKey)) {
       expect(contrastRatio(c, field), greaterThanOrEqualTo(4.5), reason: '$c');
     }
-    final bars = barFills(tester).where((c) => c != field).toList();
+    final bars = barFills(tester, sheetKey).where((c) => c != field).toList();
     for (final c in bars) {
       expect(
         contrastRatio(Color.alphaBlend(c, field), field),
@@ -202,37 +225,29 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('pack-longest-day'))).data,
       endsWith('${best.toStringAsFixed(1)} km.'),
     );
-    // A day without a run is readable without colour: its label says 0.
     final zeroDays = story.dailyKm.where((k) => k == 0).length;
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('pack-card')),
-        matching: find.text('0'),
-      ),
+      find.descendant(of: find.byKey(sheetKey), matching: find.text('0')),
       findsNWidgets(zeroDays),
     );
-    // No ghost numeral on either panel (design A has none).
     expect(find.byKey(const ValueKey('pack-ghost')), findsNothing);
   });
 
   group('large text', () {
-    Future<void> pumpAt(WidgetTester tester, double scale, int chip) async {
+    Future<void> pumpSheetAt(
+      WidgetTester tester,
+      double scale,
+      Key tileKey,
+    ) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      // A fresh tree each time: PackPanel keeps its chip, and a Streak-tab
-      // overflow must not hide behind the 5K tolerance below.
       await tester.pumpWidget(const SizedBox());
       await _pump(tester, Units.km);
-      // The 5K tab's pace row overflows under the test font (Ahem is wider
-      // than the bundled face): that, and only that, is tolerated here.
-      final early = tester.takeException();
-      expect(
-        early == null || early.toString().contains('RenderFlex overflowed'),
-        isTrue,
-        reason: '$early',
-      );
-      await tester.tap(find.byKey(ValueKey('pack-chip-$chip')));
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.byKey(tileKey));
       await tester.pump();
+      await tester.tap(find.byKey(tileKey));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
 
@@ -250,22 +265,23 @@ void main() {
     }
 
     testWidgets('week labels do not grow with text size', (tester) async {
-      await pumpAt(tester, 1.0, 1);
+      const tile = ValueKey('progress-streak-tile');
+      await pumpSheetAt(tester, 1.0, tile);
       final at1 = labelHeight(tester);
-      await pumpAt(tester, 1.3, 1);
+      await pumpSheetAt(tester, 1.3, tile);
       expect(labelHeight(tester), at1);
-      await pumpAt(tester, 2.0, 1);
+      await pumpSheetAt(tester, 2.0, tile);
       expect(labelHeight(tester), at1);
     });
 
     testWidgets('distance value labels fit their 16 dp slot at 2.0', (
       tester,
     ) async {
-      await pumpAt(tester, 2.0, 2);
+      await pumpSheetAt(tester, 2.0, const ValueKey('progress-distance-tile'));
       final story = ProgressSnapshot.sample('month3').story!;
       for (final km in story.dailyKm.where((k) => k > 0)) {
         final label = find.descendant(
-          of: find.byKey(const ValueKey('pack-card')),
+          of: find.byKey(const ValueKey('distance-sheet-card')),
           matching: find.text(km.toStringAsFixed(1)),
         );
         expect(label, findsWidgets);

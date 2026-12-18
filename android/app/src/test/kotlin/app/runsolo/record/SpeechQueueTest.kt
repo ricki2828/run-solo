@@ -183,13 +183,15 @@ class SpeechQueueTest {
     private class Player(val q: SpeechQueue) {
         var inFlight = 0
         val spoken = ArrayList<SpeechQueue.Item>()
+        val texts = ArrayList<String>()
         var recreates = 0
 
         fun run(actions: List<Action>) {
             for (a in actions) {
                 when (a) {
-                    is Action.Speak -> spoken.add(a.item)
+                    is Action.Speak -> { spoken.add(a.item); texts.add(a.item.text) }
                     is Action.Tone, is Action.Finish -> inFlight--
+                    is Action.Gap -> {} // the line stays in flight across its silence
                     Action.Silence -> {}
                     Action.Recreate -> recreates++
                 }
@@ -200,6 +202,13 @@ class SpeechQueueTest {
             inFlight++
             val before = spoken.size
             run(q.submit(text, tag, now))
+            return spoken.getOrNull(before)
+        }
+
+        fun submitBeats(text: String, tag: String, now: Long, beats: List<String>, gapMs: Long): SpeechQueue.Item? {
+            inFlight++
+            val before = spoken.size
+            run(q.submit(text, tag, now, beats = beats, gapMs = gapMs))
             return spoken.getOrNull(before)
         }
     }
@@ -678,5 +687,307 @@ class SpeechQueueTest {
         q.clear()
         assertTrue(outcomes(q).isEmpty())
     }
-}
 
+    // ---- a km line said in beats, with a silence between them ----
+
+    private val gap = 2_500L
+    private val beats = listOf("pace 5:07.", "2nd, 4 seconds behind.", "Zone 3.")
+
+    private fun beatQueue(): SpeechQueue = SpeechQueue().also {
+        it.engineStarting(0)
+        it.engineInit(true, 10)
+        it.drainLog()
+    }
+
+    private fun kmLine(q: SpeechQueue, now: Long = 1_000L) =
+        q.submit("3 k.", "km:3", now, beats = beats, gapMs = gap).single() as Action.Speak
+
+    private fun finishBeat(q: SpeechQueue, speak: Action.Speak, at: Long): List<Action> {
+        q.utteranceStarted(speak.item.id, now = at - 500)
+        return q.utteranceDone(speak.item.id, at)
+    }
+
+    @Test
+    fun `beats are said one by one with a gap between and the line ends once`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        assertEquals("3 k.", first.item.text)
+
+        val g1 = finishBeat(q, first, 3_000).single() as Action.Gap
+        assertEquals(gap, g1.ms)
+        assertTrue("nothing is logged while the line is still going", outcomes(q).isEmpty())
+
+        val second = q.gapElapsed(first.item.id, 5_500).single() as Action.Speak
+        assertEquals("pace 5:07.", second.item.text)
+        val g2 = finishBeat(q, second, 7_000).single() as Action.Gap
+        assertEquals(gap, g2.ms)
+
+        val third = q.gapElapsed(first.item.id, 9_500).single() as Action.Speak
+        assertEquals("2nd, 4 seconds behind.", third.item.text)
+        assertTrue(finishBeat(q, third, 11_000).single() is Action.Gap)
+
+        val last = q.gapElapsed(first.item.id, 13_500).single() as Action.Speak
+        assertEquals("Zone 3.", last.item.text)
+        val end = finishBeat(q, last, 14_500)
+        assertTrue(end.single() is Action.Finish)
+        assertEquals(listOf("spoken|km:3"), outcomes(q))
+        assertEquals(0, q.inFlightCount)
+    }
+
+    @Test
+    fun `every beat has its own utterance id so a late callback of an earlier beat is ignored`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val second = q.gapElapsed(first.item.id, 5_500).single() as Action.Speak
+        assertTrue(first.utteranceId != second.utteranceId)
+        // A duplicate onDone of beat 1 arrives while beat 2 is being said.
+        assertTrue(q.utteranceDone(first.item.id, 5_600, attempt = 1).isEmpty())
+        assertEquals(1, q.inFlightCount)
+    }
+
+    @Test
+    fun `pause or mute in the gap ends the line with no more beats`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val out = q.cancelBeats("paused")
+        assertEquals(listOf(Action.Finish(first.item)), out)
+        assertTrue("the timer firing late finds nothing", q.gapElapsed(first.item.id, 5_500).isEmpty())
+        assertEquals(listOf("cut:paused|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `pause while a beat is being said lets it finish and drops the rest`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        assertTrue(q.cancelBeats("paused").isEmpty())
+        val end = q.utteranceDone(first.item.id, 2_000)
+        assertTrue("no gap follows", end.single() is Action.Finish)
+        assertEquals(listOf("trimmed:paused|km:3", "spoken|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a step cue in the gap speaks at once and the km line does not come back after it`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val out = q.submit("Go. Rep 2", "cue:go", 4_000, tone = true, accent = true, boundary = true)
+        assertEquals(listOf("Go. Rep 2"), speaks(out))
+        assertTrue(out.contains(Action.Finish(first.item)))
+        assertTrue(q.gapElapsed(first.item.id, 5_500).isEmpty())
+        assertEquals(listOf("cut:preempted|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a step cue while a beat is being said cuts it and is said at once`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val out = q.submit("Go", "cue:go", 1_500, boundary = true)
+        assertEquals(Action.Silence, out.first())
+        assertTrue(out.contains(Action.Finish(first.item)))
+        assertEquals(listOf("Go"), speaks(out))
+        assertTrue(q.gapElapsed(first.item.id, 4_500).isEmpty())
+        assertEquals(listOf("cut:step|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a step cue re-hands what the engine held behind the km beat`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val behind = q.submit("Paused", "announce", 1_200, tone = false).single() as Action.Speak
+        val out = q.submit("Go", "cue:go", 1_500, boundary = true)
+        assertEquals(listOf("Paused", "Go"), speaks(out))
+        assertEquals(1, out.count { it is Action.Finish })
+        assertEquals(behind.item.id, (out.filterIsInstance<Action.Speak>().first()).item.id)
+    }
+
+    @Test
+    fun `another line queued behind a beat ends the km line when that beat is done`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val other = q.submit("GPS weak", "announce", 1_500).single() as Action.Speak
+        val end = q.utteranceDone(first.item.id, 2_000)
+        assertEquals(listOf(Action.Finish(first.item)), end)
+        assertTrue(q.gapElapsed(first.item.id, 4_500).isEmpty())
+        assertEquals("GPS weak", other.item.text)
+        assertEquals(listOf("cut:preempted|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `pause drops a later beat that was refused and is waiting for the engine`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val second = q.gapElapsed(first.item.id, 5_500).single() as Action.Speak
+        // The engine refuses beat 2: it is held for the re-created engine.
+        assertTrue(q.speakResult(second.item, false, 5_501).contains(Action.Recreate))
+        assertEquals(1, q.heldCount)
+        val out = q.cancelBeats("paused", 6_000)
+        assertEquals(0, q.heldCount)
+        assertTrue(out.contains(Action.Finish(second.item)))
+        assertTrue("nothing is said once the engine is back", speaks(q.engineInit(true, 6_500)).isEmpty())
+        assertTrue(outcomes(q).contains("dropped:paused|km:3"))
+    }
+
+    @Test
+    fun `pause drops a later beat that was handed to the engine and has not started`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val second = q.gapElapsed(first.item.id, 5_500).single() as Action.Speak
+        val out = q.cancelBeats("paused", 5_501)
+        assertEquals(Action.Silence, out.first())
+        assertTrue(out.contains(Action.Finish(second.item)))
+        assertEquals(0, q.inFlightCount)
+    }
+
+    @Test
+    fun `pause during the first beat leaves it to finish`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        // Handed to the engine, not started: the first beat is not a "later beat", so it is trimmed, not cut.
+        assertTrue(q.cancelBeats("paused", 1_100).isEmpty())
+        assertEquals(1, q.inFlightCount)
+    }
+
+    @Test
+    fun `a nudge waits while a km line is in beats and for its own silence after it`() {
+        val q = beatQueue()
+        assertEquals(false, q.chainActive())
+        val first = kmLine(q)
+        assertEquals(true, q.chainActive())
+        assertEquals(null, q.quietForMs(1_500))
+        finishBeat(q, first, 3_000)
+        assertEquals("in the gap", true, q.chainActive())
+        q.cancelBeats("paused")
+        assertEquals(false, q.chainActive())
+        assertEquals("said 1.5 s ago", 1_500L, q.quietForMs(4_500))
+    }
+
+    @Test
+    fun `a flush in the gap ends the line`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        val out = q.flushed("briefing_cut", dropHeld = true)
+        assertEquals(listOf(Action.Finish(first.item)), out)
+        assertTrue(q.gapElapsed(first.item.id, 5_500).isEmpty())
+        assertEquals(listOf("cut:briefing_cut|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `release in the gap logs the line once`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        q.clear()
+        assertTrue(q.gapElapsed(first.item.id, 5_500).isEmpty())
+        assertEquals(listOf("cut:released|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a gap whose timer never comes back is ended by the watchdog`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        assertTrue(q.watchdog(6_000).isEmpty())
+        assertEquals(listOf(Action.Finish(first.item)), q.watchdog(3_000 + gap + 5_000))
+        assertEquals(listOf("cut:gap_stuck|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `the next beat waits for a starting engine instead of being lost`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        q.engineStarting(4_000)
+        assertTrue(q.gapElapsed(first.item.id, 5_500).isEmpty())
+        assertEquals(1, q.heldCount)
+        assertEquals(listOf("pace 5:07."), speaks(q.engineInit(true, 5_800)))
+    }
+
+    @Test
+    fun `a beat whose timer came back far too late is dropped not said`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        // The looper stalled: the gap timer fires 67 s late.
+        val out = q.gapElapsed(first.item.id, 70_000)
+        assertEquals(listOf(Action.Finish(first.item)), out)
+        assertEquals(listOf("cut:gap_late|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a beat stopped from outside while it was being said does not chain the next one`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        q.utteranceStarted(first.item.id, now = 1_100)
+        val out = q.utteranceStopped(first.item.id, 1_500)
+        assertTrue(out.none { it is Action.Gap })
+        assertEquals(0, q.inFlightCount)
+        assertTrue(q.gapElapsed(first.item.id, 4_000).isEmpty())
+    }
+
+    @Test
+    fun `release after the stop journal logs the gapping line once`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        q.noteUnfinished()
+        q.clear()
+        assertEquals(listOf("unconfirmed:gap|km:3"), outcomes(q))
+    }
+
+    @Test
+    fun `a line without beats is unchanged`() {
+        val q = beatQueue()
+        val speak = q.submit("1 k done", "km:1", 1_000).single() as Action.Speak
+        q.utteranceStarted(speak.item.id, now = 1_100)
+        assertTrue(q.utteranceDone(speak.item.id, 2_000).single() is Action.Finish)
+        assertEquals(listOf("spoken|km:1"), outcomes(q))
+    }
+
+    @Test
+    fun `the player's in-flight count stays up across the gaps so the focus is held and ends at zero once`() {
+        val q = beatQueue()
+        val p = Player(q)
+        val item = p.submitBeats("3 k.", "km:3", 1_000, beats, gap)!!
+        p.run(q.utteranceDone(item.id, 2_000))
+        assertEquals("in the first gap", 1, p.inFlight)
+        p.run(q.gapElapsed(item.id, 4_500))
+        p.run(q.utteranceDone(item.id, 6_000))
+        assertEquals("in the second gap", 1, p.inFlight)
+        p.run(q.gapElapsed(item.id, 8_500))
+        p.run(q.utteranceDone(item.id, 10_000))
+        p.run(q.gapElapsed(item.id, 12_500))
+        p.run(q.utteranceDone(item.id, 14_000))
+        assertEquals(0, p.inFlight)
+        assertEquals(listOf("3 k.", "pace 5:07.", "2nd, 4 seconds behind.", "Zone 3."), p.texts)
+    }
+
+    @Test
+    fun `a plain line is not a km chain even when a gap is passed - a step cue does not cut it`() {
+        val q = beatQueue()
+        val plain = q.submit("Go. Rep 1", "cue:go", 1_000, boundary = true, gapMs = gap).single() as Action.Speak
+        q.utteranceStarted(plain.item.id, now = 1_100)
+        assertEquals(false, q.chainActive())
+        val out = q.submit("Rep 1 done", "cue:end", 1_500, boundary = true, gapMs = gap)
+        assertTrue("the first line is not cut", out.none { it == Action.Silence || it == Action.Finish(plain.item) })
+        assertEquals(1, q.inFlightCount - 1)
+    }
+
+    @Test
+    fun `a line already journaled as unconfirmed at stop logs no second outcome`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        q.noteUnfinished()
+        q.cancelBeats("paused")
+        assertEquals(listOf("unconfirmed:gap|km:3"), outcomes(q))
+    }
+}
