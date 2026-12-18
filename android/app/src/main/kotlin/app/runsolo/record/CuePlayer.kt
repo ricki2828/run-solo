@@ -706,7 +706,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
         // Asked for only now, so the countdown's "Go" is not paused over while this line waits for it.
         requestFocus(speech = ttsReady)
-        run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary, askedAt = askedAt, beats = rest, gapMs = CueComposer.BEAT_GAP_MS))
+        run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary, askedAt = askedAt, beats = rest, gapMs = if (rest.isEmpty()) 0L else CueComposer.BEAT_GAP_MS))
         // The 2 s watchdog alone could leave a step line's beep late: look again just as it goes stale.
         if (boundary) main.postDelayed(stepCheck, STEP_CHECK_MS)
     }

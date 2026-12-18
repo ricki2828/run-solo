@@ -160,7 +160,8 @@ class SpeechQueue(
         val out = ArrayList<Action>(cancelGap("preempted"))
         // A step boundary (go, rep end) is on time: a km line being said in beats is cut, not waited for.
         if (boundary) cutChains("step", now, out)
-        val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary, gapMs)
+        // Only a line with more beats to say is a chain: a plain line is never cut as one (cutChains), whatever gap is passed.
+        val item = Item(nextId++, text, tag, tone, askedAt, accent, boundary, if (beats.isEmpty()) 0L else gapMs)
         item.rest.addAll(beats)
         if (stale(item, now)) {
             expire(item, out, engineFault = engine != Engine.ready)
@@ -247,20 +248,20 @@ class SpeechQueue(
         val item = gapping ?: return emptyList()
         gapping = null
         item.rest.clear()
-        note(item.tag, "cut:$why")
+        if (!item.closed) note(item.tag, "cut:$why")
         return listOf(Action.Finish(item))
     }
 
     /** A beat of [item] is done: said whole (the line ends), or the silence before the next beat starts. */
     private fun beatDone(item: Item, now: Long): List<Action> {
         if (item.rest.isEmpty()) {
-            note(item.tag, "spoken")
+            if (!item.closed) note(item.tag, "spoken")
             return listOf(Action.Finish(item))
         }
         // Something else is queued behind it already: the rest of the km line would come after it, late.
         if (flight.isNotEmpty() || held.isNotEmpty()) {
             item.rest.clear()
-            note(item.tag, "cut:preempted")
+            if (!item.closed) note(item.tag, "cut:preempted")
             return listOf(Action.Finish(item))
         }
         gapping = item
@@ -476,7 +477,10 @@ class SpeechQueue(
 
     /** The run is closing: lines still waiting, or handed to the engine with no call back yet, are logged as such. */
     fun noteUnfinished() {
-        gapping?.let { note(it.tag, "unconfirmed:gap") }
+        gapping?.let {
+            note(it.tag, "unconfirmed:gap")
+            it.closed = true // its outcome is logged: whatever happens to it later is not a second one
+        }
         for (item in held) note(item.tag, "unconfirmed:held")
         for (item in flight.values) {
             note(item.tag, if (item.started) "unconfirmed:speaking" else "unconfirmed:sent")

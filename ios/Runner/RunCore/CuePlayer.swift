@@ -69,7 +69,11 @@ final class CuePlayer: CueOutput {
   /// Pigeon `setCues`: off = vibrations only.
   var enabled: Bool {
     get { lock.withLock { _enabled } }
-    set { lock.withLock { _enabled = newValue } }
+    set {
+      lock.withLock { _enabled = newValue }
+      // Cues turned off in the middle of a km line: the rest of it is not said.
+      if !newValue { run { self.cancelKmBeats() } }
+    }
   }
   private var _enabled = true
   private let lock = NSLock()

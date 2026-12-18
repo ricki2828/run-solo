@@ -947,4 +947,25 @@ class SpeechQueueTest {
         assertEquals(0, p.inFlight)
         assertEquals(listOf("3 k.", "pace 5:07.", "2nd, 4 seconds behind.", "Zone 3."), p.texts)
     }
+
+    @Test
+    fun `a plain line is not a km chain even when a gap is passed - a step cue does not cut it`() {
+        val q = beatQueue()
+        val plain = q.submit("Go. Rep 1", "cue:go", 1_000, boundary = true, gapMs = gap).single() as Action.Speak
+        q.utteranceStarted(plain.item.id, now = 1_100)
+        assertEquals(false, q.chainActive())
+        val out = q.submit("Rep 1 done", "cue:end", 1_500, boundary = true, gapMs = gap)
+        assertTrue("the first line is not cut", out.none { it == Action.Silence || it == Action.Finish(plain.item) })
+        assertEquals(1, q.inFlightCount - 1)
+    }
+
+    @Test
+    fun `a line already journaled as unconfirmed at stop logs no second outcome`() {
+        val q = beatQueue()
+        val first = kmLine(q)
+        finishBeat(q, first, 3_000)
+        q.noteUnfinished()
+        q.cancelBeats("paused")
+        assertEquals(listOf("unconfirmed:gap|km:3"), outcomes(q))
+    }
 }
