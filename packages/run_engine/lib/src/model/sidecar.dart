@@ -656,7 +656,16 @@ Map<String, SendRecord> _readSends(Object? raw) {
 
 /// A parkrun's course and official time (K1), both optional.
 class ParkrunInfo {
-  const ParkrunInfo({this.courseId, this.officialTimeSeconds});
+  const ParkrunInfo({
+    this.courseId,
+    this.officialTimeSeconds,
+    this.eventTagged = false,
+  });
+
+  /// The runner tagged a finished run as the event after the fact (a run
+  /// not started as the event session). It ranks on the 5K board like an
+  /// event run; the verdict, laps and course boards are untouched.
+  final bool eventTagged;
 
   /// Auto-tagged by start point (ParkrunCourses) or picked by the runner.
   final String? courseId;
@@ -664,7 +673,8 @@ class ParkrunInfo {
   /// The runner's official time, whole seconds; replaces the GPS finish.
   final int? officialTimeSeconds;
 
-  bool get isEmpty => courseId == null && officialTimeSeconds == null;
+  bool get isEmpty =>
+      courseId == null && officialTimeSeconds == null && !eventTagged;
 
   /// An official time more than this far from the GPS finish is taken as a
   /// typo (2:43 for 24:03): the entry UI refuses it and the engine ignores
@@ -704,7 +714,9 @@ class ParkrunInfo {
   ParkrunInfo copyWith({
     Object? courseId = _unset,
     Object? officialTimeSeconds = _unset,
+    bool? eventTagged,
   }) => ParkrunInfo(
+    eventTagged: eventTagged ?? this.eventTagged,
     courseId: identical(courseId, _unset) ? this.courseId : courseId as String?,
     officialTimeSeconds: identical(officialTimeSeconds, _unset)
         ? this.officialTimeSeconds
@@ -714,6 +726,7 @@ class ParkrunInfo {
   Map<String, Object?> toJson() => {
     'course_id': ?courseId,
     'official_time_s': ?officialTimeSeconds,
+    if (eventTagged) 'event_tagged': true,
   };
 
   static ParkrunInfo? fromJson(Map<String, Object?>? j) {
@@ -726,9 +739,14 @@ class ParkrunInfo {
     if (official != null && (official is! int || official <= 0)) {
       throw RunFileFormatException('official_time_s must be a positive int');
     }
+    final tagged = j['event_tagged'];
+    if (tagged != null && tagged is! bool) {
+      throw RunFileFormatException('event_tagged must be a bool');
+    }
     final info = ParkrunInfo(
       courseId: course as String?,
       officialTimeSeconds: official as int?,
+      eventTagged: tagged == true,
     );
     return info.isEmpty ? null : info;
   }
@@ -737,10 +755,11 @@ class ParkrunInfo {
   bool operator ==(Object other) =>
       other is ParkrunInfo &&
       other.courseId == courseId &&
-      other.officialTimeSeconds == officialTimeSeconds;
+      other.officialTimeSeconds == officialTimeSeconds &&
+      other.eventTagged == eventTagged;
 
   @override
-  int get hashCode => Object.hash(courseId, officialTimeSeconds);
+  int get hashCode => Object.hash(courseId, officialTimeSeconds, eventTagged);
 }
 
 const _unset = Object();

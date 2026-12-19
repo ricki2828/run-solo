@@ -155,6 +155,7 @@ class RunIndexEntry {
       trailMovingMs: trailMovingMs,
       runDistanceM: distanceM,
       runElapsedMs: row?.eventWholeRun == true ? durationMs : 0,
+      eventTagged: row?.eventTagged == true,
       onBelt:
           mode == engine.RunMode.treadmill ||
           row?.treadmillInclinePct != null ||
@@ -397,6 +398,7 @@ class IndexRow {
     this.treadmillInclinePct,
     this.eventOfficialS,
     this.eventWholeRun = false,
+    this.eventTagged = false,
   });
 
   /// Bump when a field is added, so old rows are rebuilt once.
@@ -423,7 +425,9 @@ class IndexRow {
   /// tracker now reads elevation averaged over a short stretch, so sensor
   /// jitter no longer books phantom climb.
   /// 20: [eventOfficialS], [eventWholeRun] (event runs on the 5K board).
-  static const int currentVersion = 20;
+  /// 21: [eventWholeRun] also needs no no-fix patch inside the run, and
+  /// [eventTagged] (a finished run tagged as the event); rebuilds old rows.
+  static const int currentVersion = 21;
 
   final int version;
   final int lapCount;
@@ -438,6 +442,11 @@ class IndexRow {
   /// An event run with no warm-up that is one clean GPS stretch: its whole
   /// elapsed time may stand in for a 5K the GPS read just short.
   final bool eventWholeRun;
+
+  /// The runner tagged this finished run as the event (sidecar
+  /// `parkrun.event_tagged`), so it ranks on the 5K board though it was not
+  /// started as the event.
+  final bool eventTagged;
 
   /// The recorded session (run file `session`).
   final engine.SessionSpec? session;
@@ -581,7 +590,9 @@ class IndexRow {
     engine.RunSidecar? sidecar,
   }) {
     final first = engine.RunIdentity.startOf(run);
-    final isEvent = run.session?.templateId == engine.SessionSpec.parkrunId;
+    final started = run.session?.templateId == engine.SessionSpec.parkrunId;
+    final tagged = sidecar?.parkrun?.eventTagged == true;
+    final isEvent = started || tagged;
     double dp4(double v) => (v * 1e4).round() / 1e4;
     final m = a?.intervals;
     final start = run.session?.templateId == engine.SessionSpec.parkrunId
@@ -661,9 +672,10 @@ class IndexRow {
       hrHist: HrHist.of(run),
       treadmillInclinePct: run.treadmillInclinePct,
       eventOfficialS: isEvent ? sidecar?.parkrun?.officialTimeSeconds : null,
+      eventTagged: tagged,
       eventWholeRun:
           isEvent &&
-          run.session?.warmupSeconds == 0 &&
+          (tagged && !started || run.session?.warmupSeconds == 0) &&
           a != null &&
           !a.indoor &&
           !a.noisy &&
@@ -717,6 +729,7 @@ class IndexRow {
     'tm_incline': ?treadmillInclinePct,
     'ev_off': ?eventOfficialS,
     if (eventWholeRun) 'ev_whole': true,
+    if (eventTagged) 'ev_tag': true,
   };
 
   /// null for a missing or unreadable row (the entry is then stale).
@@ -785,6 +798,7 @@ class IndexRow {
         treadmillInclinePct: d('tm_incline'),
         eventOfficialS: j['ev_off'] as int?,
         eventWholeRun: j['ev_whole'] == true,
+        eventTagged: j['ev_tag'] == true,
       );
     } catch (e) {
       debugPrint('index: unreadable row ($e)');

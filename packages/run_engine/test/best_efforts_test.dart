@@ -368,6 +368,124 @@ void main() {
     expect(r.efforts[BestEffortDistance.k5], isNull);
   });
 
+  group('a clean whole run within 0.5% of 5K counts as the 5K (19-Dec)', () {
+    test('4980 m clean: a 5K at its time pro-rated to 5000 m', () {
+      final r = find(build([(1245, 4.0)]));
+      final k5 = effort(r, BestEffortDistance.k5);
+      expect(k5.elapsedMs, 1250000);
+      expect(k5.startMs, 0);
+      expect(k5.startOffsetM, 0);
+      expect(r.efforts[BestEffortDistance.k10], isNull);
+    });
+
+    test('4975 m is the floor, 4972 m is under it', () {
+      expect(
+        find(build([(1243, 4.0), (1, 3.75)])).efforts[BestEffortDistance.k5],
+        isNotNull,
+      );
+      expect(find(build([(1243, 4.0)])).efforts[BestEffortDistance.k5], isNull);
+    });
+
+    test('4950 m (1% short) has no 5K', () {
+      expect(
+        find(build([(1237, 4.0), (1, 2.0)])).efforts[BestEffortDistance.k5],
+        isNull,
+      );
+    });
+
+    test('a pause or a gap in the run: still no 5K', () {
+      expect(
+        find(build([(600, 4.0), (645, 4.0)], pauseAfterPiece: {0: 30}))
+            .efforts[BestEffortDistance.k5],
+        isNull,
+      );
+      expect(
+        find(build([(600, 4.0), (645, 4.0)], gapAfterPiece: {0: 90}))
+            .efforts[BestEffortDistance.k5],
+        isNull,
+      );
+    });
+
+    test('a 4980 m stretch inside a longer run is not the whole run', () {
+      final r = find(
+        build([(1245, 4.0), (500, 4.0)], pauseAfterPiece: {0: 30}),
+      );
+      expect(r.efforts[BestEffortDistance.k5], isNull);
+    });
+
+    test('feeds the 5K board and the MID lane (Age-Band standing)', () {
+      final run = build([(1245, 4.0)]);
+      final a = engine.analyze(run, now: fixedNow);
+      final efforts = finder.find(run, a);
+      final input = BoardInput(
+        runId: run.id,
+        date: DateTime(2026, 9, 24),
+        mode: RunMode.free,
+        efforts: efforts.efforts,
+      );
+      final board = Leaderboards.membership(input)[BestEffortDistance.k5.key];
+      expect(board, isNotNull);
+      expect(board!.metric, 1250);
+      final mid = IdentityScores.of(
+        [LiveCandidate(input, RunDerived(bestEfforts: efforts))],
+        now: DateTime(2026, 9, 26, 9),
+        hr: const EffortHr(190),
+      )[IdentityLane.mid];
+      expect(mid, isNotNull);
+      expect(mid!.source, '5K');
+    });
+
+    test('a recording gap never gets the tolerance', () {
+      expect(
+        find(build([(600, 4.0), (627, 4.0)], gapAfterPiece: {0: 20}))
+            .efforts[BestEffortDistance.k5],
+        isNull,
+      );
+    });
+
+    test('a GPS jump in the first second never gets the tolerance', () {
+      // 4960 m of steady running plus a 20 m jump at second 0: 4980 m in all.
+      final r = find(build([(1240, 4.0)], jumpAtSecond: {0: 20}));
+      expect(r.efforts[BestEffortDistance.k5], isNull);
+    });
+
+    test('cleanWholeRun refuses a no-fix patch, and a poor-accuracy one', () {
+      final run = build([(1245, 4.0)]);
+      expect(BestEffortFinder.cleanWholeRun(run), isTrue);
+      List<Sample> patched({double? acc}) => [
+        for (final (i, x) in run.samples.indexed)
+          i >= 600 && i < 630
+              ? Sample(
+                  tMs: x.tMs,
+                  lat: acc == null ? null : x.lat,
+                  lon: acc == null ? null : x.lon,
+                  accM: acc,
+                  distM: run.samples[600].distM,
+                )
+              : x,
+      ];
+      expect(
+        BestEffortFinder.cleanWholeRun(run.copyWith(samples: patched())),
+        isFalse,
+      );
+      expect(
+        BestEffortFinder.cleanWholeRun(
+          run.copyWith(samples: patched(acc: 500)),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a run with a real 5K keeps its exact window', () {
+      final r = find(build([(1260, 4.0)]));
+      expect(effort(r, BestEffortDistance.k5).elapsedMs, 1250000);
+    });
+  });
+
+  test('derived data version 13 rebuilds old runs for the 5K tolerance', () {
+    expect(RunDerived.currentVersion, 13);
+  });
+
   test('indoor and noisy runs have no best efforts', () {
     for (final name in ['treadmill_indoor', 'very_noisy_gps_no_verdict']) {
       final f = fixture(name);
