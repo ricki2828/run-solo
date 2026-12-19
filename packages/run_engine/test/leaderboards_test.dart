@@ -158,6 +158,20 @@ void main() {
       );
     });
 
+    test('a smeared jump is caught on a 5 s sampling step too', () {
+      // 47.5 m per 5 s step = 9.5 m/s, under the 10 m/s step cap.
+      final s = <Sample>[];
+      var d = 0.0;
+      for (var i = 0; i <= 300; i++) {
+        d += (i > 120 && i <= 126) ? 47.5 : 16.5;
+        s.add(Sample(tMs: i * 5000, distM: d));
+      }
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: s)),
+        isFalse,
+      );
+    });
+
     test('a jump smeared under the one-step cap is not clean either', () {
       // 9.5 m/s for 25 s: under the 10 m/s step cap, over the 8 m/s / 200 m
       // cap.
@@ -302,6 +316,16 @@ void main() {
         );
         expect(m['parkrun:albert']!.metric, 1470);
         expect(m['parkrun:albert']!.official, isFalse);
+      });
+
+      test('a typo official time on a GPS-short run stays off the course '
+          'board too', () {
+        final m = Leaderboards.membership(
+          ev(distM: 4930, elapsedMs: 1495000, officialMs: 895000),
+        );
+        expect(m['be:5000']!.metric, 1495);
+        expect(m['be:5000']!.officialMetric, isNull);
+        expect(m.containsKey('parkrun:albert'), isFalse);
       });
 
       test('5 km or more with no effort is not the short-run rule', () {

@@ -477,10 +477,11 @@ class BestEffortFinder {
         while (i + 1 < j && s[j].distM - s[i + 1].distM >= metres) {
           i++;
         }
-        if (s[j].distM - s[i].distM >= metres &&
-            (s[j].tMs - s[i].tMs) < metres / mps * 1000) {
-          return false;
-        }
+        final span = s[j].distM - s[i].distM;
+        final ms = s[j].tMs - s[i].tMs;
+        // Average speed over the stretch, not its exact [metres]: a coarse
+        // sample step overshoots the distance and its time with it.
+        if (span >= metres && ms > 0 && span > mps * ms / 1000) return false;
       }
     }
     return true;
