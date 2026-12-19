@@ -19,6 +19,7 @@ import '../platform/fake_gateway.dart';
 import '../platform/gateway.dart';
 import '../platform/health_gateway.dart';
 import '../platform/session_strain.dart';
+import '../platform/session_synthesis.dart';
 import '../platform/pigeon_gateway.dart';
 import '../platform/sibling_signal.dart';
 import '../platform/transfer_gateway.dart';
@@ -50,6 +51,7 @@ import '../state/sibling_run_signals.dart';
 import '../state/watch_export.dart';
 import '../state/sessions.dart';
 import '../state/session_strain_store.dart';
+import '../state/session_synthesis_store.dart';
 import '../state/settings.dart';
 import '../state/target_pace.dart';
 import '../state/weather.dart';
@@ -97,6 +99,7 @@ class AppServices {
     DateTime Function()? now,
     ZoneMementoStore? zoneMemento,
     SessionStrainStore? sessionStrain,
+    SessionSynthesisStore? sessionSynthesis,
     this.weather,
     this.live,
     this.topo,
@@ -142,6 +145,9 @@ class AppServices {
        sessionStrain =
            sessionStrain ??
            SessionStrainStore(MemorySessionStrainPersistence()),
+       sessionSynthesis =
+           sessionSynthesis ??
+           SessionSynthesisStore(MemorySessionStrainPersistence()),
        quests = QuestsController(questStore ?? MemoryQuestStore()),
        plans = plans ?? BlockPlanController(MemoryBlockPlanStore()),
        targetPaces =
@@ -170,6 +176,7 @@ class AppServices {
         t.pbFacts ??= pbFor;
       }
     }
+    sessionStrain.linkSynthesis(this.sessionSynthesis);
   }
 
   /// A goal run's target time and its source for the companion summary: the
@@ -537,12 +544,39 @@ class AppServices {
     }());
   }
 
-  /// A deleted run drops its strain. Never throws.
+  /// Loads the synthesis store, then drains what Health Supreme pushed (the
+  /// post-run picture, `session_synthesis_v1`), like [startSessionStrain].
+  void startSessionSynthesis({SessionStrainTransport? transport}) {
+    if (synthesisSync != null) return;
+    final sync = SessionSynthesisSync(
+      store: sessionSynthesis,
+      transport: transport ?? ChannelSessionSynthesisTransport(),
+      now: now,
+    );
+    synthesisSync = sync;
+    unawaited(() async {
+      try {
+        await sessionSynthesis.load();
+      } catch (e) {
+        debugPrint('session synthesis: load failed ($e)');
+      }
+      sync.attach();
+      WidgetsBinding.instance.addObserver(_ResumeDrain(sync.drain));
+      await sync.drain();
+    }());
+  }
+
+  /// A deleted run drops its strain and synthesis. Never throws.
   Future<void> forgetStrain(String runId) async {
     try {
       await sessionStrain.remove(runId);
     } catch (e) {
       debugPrint('session strain: could not drop $runId ($e)');
+    }
+    try {
+      await sessionSynthesis.remove(runId);
+    } catch (e) {
+      debugPrint('session synthesis: could not drop $runId ($e)');
     }
   }
 
@@ -591,6 +625,12 @@ class AppServices {
   /// Health Supreme's strain per run (display only; see [startSessionStrain]).
   final SessionStrainStore sessionStrain;
   SessionStrainSync? strainSync;
+
+  /// Health Supreme's post-run synthesis per run (display only; see
+  /// [startSessionSynthesis]). Linked to [sessionStrain], whose `of` follows
+  /// whichever scored the run later.
+  final SessionSynthesisStore sessionSynthesis;
+  SessionSynthesisSync? synthesisSync;
 
   /// Quests and the runner's paused weeks (`state/quests.json`).
   final QuestsController quests;
@@ -812,6 +852,12 @@ class AppServices {
       sessionStrain: SessionStrainStore(
         FileSessionStrainPersistence(Directory('${support.path}/state')),
       ),
+      sessionSynthesis: SessionSynthesisStore(
+        FileSessionStrainPersistence(
+          Directory('${support.path}/state'),
+          fileName: 'session-synthesis.json',
+        ),
+      ),
       live: LiveContextSource(
         indexFile: history.indexFile,
         effortHr: () => effortHrOf(settings.settings, DateTime.now()),
@@ -837,6 +883,7 @@ class AppServices {
       mediaAudio: const ChannelMediaAudio(),
     );
     services.startSessionStrain();
+    services.startSessionSynthesis();
     services.startWeather();
     services.startPlaces();
     services.startSends();

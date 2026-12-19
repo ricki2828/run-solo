@@ -18,6 +18,7 @@ import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/strain_chip.dart';
+import '../widgets/synthesis_lines.dart';
 import '../widgets/after_run_reveal.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
@@ -628,6 +629,7 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                       children: [
                         _Lines(detail: d, units: units, flagged: flagged),
                         StrainVerdictLine(runId: d.run.id),
+                        SynthesisVerdictLines(runId: d.run.id),
                       ],
                     ),
                   ),
