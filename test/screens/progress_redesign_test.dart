@@ -377,18 +377,56 @@ void main() {
         expect(y4x4, lessThan(y45m));
         expect(y45m, lessThan(yCooper));
 
-        // Category filter pill filters cleanly while keeping last-done order.
-        await tester.tap(find.byKey(const ValueKey('boards-filter-goal')));
+        // No separate Goals category: goal boards sit under Distance.
+        expect(find.byKey(const ValueKey('boards-filter-goal')), findsNothing);
+        expect(find.text('Goals'), findsNothing);
+        expect(find.text('GOAL'), findsNothing);
+        for (final k in ['goal:d8000', 'goal:t2700', 'be:5000']) {
+          expect(
+            sorted.firstWhere((i) => i.key == k).category,
+            BoardCategory.distance,
+            reason: k,
+          );
+        }
+        expect(
+          sorted.firstWhere((i) => i.key == 'cooper').category,
+          BoardCategory.test,
+        );
+        expect(
+          sorted
+              .firstWhere((i) => i.key == engine.ComparisonKey.norwegian4x4)
+              .category,
+          BoardCategory.interval,
+        );
+
+        // Distance filter: goal + best-effort boards together, in last-done
+        // order; intervals, trails and the test drop out.
+        await tester.tap(find.byKey(const ValueKey('boards-filter-distance')));
         await pumpTimes(tester, 4);
+        for (final k in ['goal:d8000', 'be:5000', 'goal:t2700']) {
+          expect(
+            find.byKey(ValueKey('board-card-$k')),
+            findsOneWidget,
+            reason: k,
+          );
+        }
+        expect(find.byKey(const ValueKey('board-card-cooper')), findsNothing);
         expect(
-          find.byKey(const ValueKey('board-card-goal:d8000')),
-          findsOneWidget,
+          find.byKey(
+            ValueKey('board-card-${engine.ComparisonKey.norwegian4x4}'),
+          ),
+          findsNothing,
         );
         expect(
-          find.byKey(const ValueKey('board-card-goal:t2700')),
-          findsOneWidget,
+          tester
+              .getTopLeft(find.byKey(const ValueKey('board-card-goal:d8000')))
+              .dy,
+          lessThan(
+            tester
+                .getTopLeft(find.byKey(const ValueKey('board-card-goal:t2700')))
+                .dy,
+          ),
         );
-        expect(find.byKey(const ValueKey('board-card-be:5000')), findsNothing);
       },
     );
 

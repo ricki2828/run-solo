@@ -21,7 +21,12 @@ import 'board_detail_screen.dart';
 import 'trail_board_screen.dart';
 
 /// Category tag for a board card and its optional filter chip.
-enum BoardCategory { goal, interval, distance, parkrun, trail, test }
+///
+/// There is no separate Goals category: a goal board is a distance board (a
+/// custom `goal:d*` target, a standard goal's `be:*` slice) or a
+/// distance-in-time board (`goal:t*`, `bt:*`), so all of them sit under
+/// [distance].
+enum BoardCategory { interval, distance, parkrun, trail, test }
 
 /// One unified entry on the Boards tab (either a standard/goal/interval/test
 /// [board] or a repeated [trail] group), ready for last-done-first rendering.
@@ -201,7 +206,7 @@ String boardHeadlineValue(
 /// Accent dot colour for a board category pill.
 Color boardCategoryColor(RunSoloTokens t, BoardCategory category) =>
     switch (category) {
-      BoardCategory.goal || BoardCategory.parkrun => t.typeGoal,
+      BoardCategory.parkrun => t.typeGoal,
       BoardCategory.interval => t.typeIntervals,
       BoardCategory.distance => t.typeFree,
       BoardCategory.trail => t.typeTrail,
@@ -210,7 +215,6 @@ Color boardCategoryColor(RunSoloTokens t, BoardCategory category) =>
 
 /// Short pill label for a board category.
 String boardCategoryPillLabel(BoardCategory category) => switch (category) {
-  BoardCategory.goal => 'GOAL',
   BoardCategory.interval => 'INTERVALS',
   BoardCategory.distance => 'DISTANCE',
   BoardCategory.parkrun => kEventNames.parkrun.toUpperCase(),
@@ -219,7 +223,6 @@ String boardCategoryPillLabel(BoardCategory category) => switch (category) {
 };
 
 String _filterLabel(BoardCategory category) => switch (category) {
-  BoardCategory.goal => 'Goals',
   BoardCategory.interval => 'Intervals',
   BoardCategory.distance => 'Distance',
   BoardCategory.parkrun => kEventNames.parkrun,
@@ -228,7 +231,7 @@ String _filterLabel(BoardCategory category) => switch (category) {
 };
 
 /// The boards overview (Option A Progress redesign): every board the runs have
-/// earned — distance, goals, intervals, courses, tests and trails — unified and
+/// earned — distance (goals included), intervals, courses, tests and trails — unified and
 /// ordered by last done (most recently completed first).
 class BoardsOverview extends StatefulWidget {
   const BoardsOverview({super.key, this.embedded = false});
@@ -455,11 +458,12 @@ String _titleOf(Boards boards, CourseLabels labels, String key, Units units) {
 }
 
 BoardCategory _categoryOf(String key) {
+  // Custom goal boards (`goal:d*` / `goal:t*`), best-effort distances and
+  // distance-in-time windows are all "how far / how fast over a distance or
+  // time": one Distance group, no orphans.
   if (engine.ComparisonKey.isGoal(key) ||
-      engine.BestTimeWindow.ofKey(key) != null) {
-    return BoardCategory.goal;
-  }
-  if (engine.BestEffortDistance.ofKey(key) != null) {
+      engine.BestTimeWindow.ofKey(key) != null ||
+      engine.BestEffortDistance.ofKey(key) != null) {
     return BoardCategory.distance;
   }
   if (engine.ComparisonKey.isParkrun(key)) return BoardCategory.parkrun;
