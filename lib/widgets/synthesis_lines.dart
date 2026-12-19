@@ -25,7 +25,7 @@ class SynthesisRow {
   final bool settling;
 }
 
-/// `2:00`-style minutes for a zone's seconds: whole minutes, `<1` under one.
+/// A zone's seconds as whole minutes; under 30 s reads 0.
 String _zoneMin(int sec) => sec < 30 ? '0' : '${(sec / 60).round()}';
 
 /// The rows for [r], in reading order. An absent figure is a "settling" row

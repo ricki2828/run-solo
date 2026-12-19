@@ -34,6 +34,17 @@ class CuePlayerBudgetTest {
     }
 
     @Test
+    fun `announce reports whether the line was handed on, so a guardrail counter moves only when it was said`() {
+        val cues = coachPlayer()
+        // A turn (P0) is said; a guardrail line 10 s later is inside the gap and dropped; 40 s later it is said.
+        assertEquals(true, cues.announce("Turn here.", CueSlot.turnaround))
+        clock = 10_000
+        assertEquals(false, cues.announce("Recovery's low today. Keep this one easy.", CueSlot.guardrail))
+        clock = 40_000
+        assertEquals(true, cues.announce("Recovery's low today. Keep this one easy.", CueSlot.guardrail))
+    }
+
+    @Test
     fun `an interval cue is structure and is always said`() {
         val cues = coachPlayer()
         cues.announce("one two three four five six seven eight nine ten")

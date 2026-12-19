@@ -57,6 +57,9 @@ enum class CueSlot(val priority: Int) {
     ghostGap(2),
     zoneDrift(2),
     paceStatus(2),
+
+    /** An advisory guardrail line from the readiness brief ([LiveGuardrails]): dropped, never queued, like the other coaching lines. */
+    guardrail(2),
     km(3),
     halfKm(4),
 }

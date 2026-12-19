@@ -58,6 +58,7 @@ import app.runsolo.core.live.QuestBeat
 import app.runsolo.core.live.QuestInput
 import app.runsolo.core.live.TrailMoments
 import app.runsolo.core.live.PlannedTimeCues
+import app.runsolo.core.live.LiveGuardrails
 import app.runsolo.core.live.VoiceCoach
 import app.runsolo.core.live.VoiceLevel
 import app.runsolo.core.record.CueWords
@@ -405,6 +406,7 @@ class RecordingSession(
         }
         var cumActive = 0L
         plannedCues?.restoredAt(core.status(t).activeMs)
+        guardrails?.restoredAt(core.status(t).activeMs)
         coach.restoreReps(replayed.events, core, laps.map { l -> cumActive += l.activeMs; l.distanceM to cumActive })
         coach.resumeAt(ticker.distanceM)
         trailMoments.resumeAt(ticker.distanceM)
@@ -1252,6 +1254,8 @@ class RecordingSession(
             coachLines = value?.let { VoiceCoach(it) }
             // Minimal detail is the next-step line only: no planned-time lines either.
             plannedCues = value?.takeIf { it.full }?.let { PlannedTimeCues(it.plannedKind, it.plannedMinutes) }?.takeIf { it.active }
+            // Advisory guardrail lines (readiness brief): only at full detail with the app's Start decision on.
+            guardrails = value?.takeIf { it.full && it.recoveryGuardrail }?.let { LiveGuardrails(it) }
         }
 
     /** "Halfway." / "5 minutes to go." for a plan easy or long run; null for any other run. Rebuilt on a resume from the clock. */
@@ -1259,6 +1263,10 @@ class RecordingSession(
     private var plannedCues: PlannedTimeCues? = null
 
     private var coachLines: VoiceCoach? = null
+
+    /** The readiness-brief guardrail lines ([LiveGuardrails]); null = none this run. Said only through the [TalkBudget] (`cues.announce`). */
+    @Volatile
+    private var guardrails: LiveGuardrails? = null
 
     /**
      * The run's start heat slowdown (fraction, null = no weather), from the app's `setCoachSlowdown` once
@@ -1412,6 +1420,8 @@ class RecordingSession(
         }
         val toEndMs = st.stepRemainingMs ?: st.stepRemainingM?.let { m -> if (m <= COACH_LAST_M) 0L else pace?.let { (m * it).toLong() } }
         // The sample's HR is null once the strap's last reading is over 2 s old (HrJoin.hrAt), so a dropped strap reaches the coach as null.
+        // A prompt waiting or open owns the speech: no coaching line lands in its answer window.
+        val busyUntil = if (planned != null || prompter.pending != null || prompter.open != null) Long.MAX_VALUE else if (cues.nudgePending) t + 1 else cues.coachBusyUntil
         val line = vc.tick(
             VoiceCoach.Input(
                 t = t,
@@ -1420,8 +1430,7 @@ class RecordingSession(
                 paceSecPerKm = truePace,
                 hr = hr?.toDouble(),
                 msToPhaseEnd = toEndMs,
-                // A prompt waiting or open owns the speech: no status line lands in its answer window.
-                busyUntil = if (planned != null || prompter.pending != null || prompter.open != null) Long.MAX_VALUE else if (cues.nudgePending) t + 1 else cues.coachBusyUntil,
+                busyUntil = busyUntil,
                 wideBand = mode == RunMode.trail || (grade != null && abs(grade) > COACH_STEEP_GRADE),
                 // A goal run with a target time: the status describes the margin to that clock instead of ordering pace.
                 goal = coach.goalProgress(ticker.distanceM, st.activeMs),
@@ -1429,9 +1438,30 @@ class RecordingSession(
                 zoneCues = steps.size <= 1,
                 position = VoiceCoach.Position(ticker.distanceM, st.activeMs),
             ),
-        ) ?: return
+        ) ?: run {
+            // No coaching line this tick: the one place a guardrail may speak, so it never competes with, or lands on top of, one.
+            guardrailTick(t, st.activeMs, hr?.toDouble(), segment != null, steps.size <= 1, toEndMs, busyUntil)
+            return
+        }
         Log.i(TAG, "coach ${line.kind}: ${line.text}")
         cues.announce(line.text, if (line.kind == VoiceCoach.Kind.status) CueSlot.paceStatus else CueSlot.zoneDrift)
+    }
+
+    /**
+     * The readiness-brief guardrail ([LiveGuardrails]) for a tick on which nothing else is due. [hr] is null for a stale reading.
+     * Quiet means what it means for the coaching lines: nothing queued or waiting ([busyUntil] is the same figure the coach used)
+     * and not near a part's end. The line goes through the [TalkBudget] like every coaching line; only a line the budget let
+     * through counts toward the rate limit.
+     */
+    private fun guardrailTick(t: Long, activeMs: Long, hr: Double?, coachable: Boolean, stretch: Boolean, toEndMs: Long?, busyUntil: Long) {
+        val g = guardrails ?: return
+        if (replay != null || !cues.enabled) return
+        val quiet = busyUntil <= t && (toEndMs == null || toEndMs > VoiceCoach.NEAR_END_MS)
+        val line = g.next(LiveGuardrails.Input(t, activeMs, hr, coachable, stretch, toEndMs, quiet)) ?: return
+        if (cues.announce(line.text, CueSlot.guardrail)) {
+            g.said(line.kind, t)
+            Log.i(TAG, "coach guardrail ${line.kind}: ${line.text}")
+        }
     }
 
     // ---- mid-run two-button prompts (decisions 22-Oct) ----

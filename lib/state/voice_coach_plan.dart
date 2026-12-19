@@ -6,10 +6,60 @@ library;
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../platform/gateway.dart';
+import '../platform/hs_brief.dart';
 import 'settings.dart';
 import 'start_briefing.dart';
 
+/// Recovery under this (percent) from Health Supreme's readiness brief makes the voice coach's one
+/// advisory line near the start of a run that is not already easy ([VoiceCoachPlan.recoveryGuardrail]).
+/// Not the Home line's 40 (`hsBriefTakeItEasy`): the voice stays quieter than the text.
+const int kRecoveryGuardrailBelowPct = 34;
+
 abstract final class VoiceCoachPlan {
+  /// The brief if it can be trusted at [now], else null: absent, stale (18 h) or future-stamped all
+  /// mean "no brief", and nothing below guesses a value for it. [now] null (an unknown clock) is no brief.
+  static HsBrief? freshBrief(HsBrief? brief, DateTime? now) =>
+      brief == null || now == null || hsBriefStale(brief, now) ? null : brief;
+
+  /// Whether the voice coach may say its one advisory "keep it easy" line: the brief is fresh and recovery is
+  /// under [kRecoveryGuardrailBelowPct] or the illness watch is on (null is unknown, never yes), and the run
+  /// is not already easy. Unknown or missing recovery never fires it.
+  static bool recoveryGuardrail(HsBrief? fresh, {required bool alreadyEasy}) {
+    if (fresh == null || alreadyEasy) return false;
+    final rec = fresh.recoveryPct;
+    return fresh.illnessWatch == true ||
+        (rec != null && rec < kRecoveryGuardrailBelowPct);
+  }
+
+  /// The zones the voice coach measures drift and zone changes against. Today's [zones] unless the
+  /// brief has Health Supreme's `max_hr_used` AND the runner has not set their own: a typed max HR
+  /// or Custom zones are never overridden. The run screen and the check-in keep the runner's [zones];
+  /// only the voice line follows Health Supreme, so the two can differ by design.
+  /// The runner's observed max wins over a lower Health Supreme figure (as `MaxHr` does).
+  /// With the Reserve method it needs a resting HR (the brief's, else the runner's) below the max,
+  /// otherwise today's zones stay.
+  static engine.HrZones voiceZones({
+    required engine.HrZones zones,
+    required AppSettings settings,
+    HsBrief? fresh,
+  }) {
+    final hsMax = fresh?.maxHrUsed;
+    if (hsMax == null ||
+        settings.typedMaxHr != null ||
+        zones.method == engine.HrZoneMethod.custom) {
+      return zones;
+    }
+    final observed = settings.observedMaxHr ?? 0;
+    final max = hsMax > observed ? hsMax : observed;
+    if (zones.method == engine.HrZoneMethod.reserve) {
+      final rest = fresh!.restingHr ?? settings.restingHr;
+      return rest != null && rest < max
+          ? engine.HrZones.reserve(rest, max)
+          : zones;
+    }
+    return engine.HrZones.percentMax(max);
+  }
+
   /// The config for the run about to start.
   ///
   /// [planned] is the plan session being run (null for any other run) and
@@ -58,6 +108,9 @@ abstract final class VoiceCoachPlan {
     String? briefingTemplate,
     bool suppressBriefing = false,
     CoachDayBriefing? coachDay,
+    HsBrief? brief,
+    DateTime? now,
+    bool coachDayEasy = false,
   }) {
     final on = settings.cues && settings.voiceCoaching;
     final full = settings.coachingDetail == CoachingDetail.full;
@@ -72,6 +125,14 @@ abstract final class VoiceCoachPlan {
     // Home's warned "Start Easy run" is an easy run with no plan session:
     // no pace, but heart rate is held to zone 2 like a plan easy session.
     final easy = kind == engine.BlockKind.easy || warnedEasy;
+    // Health Supreme's brief, only while fresh at Start. Advisory voice lines and the zone cap read it; absent or
+    // stale brief = today's behaviour exactly.
+    final fresh = on && full ? freshBrief(brief, now) : null;
+    final voiceZones = VoiceCoachPlan.voiceZones(
+      zones: zones,
+      settings: settings,
+      fresh: fresh,
+    );
     final minutes = planned?.minutes;
     final timed = _ceiling(kind) && minutes != null && minutes > 0;
     // A suppress marker from the coach (a safety block) means NO briefing at all: not the coach's, not the app's
@@ -94,7 +155,7 @@ abstract final class VoiceCoachPlan {
       targetPaceSecPerKm: on && full ? pace : null,
       // Every full-detail run gets the zones, for the first-time zone-up line; only an easy run gets drift.
       zoneBottomsBpm: on && full
-          ? [for (var z = 2; z <= 5; z++) zones.bottom(z).toDouble()]
+          ? [for (var z = 2; z <= 5; z++) voiceZones.bottom(z).toDouble()]
           : null,
       plannedMaxZone: on && full && easy ? 2 : null,
       plannedKind: on && full && timed ? kind!.name : null,
@@ -110,6 +171,12 @@ abstract final class VoiceCoachPlan {
       plannedDistanceM: briefing?.distanceM ?? day?.distanceM,
       reps: briefing?.reps ?? day?.reps,
       sessionName: briefing?.sessionName ?? day?.sessionName,
+      // Null (not false) when there is nothing to say, so an unchanged config stays equal to today's.
+      recoveryGuardrail:
+          recoveryGuardrail(fresh, alreadyEasy: easy || coachDayEasy)
+          ? true
+          : null,
+      strainTargetHi: fresh?.strainHi,
     );
   }
 

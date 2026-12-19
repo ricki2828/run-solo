@@ -59,7 +59,7 @@ class SiblingStrainProvider : ContentProvider() {
         return try {
             if (method == METHOD_SYNTHESIS) {
                 // The same gate again inside intake (it is the tested unit); it passes here.
-                when (val out = SessionSynthesisSignals.intake(packages, { pkg -> certDigests(pm, pkg) }, ::readExtras)) {
+                when (val out = SessionSynthesisSignals.intake(packages, { pkg -> certDigests(pm, pkg) }, { readExtras() })) {
                     is SessionSynthesisSignals.Outcome.Rejected -> return reject(out.reason)
                     is SessionSynthesisSignals.Outcome.Accepted -> {
                         SessionSynthesisBridge.queue(ctx).append(out.json)

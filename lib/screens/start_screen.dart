@@ -231,9 +231,23 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   /// Health Supreme's fresh readiness brief for the proposal line, or null.
   late Future<HsBrief?> _brief = _readBrief();
 
-  Future<HsBrief?> _readBrief() =>
-      (widget.hsBrief ??
-      HsBriefReader(now: () => _services?.now() ?? DateTime.now()).read)();
+  /// The brief once [_brief] has resolved, for the voice coach's config at Start (no await there). Null
+  /// until then, and again while a new read is under way: unknown means no brief, never an old guess.
+  HsBrief? _briefNow;
+  int _briefGen = 0;
+
+  Future<HsBrief?> _readBrief() {
+    _briefNow = null;
+    final gen = ++_briefGen;
+    final read =
+        (widget.hsBrief ??
+        HsBriefReader(now: () => _services?.now() ?? DateTime.now()).read)();
+    return read.then((b) {
+      // A newer read may have started: only the latest one lands.
+      if (mounted && gen == _briefGen) _briefNow = b;
+      return b;
+    });
+  }
 
   @override
   void initState() {
@@ -791,6 +805,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
               reps: day.reps,
               sessionName: day.type == 'quality' ? day.name : null,
             ),
+      // Health Supreme's brief (null until read, or when stale/absent: no guardrail, today's zones).
+      brief: _briefNow,
+      now: services.now(),
+      coachDayEasy: day?.type == 'easy',
     );
   }
 

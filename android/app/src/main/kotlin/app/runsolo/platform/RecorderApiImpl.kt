@@ -466,6 +466,9 @@ class RecorderApiImpl(
             .putString(RecorderService.PREF_VC_PLAN_DIST, config.plannedDistanceM?.toString())
             .putInt(RecorderService.PREF_VC_REPS, config.reps?.toInt() ?: 0)
             .putString(RecorderService.PREF_VC_SESSION, config.sessionName)
+            // Every set writes both, a clear included: yesterday's low-recovery decision must not outlive a run with no brief.
+            .putBoolean(RecorderService.PREF_VC_RECOVERY_GUARD, config.recoveryGuardrail == true)
+            .putString(RecorderService.PREF_VC_STRAIN_HI, config.strainTargetHi?.toString())
             .commit()
     }
 
@@ -493,6 +496,9 @@ class RecorderApiImpl(
             plannedDistanceM = prefs.getString(RecorderService.PREF_VC_PLAN_DIST, null)?.toDoubleOrNull(),
             reps = prefs.getInt(RecorderService.PREF_VC_REPS, 0).takeIf { it > 0 },
             sessionName = prefs.getString(RecorderService.PREF_VC_SESSION, null),
+            // Prefs written before the guardrail existed read as off.
+            recoveryGuardrail = prefs.getBoolean(RecorderService.PREF_VC_RECOVERY_GUARD, false),
+            strainTargetHi = prefs.getString(RecorderService.PREF_VC_STRAIN_HI, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..21.0 },
         )
     }
 
