@@ -34,7 +34,7 @@ void main() {
     final f = files();
     // The GPS 5K of the last run is ~24:30; its official time is later (the
     // official clock starts at the gun, the watch at your own start).
-    final sidecar = engine.RunSidecar(runId: f.last.id)
+    final sidecar = engine.RunSidecar(runId: f[2].id)
         .withParkrun(const engine.ParkrunInfo(officialTimeSeconds: 1485));
     await pumpApp(
       tester,
@@ -55,12 +55,18 @@ void main() {
       (tester) async {
         await pumpBoard(tester, scale);
         final f = files();
-        for (final r in f) {
+        for (final r in f.take(3)) {
           expect(
             find.byKey(ValueKey('board-row-event-${r.id}')),
             findsOneWidget,
           );
         }
+        // The Free run is on the board, with no event tag.
+        expect(find.byKey(ValueKey('board-row-${f.last.id}')), findsOneWidget);
+        expect(
+          find.byKey(ValueKey('board-row-event-${f.last.id}')),
+          findsNothing,
+        );
         expect(find.byKey(const ValueKey('board-event-key')), findsOneWidget);
         final chart = tester.widget<RecentBarsChart>(
           find.byType(RecentBarsChart),
