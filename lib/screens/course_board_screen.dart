@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/event_names.dart';
 import '../app/format.dart';
 import '../app/services.dart';
+import '../state/boards.dart';
 import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
@@ -418,6 +419,20 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
                     style: RunSoloType.display96.copyWith(color: t.inkPrimary),
                   ),
                 ),
+                if (Boards.paceOver(
+                      best.rankSeconds.roundToDouble(),
+                      5000,
+                      services.settings.settings.units,
+                    )
+                    case final pace?)
+                  Text(
+                    '$pace avg ${actual ? 'pace' : 'true pace'}',
+                    key: const ValueKey('course-hero-pace'),
+                    style: RunSoloType.title28.copyWith(
+                      fontSize: 20,
+                      color: t.inkSecondary,
+                    ),
+                  ),
                 Row(
                   children: [
                     Flexible(

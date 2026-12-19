@@ -78,6 +78,40 @@ void main() {
     }
   });
 
+  testWidgets('a distance board shows its avg pace, on the figure ranking it', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpApp(
+      tester,
+      parkruns(files()),
+      home: const BoardDetailScreen(boardKey: 'be:5000'),
+    );
+    await tall(tester);
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+
+    String text(String key) =>
+        tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+    // "m:ss" over 5 km -> "m:ss/km".
+    String paceOf(String clock) {
+      final p = clock.split(':');
+      final per = ((int.parse(p[0]) * 60 + int.parse(p[1])) / 5).round();
+      return '${per ~/ 60}:${(per % 60).toString().padLeft(2, '0')}/km';
+    }
+
+    expect(
+      text('board-hero-pace'),
+      '${paceOf(text('board-hero'))} avg true pace',
+    );
+    await choose(tester, 'actual');
+    expect(text('board-hero-pace'), '${paceOf(text('board-hero'))} avg pace');
+    // Every row carries its own pace under its time, and none overflows.
+    expect(find.textContaining('/km'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('each switch marks its own best as seen', (tester) async {
     final f = files();
     final services = parkruns(f);

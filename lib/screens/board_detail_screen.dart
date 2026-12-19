@@ -648,10 +648,27 @@ class _Hero extends StatelessWidget {
                   ],
                 ],
               );
-              return FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: hero,
+              final pace = Boards.avgPace(board, shown, units);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: hero,
+                  ),
+                  if (pace != null) ...[
+                    const SizedBox(height: Space.x4),
+                    Text(
+                      '$pace avg ${board.trueRanked ? 'true pace' : 'pace'}',
+                      key: const ValueKey('board-hero-pace'),
+                      style: RunSoloType.title28.copyWith(
+                        fontSize: 20,
+                        color: t.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               );
             },
           ),
@@ -1078,6 +1095,51 @@ class _AllTable extends StatelessWidget {
   TextStyle _head(RunSoloTokens t) =>
       RunSoloType.micro11.copyWith(color: t.inkSecondary);
 
+  /// A cell's time with its average pace beneath, on a distance board. One
+  /// scaled-down line each, so it never wraps or overflows at large text.
+  Widget _timeAndPace(
+    RunSoloTokens t,
+    engine.BoardRun r,
+    double? metric,
+    Units units,
+    bool lead,
+  ) {
+    final time = metric == null ? '–' : view.fmt(metric, units);
+    final pace = metric == null
+        ? null
+        : Boards.avgPace(view.board, metric, units);
+    final align = lead ? Alignment.centerLeft : Alignment.centerRight;
+    Widget line(String text, TextStyle style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: align,
+      child: Text(text, maxLines: 1, softWrap: false, style: style),
+    );
+    return Column(
+      crossAxisAlignment: lead
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        line(
+          time,
+          RunSoloType.label13.copyWith(
+            fontSize: 14,
+            color: lead ? t.inkPrimary : t.inkSecondary,
+          ),
+        ),
+        if (pace != null)
+          KeyedSubtree(
+            key: ValueKey(
+              'board-row-pace-${lead ? 'rank' : 'other'}-${r.runId}',
+            ),
+            child: line(
+              pace,
+              RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _row(BuildContext context, RunSoloTokens t, engine.BoardRun r, int i) {
     final rank = i + 1;
     final selected = r.runId == selectedRunId;
@@ -1119,13 +1181,7 @@ class _AllTable extends StatelessWidget {
           ),
           SizedBox(
             width: 74,
-            child: Text(
-              view.fmt(view.board.rankValue(r), units),
-              style: RunSoloType.label13.copyWith(
-                fontSize: 14,
-                color: t.inkPrimary,
-              ),
-            ),
+            child: _timeAndPace(t, r, view.board.rankValue(r), units, true),
           ),
           SizedBox(
             width: 60,
@@ -1159,17 +1215,12 @@ class _AllTable extends StatelessWidget {
           ),
           SizedBox(
             width: 70,
-            child: Text(
-              view.board.trueRanked
-                  ? view.fmt(r.metric, units)
-                  : r.adjMetric == null
-                  ? '–'
-                  : view.fmt(r.adjMetric!, units),
-              style: RunSoloType.label13.copyWith(
-                fontSize: 14,
-                color: t.inkSecondary,
-              ),
-              textAlign: TextAlign.right,
+            child: _timeAndPace(
+              t,
+              r,
+              view.board.trueRanked ? r.metric : r.adjMetric,
+              units,
+              false,
             ),
           ),
         ],

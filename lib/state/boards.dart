@@ -446,6 +446,27 @@ class Boards {
         engine.BoardKind.cooper => 'VO2 est. ${metric.round()}',
       };
 
+  /// The average pace a time on a distance board works out to, "5:20/km":
+  /// [metric] seconds over the board's own distance, in [units]. Null where
+  /// a pace says nothing new or cannot be told: interval boards already are
+  /// a pace, time-goal and Cooper boards have no fixed distance.
+  static String? avgPace(engine.Leaderboard b, double metric, Units units) {
+    final timeBoard =
+        b.kind == engine.BoardKind.bestEffort ||
+        b.kind == engine.BoardKind.course ||
+        b.kind == engine.BoardKind.goalDistance;
+    final m = b.metres;
+    if (!timeBoard || m == null || !metric.isFinite) return null;
+    // The whole seconds [value] prints, so the pace never contradicts them.
+    return paceOver(((metric * 1000).round() ~/ 1000).toDouble(), m, units);
+  }
+
+  /// "5:20/km" for [seconds] over [metres], in [units]; null without both.
+  static String? paceOver(double seconds, double metres, Units units) =>
+      seconds <= 0 || metres <= 0 || !seconds.isFinite
+      ? null
+      : Fmt.paceUnit(seconds / (metres / 1000), units);
+
   /// A board's display title for the Boards overview and detail (LB3c / P3):
   /// standard boards stay clean ("5K", "Norwegian 4x4", "30 min"), while custom
   /// goal boards carry their dynamic target ("8km board", "45 min board").
