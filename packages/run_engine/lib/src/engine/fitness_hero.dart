@@ -296,6 +296,18 @@ class FitnessHero {
     return r.easy.difference(r.counted);
   }
 
+  /// Runs the gate rules out as easy on evidence: HR says easy, or (no HR)
+  /// clearly slower than a recent hard reading; and no reading of theirs
+  /// counted. A run with no HR and nothing to compare with is not in it (no
+  /// evidence either way), unlike [qualifyingInputs] which leaves it out.
+  static Set<String> easyByEvidenceRunIds(
+    Iterable<LiveCandidate> runs, {
+    required EffortHr hr,
+  }) {
+    final r = _observations(runs, EventNames.generic, hr);
+    return r.easy.union(r.slower).difference(r.counted);
+  }
+
   static const String trailNote = 'Trail run: not used for VO2';
   static const String treadmillNote = 'Treadmill: not used for VO2';
   static const String easyNote = 'Easy effort: not used for VO2';
