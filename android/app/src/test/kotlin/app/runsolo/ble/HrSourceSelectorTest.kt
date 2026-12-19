@@ -216,6 +216,55 @@ class HrSourceSelectorTest {
     }
 
     @Test
+    fun `Health going quiet clears the shown bpm after max_age, once`() {
+        hsFresh(150)
+        advance(LiveHrContract.MAX_AGE_MS - 1); sel.tick()
+        assertEquals(0, rec.count("nocontact"))
+        advance(1); sel.tick()
+        assertEquals(1, rec.count("nocontact"))
+        advance(1000); sel.tick()
+        assertEquals(1, rec.count("nocontact"))
+    }
+
+    @Test
+    fun `a stale poll clears the shown bpm too`() {
+        hsFresh(150)
+        advance(LiveHrContract.MAX_AGE_MS); sel.onHsNotFresh()
+        assertEquals(1, rec.count("nocontact"))
+    }
+
+    @Test
+    fun `no contact right after a passed-through Health sample on the strap still clears`() {
+        hsFresh()
+        advance(5000); sel.tick() // strap hunt, silent
+        advance(100); sel.onHsFresh(133) // passed through
+        val before = rec.count("nocontact")
+        advance(100); sel.onHsNoContact()
+        assertEquals(before + 1, rec.count("nocontact"))
+    }
+
+    @Test
+    fun `a failed strap hunt disconnect does not clear a recovering Health sample`() {
+        hsFresh()
+        advance(5000); sel.tick()
+        advance(100); sel.onHsFresh(133)
+        val before = rec.count("nocontact")
+        advance(100); sel.onBleNoContact() // never linked, never delivered
+        assertEquals(before, rec.count("nocontact"))
+    }
+
+    @Test
+    fun `a strap that was delivering can report no contact`() {
+        hsFresh()
+        advance(5000); sel.tick()
+        sel.onBleLink(true)
+        advance(100); sel.onBleReading(HrReading(now, 150))
+        val before = rec.count("nocontact")
+        advance(100); sel.onBleNoContact()
+        assertEquals(before + 1, rec.count("nocontact"))
+    }
+
+    @Test
     fun `events before start and after stop do nothing`() {
         val r = Rec()
         val s = HrSourceSelector({ now }, r)

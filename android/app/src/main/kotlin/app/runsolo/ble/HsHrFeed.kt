@@ -118,7 +118,8 @@ object HsLiveHrSetting {
         if (prefs.contains(PREF_OVERRIDE)) prefs.getBoolean(PREF_OVERRIDE, true) else null
 
     fun setOverride(prefs: SharedPreferences, value: Boolean?) {
-        prefs.edit().also { if (value == null) it.remove(PREF_OVERRIDE) else it.putBoolean(PREF_OVERRIDE, value) }.apply()
+        // commit(): a run starting right after the tap must read the new value.
+        prefs.edit().also { if (value == null) it.remove(PREF_OVERRIDE) else it.putBoolean(PREF_OVERRIDE, value) }.commit()
     }
 
     /** [verified]: Health Supreme is installed and passed the package + signing-cert pin and the build may use the bus. */
@@ -133,5 +134,19 @@ object HsLiveHrSetting {
     fun state(context: Context, prefs: SharedPreferences): Map<String, Any?> {
         val verified = buildAllows && HsProviderTrust.isTrusted(context.applicationContext.packageManager)
         return mapOf("available" to verified, "enabled" to enabled(prefs, verified), "override" to userChoice(prefs))
+    }
+}
+
+/** The toggle's state lookup on ONE process-wide worker (FIFO, never an Activity's thread or reference). */
+object HsLiveHrState {
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "hs-live-hr-state").also { it.isDaemon = true } }
+    private val main = Handler(Looper.getMainLooper())
+
+    fun fetch(context: Context, prefs: SharedPreferences, done: (Map<String, Any?>) -> Unit) {
+        val app = context.applicationContext
+        io.execute {
+            val state = HsLiveHrSetting.state(app, prefs)
+            main.post { done(state) }
+        }
     }
 }

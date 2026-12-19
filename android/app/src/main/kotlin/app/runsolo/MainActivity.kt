@@ -111,13 +111,8 @@ class MainActivity : FlutterActivity() {
                 "readinessBrief" -> ReadinessBrief.fetch(applicationContext) { result.success(it) }
                 // "Use Health Supreme for strap HR": the toggle's state (off the main thread), and the user's choice.
                 "liveHrState" -> {
-                    // One worker, FIFO, application context: replies keep the order of the questions and never hold the Activity.
-                    val ctx = applicationContext
-                    val prefs = hsPrefs()
-                    hsStateIo.execute {
-                        val state = app.runsolo.ble.HsLiveHrSetting.state(ctx, prefs)
-                        hsStateMain.post { result.success(state) }
-                    }
+                    // One process-wide FIFO worker: replies keep the order of the questions and nothing holds the Activity.
+                    app.runsolo.ble.HsLiveHrState.fetch(applicationContext, hsPrefs()) { result.success(it) }
                 }
                 "setLiveHrOverride" -> {
                     app.runsolo.ble.HsLiveHrSetting.setOverride(hsPrefs(), call.arguments as? Boolean)
@@ -214,9 +209,6 @@ class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
     private var initialLinkHandled = false
     private var linksChannel: MethodChannel? = null
-
-    private val hsStateIo = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val hsStateMain = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun hsPrefs() = getSharedPreferences(app.runsolo.record.RecorderService.PREFS, MODE_PRIVATE)
 

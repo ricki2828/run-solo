@@ -508,16 +508,24 @@ class RecordingSession(
 
             override fun link(connected: Boolean) {
                 synchronized(this@RecordingSession) {
-                    if (!finished) onHrLink(connected)
+                    if (finished) return
+                    // Link lost: the last bpm must not outlive its source (the strap-only path gets this from
+                    // BleHrClient.onNoContact; Health Supreme has no such callback).
+                    if (!connected) onHrNoContact()
+                    onHrLink(connected)
                 }
             }
 
             override fun startBle() {
-                client.connectIfPaired()
+                synchronized(this@RecordingSession) {
+                    if (!finished) client.connectIfPaired()
+                }
             }
 
             override fun stopBle() {
-                client.disconnect()
+                synchronized(this@RecordingSession) {
+                    if (!finished) client.disconnect()
+                }
             }
         })
         hsFeed = feed

@@ -47,6 +47,11 @@ class HrSourceSelector(
     private var lastBleAt: Long? = null
     private var linked = false
 
+    // The reading the recorder is currently showing (null once cleared). A source that stops must not leave
+    // its last bpm on screen/in the journal join: it is cleared as no-contact when it goes stale.
+    private var shownAt: Long? = null
+    private var shownFromHs = false
+
     /** Begins the "no fresh sample" clock. Idempotent. */
     fun start() {
         if (started || stopped) return
@@ -65,7 +70,24 @@ class HrSourceSelector(
         if (!started || stopped) return
         val now = clock()
         maybeFallback(now)
+        clearIfStale(now)
         updateLink(now)
+    }
+
+    private fun emitReading(reading: HrReading, fromHs: Boolean) {
+        shownAt = clock()
+        shownFromHs = fromHs
+        sink.reading(reading)
+    }
+
+    private fun emitNoContact() {
+        shownAt = null
+        sink.noContact()
+    }
+
+    private fun clearIfStale(now: Long) {
+        val at = shownAt ?: return
+        if (now - at >= maxAgeMs) emitNoContact()
     }
 
     /** No fresh Health sample for [fallbackAfterMs]: start the strap client, once. Always runs before [updateLink]. */
@@ -88,7 +110,7 @@ class HrSourceSelector(
         lastHsAliveAt = now
         hsEverAlive = true
         if (source == Source.HS) {
-            sink.reading(HrReading(now, bpm))
+            emitReading(HrReading(now, bpm), true)
         } else {
             freshStreak++
             if (freshStreak >= switchBackAfterFresh) {
@@ -99,9 +121,9 @@ class HrSourceSelector(
                 lastBleAt = null
                 note("hr source -> Health Supreme: $switchBackAfterFresh fresh samples in a row")
                 sink.stopBle()
-                sink.reading(HrReading(now, bpm))
+                emitReading(HrReading(now, bpm), true)
             } else if (lastBleAt.let { it == null || now - it >= maxAgeMs }) {
-                sink.reading(HrReading(now, bpm))
+                emitReading(HrReading(now, bpm), true)
             }
         }
         updateLink(now)
@@ -114,7 +136,8 @@ class HrSourceSelector(
         // Health answered: it is alive for the link (not fresh for the fallback timer).
         lastHsAliveAt = clock()
         hsEverAlive = true
-        if (source == Source.HS) sink.noContact()
+        // Also when a Health sample was passed through while on the strap: it was the one shown.
+        if (source == Source.HS || (shownFromHs && shownAt != null)) emitNoContact()
         updateLink(lastHsAliveAt)
     }
 
@@ -124,19 +147,23 @@ class HrSourceSelector(
         freshStreak = 0
         val now = clock()
         maybeFallback(now) // the poll can land before the next tick: hand over before judging the link
+        clearIfStale(now)
         updateLink(now)
     }
 
     fun onBleReading(reading: HrReading) {
         if (!started || stopped || !bleRunning) return
         lastBleAt = clock()
-        if (source == Source.STRAP) sink.reading(reading)
+        if (source == Source.STRAP) emitReading(reading, false)
     }
 
     fun onBleNoContact() {
         if (!started || stopped || !bleRunning) return
-        if (bleLinked) lastBleAt = clock() // a disconnect during the hunt is not a strap delivering
-        if (source == Source.STRAP) sink.noContact()
+        val now = clock()
+        if (bleLinked) lastBleAt = now // a disconnect during the hunt is not a strap delivering
+        // Only a strap that is linked or was just delivering can report "no contact"; a failed hunt says nothing.
+        val delivering = bleLinked || lastBleAt.let { it != null && now - it < maxAgeMs }
+        if (source == Source.STRAP && delivering) emitNoContact()
     }
 
     fun onBleLink(connected: Boolean) {
