@@ -5,7 +5,6 @@ import 'package:run_solo/platform/health_app.dart';
 import 'package:run_solo/screens/settings_screen.dart';
 
 import '../helpers.dart';
-import 'settings_support.dart';
 
 /// Settings → "Use Health Supreme for strap HR": hidden unless Health Supreme
 /// is installed and verified; the choice goes to the native recorder setting.

@@ -28,7 +28,13 @@ class HsLiveHrState {
   );
 
   /// Strict: anything but the exact shape is [unavailable].
-  static HsLiveHrState fromReply(Object? reply) => unavailable;
+  static HsLiveHrState fromReply(Object? reply) {
+    if (reply is! Map) return unavailable;
+    final available = reply['available'];
+    final enabled = reply['enabled'];
+    if (available is! bool || enabled is! bool) return unavailable;
+    return HsLiveHrState(available: available, enabled: available && enabled);
+  }
 }
 
 abstract final class HsLiveHr {

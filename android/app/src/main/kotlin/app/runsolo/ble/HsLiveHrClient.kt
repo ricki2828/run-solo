@@ -31,8 +31,6 @@ fun interface LiveHrTransport {
  * A provider call has no timeout of its own. A hung call just means no results; the selector's own
  * timer still falls back to the strap after 5 s. [stop] never waits for it.
  */
-private val STUBBED = true
-
 class HsLiveHrClient(
     private val transport: LiveHrTransport,
     private val trusted: () -> Boolean,
@@ -79,7 +77,6 @@ class HsLiveHrClient(
 
     /** One poll. Internal for tests; the executor runs it. */
     internal fun step() {
-        if (STUBBED) return
         if (stopped) return
         val reply = try {
             poll()

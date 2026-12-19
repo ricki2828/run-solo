@@ -19,7 +19,7 @@ object HsProviderTrust {
     /** The decision itself, free of Android so it can be tested with spoofed owners and certs. */
     internal fun isTrusted(ownerOf: () -> String?, certsOf: (String) -> Set<String>?): Boolean = try {
         val owner = ownerOf()
-        true
+        owner != null && SessionStrainSignals.callerAllowed(listOf(owner), certsOf = certsOf)
     } catch (_: Throwable) {
         false
     }

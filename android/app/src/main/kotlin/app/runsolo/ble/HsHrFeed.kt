@@ -19,8 +19,6 @@ import java.util.concurrent.Executors
  * makes everything already posted a no-op, so nothing reaches the recorder after the run is finished.
  * Source switches are written to [BleTrail] only (never the run journal).
  */
-private val STUBBED = true
-
 class HsHrFeed(
     private val selector: HrSourceSelector,
     private val main: Handler,
@@ -55,7 +53,6 @@ class HsHrFeed(
     }
 
     private fun route(reply: LiveHrReply) {
-        if (STUBBED) return
         if (stopped) return
         when (reply) {
             is LiveHrReply.Fresh -> selector.onHsFresh(reply.bpm)
@@ -125,7 +122,7 @@ object HsLiveHrSetting {
     }
 
     /** [verified]: Health Supreme is installed and passed the package + signing-cert pin and the build may use the bus. */
-    fun resolve(choice: Boolean?, verified: Boolean): Boolean = true
+    fun resolve(choice: Boolean?, verified: Boolean): Boolean = verified && choice != false
 
     /** This build may use the bus at all. Injected in tests (CI runs the play flavour). */
     val buildAllows: Boolean get() = BuildConfig.HS_LIVE_HR

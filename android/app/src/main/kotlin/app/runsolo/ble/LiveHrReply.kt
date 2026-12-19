@@ -32,7 +32,6 @@ sealed class LiveHrReply {
     companion object {
         /** [lastSeq]: the last accepted seq, or null before the first. */
         fun parse(reply: Map<String, Any?>?, lastSeq: Long?): LiveHrReply {
-            if (STUBBED) return Invalid
             if (reply == null) return None
             val ok = reply["ok"] as? Boolean ?: return Invalid
             if (!ok) return if (reply["reason"] == "lease") Lease else Refused
@@ -51,8 +50,6 @@ sealed class LiveHrReply {
             if (!contact) return NoContact(seq)
             return Fresh(bpm.toInt(), seq, age)
         }
-
-        private val STUBBED = true
 
         private fun whole(v: Any?): Long? = when (v) {
             is Int -> v.toLong()
