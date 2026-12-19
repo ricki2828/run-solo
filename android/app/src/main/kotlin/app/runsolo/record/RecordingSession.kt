@@ -10,6 +10,8 @@ import android.util.Log
 import app.runsolo.BuildConfig
 import app.runsolo.ble.BleHolder
 import app.runsolo.ble.BleHrClient
+import app.runsolo.ble.HrSink
+import app.runsolo.ble.HsHrFeed
 import app.runsolo.core.elevation.ElevSource
 import app.runsolo.core.elevation.LiveElevation
 import app.runsolo.core.elevation.PressureReading
@@ -194,6 +196,13 @@ class RecordingSession(
     private lateinit var core: RecorderCore
     private var location: LocationSource? = null
     private var ble: BleHrClient? = null
+
+    /**
+     * Set (by RecorderApiImpl) only when "Use Health Supreme for strap HR" is on and Health is verified;
+     * null (the default) is today's strap-only path, which never touches any of the Health code.
+     */
+    var hsHrFeedFactory: ((HrSink) -> HsHrFeed)? = null
+    private var hsFeed: HsHrFeed? = null
     private var baro: PressureSource? = null
     private var tickRunnable: Runnable? = null
     private var attached = false
@@ -462,15 +471,58 @@ class RecordingSession(
             }
             val client = BleHolder.client(context)
             ble = client
-            client.listener = object : BleHrClient.Listener {
-                override fun onReading(reading: HrReading) = onHr(reading)
+            val makeFeed = hsHrFeedFactory
+            if (makeFeed == null) {
+                client.listener = object : BleHrClient.Listener {
+                    override fun onReading(reading: HrReading) = onHr(reading)
 
-                override fun onNoContact() = onHrNoContact()
+                    override fun onNoContact() = onHrNoContact()
 
-                override fun onLink(connected: Boolean) = onHrLink(connected)
+                    override fun onLink(connected: Boolean) = onHrLink(connected)
+                }
+                client.connectIfPaired()
+            } else {
+                attachHsBackedHr(client, makeFeed)
             }
-            client.connectIfPaired()
         }
+    }
+
+    /**
+     * Heart rate via Health Supreme with the strap as the automatic fallback. The strap client is only
+     * started by the selector after 5 s without a fresh Health sample. Recording never depends on either
+     * source. Every callback is dropped once the run is finished.
+     */
+    private fun attachHsBackedHr(client: BleHrClient, makeFeed: (HrSink) -> HsHrFeed) {
+        val feed = makeFeed(object : HrSink {
+            override fun reading(reading: HrReading) {
+                synchronized(this@RecordingSession) {
+                    if (!finished) onHr(reading)
+                }
+            }
+
+            override fun noContact() {
+                synchronized(this@RecordingSession) {
+                    if (!finished) onHrNoContact()
+                }
+            }
+
+            override fun link(connected: Boolean) {
+                synchronized(this@RecordingSession) {
+                    if (!finished) onHrLink(connected)
+                }
+            }
+
+            override fun startBle() {
+                client.connectIfPaired()
+            }
+
+            override fun stopBle() {
+                client.disconnect()
+            }
+        })
+        hsFeed = feed
+        client.listener = feed.bleListener
+        feed.start()
     }
 
     // Sensor callbacks (recorder thread for fixes/replay, main thread for BLE) enter under the lock.
@@ -522,6 +574,8 @@ class RecordingSession(
         baro?.stop()
         baro = null
         replay?.stop()
+        hsFeed?.stop()
+        hsFeed = null
         ble?.let {
             it.listener = null
             it.disconnect()
