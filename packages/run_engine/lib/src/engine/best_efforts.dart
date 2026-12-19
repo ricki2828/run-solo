@@ -609,7 +609,10 @@ class BestEffortFinder {
     }
     // A clean whole run a hair short of 5 km (phone GPS under-reads by a few
     // metres) still counts as a 5K, at its time pro-rated to 5000 m.
-    if (!clip && !efforts.containsKey(BestEffortDistance.k5)) {
+    if (!clip &&
+        (analysis.mode == RunMode.free || analysis.mode == RunMode.laps) &&
+        !_hasDropout(run) &&
+        !efforts.containsKey(BestEffortDistance.k5)) {
       final near = _nearlyFiveK(stretches, pts);
       if (near != null) {
         efforts[BestEffortDistance.k5] = build(
@@ -1177,6 +1180,9 @@ class BestEffortFinder {
   /// How far under 5 km a clean whole run may fall and still count as a 5K.
   static const double fiveKTolerance = 0.005;
 
+  /// Only Free and Laps runs (a session has its own warm-up and reps) with
+  /// no GPS dropout (a no-fix patch inside one stretch is not clean).
+  ///
   /// A whole run that is one clean stretch of 99.5% to under 100% of 5 km:
   /// (stretch, window over it, its length in metres). Null for anything
   /// else: a pause, gap, jump or dropout splits the run into stretches, and a

@@ -672,6 +672,7 @@ class IndexRow {
       hrHist: HrHist.of(run),
       treadmillInclinePct: run.treadmillInclinePct,
       eventOfficialS: isEvent ? sidecar?.parkrun?.officialTimeSeconds : null,
+      eventTagged: tagged,
       eventWholeRun:
           isEvent &&
           (tagged && !started || run.session?.warmupSeconds == 0) &&

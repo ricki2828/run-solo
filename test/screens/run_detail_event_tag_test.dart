@@ -28,7 +28,8 @@ void main() {
         fakeServices(files: [r]),
         home: RunDetailScreen(runId: r.id),
       );
-      tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+      // Tall enough for the official time sheet's own save button.
+      tester.view.physicalSize = const Size(360 * 3, 1000 * 3);
       tester.view.devicePixelRatio = 3;
       await pumpTimes(tester, 6);
 

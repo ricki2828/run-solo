@@ -435,6 +435,14 @@ void main() {
       expect(mid!.source, '5K');
     });
 
+    test('a recording gap never gets the tolerance', () {
+      expect(
+        find(build([(600, 4.0), (627, 4.0)], gapAfterPiece: {0: 20}))
+            .efforts[BestEffortDistance.k5],
+        isNull,
+      );
+    });
+
     test('a run with a real 5K keeps its exact window', () {
       final r = find(build([(1260, 4.0)]));
       expect(effort(r, BestEffortDistance.k5).elapsedMs, 1250000);
