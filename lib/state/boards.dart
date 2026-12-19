@@ -222,10 +222,7 @@ class Boards {
       if (mineMs == null || (run.efforts[d]?.pausedMs ?? 0) >= maxPbPauseMs) {
         continue;
       }
-      final prior = [
-        for (final i in before)
-          if (_effortMs(i, d) case final ms?) ms,
-      ];
+      final prior = [for (final i in before) ?_effortMs(i, d)];
       if (prior.isEmpty || !prior.every((ms) => mineMs < ms)) continue;
       final board = then[d.key];
       if (board == null || board.length < 2 || board.rankOf(run.runId) != 1) {
