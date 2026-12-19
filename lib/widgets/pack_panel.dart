@@ -808,7 +808,7 @@ class _RefTable extends StatelessWidget {
     final rows = [
       ('Top 10% of the pack', pace(90), false),
       ('Top 25%', pace(75), false),
-      ('You, 5K pace', pace(pack.percentile), true),
+      ('You, this week', pace(pack.percentile), true),
       ('Pack middle', pace(50), false),
     ];
     return Container(

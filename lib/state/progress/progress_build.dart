@@ -112,8 +112,8 @@ class ProgressRun {
   /// the event name, or the distance ("5K", "8.2K run").
   String get sourceLabel {
     if (isCooper) return 'Cooper test';
-    if (hardInterval) return 'intervals';
     if (parkrunLike) return kEventNames.parkrun;
+    if (hardInterval) return 'intervals';
     final km = distanceM / 1000;
     if ((km - 5).abs() < 0.15) return '5K';
     if ((km - 10).abs() < 0.3) return '10K';
@@ -131,6 +131,9 @@ class ProgressRun {
 
   double? _vdotOf(bool adjust) {
     if (cooperVo2 != null) return _sane(cooperVo2!);
+    // A Cooper test with no valid result is not a reading (and never a run
+    // pace: the whole-run VDOT is on a different scale).
+    if (mode == RecordMode.cooper) return null;
     // An eased goal run is an easy run: it never sets fitness.
     if (eased) return null;
     // Only road runs and tests set VO2: no trail, no belt (typed distance).
@@ -764,13 +767,20 @@ ProgressSnapshot buildSnapshot(
     birthYear: birthYear,
     hr: hr,
   );
+  // Placeable (sex and an age with a band) but no hard effort yet.
+  final age = _ageOf(clock, birthYear);
+  final needsHard =
+      pack == null &&
+      female != null &&
+      age != null &&
+      engine.ProgressMath.band(age: age, female: female) != null;
   final firsts = buildFirsts(runs, clock);
   final story = buildStory(runs, clock, paused: pausedWeeks, units: units);
   return ProgressSnapshot(
     runCount: runs.length,
     level: level,
     pack: pack,
-    needsHardEffort: pack == null && female != null && birthYear != null,
+    needsHardEffort: needsHard,
     streak: buildStreak(runs, clock, paused: pausedWeeks),
     firsts: firsts,
     ghost: buildGhost(runs, now),

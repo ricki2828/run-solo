@@ -134,4 +134,28 @@ void main() {
     final p = snap([free('short', bpm: 175, km: 4.8)]).pack!;
     expect(p.source, '4.8K run');
   });
+
+  test('outside the age bands there is nothing a hard effort would unlock', () {
+    final s = buildProgressSnapshot(
+      [free('five', bpm: 175)],
+      now: now,
+      sex: ProfileSex.male,
+      birthYear: 2008,
+      hr: hr,
+    );
+    expect(s.pack, isNull);
+    expect(s.needsHardEffort, isFalse);
+  });
+
+  test('a Cooper run with no valid result is not a reading', () {
+    final bad = RunSummary(
+      id: 'cooper',
+      mode: RecordMode.cooper,
+      start: DateTime(2026, 12, 17, 7),
+      durationMs: 8 * 60000,
+      distanceM: 1800,
+      laps: 0,
+    );
+    expect(ProgressRun(bad).vdot, isNull);
+  });
 }

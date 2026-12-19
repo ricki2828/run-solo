@@ -186,6 +186,7 @@ class RunSummary {
     this.routeOffCount,
     this.hrHist,
     this.trailOverride,
+    this.sidecarGoalEased = false,
   });
 
   /// From the index (W5b): no file decoded, no analysis.
@@ -328,7 +329,11 @@ class RunSummary {
   double? get heatFraction => indexedHeatFraction ?? analysis?.heat?.fraction;
 
   /// The runner eased off on this goal run (index row): an easy run.
-  bool get goalEased => row?.goalEased ?? false;
+  bool get goalEased => row?.goalEased ?? sidecarGoalEased;
+
+  /// The same flag read from the sidecar, for a summary built without an
+  /// index row (memory store, a loaded run).
+  final bool sidecarGoalEased;
 
   /// True Pace of [workPaceSecPerKm] (hills and heat taken out); null for a
   /// run with no work pace. The trend and the boards plot this, raw beside.
@@ -790,6 +795,7 @@ RunSummary _summaryOf(
   routeOffCount: run.route?.offRouteCount,
   hrHist: HrHist.of(run),
   trailOverride: sidecar?.trailOverride,
+  sidecarGoalEased: sidecar?.goalTarget?.eased ?? false,
   // Only a 4x4 carries a verdict word (plan §18.2); guard by the effective
   // mode so nothing else ever shows one.
   verdict:

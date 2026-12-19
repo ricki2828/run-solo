@@ -205,7 +205,14 @@ abstract final class IdentityScores {
                   input.comparisonKey != null &&
                   (ComparisonKey.isGoal(input.comparisonKey!) ||
                       ComparisonKey.isParkrun(input.comparisonKey!)));
+          final parkrunRun =
+              input.mode == RunMode.intervals &&
+              input.comparisonKey != null &&
+              ComparisonKey.isParkrun(input.comparisonKey!);
           for (final d in [BestEffortDistance.k5, BestEffortDistance.k10]) {
+            // An event run offers no 10K reading (its cool-down is open), so
+            // the gate has nothing to say about that window either.
+            if (parkrunRun && d == BestEffortDistance.k10) continue;
             if (gated &&
                 midEasy.any(
                   (q) =>

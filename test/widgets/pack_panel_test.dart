@@ -319,7 +319,7 @@ void main() {
       final sheet = find.byKey(const ValueKey('progress-pack-sheet'));
       expect(
         _texts(tester, within: sheet),
-        containsAll(['M40-49 · 5K AGE NORMS', 'You, 5K pace']),
+        containsAll(['M40-49 · 5K AGE NORMS', 'You, this week']),
       );
       expect(
         find.descendant(
