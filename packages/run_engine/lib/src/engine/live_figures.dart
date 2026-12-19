@@ -258,7 +258,10 @@ class RunDerived {
   ///   VO2 effort gate; rebuild old runs.
   /// - 12: a road run keeps its km with HR (`LiveFigures.trendSplits`) for
   ///   the VO2 trend line; rebuild old runs.
-  static const int currentVersion = 12;
+  /// - 13: a clean whole run within 0.5% under 5 km counts as a 5K
+  ///   (pro-rated to 5000 m; phone GPS under-reads); rebuild old runs so
+  ///   the 5K board and MID credit them.
+  static const int currentVersion = 13;
 
   /// The version this data was built at; JSON without one is 1.
   final int version;
