@@ -568,6 +568,11 @@ abstract class RunStore implements HistoryStore {
 
   /// K1: move an event run to another course (the runner's pick).
   Future<RunDetail> setCourse(String id, String courseId);
+
+  /// Tag a finished run as the event (or untag it), so it ranks on the 5K
+  /// board though it was not started as the event. Untagging also drops an
+  /// official time entered for it.
+  Future<RunDetail> setEventTag(String id, bool tagged);
   Future<void> delete(String id);
 
   /// Name (or clear, with null) the place the run started. Display only: no
@@ -625,9 +630,11 @@ engine.ParkrunInfo _parkrunWith(
   engine.ParkrunInfo? info, {
   Object? courseId = _keep,
   Object? officialTimeSeconds = _keep,
+  bool? eventTagged,
 }) {
   final base = info ?? const engine.ParkrunInfo();
   return engine.ParkrunInfo(
+    eventTagged: eventTagged ?? base.eventTagged,
     courseId: identical(courseId, _keep) ? base.courseId : courseId as String?,
     officialTimeSeconds: identical(officialTimeSeconds, _keep)
         ? base.officialTimeSeconds
@@ -1003,6 +1010,20 @@ class MemoryRunStore implements RunStore {
   Future<RunDetail> setOfficialTime(String id, int? seconds) => _mutate(
     id,
     (s) => s.withParkrun(_parkrunWith(s.parkrun, officialTimeSeconds: seconds)),
+  );
+
+  @override
+  Future<RunDetail> setEventTag(String id, bool tagged) => _mutate(
+    id,
+    (s) => s.withParkrun(
+      tagged
+          ? _parkrunWith(s.parkrun, eventTagged: true)
+          : _parkrunWith(
+              s.parkrun,
+              eventTagged: false,
+              officialTimeSeconds: null,
+            ),
+    ),
   );
 
   @override
@@ -1756,6 +1777,20 @@ class FileRunStore implements RunStore {
   Future<RunDetail> setOfficialTime(String id, int? seconds) => _mutate(
     id,
     (s) => s.withParkrun(_parkrunWith(s.parkrun, officialTimeSeconds: seconds)),
+  );
+
+  @override
+  Future<RunDetail> setEventTag(String id, bool tagged) => _mutate(
+    id,
+    (s) => s.withParkrun(
+      tagged
+          ? _parkrunWith(s.parkrun, eventTagged: true)
+          : _parkrunWith(
+              s.parkrun,
+              eventTagged: false,
+              officialTimeSeconds: null,
+            ),
+    ),
   );
 
   @override

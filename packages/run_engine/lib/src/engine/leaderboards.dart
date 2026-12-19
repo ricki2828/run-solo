@@ -36,10 +36,21 @@ class BoardInput {
     this.runElapsedMs = 0,
     this.onBelt = false,
     this.goalEased = false,
+    this.eventTagged = false,
   });
 
   final String runId;
   final DateTime date;
+
+  /// The runner tagged this finished run as the event (sidecar
+  /// [ParkrunInfo.eventTagged]); it ranks on the 5K board like a run
+  /// started as the event.
+  final bool eventTagged;
+
+  /// An event run: started as the event, or tagged as one afterwards.
+  bool get isEvent =>
+      eventTagged ||
+      (comparisonKey != null && ComparisonKey.isParkrun(comparisonKey!));
 
   /// UTC offset where the run started (null: the phone's zone), for the
   /// run's own calendar date.
@@ -404,6 +415,11 @@ abstract final class Leaderboards {
       }
       return out;
     }
+    // A finished run the runner tagged as the event: its place on the 5K
+    // board only (its verdict, laps and course boards stay as they were).
+    if (r.eventTagged && (key == null || !ComparisonKey.isParkrun(key))) {
+      _eventOn5k(r, out, adj);
+    }
     if (key == null) return out;
     if (ComparisonKey.isParkrun(key)) {
       _eventOn5k(r, out, adj);
@@ -461,6 +477,8 @@ abstract final class Leaderboards {
   /// elapsed time when GPS read 4.90 to 5 km. The app sets
   /// [BoardInput.runElapsedMs] only for a clean whole-run event (no warm-up,
   /// pauses, gaps, jumps or noise).
+  static double? eventWatchS(BoardInput r) => _watchS(r);
+
   static double? _watchS(BoardInput r) {
     final eff = r.efforts[BestEffortDistance.k5];
     if (eff != null) return eff.elapsedMs / 1000;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../app/event_names.dart';
 import '../app/format.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
@@ -8,6 +9,7 @@ import '../map/map_surface.dart';
 import '../map/route_builder.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
+import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart' show MaxHrSource;
 import '../state/send_runs.dart';
@@ -17,6 +19,7 @@ import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/activity_map.dart' show routeHasShape;
+import 'course_board_screen.dart' show showOfficialTimeSheet;
 import '../widgets/after_run_reveal.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
@@ -125,6 +128,13 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                       }
                     }
                   : null,
+              onEventChanged: () {
+                // The tap awaited disk work: the runner may have left.
+                if (!mounted) return;
+                setState(() {
+                  _load = AppServices.of(context).history.load(widget.runId);
+                });
+              },
               onDelete: () => _delete(d),
               onVerdict: d.summary.isFourByFour
                   ? () =>
@@ -148,7 +158,13 @@ class RunDetailBody extends StatelessWidget {
     this.onDelete,
     this.onVerdict,
     this.suggest,
+    this.onEventChanged,
   });
+
+  /// Called after the runner tags or untags the run as the event, or edits
+  /// its official time; the screen reloads. Null (the post-run summary):
+  /// no event rows.
+  final VoidCallback? onEventChanged;
 
   /// A question about this run, shown above its figures.
   final Widget? suggest;
@@ -371,6 +387,39 @@ class RunDetailBody extends StatelessWidget {
                 : RouteBuilder.build(d.run).points,
           ),
         ),
+        if (onEventChanged != null && canTagAsEvent(d))
+          _Row(
+            key: const ValueKey('event-tag'),
+            label: 'Tag as ${kEventNames.parkrun}',
+            value: '',
+            onTap: () async {
+              await services.history.setEventTag(d.run.id, true);
+              onEventChanged!();
+            },
+          ),
+        if (onEventChanged != null && eventTagged(d)) ...[
+          _Row(
+            key: const ValueKey('event-official'),
+            label: 'Official time',
+            value: d.sidecar.parkrun?.officialTimeSeconds == null
+                ? ''
+                : Fmt.clock(d.sidecar.parkrun!.officialTimeSeconds! * 1000),
+            onTap: () async {
+              if (await showOfficialTimeSheet(context, detail: d)) {
+                onEventChanged!();
+              }
+            },
+          ),
+          _Row(
+            key: const ValueKey('event-untag'),
+            label: 'Remove ${kEventNames.parkrun} tag',
+            value: '',
+            onTap: () async {
+              await services.history.setEventTag(d.run.id, false);
+              onEventChanged!();
+            },
+          ),
+        ],
         if (onFixLaps != null)
           _Row(
             label: 'Fix laps',
@@ -2266,7 +2315,12 @@ class _SendRowState extends State<_SendRow> {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value, required this.onTap});
+  const _Row({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
   final String label;
   final String value;
   final VoidCallback onTap;

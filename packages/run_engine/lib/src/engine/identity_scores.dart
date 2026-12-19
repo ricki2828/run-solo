@@ -4,6 +4,7 @@ import '../run_mode.dart';
 import 'best_efforts.dart';
 import 'effort_gate.dart';
 import 'fitness_hero.dart';
+import 'leaderboards.dart';
 import 'live_plan.dart';
 import 'predictor.dart' show PredictionSourceKind;
 import 'trail_verdict.dart';
@@ -231,6 +232,19 @@ abstract final class IdentityScores {
                 d == BestEffortDistance.k5 ? '5K' : '10K',
                 d.key,
                 e.gradeFactor,
+              );
+            }
+          }
+          // An event run with no GPS 5K window but 4.90 km or more on a clean
+          // GPS run counts at its elapsed time, as on the 5K board.
+          if (input.isEvent && efforts.efforts[BestEffortDistance.k5] == null) {
+            final watch = Leaderboards.eventWatchS(input);
+            if (watch != null) {
+              add(
+                5000,
+                (watch * 1000).round(),
+                '5K',
+                BestEffortDistance.k5.key,
               );
             }
           }
