@@ -451,6 +451,42 @@ class BestEffortFinder {
   /// the one-step cap below misses.
   static const List<(double, double)> speedCaps = [(100, 9), (200, 8)];
 
+  /// The whole run is one clean stretch: no pause, no recording gap, no long
+  /// sample gap and no single-step GPS jump. Gate for counting an event run
+  /// that stopped just short of 5 km at its elapsed time.
+  static bool cleanWholeRun(
+    RunFile run, [
+    EngineConstants constants = EngineConstants.defaults,
+  ]) {
+    if (run.pauses.isNotEmpty || run.gaps.isNotEmpty) return false;
+    final s = run.samples;
+    if (s.length < 2) return false;
+    for (var i = 1; i < s.length; i++) {
+      final dt = s[i].tMs - s[i - 1].tMs;
+      if (dt <= 0) continue;
+      if (dt > constants.sampleGapInterruptMs) return false;
+      if ((s[i].distM - s[i - 1].distM) / (dt / 1000) > maxStepMps) {
+        return false;
+      }
+    }
+    // The same smeared-jump caps the effort finder cuts at: 100 m faster
+    // than 9 m/s, 200 m faster than 8 m/s.
+    for (final (metres, mps) in speedCaps) {
+      var i = 0;
+      for (var j = 1; j < s.length; j++) {
+        while (i + 1 < j && s[j].distM - s[i + 1].distM >= metres) {
+          i++;
+        }
+        final span = s[j].distM - s[i].distM;
+        final ms = s[j].tMs - s[i].tMs;
+        // Average speed over the stretch, not its exact [metres]: a coarse
+        // sample step overshoots the distance and its time with it.
+        if (span >= metres && ms > 0 && span > mps * ms / 1000) return false;
+      }
+    }
+    return true;
+  }
+
   /// A single-sample spike: one step between samples faster than this is
   /// a GPS jump, not a stride (Bolt's top speed is ~12 m/s; a 1 Hz step
   /// over 10 m/s from a recreational runner is the fix moving).

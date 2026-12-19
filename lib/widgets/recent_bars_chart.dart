@@ -32,11 +32,15 @@ class BarPoint {
     required this.value,
     this.twin,
     this.noWeather = false,
+    this.accent = false,
   });
   final DateTime date;
   final double value;
   final double? twin;
   final bool noWeather;
+
+  /// Drawn in the chart's [RecentBarsChart.accentColor] (an event run).
+  final bool accent;
 }
 
 /// The GPS noise band drawn faintly behind the bars: [center] +/- [half],
@@ -97,6 +101,7 @@ class RecentBarsChart extends StatelessWidget {
     this.caption,
     this.chartKey,
     this.barColor,
+    this.accentColor,
     this.minSpan = 0,
   });
 
@@ -158,6 +163,9 @@ class RecentBarsChart extends StatelessWidget {
 
   /// The non-PB bars' colour (the run type's); null keeps them neutral.
   final Color? barColor;
+
+  /// The colour of the bars whose [BarPoint.accent] is set.
+  final Color? accentColor;
 
   /// The smallest range the axis may cover, in the chart's units, so a few
   /// seconds of noise never looks like a big gap (30 for s/km charts).
@@ -236,6 +244,7 @@ class RecentBarsChart extends StatelessWidget {
         previousBest: previousBest,
         noise: noise,
         barColor: barColor,
+        accentColor: accentColor,
         tokens: t,
       ),
     );
@@ -552,6 +561,7 @@ class _BarsPainter extends CustomPainter {
     required this.previousBest,
     required this.noise,
     required this.barColor,
+    required this.accentColor,
     required this.tokens,
   });
   final List<BarPoint> points;
@@ -571,6 +581,7 @@ class _BarsPainter extends CustomPainter {
   final double? previousBest;
   final NoiseBand? noise;
   final Color? barColor;
+  final Color? accentColor;
   final RunSoloTokens tokens;
 
   static const _gutter = RecentBarsChart._gutter;
@@ -598,8 +609,9 @@ class _BarsPainter extends CustomPainter {
   /// With a PB bar in view the other bars are muted so the PB pops; a run
   /// type that is itself cyan (laps) is muted harder. With no PB in view the
   /// bars keep their full run-type colour.
-  Color get _otherBar {
-    final c = barColor ?? tokens.inkMuted;
+  Color get _otherBar => _muted(barColor ?? tokens.inkMuted);
+
+  Color _muted(Color c) {
     final hasPb = pb >= 0 && pb < points.length;
     final p = tokens.pbBarColour;
     final d = math.sqrt(
@@ -700,7 +712,12 @@ class _BarsPainter extends CustomPainter {
           topLeft: const Radius.circular(3),
           topRight: const Radius.circular(3),
         ),
-        Paint()..color = isPb ? tokens.pbBarColour : _otherBar,
+        Paint()
+          ..color = isPb
+              ? tokens.pbBarColour
+              : points[i].accent && accentColor != null
+              ? _muted(accentColor!)
+              : _otherBar,
       );
       if (showTwins) {
         final twin = points[i].twin;
@@ -834,7 +851,16 @@ class _BarsPainter extends CustomPainter {
     // The tap callout: "Sat 20 Sep · 24:05 · 17 s off your best".
     final sel = selected;
     if (sel != null && sel < n && selectedLabel != null) {
-      final tp = _tp(selectedLabel!(sel), tokens.inkPrimary, size: 12);
+      final label = selectedLabel!(sel);
+      var tp = _tp(label, tokens.inkPrimary, size: 12);
+      // A long label scales down to the canvas rather than bleeding off it.
+      if (tp.width > size.width - 24) {
+        tp = _tp(
+          label,
+          tokens.inkPrimary,
+          size: math.max(8, 12 * (size.width - 24) / tp.width),
+        );
+      }
       final w = math.min(size.width, tp.width + 24);
       final cx = sel * slot + slot / 2;
       final bx = (cx - w / 2).clamp(0.0, size.width - w);
@@ -862,5 +888,6 @@ class _BarsPainter extends CustomPainter {
       old.selected != selected ||
       old.noise != noise ||
       old.barColor != barColor ||
+      old.accentColor != accentColor ||
       old.tokens != tokens;
 }
