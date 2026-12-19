@@ -269,8 +269,8 @@ void main() {
       ]);
     });
 
-    test('reserve with no resting HR anywhere keeps today\'s zones', () {
-      final reserve = engine.HrZones.percentMax(190);
+    test('reserve zones with no resting HR anywhere keep today\'s zones', () {
+      final reserve = engine.HrZones.reserve(55, 190);
       final c = build(
         settings: const AppSettings(hrZoneMethod: engine.HrZoneMethod.reserve),
         b: brief(maxHr: 200),
