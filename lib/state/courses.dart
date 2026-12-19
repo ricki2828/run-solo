@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../platform/gateway.dart' show RecordMode;
 import 'history_store.dart';
 
 abstract class CourseNamesStore {
@@ -341,3 +342,22 @@ class CourseBoard {
     return median * 30;
   }
 }
+
+/// Whether run detail offers "tag as the event" on [detail]: a finished
+/// outdoor Free or Laps run of 4.9 km or more that was not started as the
+/// event. A tagged run offers the way back instead ([eventTagged]).
+bool canTagAsEvent(RunDetail detail) {
+  if (eventTagged(detail) || startedAsEvent(detail)) return false;
+  final mode = detail.summary.mode;
+  return !detail.analysis.indoor &&
+      (mode == RecordMode.free || mode == RecordMode.laps) &&
+      detail.run.distanceM >= engine.Leaderboards.eventShortMinM;
+}
+
+/// The runner tagged this finished run as the event.
+bool eventTagged(RunDetail detail) =>
+    detail.sidecar.parkrun?.eventTagged == true;
+
+/// The run was started as the event session (not a later tag).
+bool startedAsEvent(RunDetail detail) =>
+    detail.run.session?.templateId == engine.SessionSpec.parkrunId;

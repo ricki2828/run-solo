@@ -352,6 +352,60 @@ void main() {
         expect(free, isEmpty);
       });
 
+      test('a finished run tagged as the event counts on the 5K board', () {
+        BoardInput tagged({
+          bool tag = true,
+          double distM = 4950,
+          int elapsedMs = 1500000,
+          int? officialMs,
+          Map<BestEffortDistance, BestEffort> efforts = const {},
+        }) => BoardInput(
+          runId: 't',
+          date: day(0),
+          mode: RunMode.free,
+          efforts: efforts,
+          eventTagged: tag,
+          officialTimeMs: officialMs,
+          runDistanceM: distM,
+          runElapsedMs: elapsedMs,
+        );
+        final r = Leaderboards.membership(tagged())['be:5000']!;
+        expect(r.metric, 1500);
+        expect(r.isEvent, isTrue);
+        expect(tagged().isEvent, isTrue);
+        // Untagged: nothing, as before.
+        expect(Leaderboards.membership(tagged(tag: false)), isEmpty);
+        expect(tagged(tag: false).isEvent, isFalse);
+        // Official time rides beside the watch time.
+        final o = Leaderboards.membership(
+          tagged(officialMs: 1488000),
+        )['be:5000']!;
+        expect(o.metric, 1500);
+        expect(o.officialMetric, 1488);
+        // A typo official time is ignored, never ranked.
+        final typo = Leaderboards.membership(
+          tagged(officialMs: 163000),
+        )['be:5000']!;
+        expect(typo.metric, 1500);
+        expect(typo.officialMetric, isNull);
+        // No course board for a tagged free run.
+        expect(
+          Leaderboards.membership(tagged()).keys
+              .where((k) => k.startsWith('parkrun')),
+          isEmpty,
+        );
+        // Under 4.9 km with no GPS 5K and no official time: nothing.
+        expect(Leaderboards.membership(tagged(distM: 4800)), isEmpty);
+        // With a GPS 5K window, that time ranks.
+        final g = Leaderboards.membership(
+          tagged(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+          ),
+        )['be:5000']!;
+        expect(g.metric, 1470);
+        expect(g.isEvent, isTrue);
+      });
+
       test('the course board is unchanged: official wins there', () {
         final m = Leaderboards.membership(
           ev(distM: 4930, elapsedMs: 1495000, officialMs: 1510000),
