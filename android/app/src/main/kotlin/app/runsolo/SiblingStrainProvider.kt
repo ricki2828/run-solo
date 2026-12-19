@@ -41,10 +41,8 @@ class SiblingStrainProvider : ContentProvider() {
             pm.getPackagesForUid(uid)?.toList().orEmpty(),
             callingPackage,
         )
-        if (!SessionStrainSignals.callerAllowed(packages) { pkg -> certDigests(pm, pkg) }) {
-            return reject("caller")
-        }
-        // Read the extras only now, after the caller check.
+        // The caller is verified exactly once per call: inside intake for a synthesis, here for a strain. Either way
+        // before any extra is read.
         fun readExtras(): Map<String, Any?>? {
             val map = HashMap<String, Any?>()
             try {
@@ -58,7 +56,6 @@ class SiblingStrainProvider : ContentProvider() {
         }
         return try {
             if (method == METHOD_SYNTHESIS) {
-                // The same gate again inside intake (it is the tested unit); it passes here.
                 when (val out = SessionSynthesisSignals.intake(packages, { pkg -> certDigests(pm, pkg) }, { readExtras() })) {
                     is SessionSynthesisSignals.Outcome.Rejected -> return reject(out.reason)
                     is SessionSynthesisSignals.Outcome.Accepted -> {
@@ -67,6 +64,9 @@ class SiblingStrainProvider : ContentProvider() {
                     }
                 }
             } else {
+                if (!SessionStrainSignals.callerAllowed(packages) { pkg -> certDigests(pm, pkg) }) {
+                    return reject("caller")
+                }
                 val map = readExtras() ?: return reject("payload")
                 val strain = SessionStrainSignals.parse(map) ?: return reject("payload")
                 SessionStrainBridge.queue(ctx).append(strain.toJson())

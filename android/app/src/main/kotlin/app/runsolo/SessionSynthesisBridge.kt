@@ -1,74 +1,20 @@
 package app.runsolo
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.MethodChannel
-import java.io.File
 
 /**
- * Dart's end of the synthesis queue (a [SessionStrainQueue] on its own file, so a synthesis never
- * evicts a strain and its poke never shares a handler with the strain channel): `peek` returns what
- * the provider accepted, `ack` removes what Dart has stored. [poke] tells a running Dart side there
- * is something new; it never starts an engine (a cold start drains on launch).
+ * Dart's end of the `session_synthesis` queue: its own file, so a synthesis never evicts a strain, and its own
+ * channel, so its poke never shares a handler with the strain channel (see [QueueChannelBridge]).
  */
 object SessionSynthesisBridge {
-    private const val CHANNEL = "app.runsupreme/session_synthesis"
-    private val main = Handler(Looper.getMainLooper())
+    private val bridge = QueueChannelBridge("app.runsupreme/session_synthesis", "session_synthesis.q")
 
-    // peek and ack fsync: never on the UI thread.
-    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    fun queue(context: Context): SessionStrainQueue = bridge.queue(context)
 
-    @Volatile
-    private var channel: MethodChannel? = null
-    private var messenger: BinaryMessenger? = null
+    fun register(messenger: BinaryMessenger, context: Context) = bridge.register(messenger, context)
 
-    fun queue(context: Context): SessionStrainQueue =
-        SessionStrainQueue(File(context.applicationContext.filesDir, "session_synthesis.q"))
+    fun unregister(messenger: BinaryMessenger) = bridge.unregister(messenger)
 
-    fun register(messenger: BinaryMessenger, context: Context) {
-        this.messenger = messenger
-        val app = context.applicationContext
-        val ch = MethodChannel(messenger, CHANNEL)
-        ch.setMethodCallHandler { call, result ->
-            when (call.method) {
-                "peek" -> io.execute {
-                    try {
-                        val out = queue(app).peek().map { mapOf("seq" to it.seq, "json" to it.json) }
-                        main.post { result.success(out) }
-                    } catch (e: Exception) {
-                        main.post { result.error("queue", e.message, null) }
-                    }
-                }
-                "ack" -> {
-                    val seq = (call.argument<Number>("seq") ?: 0).toLong()
-                    io.execute {
-                        try {
-                            queue(app).ack(seq)
-                            main.post { result.success(null) }
-                        } catch (e: Exception) {
-                            main.post { result.error("queue", e.message, null) }
-                        }
-                    }
-                }
-                else -> result.notImplemented()
-            }
-        }
-        channel = ch
-    }
-
-    /** The engine is going away: no poke may reach a dead messenger. */
-    fun unregister(messenger: BinaryMessenger) {
-        // A newer engine may already have registered: leave that one alone.
-        if (this.messenger !== messenger) return
-        channel?.setMethodCallHandler(null)
-        channel = null
-        this.messenger = null
-    }
-
-    /** Called from a binder thread: hops to the main looper. A no-op when no engine is up. */
-    fun poke() {
-        main.post { channel?.invokeMethod("poke", null) }
-    }
+    fun poke() = bridge.poke()
 }

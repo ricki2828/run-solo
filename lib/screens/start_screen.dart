@@ -229,7 +229,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       a.sessionId == b.sessionId;
 
   /// Health Supreme's fresh readiness brief for the proposal line, or null.
-  late Future<HsBrief?> _brief = _readBrief();
+  Future<HsBrief?>? _brief;
 
   /// The brief once [_brief] has resolved, for the voice coach's config at Start (no await there). Null
   /// until then, and again while a new read is under way: unknown means no brief, never an old guess.
@@ -237,16 +237,23 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   int _briefGen = 0;
 
   Future<HsBrief?> _readBrief() {
-    _briefNow = null;
+    // The last value stays until the new read lands (VoiceCoachPlan re-checks its age at Start).
     final gen = ++_briefGen;
     final read =
         (widget.hsBrief ??
         HsBriefReader(now: () => _services?.now() ?? DateTime.now()).read)();
-    return read.then((b) {
-      // A newer read may have started: only the latest one lands.
-      if (mounted && gen == _briefGen) _briefNow = b;
-      return b;
-    });
+    return read.then(
+      (b) {
+        // A newer read may have started: only the latest one lands.
+        if (mounted && gen == _briefGen) _briefNow = b;
+        return b;
+        // A failed read is "no brief", also when no FutureBuilder is mounted to take the error.
+      },
+      onError: (Object _) {
+        if (mounted && gen == _briefGen) _briefNow = null;
+        return null;
+      },
+    );
   }
 
   @override
@@ -478,6 +485,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _services = AppServices.of(context);
+    // Every way into Start reads the brief once, whichever screen shows first (Home's Ready-first flow never builds
+    // the picker, and Start config is built from this read).
+    _brief ??= _readBrief();
     _plans ??= _services!.plans..addListener(_onPlanChanged);
     final preset = widget.preset;
     if (preset != null && _presetController == null) {
@@ -808,7 +818,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       // Health Supreme's brief (null until read, or when stale/absent: no guardrail, today's zones).
       brief: _briefNow,
       now: services.now(),
-      coachDayEasy: day?.type == 'easy',
+      // Today's recovery, not the coach day: a goal run on an easy coach day is not an easy run.
+      coachDayEasy: !s.goalRun && day?.type == 'easy',
     );
   }
 

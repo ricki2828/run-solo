@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../app/services.dart';
 import '../state/session_synthesis_store.dart';
 import '../theme/theme.dart';
+import 'strain_chip.dart';
 
 /// The word shown for a figure Health Supreme has not sent yet.
 const String kSettling = 'settling';
@@ -100,10 +101,12 @@ class SynthesisVerdictLines extends StatelessWidget {
                   child: Semantics(
                     label: '${row.label}: ${row.value}',
                     child: ExcludeSemantics(
-                      child: Row(
+                      // A Wrap, not a Row: at a large text scale the value drops under its label.
+                      child: Wrap(
                         key: ValueKey('synthesis-${row.key}'),
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                        spacing: Space.x8,
+                        runSpacing: Space.x4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             row.label,
@@ -111,20 +114,16 @@ class SynthesisVerdictLines extends StatelessWidget {
                               color: t.inkSecondary,
                             ),
                           ),
-                          const SizedBox(width: Space.x8),
-                          Flexible(
-                            child: Text(
-                              row.value,
-                              style: RunSoloType.label13.copyWith(
-                                color: row.settling ? t.inkMuted : t.inkPrimary,
-                                fontWeight: row.settling
-                                    ? FontWeight.w400
-                                    : FontWeight.w700,
-                              ),
+                          Text(
+                            row.value,
+                            style: RunSoloType.label13.copyWith(
+                              color: row.settling ? t.inkMuted : t.inkPrimary,
+                              fontWeight: row.settling
+                                  ? FontWeight.w400
+                                  : FontWeight.w700,
                             ),
                           ),
                         ],
-                      ),
                     ),
                   ),
                 ),
@@ -134,4 +133,21 @@ class SynthesisVerdictLines extends StatelessWidget {
       },
     );
   }
+}
+
+/// Everything Health Supreme worked out for a run, in one place: the strain chip and the post-run lines. The
+/// verdict screens of every run type and the run detail all use this, so they show the same merged record.
+class HsPostRunLines extends StatelessWidget {
+  const HsPostRunLines({super.key, required this.runId});
+  final String runId;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      StrainVerdictLine(runId: runId),
+      SynthesisVerdictLines(runId: runId),
+    ],
+  );
 }

@@ -406,7 +406,7 @@ class RecordingSession(
         }
         var cumActive = 0L
         plannedCues?.restoredAt(core.status(t).activeMs)
-        guardrails?.restoredAt(core.status(t).activeMs)
+        guardrails?.restoredAt(core.status(t).activeMs, t)
         coach.restoreReps(replayed.events, core, laps.map { l -> cumActive += l.activeMs; l.distanceM to cumActive })
         coach.resumeAt(ticker.distanceM)
         trailMoments.resumeAt(ticker.distanceM)

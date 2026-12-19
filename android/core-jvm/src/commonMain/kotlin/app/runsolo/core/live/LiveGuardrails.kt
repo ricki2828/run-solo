@@ -79,9 +79,12 @@ class LiveGuardrails(private val config: VoiceCoach.Config) {
         spokenAt.add(t)
     }
 
-    /** A resume after a kill: the run is mid-way, so the line counts as said (never repeated). */
-    fun restoredAt(activeMs: Long) {
-        if (activeMs >= FIRST_SILENT_MS) said.add(Kind.recovery)
+    /**
+     * A resume after a kill at session time [t]: the run is mid-way, so the line counts as said (never repeated) and
+     * as one of the run's [MAX_PER_RUN] lines, since the counters are not persisted and it may well have been spoken.
+     */
+    fun restoredAt(activeMs: Long, t: Long) {
+        if (activeMs >= FIRST_SILENT_MS) said(Kind.recovery, t)
     }
 
     companion object {

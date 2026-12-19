@@ -131,12 +131,27 @@ class LiveGuardrailsTest {
     @Test
     fun `a restore after the first 30 s counts the line as said`() {
         val g = LiveGuardrails(on())
-        g.restoredAt(90_000L)
+        g.restoredAt(90_000L, 90_000L)
         assertNull(g.next(input()))
         // A restore inside the silent start leaves it available.
         val early = LiveGuardrails(on())
-        early.restoredAt(10_000L)
+        early.restoredAt(10_000L, 10_000L)
         assertNotNull(early.next(input()))
+    }
+
+    @Test
+    fun `a restore counts toward the per run cap and the gap`() {
+        val g = LiveGuardrails(on())
+        g.restoredAt(90_000L, 100_000L)
+        assertFalse(g.rateAllows(100_000L + LiveGuardrails.MIN_GAP_MS - 1))
+        assertTrue(g.rateAllows(100_000L + LiveGuardrails.MIN_GAP_MS))
+        g.said(LiveGuardrails.Kind.recovery, 500_000L)
+        g.said(LiveGuardrails.Kind.recovery, 900_000L)
+        assertFalse(g.rateAllows(100_000_000L))
+        // A restore inside the silent start counts for nothing.
+        val early = LiveGuardrails(on())
+        early.restoredAt(10_000L, 0L)
+        assertTrue(early.rateAllows(0L))
     }
 
     @Test

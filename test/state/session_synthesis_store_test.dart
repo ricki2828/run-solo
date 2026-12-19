@@ -184,6 +184,34 @@ void main() {
       expect(s.of('run-9999-abcd'), isNotNull);
     });
 
+    test('a record older than a full store writes and tells nobody', () async {
+      final nowS = t0.millisecondsSinceEpoch ~/ 1000;
+      disk.data = {
+        'v': 1,
+        'runs': {
+          for (var i = 0; i < SessionSynthesisStore.maxRecords; i++)
+            'run-${i.toString().padLeft(4, '0')}-abcd': SynthesisRecord.of(
+              synth(
+                id: 'run-${i.toString().padLeft(4, '0')}-abcd',
+                scoredAt: nowS - 1000 + i,
+              ),
+            ).toJson(),
+        },
+      };
+      final s = SessionSynthesisStore(disk, now: () => t0);
+      await s.load();
+      final before = disk.data;
+      var told = 0;
+      s.addListener(() => told++);
+      final kept = await s.apply(
+        synth(id: 'run-9999-abcd', scoredAt: nowS - 5000),
+      );
+      expect(kept, isFalse);
+      expect(told, 0);
+      expect(identical(disk.data, before), isTrue, reason: 'nothing written');
+      expect(s.of('run-9999-abcd'), isNull);
+    });
+
     test('a failed write throws and stores nothing', () async {
       disk.failSaves = true;
       await expectLater(store.apply(synth()), throwsA(anything));

@@ -170,12 +170,14 @@ class SessionSynthesisStore extends ChangeNotifier {
     final next = _capped(
       Map<String, SynthesisRecord>.of(_byId)..[s.id] = SynthesisRecord.of(s),
     );
+    // Older than everything in a full store: nothing to write or tell anyone.
+    if (!next.containsKey(s.id)) return false;
     await _persist(next);
     _byId
       ..clear()
       ..addAll(next);
     notifyListeners();
-    return _byId.containsKey(s.id);
+    return true;
   }
 
   /// A deleted run drops its record.

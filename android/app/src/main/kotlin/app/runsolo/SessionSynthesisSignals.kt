@@ -48,7 +48,7 @@ object SessionSynthesisSignals {
         else -> null
     }
 
-    /** Absent -> [absent]; a present value that is not an Int in [lo]..[hi] -> [bad] (never "absent"). */
+    /** [ok] false = a present value that is not an Int in range (refused, never read as absent); [value] null with [ok] = absent. */
     private class Opt(val ok: Boolean, val value: Int?)
 
     private fun optInt(extras: Map<String, Any?>, key: String, lo: Int, hi: Int): Opt {

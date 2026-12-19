@@ -92,7 +92,7 @@ class FileSessionStrainPersistence implements SessionStrainPersistence {
       final j = jsonDecode(await _file.readAsString());
       return j is Map ? j.cast<String, Object?>() : null;
     } catch (e) {
-      debugPrint('session strain: unreadable ($e)');
+      debugPrint('$fileName: unreadable ($e)');
       return null;
     }
   }
@@ -143,13 +143,16 @@ class SessionStrainStore extends ChangeNotifier {
     super.dispose();
   }
 
-  /// The strain to show for [id]: the later `scored_at` of the strain record
-  /// and the synthesis's strain; on a tie the synthesis (the richer record).
+  /// The strain to show for [id]: of the strain record and the synthesis's strain,
+  /// a final one is never replaced by a non-final one; otherwise the later
+  /// `scored_at`, and on a tie the synthesis (the richer record).
   StrainRecord? of(String id) {
     final own = _byId[id];
     final other = _synthesis?.of(id)?.asStrain;
     if (other == null) return own;
     if (own == null) return other;
+    // A final record is never replaced by a non-final one (the contract's merge rule, across both feeds).
+    if (other.isFinal != own.isFinal) return other.isFinal ? other : own;
     return other.scoredAt >= own.scoredAt ? other : own;
   }
 
