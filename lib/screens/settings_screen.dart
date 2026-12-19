@@ -12,6 +12,7 @@ import '../app/services.dart';
 import '../app/version.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
+import '../platform/hs_live_hr.dart';
 import '../state/max_hr.dart';
 import '../state/intervals_icu.dart';
 import '../state/recording_controller.dart';
@@ -71,6 +72,12 @@ const String kOnboardingInternetLine =
 const String kCoachingTipsLine =
     'Where you stand and short tips, spoken at your splits.';
 
+/// Settings → Recording → Use Health Supreme for strap HR (shown only with a verified Health Supreme).
+const String kHsLiveHrLabel = 'Use Health Supreme for strap HR';
+const String kHsLiveHrLine =
+    'Heart rate comes via Health Supreme; falls back to the strap directly '
+    'after 5 s. Takes effect on the next run.';
+
 /// Settings → Recording → Auto-pause.
 const String kAutoPauseLine =
     'Pauses when you stop, resumes when you move. Free, Goal and Laps runs; '
@@ -128,6 +135,19 @@ class _SettingsScreenState extends State<SettingsScreen>
     await services.settings.update(
       (x) => x.withAutoSend(target.id, on, services.now()),
     );
+  }
+
+  /// Health Supreme for strap HR: null until asked; hidden unless available.
+  HsLiveHrState? _hsLiveHr;
+  bool _hsLiveHrAsked = false;
+
+  int _hsLiveHrSeq = 0;
+
+  Future<void> _loadHsLiveHr() async {
+    // Only the newest question's answer is shown: a slower, older reply must not undo a tap.
+    final seq = ++_hsLiveHrSeq;
+    final state = await HsLiveHr.state();
+    if (mounted && seq == _hsLiveHrSeq) setState(() => _hsLiveHr = state);
   }
 
   /// False on Android 14: the volume-key toggle is disabled with a reason.
@@ -345,6 +365,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.didChangeDependencies();
     _refreshPerms();
     _loadRestingSuggestion();
+    if (!_hsLiveHrAsked) {
+      _hsLiveHrAsked = true;
+      _loadHsLiveHr();
+    }
     if (_volumeKeyChecked) return;
     _volumeKeyChecked = true;
     AppServices.of(context).permissions.volumeKeyLapsSupported().then((ok) {
@@ -559,6 +583,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                   needs: 'Not available',
                   needsDetail: kVolumeKeyToggleReason,
                 ),
+                if (_hsLiveHr?.available ?? false)
+                  SettingsToggle(
+                    label: kHsLiveHrLabel,
+                    value: _hsLiveHr!.enabled,
+                    onChanged: (v) async {
+                      await HsLiveHr.set(v);
+                      await _loadHsLiveHr();
+                    },
+                    detail: kHsLiveHrLine,
+                  ),
                 SettingsToggle(
                   label: 'Haptics',
                   value: s.haptics,

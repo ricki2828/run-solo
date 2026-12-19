@@ -109,6 +109,15 @@ class MainActivity : FlutterActivity() {
                 }
                 // Health Supreme's cached readiness brief (read-only), or null.
                 "readinessBrief" -> ReadinessBrief.fetch(applicationContext) { result.success(it) }
+                // "Use Health Supreme for strap HR": the toggle's state (off the main thread), and the user's choice.
+                "liveHrState" -> {
+                    // One process-wide FIFO worker: replies keep the order of the questions and nothing holds the Activity.
+                    app.runsolo.ble.HsLiveHrState.fetch(applicationContext, hsPrefs()) { result.success(it) }
+                }
+                "setLiveHrOverride" -> {
+                    app.runsolo.ble.HsLiveHrSetting.setOverride(hsPrefs(), call.arguments as? Boolean)
+                    result.success(null)
+                }
                 // A typed healthsupreme:// link; false when Health has no activity for it
                 // (an older Health), so Dart falls back to the plain launcher.
                 "openLink" -> result.success(openHealthLink(call.arguments as? String))
@@ -200,6 +209,8 @@ class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
     private var initialLinkHandled = false
     private var linksChannel: MethodChannel? = null
+
+    private fun hsPrefs() = getSharedPreferences(app.runsolo.record.RecorderService.PREFS, MODE_PRIVATE)
 
     /** Dart has taken its first link (its handler is attached and Start is reachable); until then links queue. */
     private var linksReady = false

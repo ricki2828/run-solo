@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  * failing answers null: "no brief".
  */
 object ReadinessBrief {
-    const val AUTHORITY = "xyz.taiaroa.healthsupreme.siblings"
+    const val AUTHORITY = HsProviderTrust.AUTHORITY
     const val METHOD = "readiness_brief"
 
     /** The contract's keys; anything else Health adds is dropped here. */
@@ -56,14 +56,8 @@ object ReadinessBrief {
         val pm = context.applicationContext.packageManager
         io.execute {
             val map = try {
-                // The authority must belong to Health Supreme: another app can claim it when
-                // Health is not installed (the same check as Health's own SiblingStrainPush).
-                // Package and signing cert, the same allowlist the strain receiver uses.
-                val owner = pm.resolveContentProvider(AUTHORITY, 0)?.packageName
-                val trusted = owner != null &&
-                    SessionStrainSignals.callerAllowed(listOf(owner)) { pkg ->
-                        SessionStrainAllowlist.certDigests(pm, pkg)
-                    }
+                // The authority must belong to Health Supreme (package + signing cert).
+                val trusted = HsProviderTrust.isTrusted(pm)
                 if (!trusted) null
                 else toMap(resolver.call(Uri.parse("content://$AUTHORITY"), METHOD, null, null))
             } catch (_: Throwable) {
