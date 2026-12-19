@@ -784,7 +784,7 @@ class _Provenance extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: topGap),
       child: Text(
-        'From your $src$when\n$time · $paceText',
+        'From your $src$when\n$time · $paceText${differs ? ' true' : ''}',
         key: const ValueKey('pack-source'),
         style: RunSoloType.label13.copyWith(color: color),
       ),

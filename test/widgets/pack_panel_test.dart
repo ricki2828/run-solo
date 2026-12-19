@@ -311,7 +311,7 @@ void main() {
       final line = (tester.widget<Text>(src).data)!;
       expect(line, startsWith('From your 5K · 19 Dec'));
       expect(line, contains('23:01 (21:44 true)'));
-      expect(line, contains('4:21/km'));
+      expect(line, contains('4:21/km true'));
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.byKey(const ValueKey('pack-card')));
