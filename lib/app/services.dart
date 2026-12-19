@@ -176,7 +176,7 @@ class AppServices {
         t.pbFacts ??= pbFor;
       }
     }
-    sessionStrain.linkSynthesis(this.sessionSynthesis);
+    this.sessionStrain.linkSynthesis(this.sessionSynthesis);
   }
 
   /// A goal run's target time and its source for the companion summary: the

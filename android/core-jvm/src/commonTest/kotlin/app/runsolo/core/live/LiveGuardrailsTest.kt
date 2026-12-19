@@ -71,7 +71,7 @@ class LiveGuardrailsTest {
     }
 
     @Test
-    fun `only near the start: nothing after 3 minutes of active time`() {
+    fun `only near the start, nothing after 3 minutes of active time`() {
         val g = LiveGuardrails(on())
         assertNotNull(g.next(input(activeMs = 180_000L)))
         assertNull(g.next(input(activeMs = 180_001L)))

@@ -249,14 +249,6 @@ void main() {
       await strainStore.load();
     });
 
-    StrainRecord strainOf(double s, int at) => StrainRecord(
-      strain: s,
-      covered: 0.99,
-      avgHr: null,
-      isFinal: true,
-      scoredAt: at,
-    );
-
     test('synthesis alone shows its strain', () async {
       await store.apply(synth(strain: 10.5));
       expect(strainStore.of('run-0001-abcd')!.strain, 10.5);
