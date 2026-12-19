@@ -52,14 +52,14 @@ void main() {
         find.byKey(const ValueKey('official-time')),
         '2:43',
       );
-      await tester.tap(find.byKey(const ValueKey('official-save')));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await pumpTimes(tester, 4);
       expect(find.textContaining('looks off'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('official-time')),
         '24:55',
       );
-      await tester.tap(find.byKey(const ValueKey('official-save')));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await pumpTimes(tester, 6);
       await tester.scrollUntilVisible(official, 300);
       expect(find.text('24:55'), findsOneWidget);
