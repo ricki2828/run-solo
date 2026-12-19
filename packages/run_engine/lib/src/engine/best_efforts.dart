@@ -461,6 +461,16 @@ class BestEffortFinder {
     if (run.pauses.isNotEmpty || run.gaps.isNotEmpty) return false;
     final s = run.samples;
     if (s.length < 2) return false;
+    // No fix once the first is in: a no-fix patch inside the run is a GPS
+    // dropout, not a clean stretch (fixes before the first are the start).
+    var fixed = false;
+    for (final x in s) {
+      if (x.lat != null) {
+        fixed = true;
+      } else if (fixed) {
+        return false;
+      }
+    }
     for (var i = 1; i < s.length; i++) {
       final dt = s[i].tMs - s[i - 1].tMs;
       if (dt <= 0) continue;
@@ -612,6 +622,7 @@ class BestEffortFinder {
     if (!clip &&
         (analysis.mode == RunMode.free || analysis.mode == RunMode.laps) &&
         !_hasDropout(run) &&
+        cleanWholeRun(run, constants) &&
         !efforts.containsKey(BestEffortDistance.k5)) {
       final near = _nearlyFiveK(stretches, pts);
       if (near != null) {

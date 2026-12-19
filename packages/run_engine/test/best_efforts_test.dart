@@ -443,6 +443,12 @@ void main() {
       );
     });
 
+    test('a GPS jump in the first second never gets the tolerance', () {
+      // 4960 m of steady running plus a 20 m jump at second 0: 4980 m in all.
+      final r = find(build([(1240, 4.0)], jumpAtSecond: {0: 20}));
+      expect(r.efforts[BestEffortDistance.k5], isNull);
+    });
+
     test('a run with a real 5K keeps its exact window', () {
       final r = find(build([(1260, 4.0)]));
       expect(effort(r, BestEffortDistance.k5).elapsedMs, 1250000);

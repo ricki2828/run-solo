@@ -247,14 +247,11 @@ Future<bool> showOfficialTimeSheet(
 }) async {
   final services = AppServices.of(context);
   final have = detail.sidecar.parkrun?.officialTimeSeconds;
-  // A run tagged as the event after the fact has no event rep: its whole
-  // elapsed time is the GPS finish, when it is little more than the event
-  // (a longer run holds a warm-up or cool-down, so only the range check).
+  // A run tagged as the event after the fact has no event rep: the board's
+  // own watch time (its GPS 5K, else the elapsed time) is the GPS finish.
   final gps =
       gpsFinishSeconds(detail.analysis.intervals) ??
-      (eventTagged(detail) && detail.run.distanceM <= 5300
-          ? detail.run.elapsedMs / 1000
-          : null);
+      (eventTagged(detail) ? eventWatchSeconds(detail) : null);
   final text = TextEditingController(
     text: have == null ? '' : _clock(have.toDouble()),
   );

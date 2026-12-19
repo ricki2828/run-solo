@@ -361,3 +361,18 @@ bool eventTagged(RunDetail detail) =>
 /// The run was started as the event session (not a later tag).
 bool startedAsEvent(RunDetail detail) =>
     detail.run.session?.templateId == engine.SessionSpec.parkrunId;
+
+/// The watch time the 5K board ranks a tagged run by (and the official time
+/// is checked against), seconds: its GPS 5K window, else the whole elapsed
+/// time of a 4.9 to 5 km run; null when neither stands.
+double? eventWatchSeconds(RunDetail detail) {
+  final eff = const engine.BestEffortFinder()
+      .find(detail.run, detail.analysis)
+      .efforts[engine.BestEffortDistance.k5];
+  if (eff != null) return eff.elapsedMs / 1000;
+  final m = detail.run.distanceM;
+  return m >= engine.Leaderboards.eventShortMinM &&
+          m < engine.BestEffortDistance.k5.metres
+      ? detail.run.elapsedMs / 1000
+      : null;
+}
