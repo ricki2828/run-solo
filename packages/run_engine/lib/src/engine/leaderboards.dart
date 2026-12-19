@@ -35,6 +35,7 @@ class BoardInput {
     this.runDistanceM = 0,
     this.runElapsedMs = 0,
     this.onBelt = false,
+    this.goalEased = false,
   });
 
   final String runId;
@@ -103,6 +104,10 @@ class BoardInput {
 
   /// Run on a treadmill: a free treadmill run, or a session on the belt.
   final bool onBelt;
+
+  /// A goal run the runner eased off on: an easy run, never a fitness
+  /// reading (VO2, Age Norms, the 5K/10K standing).
+  final bool goalEased;
 
   /// True Pace factors for a stretch of this run with its own hills factor.
   TruePaceFactors factorsFor([double? grade]) => TruePace.factors(

@@ -162,24 +162,27 @@ class PackHero extends StatelessWidget {
       eyebrow = 'YOUR AGE-BAND PACK';
       big = 'ALMOST\nIN THE PACK';
       sub =
-          'Your runs so far are not enough to place you. A steady run of a '
-          'few km does it. Nothing leaves your phone.';
+          'Easy runs do not place you. A hard effort does: a 5K, a Cooper '
+          'test or a hard interval session. Nothing leaves your phone.';
     } else if (p == null) {
       eyebrow = 'YOUR AGE-BAND PACK';
       big = 'FIND\nYOUR PACK';
       sub =
-          'One run puts you in the pack for your age, worked out from '
+          'One hard effort puts you in the pack for your age, worked out from '
           'published norms. Nothing leaves your phone.';
     } else if (n == 0) {
-      eyebrow = '${p.band} PACK THIS WEEK';
+      eyebrow = '${p.band} 5K PACK THIS WEEK';
       big = 'EVERY RUN\nMOVES YOU UP';
       sub = 'You are just starting out. Same boat as most of the pack.';
     } else {
-      eyebrow = '${p.band} PACK THIS WEEK';
+      eyebrow = '${p.band} 5K PACK THIS WEEK';
       big = 'FASTER THAN\n$n IN 10';
-      sub = words == null
+      final base = words == null
           ? 'of your age band, from published norms.'
           : '${words.who} aged ${words.ages}, from published norms.';
+      sub = p.source == null
+          ? base
+          : '$base Set by your ${p.source}, not an easy run.';
     }
     final stats = <String>[
       if (level.level > 0) 'LEVEL ${level.level}',

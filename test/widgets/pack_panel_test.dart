@@ -12,6 +12,7 @@ Future<void> _pump(
   Units units, {
   String stage = 'month3',
   VoidCallback? onShare,
+  double textScale = 1.0,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
@@ -19,6 +20,11 @@ Future<void> _pump(
   await tester.pumpWidget(
     MaterialApp(
       theme: runSoloTheme(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: SingleChildScrollView(
           child: PackPanel(
@@ -292,5 +298,74 @@ void main() {
         );
       }
     });
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('card and band sheet name the 5K and its run at ${scale}x', (
+      tester,
+    ) async {
+      await _pump(tester, Units.km, textScale: scale);
+      expect(_texts(tester), contains('M40-49 · 5K AGE NORMS'));
+      expect(_texts(tester), contains('5K PACE · SLOWER → FASTER'));
+      final src = find.byKey(const ValueKey('pack-source'));
+      final line = (tester.widget<Text>(src).data)!;
+      expect(line, startsWith('From your 5K · 19 Dec'));
+      expect(line, contains('23:01 (21:44 true)'));
+      expect(line, contains('4:21/km'));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('pack-card')));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const ValueKey('progress-pack-sheet'));
+      expect(
+        _texts(tester, within: sheet),
+        containsAll(['M40-49 · 5K AGE NORMS', 'You, 5K pace']),
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.byKey(const ValueKey('pack-source')),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a standing without a source shows no provenance line', (
+    tester,
+  ) async {
+    await _pump(tester, Units.km, stage: 'week2');
+    expect(find.byKey(const ValueKey('pack-source')), findsNothing);
+  });
+
+  testWidgets('only easy runs: asks for a hard effort, not a profile', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final base = ProgressSnapshot.sample('week2');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: runSoloTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PackPanel(
+              snapshot: ProgressSnapshot(
+                runCount: 3,
+                level: base.level,
+                streak: base.streak,
+                firsts: base.firsts,
+                needsHardEffort: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(_texts(tester), contains('DO A HARD EFFORT TO SEE YOUR AGE NORMS'));
+    expect(find.byKey(const ValueKey('pack-needs-hard')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pack-profile')), findsNothing);
   });
 }

@@ -5,6 +5,7 @@ import 'best_efforts.dart';
 import 'effort_gate.dart';
 import 'fitness_hero.dart';
 import 'live_plan.dart';
+import 'predictor.dart' show PredictionSourceKind;
 import 'trail_verdict.dart';
 
 /// Stable identity readings built from verified run evidence, never a verdict.
@@ -114,6 +115,12 @@ abstract final class IdentityScores {
             : 0,
       );
     }
+    // MID: Free, Laps, goal and event windows count only when they pass the
+    // same effort gate as VO2 (an easy 5K jog is not a 5K standing).
+    final midQualifying = {
+      for (final i in FitnessHero.qualifyingInputs(all, hr: hr))
+        (i.runId, i.kind),
+    };
     for (final lane in [
       IdentityLane.speed,
       IdentityLane.mid,
@@ -192,7 +199,26 @@ abstract final class IdentityScores {
           if (input.mode == RunMode.trail && input.trailMovingMs == null) {
             continue;
           }
+          if (input.goalEased) continue;
+          final gated =
+              input.mode == RunMode.free ||
+              input.mode == RunMode.laps ||
+              (input.mode == RunMode.intervals &&
+                  input.comparisonKey != null &&
+                  (ComparisonKey.isGoal(input.comparisonKey!) ||
+                      ComparisonKey.isParkrun(input.comparisonKey!)));
           for (final d in [BestEffortDistance.k5, BestEffortDistance.k10]) {
+            if (gated &&
+                !midQualifying.any(
+                  (q) =>
+                      q.$1 == input.runId &&
+                      (d == BestEffortDistance.k5
+                          ? q.$2 == PredictionSourceKind.bestEffort5k ||
+                                q.$2 == PredictionSourceKind.parkrun
+                          : q.$2 == PredictionSourceKind.bestEffort10k),
+                )) {
+              continue;
+            }
             if (efforts.efforts[d] case final e?) {
               add(
                 d.metres,

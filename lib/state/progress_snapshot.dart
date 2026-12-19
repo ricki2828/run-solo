@@ -49,6 +49,10 @@ class PackStanding {
     required this.percentile,
     required this.histogram,
     required this.youBin,
+    this.source,
+    this.fiveKTrueMs,
+    this.fiveKRawMs,
+    this.at,
   });
 
   /// "M40-49", "F30-39".
@@ -62,6 +66,18 @@ class PackStanding {
   /// Relative heights 0..1, slowest bin first.
   final List<double> histogram;
   final int youBin;
+
+  /// The run behind the standing ("5K", "Cooper test", "intervals", the event
+  /// name, "8.2K run"); null in fixtures that predate the label.
+  final String? source;
+
+  /// Its race-equivalent 5K time, ms: True Pace (hills and heat out), and the
+  /// clock pace; null when the pace tables cannot place it.
+  final int? fiveKTrueMs;
+  final int? fiveKRawMs;
+
+  /// Local date of the run.
+  final DateTime? at;
 }
 
 /// One or more runs in a Monday-to-Sunday week keeps it alive; a freeze
@@ -189,6 +205,7 @@ class ProgressSnapshot {
     this.ghost,
     this.story,
     this.pending = const [],
+    this.needsHardEffort = false,
   });
 
   final int runCount;
@@ -206,6 +223,11 @@ class ProgressSnapshot {
 
   /// Unseen moments, most important first.
   final List<Moment> pending;
+
+  /// Sex and birth year are known and there are runs, but none is a hard
+  /// effort yet, so there is no pack: easy runs never place anyone in Age
+  /// Norms.
+  final bool needsHardEffort;
 
   static const empty = ProgressSnapshot(
     runCount: 0,
@@ -340,6 +362,10 @@ final _month3 = ProgressSnapshot(
     percentile: 63,
     histogram: _histo,
     youBin: 12,
+    source: '5K',
+    fiveKRawMs: 23 * 60000 + 1000,
+    fiveKTrueMs: 21 * 60000 + 44000,
+    at: DateTime(2026, 12, 19),
   ),
   streak: const WeeklyStreak(
     weeks: 11,

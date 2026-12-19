@@ -28,6 +28,7 @@ library;
 
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../../app/event_names.dart';
 import '../../platform/gateway.dart';
 import '../history_store.dart';
 import '../progress_snapshot.dart';
@@ -56,6 +57,8 @@ class ProgressRun {
       hardInterval = s.mode == RecordMode.intervals && s.eligibleAsPrior,
       workPaceSecPerKm = s.workPaceSecPerKm,
       parkrunLike = s.isParkrun,
+      eased = s.goalEased,
+      factors = s.truePaceFactors,
       // The run's HR histogram as one span per bpm: the gate gets the
       // average and the time in zones 4-5. HR over under 80% of the run is
       // the warm-up at best: no HR. Measured against moving time (the
@@ -86,6 +89,12 @@ class ProgressRun {
   final double? workPaceSecPerKm;
   final bool parkrunLike;
 
+  /// A goal run the runner eased off on: an easy run, never a reading.
+  final bool eased;
+
+  /// The run's hills and heat (neutral without); True Pace for fitness.
+  final engine.TruePaceFactors factors;
+
   /// HR by bpm over the run (empty without HR).
   final List<engine.HrSpan> hrSpans;
 
@@ -95,10 +104,31 @@ class ProgressRun {
   int get week => engine.ProgressMath.weekIndex(local);
 
   /// A hard, already-scored effort: the app's own scored lanes.
+  /// What the reading is, for the pack card: "Cooper test", "intervals",
+  /// the event name, or the distance ("5K", "8.2K run").
+  String get sourceLabel {
+    if (isCooper) return 'Cooper test';
+    if (hardInterval) return 'intervals';
+    if (parkrunLike) return kEventNames.parkrun;
+    final km = distanceM / 1000;
+    if ((km - 5).abs() < 0.25) return '5K';
+    if ((km - 10).abs() < 0.4) return '10K';
+    return '${km.toStringAsFixed(1)}K run';
+  }
+
   bool get isHardEffort => isCooper || hardInterval || parkrunLike;
 
-  double? get vdot {
+  /// The reading on True Pace: hills and heat taken out ([factors], never
+  /// more than 20% credit), so a humid hard run is not read slow.
+  double? get vdot => _vdotOf(true);
+
+  /// The same reading on the clock pace, no heat or hills credit.
+  double? get rawVdot => _vdotOf(false);
+
+  double? _vdotOf(bool adjust) {
     if (cooperVo2 != null) return _sane(cooperVo2!);
+    // An eased goal run is an easy run: it never sets fitness.
+    if (eased) return null;
     // Only road runs and tests set VO2: no trail, no belt (typed distance).
     if (isTrail || onBelt) return null;
     if (mode == RecordMode.intervals && !isGoal) {
@@ -107,7 +137,10 @@ class ProgressRun {
       return _sane(engine.FitnessHero.vdot(1000, (p * 1000).round()));
     }
     if (distanceM < 1000 || durationMs < 360000) return null;
-    return _sane(engine.FitnessHero.vdot(distanceM, durationMs));
+    final ms = adjust
+        ? factors.applyForScore(durationMs.toDouble()).round()
+        : durationMs;
+    return _sane(engine.FitnessHero.vdot(distanceM, ms));
   }
 
   static double? _sane(double v) => v.isFinite && v >= 15 && v <= 85 ? v : null;
@@ -125,21 +158,31 @@ double? fitnessAt(
   List<ProgressRun> runs,
   DateTime asOf, {
   engine.EffortHr? hr,
+}) => _fitnessReading(runs, asOf, hr: hr)?.vdotValue;
+
+/// The reading behind [fitnessAt]: the run that sets it (best in the last 42
+/// days, else the latest). With [hr] gated like the VO2 hero; null [hr] is
+/// the ungated pure-test seam (production always passes it).
+_Reading? _fitnessReading(
+  List<ProgressRun> runs,
+  DateTime asOf, {
+  engine.EffortHr? hr,
 }) {
   final from = asOf.subtract(
     const Duration(days: engine.FitnessHero.windowDays),
   );
   var readings = [
     for (final r in runs)
-      if (r.vdot != null) _Reading(r, r.vdot!),
+      if (r.vdot != null) _Reading(r, r.vdot!, hr?.usable ?? false),
   ];
   if (hr != null) readings = engine.VoEffortGate.filter(readings, hr);
-  double? best, latest;
+  _Reading? best, latest;
   for (final x in readings) {
-    final r = x.run;
-    final v = x.vdotValue;
-    latest = v;
-    if (r.start.isAfter(from) && (best == null || v > best)) best = v;
+    latest = x;
+    if (x.run.start.isAfter(from) &&
+        (best == null || x.vdotValue > best.vdotValue)) {
+      best = x;
+    }
   }
   return best ?? latest;
 }
@@ -225,8 +268,9 @@ PackStanding? buildPack(
 }) {
   if (runs.isEmpty || female == null) return null;
   final age = _ageOf(now, birthYear);
-  final v = fitnessAt(runs, now, hr: hr);
-  if (age == null || v == null) return null;
+  final reading = _fitnessReading(runs, now, hr: hr);
+  final v = reading?.vdotValue;
+  if (age == null || reading == null || v == null) return null;
   final band = engine.ProgressMath.band(age: age, female: female);
   final pct = engine.ProgressMath.percentile(vdot: v, age: age, female: female);
   if (band == null || pct == null) return null;
@@ -237,6 +281,10 @@ PackStanding? buildPack(
     percentile: pct,
     histogram: shape.bins,
     youBin: shape.youBin,
+    source: reading.run.sourceLabel,
+    fiveKTrueMs: reading.fiveKMs(true),
+    fiveKRawMs: reading.fiveKMs(false),
+    at: reading.run.local,
   );
 }
 
@@ -702,17 +750,20 @@ ProgressSnapshot buildSnapshot(
     birthYear: birthYear,
     hr: hr,
   );
-  final firsts = buildFirsts(runs, clock);
-  final story = buildStory(
+  final pack = buildPack(
     runs,
     clock,
-    paused: pausedWeeks,
-    units: units,
+    female: female,
+    birthYear: birthYear,
+    hr: hr,
   );
+  final firsts = buildFirsts(runs, clock);
+  final story = buildStory(runs, clock, paused: pausedWeeks, units: units);
   return ProgressSnapshot(
     runCount: runs.length,
     level: level,
-    pack: buildPack(runs, clock, female: female, birthYear: birthYear, hr: hr),
+    pack: pack,
+    needsHardEffort: pack == null && female != null && birthYear != null,
     streak: buildStreak(runs, clock, paused: pausedWeeks),
     firsts: firsts,
     ghost: buildGhost(runs, now),
@@ -733,7 +784,8 @@ ProgressSnapshot buildSnapshot(
 
 /// One run's fitness reading as the effort gate sees it.
 class _Reading implements engine.EffortEvidence {
-  _Reading(this.run, this.vdotValue);
+  _Reading(this.run, this.vdotValue, this.hrUsable);
+  final bool hrUsable;
   final ProgressRun run;
   @override
   final double vdotValue;
@@ -743,9 +795,21 @@ class _Reading implements engine.EffortEvidence {
   /// Always counts: a Cooper test, and (an explicit exception, owner's
   /// call) a verdict-grade hard interval session, whose pace is a work-rep
   /// pace and carries no HR here. Parkruns go through the HR path like
-  /// any run.
+  /// any run, and count outright when the runner has no usable HR (a
+  /// tagged event is a race effort).
   @override
-  bool get cooper => run.isCooper || run.hardInterval;
+  bool get cooper =>
+      run.isCooper || run.hardInterval || (run.parkrunLike && !hrUsable);
+
+  /// Race-equivalent 5K time (ms) of this reading, True Pace or clock pace.
+  int? fiveKMs(bool trueFigure) {
+    var v = trueFigure ? vdotValue : run.rawVdot;
+    if (v == null) return null;
+    if (run.isCooper) v = engine.FitnessHero.cooperVdot(v);
+    final sec = engine.BlockPaces.race(v, 5000);
+    return sec == null ? null : (sec * 5000).round();
+  }
+
   @override
   double? get avgHr => null;
   @override

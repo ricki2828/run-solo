@@ -327,6 +327,9 @@ class RunSummary {
   /// without usable weather or when too hot to compare.
   double? get heatFraction => indexedHeatFraction ?? analysis?.heat?.fraction;
 
+  /// The runner eased off on this goal run (index row): an easy run.
+  bool get goalEased => row?.goalEased ?? false;
+
   /// True Pace of [workPaceSecPerKm] (hills and heat taken out); null for a
   /// run with no work pace. The trend and the boards plot this, raw beside.
   double? get trueWorkPaceSecPerKm =>
