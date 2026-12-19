@@ -296,17 +296,15 @@ class FitnessHero {
     return r.easy.difference(r.counted);
   }
 
-  /// Runs the gate rules out as easy on evidence: HR says easy, or (no HR)
-  /// clearly slower than a recent hard reading; and no reading of theirs
-  /// counted. A run with no HR and nothing to compare with is not in it (no
-  /// evidence either way), unlike [qualifyingInputs] which leaves it out.
-  static Set<String> easyByEvidenceRunIds(
+  /// Windows (run and source kind) the gate rules out as easy on evidence:
+  /// HR says easy, or (no HR) clearly slower than a recent hard reading. One
+  /// window is judged on its own HR, never on its run's other readings. A
+  /// window with no HR and nothing to compare with is not in it (no evidence
+  /// either way), unlike [qualifyingInputs] which leaves it out.
+  static Set<(String, PredictionSourceKind)> easyByEvidenceWindows(
     Iterable<LiveCandidate> runs, {
     required EffortHr hr,
-  }) {
-    final r = _observations(runs, EventNames.generic, hr);
-    return r.easy.union(r.slower).difference(r.counted);
-  }
+  }) => _observations(runs, EventNames.generic, hr).excluded;
 
   static const String trailNote = 'Trail run: not used for VO2';
   static const String treadmillNote = 'Treadmill: not used for VO2';
@@ -324,6 +322,7 @@ class FitnessHero {
     Set<String> easy,
     Set<String> slower,
     Set<String> withHr,
+    Set<(String, PredictionSourceKind)> excluded,
   })
   _observations(Iterable<LiveCandidate> runs, EventNames names, EffortHr hr) {
     final out = <_Obs>[];
@@ -365,12 +364,16 @@ class FitnessHero {
     final kept = <_Obs>[];
     // Left out as easy by HR, or (no HR) as slower than a recent hard one.
     final easy = <String>{}, slower = <String>{};
+    final excluded = <(String, PredictionSourceKind)>{};
     for (var i = 0; i < out.length; i++) {
       switch (verdicts[i]) {
         case EffortVerdict.counts:
           kept.add(out[i]);
         case EffortVerdict.easy:
           final byHr = VoEffortGate.hardByHr(out[i], hr) != null;
+          if (out[i].input case final inp?) {
+            excluded.add((out[i].runId, inp.kind));
+          }
           (byHr ? easy : slower).add(out[i].runId);
         case EffortVerdict.noReference:
           break;
@@ -382,6 +385,7 @@ class FitnessHero {
       counted: {for (final o in kept) o.runId},
       easy: easy,
       slower: slower,
+      excluded: excluded,
       withHr: {
         for (final o in out)
           if (!o.cooper && (o.avgHr != null || o.hrSpans.isNotEmpty)) o.runId,

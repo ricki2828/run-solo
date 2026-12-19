@@ -59,6 +59,7 @@ class ProgressRun {
       parkrunLike = s.isParkrun,
       eased = s.goalEased,
       factors = s.truePaceFactors,
+      workFactors = s.workFactors,
       // The run's HR histogram as one span per bpm: the gate gets the
       // average and the time in zones 4-5. HR over under 80% of the run is
       // the warm-up at best: no HR. Measured against moving time (the
@@ -95,6 +96,9 @@ class ProgressRun {
   /// The run's hills and heat (neutral without); True Pace for fitness.
   final engine.TruePaceFactors factors;
 
+  /// The hills and heat over a session's work reps.
+  final engine.TruePaceFactors workFactors;
+
   /// HR by bpm over the run (empty without HR).
   final List<engine.HrSpan> hrSpans;
 
@@ -111,8 +115,8 @@ class ProgressRun {
     if (hardInterval) return 'intervals';
     if (parkrunLike) return kEventNames.parkrun;
     final km = distanceM / 1000;
-    if ((km - 5).abs() < 0.25) return '5K';
-    if ((km - 10).abs() < 0.4) return '10K';
+    if ((km - 5).abs() < 0.15) return '5K';
+    if ((km - 10).abs() < 0.3) return '10K';
     return '${km.toStringAsFixed(1)}K run';
   }
 
@@ -134,7 +138,10 @@ class ProgressRun {
     if (mode == RecordMode.intervals && !isGoal) {
       final p = workPaceSecPerKm;
       if (!hardInterval || p == null || p <= 0) return null;
-      return _sane(engine.FitnessHero.vdot(1000, (p * 1000).round()));
+      final ms = adjust
+          ? workFactors.applyForScore(p * 1000).round()
+          : (p * 1000).round();
+      return _sane(engine.FitnessHero.vdot(1000, ms));
     }
     if (distanceM < 1000 || durationMs < 360000) return null;
     final ms = adjust

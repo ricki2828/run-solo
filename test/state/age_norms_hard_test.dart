@@ -108,4 +108,30 @@ void main() {
     expect(s.pack, isNotNull);
     expect(s.pack!.source, 'intervals');
   });
+
+  test('a hot hard interval session is read on True Pace too', () {
+    RunSummary session(double heat) => RunSummary(
+      id: 'int$heat',
+      mode: RecordMode.intervals,
+      start: DateTime(2026, 12, 16, 7),
+      durationMs: 32 * 60000,
+      distanceM: 6800,
+      laps: 8,
+      row: IndexRow(
+        lapCount: 8,
+        eligibleAsPrior: true,
+        workPaceSecPerKm: 270,
+        heatFactor: heat,
+      ),
+    );
+    final cool = ProgressRun(session(1)).vdot!;
+    final hot = ProgressRun(session(0.94)).vdot!;
+    expect(hot, greaterThan(cool));
+    expect(ProgressRun(session(0.94)).rawVdot, cool);
+  });
+
+  test('a 4.8 km hard run is named by its distance, not called a 5K', () {
+    final p = snap([free('short', bpm: 175, km: 4.8)]).pack!;
+    expect(p.source, '4.8K run');
+  });
 }
