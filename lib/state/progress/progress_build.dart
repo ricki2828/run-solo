@@ -144,7 +144,11 @@ class ProgressRun {
       final ms = adjust
           ? workFactors.applyForScore(p * 1000).round()
           : (p * 1000).round();
-      return _sane(engine.FitnessHero.vdot(1000, ms));
+      // A parkrun is one 5 km effort, not a 1 km rep: read it over 5 km.
+      final metres = parkrunLike ? 5000.0 : 1000.0;
+      return _sane(
+        engine.FitnessHero.vdot(metres, (ms * metres / 1000).round()),
+      );
     }
     if (distanceM < 1000 || durationMs < 360000) return null;
     final ms = adjust

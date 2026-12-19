@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/app/event_names.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/progress/progress_build.dart';
@@ -157,5 +158,26 @@ void main() {
       laps: 0,
     );
     expect(ProgressRun(bad).vdot, isNull);
+  });
+
+  test('an event run is read over 5 km, not as a 1 km rep', () {
+    // 25:00 for 5 km (5:00/km): the 5K equivalent is 25:00, not minutes slower.
+    final event = RunSummary(
+      id: 'event',
+      mode: RecordMode.intervals,
+      start: DateTime(2026, 12, 13, 8),
+      durationMs: 25 * 60000,
+      distanceM: 5000,
+      laps: 0,
+      spec: engine.SessionSpec.parkrun(kEventNames.parkrun),
+      row: const IndexRow(
+        lapCount: 0,
+        eligibleAsPrior: true,
+        workPaceSecPerKm: 300,
+      ),
+    );
+    final p = snap([event]).pack!;
+    expect(p.source, kEventNames.parkrun);
+    expect(p.fiveKTrueMs! / 60000, closeTo(25, 0.3));
   });
 }

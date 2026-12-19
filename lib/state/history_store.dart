@@ -309,6 +309,7 @@ class RunSummary {
     routeOffCount: routeOffCount,
     hrHist: hrHist,
     trailOverride: override,
+    sidecarGoalEased: sidecarGoalEased,
   );
 
   /// The start as the runner lived it (see [engine.RunIdentity.localStart]).

@@ -520,7 +520,9 @@ class Vo2Backtest {
         zoneId: sidecar.zoneId,
         stampedOffsetMin: sidecar.utcOffsetMin,
       )?.offsetMin;
-      candidates.add(_candidate(run, a, offset));
+      candidates.add(
+        _candidate(run, a, offset, eased: sidecar.goalTarget?.eased ?? false),
+      );
       if (run.onTreadmill) {
         skip('treadmill');
       } else if (a.mode != RunMode.free && !_isGoal(a)) {
@@ -622,7 +624,12 @@ class Vo2Backtest {
 
   /// What the app's index would hold for this run, as far as the effort gate
   /// reads it.
-  static LiveCandidate _candidate(RunFile run, RunAnalysis a, int? offsetMin) {
+  static LiveCandidate _candidate(
+    RunFile run,
+    RunAnalysis a,
+    int? offsetMin, {
+    bool eased = false,
+  }) {
     final derived = RunDerived.of(run, a);
     final cooper = a.cooper;
     final test = cooper != null && cooper.valid && !cooper.onTreadmill
@@ -652,6 +659,7 @@ class Vo2Backtest {
         trailMovingMs: trailMs,
         runDistanceM: run.distanceM,
         onBelt: run.onTreadmill,
+        goalEased: eased,
       ),
       derived,
     );
