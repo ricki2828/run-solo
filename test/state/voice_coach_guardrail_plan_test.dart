@@ -55,12 +55,12 @@ VoiceCoachConfig build({
 
 void main() {
   group('recoveryGuardrail truth table', () {
-    test('fires: recovery under 34', () {
-      expect(build(b: brief(recovery: 33)).recoveryGuardrail, isTrue);
+    test('fires: recovery under 40', () {
+      expect(build(b: brief(recovery: 39)).recoveryGuardrail, isTrue);
       expect(build(b: brief(recovery: 0)).recoveryGuardrail, isTrue);
     });
-    test('does not fire at 34 or above', () {
-      expect(build(b: brief(recovery: 34)).recoveryGuardrail, isNull);
+    test('does not fire at 40 or above', () {
+      expect(build(b: brief(recovery: 40)).recoveryGuardrail, isNull);
       expect(build(b: brief(recovery: 80)).recoveryGuardrail, isNull);
     });
     test('fires on the illness watch whatever the recovery', () {
@@ -101,8 +101,17 @@ void main() {
       );
       expect(build(b: brief(recovery: 10)).recoveryGuardrail, isTrue);
     });
-    test('the threshold is the named constant', () {
-      expect(kRecoveryGuardrailBelowPct, 34);
+    test('agrees with Home: the same rule as hsBriefTakeItEasy', () {
+      for (final r in [0, 33, 34, 39, 40, 80]) {
+        for (final i in [null, true, false]) {
+          final b = brief(recovery: r, illness: i);
+          expect(
+            build(b: b).recoveryGuardrail == true,
+            hsBriefTakeItEasy(b),
+            reason: 'recovery $r illness $i',
+          );
+        }
+      }
     });
   });
 
@@ -194,95 +203,10 @@ void main() {
     });
   });
 
-  group('zone cap from the brief (max_hr_used / resting_hr)', () {
-    final today = engine.HrZones.percentMax(190);
-
-    test('max_hr_used absent: today\'s zones exactly', () {
-      final c = build(b: brief(recovery: 70, restingHr: 50));
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) today.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('percent-of-max zones follow the brief\'s max', () {
-      final c = build(b: brief(maxHr: 200));
-      final hs = engine.HrZones.percentMax(200);
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) hs.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('a typed max HR is never overridden', () {
-      final c = build(
-        settings: const AppSettings(typedMaxHr: 185),
-        b: brief(maxHr: 200),
-      );
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) today.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('custom zones are never overridden', () {
-      final custom = engine.HrZones.custom([120, 140, 160, 175]);
-      final c = build(b: brief(maxHr: 200), zones: custom);
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) custom.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('the runner\'s observed max wins over a lower brief figure', () {
-      final c = build(
-        settings: const AppSettings(observedMaxHr: 195),
-        b: brief(maxHr: 190),
-      );
-      final hs = engine.HrZones.percentMax(195);
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) hs.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('reserve zones use the brief\'s resting HR, else the runner\'s', () {
-      final reserve = engine.HrZones.reserve(55, 190);
-      final c = build(
-        settings: const AppSettings(
-          hrZoneMethod: engine.HrZoneMethod.reserve,
-          restingHr: 55,
-        ),
-        b: brief(maxHr: 200, restingHr: 50),
-        zones: reserve,
-      );
-      final hs = engine.HrZones.reserve(50, 200);
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) hs.bottom(z).toDouble(),
-      ]);
-      final noRest = build(
-        settings: const AppSettings(
-          hrZoneMethod: engine.HrZoneMethod.reserve,
-          restingHr: 55,
-        ),
-        b: brief(maxHr: 200),
-        zones: reserve,
-      );
-      final hs2 = engine.HrZones.reserve(55, 200);
-      expect(noRest.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) hs2.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('reserve zones with no resting HR anywhere keep today\'s zones', () {
-      final reserve = engine.HrZones.reserve(55, 190);
-      final c = build(
-        settings: const AppSettings(hrZoneMethod: engine.HrZoneMethod.reserve),
-        b: brief(maxHr: 200),
-        zones: reserve,
-      );
-      expect(c.zoneBottomsBpm, [
-        for (var z = 2; z <= 5; z++) reserve.bottom(z).toDouble(),
-      ]);
-    });
-
-    test('a stale brief leaves the zones alone', () {
-      final c = build(b: brief(maxHr: 200, ageS: 64800 + 1));
+  group('zones and HR caps stay exactly as today', () {
+    test('a brief with max_hr_used and resting_hr changes no zone', () {
+      final today = engine.HrZones.percentMax(190);
+      final c = build(b: brief(maxHr: 200, restingHr: 50, recovery: 10));
       expect(c.zoneBottomsBpm, [
         for (var z = 2; z <= 5; z++) today.bottom(z).toDouble(),
       ]);
