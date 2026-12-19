@@ -163,12 +163,12 @@ class PackHero extends StatelessWidget {
       big = 'ALMOST\nIN THE PACK';
       sub =
           'Easy runs do not place you. A hard effort does: a 5K, a Cooper '
-          'test or a hard interval session. Nothing leaves your phone.';
+          'test or hard intervals. Nothing leaves your phone.';
     } else if (p == null) {
       eyebrow = 'YOUR AGE-BAND PACK';
       big = 'FIND\nYOUR PACK';
       sub =
-          'One hard effort puts you in the pack for your age, worked out from '
+          'One hard run puts you in the pack for your age, worked out from '
           'published norms. Nothing leaves your phone.';
     } else if (n == 0) {
       eyebrow = '${p.band} 5K PACK THIS WEEK';
