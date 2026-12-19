@@ -851,7 +851,16 @@ class _BarsPainter extends CustomPainter {
     // The tap callout: "Sat 20 Sep · 24:05 · 17 s off your best".
     final sel = selected;
     if (sel != null && sel < n && selectedLabel != null) {
-      final tp = _tp(selectedLabel!(sel), tokens.inkPrimary, size: 12);
+      final label = selectedLabel!(sel);
+      var tp = _tp(label, tokens.inkPrimary, size: 12);
+      // A long label scales down to the canvas rather than bleeding off it.
+      if (tp.width > size.width - 24) {
+        tp = _tp(
+          label,
+          tokens.inkPrimary,
+          size: math.max(8, 12 * (size.width - 24) / tp.width),
+        );
+      }
       final w = math.min(size.width, tp.width + 24);
       final cx = sel * slot + slot / 2;
       final bx = (cx - w / 2).clamp(0.0, size.width - w);

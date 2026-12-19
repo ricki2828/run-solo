@@ -663,7 +663,7 @@ class IndexRow {
       eventOfficialS: isEvent ? sidecar?.parkrun?.officialTimeSeconds : null,
       eventWholeRun:
           isEvent &&
-          (run.session?.warmupSeconds ?? 0) <= 0 &&
+          run.session?.warmupSeconds == 0 &&
           a != null &&
           !a.indoor &&
           !a.noisy &&

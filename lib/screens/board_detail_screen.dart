@@ -445,11 +445,14 @@ class _DetailBody extends StatelessWidget {
               onSelect: onSelect,
             ),
           ),
-          // The key explains the tick, so only where a shown run has one.
+          // The key names the event colour, so only where a bar wears it (the
+          // PB bar is Arc, unless the best is tied and none is).
           if (_BoardChart.shownRuns(board).any(
             (e) =>
                 e.isEvent &&
-                !(e.runId == board.pb!.runId && e.metric == board.pb!.metric),
+                (_BoardChart._tiedBest(board) ||
+                    !(e.runId == board.pb!.runId &&
+                        e.metric == board.pb!.metric)),
           )) ...[
             const SizedBox(height: Space.x8),
             Padding(
@@ -459,6 +462,7 @@ class _DetailBody extends StatelessWidget {
               child: _EventKey(label: kEventNames.parkrun),
             ),
           ],
+          // The key explains the tick, so only where a shown run has one.
           if (_BoardChart.shownRuns(board).any(_BoardChart.hasTwin)) ...[
             const SizedBox(height: Space.x8),
             Padding(
@@ -698,26 +702,22 @@ class _Hero extends StatelessWidget {
             },
           ),
           const SizedBox(height: Space.x8),
-          Row(
+          Wrap(
+            spacing: Space.x8,
+            runSpacing: Space.x4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Flexible(
-                child: Text(
-                  l1,
-                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-                ),
+              Text(
+                l1,
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
               ),
-              if (pbRun.isEvent) ...[
-                const SizedBox(width: Space.x8),
+              if (pbRun.isEvent)
                 _Tag(
                   key: const ValueKey('board-hero-event'),
                   text: kEventNames.parkrun,
                   color: t.typeGoal,
                 ),
-              ],
-              if (pbRun.official) ...[
-                const SizedBox(width: Space.x8),
-                _Tag(text: 'official', color: t.inkSecondary),
-              ],
+              if (pbRun.official) _Tag(text: 'official', color: t.inkSecondary),
             ],
           ),
           if (l2 != null) ...[
@@ -993,15 +993,14 @@ class _BoardChart extends StatelessWidget {
         // The official time rides beside the raw (watch) figure.
         final off = e.officialMetric == null
             ? ''
-            : ' (${view.fmt(e.officialMetric!, units)})';
+            : ' (official ${view.fmt(e.officialMetric!, units)})';
         final other = !hasTwin(e)
             ? ''
             : board.trueRanked
-            ? ' (actual ${view.fmt(_other(e), units)}$off)'
+            ? ' (actual ${view.fmt(_other(e), units)}${e.officialMetric == null ? '' : ' · official ${view.fmt(e.officialMetric!, units)}'})'
             : ' (true pace ${view.fmt(_other(e), units)})';
         final rank = view.fmt(board.rankValue(e), units);
-        final tag = e.isEvent ? ' · ${kEventNames.parkrun}' : '';
-        return '${Fmt.dayDate(e.date)}$tag · '
+        return '${Fmt.dayDate(e.date)} · '
             '$rank${hasTwin(e) && board.trueRanked ? '' : off}$other · $gap';
       },
       moment: pbMoment && board.length >= 2 ? animation : null,

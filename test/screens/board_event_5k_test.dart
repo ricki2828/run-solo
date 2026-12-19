@@ -90,6 +90,9 @@ void main() {
     final id = files()[2].id;
     expect(find.byKey(ValueKey('board-row-official-$id')), findsOneWidget);
     expect(find.text('(24:45)'), findsOneWidget);
+    // The hero (this run is the best) carries the tag and the official time.
+    expect(find.byKey(const ValueKey('board-hero-event')), findsOneWidget);
+    expect(find.textContaining('Official time 24:45'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

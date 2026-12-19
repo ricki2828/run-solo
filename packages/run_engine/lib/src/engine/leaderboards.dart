@@ -404,14 +404,18 @@ abstract final class Leaderboards {
       _eventOn5k(r, out, adj);
       if (key == ComparisonKey.parkrun) return out;
       final gps = r.efforts[BestEffortDistance.k5];
-      final ms = r.officialTimeMs ?? gps?.elapsedMs;
+      final officialMs = _validOfficialMs(
+        r,
+        gps == null ? null : gps.elapsedMs / 1000,
+      );
+      final ms = officialMs ?? gps?.elapsedMs;
       if (ms != null) {
         out[key] = BoardRun(
           runId: r.runId,
           date: r.date,
           metric: ms / 1000,
           adjMetric: adj(ms / 1000, gps?.gradeFactor),
-          official: r.officialTimeMs != null,
+          official: officialMs != null,
         );
       }
       return out;
@@ -451,6 +455,20 @@ abstract final class Leaderboards {
   /// - a GPS 5K effort: that time (as for any run), official beside it;
   /// - no effort, but 4.90 km or more on a clean GPS run: its elapsed time;
   /// - otherwise an official time on its own, if there is one.
+  /// [BoardInput.officialTimeMs] when it is a real 5 km time and near
+  /// [watchS] (the sidecar's own rule), else null: a typo is ignored.
+  static int? _validOfficialMs(BoardInput r, double? watchS) {
+    final ms = r.officialTimeMs;
+    if (ms == null) return null;
+    return ParkrunInfo.officialTimeProblem(
+              (ms / 1000).round(),
+              gpsSeconds: watchS,
+            ) ==
+            null
+        ? ms
+        : null;
+  }
+
   static void _eventOn5k(
     BoardInput r,
     Map<String, BoardRun> out,
@@ -463,22 +481,14 @@ abstract final class Leaderboards {
     if (eff != null) {
       watch = eff.elapsedMs / 1000;
       grade = eff.gradeFactor;
-    } else if (r.runDistanceM >= eventShortMinM && r.runElapsedMs > 0) {
+    } else if (r.runDistanceM >= eventShortMinM &&
+        r.runDistanceM < BestEffortDistance.k5.metres &&
+        r.runElapsedMs > 0) {
       // The app sets [BoardInput.runElapsedMs] only for a clean whole-run
       // event (no warm-up, pauses, gaps, jumps or noise).
       watch = r.runElapsedMs / 1000;
     }
-    // The official time must be a real 5 km time and near the watch's (the
-    // sidecar's own rule), or it is a typo and is ignored.
-    final int? official =
-        r.officialTimeMs != null &&
-            ParkrunInfo.officialTimeProblem(
-                  (r.officialTimeMs! / 1000).round(),
-                  gpsSeconds: watch,
-                ) ==
-                null
-        ? r.officialTimeMs
-        : null;
+    final official = _validOfficialMs(r, watch);
     final metric = watch ?? (official == null ? null : official / 1000);
     if (metric == null) return;
     final byOfficial = watch == null;

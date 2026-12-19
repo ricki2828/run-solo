@@ -117,6 +117,63 @@ void main() {
     });
   });
 
+  group('a clean whole run (event short-run gate)', () {
+    final base = runWithPaces([300, 300, 300, 300]);
+    RunFile smooth() => base.copyWith(
+      samples: [
+        for (var i = 0; i <= 1500; i++) Sample(tMs: i * 1000, distM: i * 3.3),
+      ],
+      pauses: const [],
+      gaps: const [],
+    );
+
+    test('a steady run is clean', () {
+      expect(BestEffortFinder.cleanWholeRun(smooth()), isTrue);
+    });
+
+    test('a pause, a gap, a long sample gap or a one-step jump is not', () {
+      expect(
+        BestEffortFinder.cleanWholeRun(
+          smooth().copyWith(pauses: const [Span(100000, 110000)]),
+        ),
+        isFalse,
+      );
+      expect(
+        BestEffortFinder.cleanWholeRun(
+          smooth().copyWith(gaps: const [Span(100000, 110000)]),
+        ),
+        isFalse,
+      );
+      final s = smooth().samples.toList();
+      s.removeRange(500, 530);
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: s)),
+        isFalse,
+      );
+      final j = smooth().samples.toList();
+      j[700] = Sample(tMs: j[700].tMs, distM: j[700].distM + 300);
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: j)),
+        isFalse,
+      );
+    });
+
+    test('a jump smeared under the one-step cap is not clean either', () {
+      // 9.5 m/s for 25 s: under the 10 m/s step cap, over the 8 m/s / 200 m
+      // cap.
+      final s = <Sample>[];
+      var d = 0.0;
+      for (var i = 0; i <= 1500; i++) {
+        d += (i > 600 && i <= 625) ? 9.5 : 3.3;
+        s.add(Sample(tMs: i * 1000, distM: d));
+      }
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: s)),
+        isFalse,
+      );
+    });
+  });
+
   group('membership (WARN-8)', () {
     test('a parkrun counts on be:* and its course board; official time '
         'wins on the course board', () {
@@ -232,6 +289,24 @@ void main() {
         // Under 4.9 km it has no watch to be checked against but the range.
         expect(
           Leaderboards.membership(ev(distM: 4000, officialMs: 100000)).keys,
+          isNot(contains('be:5000')),
+        );
+      });
+
+      test('a typo official time never reaches the course board either', () {
+        final m = Leaderboards.membership(
+          ev(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+            officialMs: 2400000,
+          ),
+        );
+        expect(m['parkrun:albert']!.metric, 1470);
+        expect(m['parkrun:albert']!.official, isFalse);
+      });
+
+      test('5 km or more with no effort is not the short-run rule', () {
+        expect(
+          Leaderboards.membership(ev(distM: 5200, elapsedMs: 1700000)).keys,
           isNot(contains('be:5000')),
         );
       });

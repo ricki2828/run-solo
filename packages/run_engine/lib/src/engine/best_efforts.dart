@@ -460,12 +460,27 @@ class BestEffortFinder {
   ]) {
     if (run.pauses.isNotEmpty || run.gaps.isNotEmpty) return false;
     final s = run.samples;
+    if (s.length < 2) return false;
     for (var i = 1; i < s.length; i++) {
       final dt = s[i].tMs - s[i - 1].tMs;
       if (dt <= 0) continue;
       if (dt > constants.sampleGapInterruptMs) return false;
       if ((s[i].distM - s[i - 1].distM) / (dt / 1000) > maxStepMps) {
         return false;
+      }
+    }
+    // The same smeared-jump caps the effort finder cuts at: 100 m faster
+    // than 9 m/s, 200 m faster than 8 m/s.
+    for (final (metres, mps) in speedCaps) {
+      var i = 0;
+      for (var j = 1; j < s.length; j++) {
+        while (i + 1 < j && s[j].distM - s[i + 1].distM >= metres) {
+          i++;
+        }
+        if (s[j].distM - s[i].distM >= metres &&
+            (s[j].tMs - s[i].tMs) < metres / mps * 1000) {
+          return false;
+        }
       }
     }
     return true;
