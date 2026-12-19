@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../model/run_file.dart';
 import '../model/session_spec.dart';
+import '../model/sidecar.dart' show ParkrunInfo;
 import '../run_mode.dart';
 import 'best_efforts.dart';
 import 'format.dart';
@@ -440,15 +441,15 @@ abstract final class Leaderboards {
     return out;
   }
 
-  /// An event run shorter than this on GPS (but at least [eventShortMinM])
-  /// still counts on the 5K board, at its elapsed time: the course is 5 km,
-  /// the GPS under-reads.
+  /// An event run with no GPS 5K effort but at least this far on GPS counts
+  /// on the 5K board at its elapsed time: the course is 5 km, the GPS
+  /// under-reads.
   static const double eventShortMinM = 4900;
 
   /// The event run's place on `be:5000` (K1; Ricki 19-Dec): the watch time
   /// ranks, the official time is carried beside it.
   /// - a GPS 5K effort: that time (as for any run), official beside it;
-  /// - no effort, but 4.90 km to 5 km on GPS: the whole run's elapsed time;
+  /// - no effort, but 4.90 km or more on a clean GPS run: its elapsed time;
   /// - otherwise an official time on its own, if there is one.
   static void _eventOn5k(
     BoardInput r,
@@ -457,17 +458,27 @@ abstract final class Leaderboards {
   ) {
     final k = BestEffortDistance.k5.key;
     final eff = r.efforts[BestEffortDistance.k5];
-    final official = r.officialTimeMs;
     double? watch;
     double? grade;
     if (eff != null) {
       watch = eff.elapsedMs / 1000;
       grade = eff.gradeFactor;
-    } else if (r.runDistanceM >= eventShortMinM &&
-        r.runDistanceM < BestEffortDistance.k5.metres &&
-        r.runElapsedMs > 0) {
+    } else if (r.runDistanceM >= eventShortMinM && r.runElapsedMs > 0) {
+      // The app sets [BoardInput.runElapsedMs] only for a clean whole-run
+      // event (no warm-up, pauses, gaps, jumps or noise).
       watch = r.runElapsedMs / 1000;
     }
+    // The official time must be a real 5 km time and near the watch's (the
+    // sidecar's own rule), or it is a typo and is ignored.
+    final int? official =
+        r.officialTimeMs != null &&
+            ParkrunInfo.officialTimeProblem(
+                  (r.officialTimeMs! / 1000).round(),
+                  gpsSeconds: watch,
+                ) ==
+                null
+        ? r.officialTimeMs
+        : null;
     final metric = watch ?? (official == null ? null : official / 1000);
     if (metric == null) return;
     final byOfficial = watch == null;

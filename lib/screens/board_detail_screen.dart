@@ -446,7 +446,11 @@ class _DetailBody extends StatelessWidget {
             ),
           ),
           // The key explains the tick, so only where a shown run has one.
-          if (_BoardChart.shownRuns(board).any((e) => e.isEvent)) ...[
+          if (_BoardChart.shownRuns(board).any(
+            (e) =>
+                e.isEvent &&
+                !(e.runId == board.pb!.runId && e.metric == board.pb!.metric),
+          )) ...[
             const SizedBox(height: Space.x8),
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -571,21 +575,19 @@ class _Hero extends StatelessWidget {
     final src = boards.sourceOf(pbRun.runId);
     switch (view.board.kind) {
       case engine.BoardKind.bestEffort:
-        final eff0 = engine.BestEffortDistance.ofKey(view.key);
-        // An event run with its own 5K window keeps the "From km" line; one
-        // counted on elapsed or official time has no window to point at.
-        if (pbRun.isEvent &&
-            (eff0 == null ||
-                boards.inputOf(pbRun.runId)?.efforts[eff0] == null)) {
-          final off = pbRun.officialMetric;
+        final d = engine.BestEffortDistance.ofKey(view.key);
+        final eff = d == null ? null : boards.inputOf(pbRun.runId)?.efforts[d];
+        final off = pbRun.officialMetric;
+        // An event run counted on elapsed or official time has no 5K window
+        // to point at; one with a window keeps its "From km" line and says
+        // the official time under it.
+        if (pbRun.isEvent && eff == null) {
           return pbRun.official
               ? 'Official time'
               : off == null
               ? 'Watch time'
               : 'Watch time · official ${Fmt.clock((off * 1000).round())}';
         }
-        final d = engine.BestEffortDistance.ofKey(view.key);
-        final eff = d == null ? null : boards.inputOf(pbRun.runId)?.efforts[d];
         if (d == null || eff == null || src == null) {
           return src?.sessionName;
         }
@@ -594,7 +596,8 @@ class _Hero extends StatelessWidget {
         return 'From ${Fmt.distance(start, units)} to '
             '${Fmt.distance(end, units)} of a '
             '${Fmt.distance(src.totalM, units)} '
-            '${src.sessionName ?? 'run'}';
+            '${src.sessionName ?? 'run'}'
+            '${pbRun.isEvent && off != null ? '\nOfficial time ${Fmt.clock((off * 1000).round())}' : ''}';
       case engine.BoardKind.course:
         return pbRun.official ? 'Official time' : 'GPS time';
       case engine.BoardKind.cooper:
@@ -987,16 +990,19 @@ class _BoardChart extends StatelessWidget {
         final gap = e.runId == pbRun.runId && e.metric == pbRun.metric
             ? 'your best'
             : '${view.gap(board.rankValue(e), units).replaceFirst('+', '')} off your best';
-        final other = !hasTwin(e)
-            ? ''
-            : ' (${board.trueRanked ? 'actual' : 'true pace'} '
-                  '${view.fmt(_other(e), units)})';
+        // The official time rides beside the raw (watch) figure.
         final off = e.officialMetric == null
             ? ''
             : ' (${view.fmt(e.officialMetric!, units)})';
+        final other = !hasTwin(e)
+            ? ''
+            : board.trueRanked
+            ? ' (actual ${view.fmt(_other(e), units)}$off)'
+            : ' (true pace ${view.fmt(_other(e), units)})';
+        final rank = view.fmt(board.rankValue(e), units);
         final tag = e.isEvent ? ' · ${kEventNames.parkrun}' : '';
         return '${Fmt.dayDate(e.date)}$tag · '
-            '${view.fmt(board.rankValue(e), units)}$off$other · $gap';
+            '$rank${hasTwin(e) && board.trueRanked ? '' : off}$other · $gap';
       },
       moment: pbMoment && board.length >= 2 ? animation : null,
       previousBest: pbMoment && board.length >= 2
@@ -1174,12 +1180,14 @@ class _AllTable extends StatelessWidget {
     Units units,
     bool lead,
   ) {
-    // An event run's official time rides in brackets beside the watch time
+    // An event run's official time rides in brackets under the watch time
     // (the official clock starts at the gun, the watch at your own start).
-    final off = lead && r.officialMetric != null
-        ? ' (${view.fmt(r.officialMetric!, units)})'
-        : '';
-    final time = metric == null ? '–' : '${view.fmt(metric, units)}$off';
+    // It sits with the raw figure: Actual in the right column on True pace,
+    // the left one on Actual.
+    final off = r.officialMetric != null && lead != view.board.trueRanked
+        ? '(${view.fmt(r.officialMetric!, units)})'
+        : null;
+    final time = metric == null ? '–' : view.fmt(metric, units);
     final pace = metric == null
         ? null
         : Boards.avgPace(view.board, metric, units);
@@ -1208,6 +1216,14 @@ class _AllTable extends StatelessWidget {
             ),
             child: line(
               pace,
+              RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            ),
+          ),
+        if (off != null)
+          KeyedSubtree(
+            key: ValueKey('board-row-official-${r.runId}'),
+            child: line(
+              off,
               RunSoloType.micro11.copyWith(color: t.inkSecondary),
             ),
           ),
@@ -1334,11 +1350,14 @@ class _Tag extends StatelessWidget {
         border: onLedger(t) ? null : Border.all(color: t.lineHair),
         borderRadius: BorderRadius.circular(Radii.chip),
       ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: RunSoloType.label13.copyWith(fontSize: 10, color: color),
+      // A long event name (the play build's) scales down, never truncates.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          maxLines: 1,
+          style: RunSoloType.label13.copyWith(fontSize: 10, color: color),
+        ),
       ),
     );
   }

@@ -166,6 +166,8 @@ engine.RunFile eventRunFile({
   double mps = 3.5,
   double latShiftDeg = 0,
   bool indoor = false,
+  double workM = 5000,
+  bool warmup = true,
 }) {
   final run = generator
       .generate(
@@ -174,8 +176,8 @@ engine.RunFile eventRunFile({
           id: eventRunId(n),
           session: engine.SessionSpec.parkrun(eventName),
           segments: [
-            synth.Segment.warmup(600, 2.8),
-            synth.Segment.work((5000 / mps).round(), mps),
+            if (warmup) synth.Segment.warmup(600, 2.8),
+            synth.Segment.work((workM / mps).round(), mps),
           ],
           hr: true,
           indoor: indoor,

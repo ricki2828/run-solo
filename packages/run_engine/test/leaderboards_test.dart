@@ -219,6 +219,23 @@ void main() {
         );
       });
 
+      test('an official time that is a typo is ignored', () {
+        // 40:00 against a 24:30 watch: far outside the sidecar's own rule.
+        final r = Leaderboards.membership(
+          ev(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+            officialMs: 2400000,
+          ),
+        )['be:5000']!;
+        expect(r.metric, 1470);
+        expect(r.officialMetric, isNull);
+        // Under 4.9 km it has no watch to be checked against but the range.
+        expect(
+          Leaderboards.membership(ev(distM: 4000, officialMs: 100000)).keys,
+          isNot(contains('be:5000')),
+        );
+      });
+
       test('a course-less event run counts too; a plain run never does', () {
         final r = Leaderboards.membership(
           ev(key: ComparisonKey.parkrun, distM: 4950, elapsedMs: 1500000),

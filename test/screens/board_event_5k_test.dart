@@ -24,6 +24,8 @@ void main() {
         eventName: kEventNames.parkrun,
         mps: mps,
       ),
+    // A plain 6 km Free run: its 5K is no event run, so no tag or accent.
+    freeRunFile(n: 20, start: DateTime.utc(2026, 8, 20, 6), seconds: 2100),
   ];
 
   Future<void> pumpBoard(WidgetTester tester, double scale) async {
@@ -36,7 +38,7 @@ void main() {
         .withParkrun(const engine.ParkrunInfo(officialTimeSeconds: 1485));
     await pumpApp(
       tester,
-      fakeServices(files: f, sidecars: {f.last.id: sidecar}),
+      fakeServices(files: f, sidecars: {f[2].id: sidecar}),
       home: const BoardDetailScreen(boardKey: 'be:5000'),
     );
     await pumpTimes(tester, 6);
@@ -64,7 +66,8 @@ void main() {
           find.byType(RecentBarsChart),
         );
         expect(chart.points, isNotEmpty);
-        expect(chart.points.every((p) => p.accent), isTrue);
+        expect(chart.points.where((p) => p.accent).length, 3);
+        expect(chart.points.where((p) => !p.accent).length, 1);
         final t = Theme.of(tester.element(find.byType(RecentBarsChart)))
             .extension<RunSoloTokens>()!;
         expect(chart.accentColor, t.typeGoal);
@@ -77,8 +80,10 @@ void main() {
     tester,
   ) async {
     await pumpBoard(tester, 1.3);
-    // 1485 s = 24:45, on the last run's row only.
-    expect(find.textContaining('(24:45)'), findsOneWidget);
+    // 1485 s = 24:45: under the Actual figure of that one row (True pace).
+    final id = files()[2].id;
+    expect(find.byKey(ValueKey('board-row-official-$id')), findsOneWidget);
+    expect(find.text('(24:45)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -143,6 +148,41 @@ void main() {
       final board = engine.Leaderboards.fold([old, mine])['be:5000']!;
       expect(board.rankOf('b'), 2);
     });
+  });
+
+  testWidgets('a GPS-short event run counts; official time alone counts', (
+    tester,
+  ) async {
+    final start = DateTime.utc(2026, 8, 29, 6);
+    // 4.93 km on GPS, no warm-up, nothing entered: counts at elapsed time.
+    final near = eventRunFile(
+      n: 1,
+      start: start,
+      eventName: kEventNames.parkrun,
+      mps: 3.3,
+      workM: 4930,
+      warmup: false,
+    );
+    // 4.60 km: too short to count on GPS, so only its official time does.
+    final far = eventRunFile(
+      n: 2,
+      start: start.add(const Duration(days: 7)),
+      eventName: kEventNames.parkrun,
+      mps: 3.3,
+      workM: 4600,
+      warmup: false,
+    );
+    final off = engine.RunSidecar(runId: far.id)
+        .withParkrun(const engine.ParkrunInfo(officialTimeSeconds: 1500));
+    final services = fakeServices(files: [near, far], sidecars: {far.id: off});
+    final board = (await services.history.boards()).byKey['be:5000']!;
+    expect(board.length, 2);
+    final byId = {for (final r in board.ranked) r.runId: r};
+    expect(byId[near.id]!.isEvent, isTrue);
+    expect(byId[near.id]!.official, isFalse);
+    expect(byId[near.id]!.metric, closeTo(4930 / 3.3, 5));
+    expect(byId[far.id]!.official, isTrue);
+    expect(byId[far.id]!.metric, 1500);
   });
 
   test('K1: the event name only comes from the flavour config', () async {
