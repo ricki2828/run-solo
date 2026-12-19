@@ -73,11 +73,7 @@ Future<void> speakRunSummary(
       // The time the result screen leads with: moving time, every mode.
       timeMs: d.summary.row?.movingMs ?? engine.RunTimes.movingMs(d.run),
       climbM: climb,
-      verdict: spokenVerdictOf(
-        d,
-        all,
-        miles: settings.units == Units.mi,
-      ),
+      verdict: spokenVerdictOf(d, all, miles: settings.units == Units.mi),
       units: settings.units,
       includePace: spokenPaceOf(d.summary),
     );

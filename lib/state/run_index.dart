@@ -425,9 +425,9 @@ class IndexRow {
   /// tracker now reads elevation averaged over a short stretch, so sensor
   /// jitter no longer books phantom climb.
   /// 20: [eventOfficialS], [eventWholeRun] (event runs on the 5K board).
-  /// (A later [eventTagged] field defaults false on old rows; a tag changes the
-  /// sidecar, which rebuilds the row, so no bump.)
-  static const int currentVersion = 20;
+  /// 21: [eventWholeRun] also needs no no-fix patch inside the run, and
+  /// [eventTagged] (a finished run tagged as the event); rebuilds old rows.
+  static const int currentVersion = 21;
 
   final int version;
   final int lapCount;

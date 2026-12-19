@@ -371,8 +371,12 @@ double? eventWatchSeconds(RunDetail detail) {
       .efforts[engine.BestEffortDistance.k5];
   if (eff != null) return eff.elapsedMs / 1000;
   final m = detail.run.distanceM;
+  // The board's own gate for an elapsed time: a clean whole run.
   return m >= engine.Leaderboards.eventShortMinM &&
-          m < engine.BestEffortDistance.k5.metres
+          m < engine.BestEffortDistance.k5.metres &&
+          !detail.analysis.indoor &&
+          !detail.analysis.noisy &&
+          engine.BestEffortFinder.cleanWholeRun(detail.run)
       ? detail.run.elapsedMs / 1000
       : null;
 }

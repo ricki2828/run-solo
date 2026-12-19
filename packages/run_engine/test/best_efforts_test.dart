@@ -449,6 +449,33 @@ void main() {
       expect(r.efforts[BestEffortDistance.k5], isNull);
     });
 
+    test('cleanWholeRun refuses a no-fix patch, and a poor-accuracy one', () {
+      final run = build([(1245, 4.0)]);
+      expect(BestEffortFinder.cleanWholeRun(run), isTrue);
+      List<Sample> patched({double? acc}) => [
+        for (final (i, x) in run.samples.indexed)
+          i >= 600 && i < 630
+              ? Sample(
+                  tMs: x.tMs,
+                  lat: acc == null ? null : x.lat,
+                  lon: acc == null ? null : x.lon,
+                  accM: acc,
+                  distM: run.samples[600].distM,
+                )
+              : x,
+      ];
+      expect(
+        BestEffortFinder.cleanWholeRun(run.copyWith(samples: patched())),
+        isFalse,
+      );
+      expect(
+        BestEffortFinder.cleanWholeRun(
+          run.copyWith(samples: patched(acc: 500)),
+        ),
+        isFalse,
+      );
+    });
+
     test('a run with a real 5K keeps its exact window', () {
       final r = find(build([(1260, 4.0)]));
       expect(effort(r, BestEffortDistance.k5).elapsedMs, 1250000);

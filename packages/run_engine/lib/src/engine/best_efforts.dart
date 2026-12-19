@@ -465,7 +465,8 @@ class BestEffortFinder {
     // dropout, not a clean stretch (fixes before the first are the start).
     var fixed = false;
     for (final x in s) {
-      if (x.lat != null) {
+      // The same usable-fix rule as the finder's dropouts (`_isFix`).
+      if (x.hasFix && (x.accM == null || x.accM! <= constants.noFixAccuracyM)) {
         fixed = true;
       } else if (fixed) {
         return false;

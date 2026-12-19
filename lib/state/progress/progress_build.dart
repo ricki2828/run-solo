@@ -703,12 +703,7 @@ ProgressSnapshot buildSnapshot(
     hr: hr,
   );
   final firsts = buildFirsts(runs, clock);
-  final story = buildStory(
-    runs,
-    clock,
-    paused: pausedWeeks,
-    units: units,
-  );
+  final story = buildStory(runs, clock, paused: pausedWeeks, units: units);
   return ProgressSnapshot(
     runCount: runs.length,
     level: level,
