@@ -253,8 +253,12 @@ class Boards {
 
   static bool _pbKind(engine.BoardInput i) => switch (i.mode) {
     engine.RunMode.cooper => false,
+    // A goal run, and an event run (K1: its 5K is on the 5K board, so the
+    // coach's pb and the chip agree).
     engine.RunMode.intervals =>
-      i.comparisonKey != null && engine.ComparisonKey.isGoal(i.comparisonKey!),
+      i.comparisonKey != null &&
+          (engine.ComparisonKey.isGoal(i.comparisonKey!) ||
+              engine.ComparisonKey.isParkrun(i.comparisonKey!)),
     _ => true,
   };
 

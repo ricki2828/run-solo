@@ -571,7 +571,12 @@ class _Hero extends StatelessWidget {
     final src = boards.sourceOf(pbRun.runId);
     switch (view.board.kind) {
       case engine.BoardKind.bestEffort:
-        if (pbRun.isEvent) {
+        final eff0 = engine.BestEffortDistance.ofKey(view.key);
+        // An event run with its own 5K window keeps the "From km" line; one
+        // counted on elapsed or official time has no window to point at.
+        if (pbRun.isEvent &&
+            (eff0 == null ||
+                boards.inputOf(pbRun.runId)?.efforts[eff0] == null)) {
           final off = pbRun.officialMetric;
           return pbRun.official
               ? 'Official time'
