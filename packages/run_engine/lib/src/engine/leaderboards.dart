@@ -32,6 +32,7 @@ class BoardInput {
     this.trailDistanceM,
     this.trailMovingMs,
     this.runDistanceM = 0,
+    this.runElapsedMs = 0,
     this.onBelt = false,
   });
 
@@ -94,6 +95,11 @@ class BoardInput {
   /// not count ([EffortNote]); 0 when unknown.
   final double runDistanceM;
 
+  /// The run's whole elapsed time (Start press to stop); 0 when unknown. An
+  /// event run whose GPS stopped just short of 5 km counts on the 5K board
+  /// at this time ([Leaderboards.eventShortMinM]).
+  final int runElapsedMs;
+
   /// Run on a treadmill: a free treadmill run, or a session on the belt.
   final bool onBelt;
 
@@ -112,6 +118,8 @@ class BoardRun {
     required this.metric,
     this.adjMetric,
     this.official = false,
+    this.isEvent = false,
+    this.officialMetric,
   });
 
   final String runId;
@@ -129,6 +137,16 @@ class BoardRun {
   /// The time came from the event's results page, not the GPS (K1). The
   /// boards overview tags the card, the board detail tags the row.
   final bool official;
+
+  /// An event run (K1, the Saturday 5 km) sitting on the 5K board.
+  final bool isEvent;
+
+  /// On the 5K board, an event run's watch (GPS / elapsed) time is the
+  /// [metric] and the results page's official time rides here, in seconds:
+  /// the official clock starts at the gun, the watch at the runner's own
+  /// start, so the two differ. Null when there is no official time or it
+  /// is itself the [metric] ([official]).
+  final double? officialMetric;
 }
 
 /// How a board's metric reads.
@@ -382,6 +400,7 @@ abstract final class Leaderboards {
     }
     if (key == null) return out;
     if (ComparisonKey.isParkrun(key)) {
+      _eventOn5k(r, out, adj);
       if (key == ComparisonKey.parkrun) return out;
       final gps = r.efforts[BestEffortDistance.k5];
       final ms = r.officialTimeMs ?? gps?.elapsedMs;
@@ -419,6 +438,48 @@ abstract final class Leaderboards {
       );
     }
     return out;
+  }
+
+  /// An event run shorter than this on GPS (but at least [eventShortMinM])
+  /// still counts on the 5K board, at its elapsed time: the course is 5 km,
+  /// the GPS under-reads.
+  static const double eventShortMinM = 4900;
+
+  /// The event run's place on `be:5000` (K1; Ricki 19-Dec): the watch time
+  /// ranks, the official time is carried beside it.
+  /// - a GPS 5K effort: that time (as for any run), official beside it;
+  /// - no effort, but 4.90 km to 5 km on GPS: the whole run's elapsed time;
+  /// - otherwise an official time on its own, if there is one.
+  static void _eventOn5k(
+    BoardInput r,
+    Map<String, BoardRun> out,
+    double Function(double, [double?]) adj,
+  ) {
+    final k = BestEffortDistance.k5.key;
+    final eff = r.efforts[BestEffortDistance.k5];
+    final official = r.officialTimeMs;
+    double? watch;
+    double? grade;
+    if (eff != null) {
+      watch = eff.elapsedMs / 1000;
+      grade = eff.gradeFactor;
+    } else if (r.runDistanceM >= eventShortMinM &&
+        r.runDistanceM < BestEffortDistance.k5.metres &&
+        r.runElapsedMs > 0) {
+      watch = r.runElapsedMs / 1000;
+    }
+    final metric = watch ?? (official == null ? null : official / 1000);
+    if (metric == null) return;
+    final byOfficial = watch == null;
+    out[k] = BoardRun(
+      runId: r.runId,
+      date: r.date,
+      metric: metric,
+      adjMetric: adj(metric, grade),
+      official: byOfficial,
+      isEvent: true,
+      officialMetric: byOfficial || official == null ? null : official / 1000,
+    );
   }
 
   static BoardKind kindOf(String key) {

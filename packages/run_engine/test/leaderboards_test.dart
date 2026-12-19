@@ -154,6 +154,98 @@ void main() {
       expect(m.keys, ['be:5000']);
     });
 
+    group('an event run on the 5K board (K1)', () {
+      BoardInput ev({
+        Map<BestEffortDistance, BestEffort> efforts = const {},
+        int? officialMs,
+        double distM = 5000,
+        int elapsedMs = 0,
+        String key = 'parkrun:albert',
+      }) => BoardInput(
+        runId: 'p',
+        date: day(0),
+        mode: RunMode.intervals,
+        comparisonKey: key,
+        efforts: efforts,
+        officialTimeMs: officialMs,
+        runDistanceM: distM,
+        runElapsedMs: elapsedMs,
+      );
+
+      test('a GPS 5K ranks by the watch time, official time beside it', () {
+        final r = Leaderboards.membership(
+          ev(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+            officialMs: 1488000,
+          ),
+        )['be:5000']!;
+        expect(r.metric, 1470);
+        expect(r.officialMetric, 1488);
+        expect(r.isEvent, isTrue);
+        expect(r.official, isFalse);
+      });
+
+      test('4.90 to 4.99 km with no official time counts at elapsed time', () {
+        final r = Leaderboards.membership(
+          ev(distM: 4930, elapsedMs: 1495000),
+        )['be:5000']!;
+        expect(r.metric, 1495);
+        expect(r.isEvent, isTrue);
+        expect(r.officialMetric, isNull);
+      });
+
+      test('4.90 km or more with an official time: watch ranks, bracket', () {
+        final r = Leaderboards.membership(
+          ev(distM: 4900, elapsedMs: 1495000, officialMs: 1510000),
+        )['be:5000']!;
+        expect(r.metric, 1495);
+        expect(r.officialMetric, 1510);
+      });
+
+      test('under 4.9 km with an official time counts at the official', () {
+        final r = Leaderboards.membership(
+          ev(distM: 4650, elapsedMs: 1400000, officialMs: 1510000),
+        )['be:5000']!;
+        expect(r.metric, 1510);
+        expect(r.official, isTrue);
+        expect(r.officialMetric, isNull);
+        expect(r.isEvent, isTrue);
+      });
+
+      test('under 4.9 km and no official time stays off the board', () {
+        expect(
+          Leaderboards.membership(ev(distM: 4800, elapsedMs: 1400000)).keys,
+          isNot(contains('be:5000')),
+        );
+      });
+
+      test('a course-less event run counts too; a plain run never does', () {
+        final r = Leaderboards.membership(
+          ev(key: ComparisonKey.parkrun, distM: 4950, elapsedMs: 1500000),
+        );
+        expect(r['be:5000']!.metric, 1500);
+        final free = Leaderboards.membership(
+          BoardInput(
+            runId: 'f',
+            date: day(0),
+            mode: RunMode.free,
+            runDistanceM: 4950,
+            runElapsedMs: 1500000,
+          ),
+        );
+        expect(free, isEmpty);
+      });
+
+      test('the course board is unchanged: official wins there', () {
+        final m = Leaderboards.membership(
+          ev(distM: 4930, elapsedMs: 1495000, officialMs: 1510000),
+        );
+        expect(m['parkrun:albert']!.metric, 1510);
+        expect(m['parkrun:albert']!.official, isTrue);
+        expect(m['parkrun:albert']!.isEvent, isFalse);
+      });
+    });
+
     test('interval boards take verdict-grade sets only', () {
       BoardInput s({required bool grade}) => BoardInput(
         runId: 's',

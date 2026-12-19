@@ -218,20 +218,37 @@ class Boards {
       (engine.BestEffortDistance.k10, '10k'),
       (engine.BestEffortDistance.k5, '5k'),
     ]) {
-      final mine = run.efforts[d];
-      if (mine == null || mine.pausedMs >= maxPbPauseMs) continue;
+      final mineMs = _effortMs(run, d);
+      if (mineMs == null || (run.efforts[d]?.pausedMs ?? 0) >= maxPbPauseMs) {
+        continue;
+      }
       final prior = [
         for (final i in before)
-          if (i.efforts[d] case final e?) e.elapsedMs,
+          if (_effortMs(i, d) case final ms?) ms,
       ];
-      if (prior.isEmpty || !prior.every((ms) => mine.elapsedMs < ms)) continue;
+      if (prior.isEmpty || !prior.every((ms) => mineMs < ms)) continue;
       final board = then[d.key];
       if (board == null || board.length < 2 || board.rankOf(run.runId) != 1) {
         continue;
       }
-      return (wire: wire, seconds: (mine.elapsedMs / 1000).round());
+      return (wire: wire, seconds: (mineMs / 1000).round());
     }
     return null;
+  }
+
+  /// [i]'s time over [d] as its board has it, so the coach's pb and the chip
+  /// never disagree: an event run's 5K is the board's entry (GPS effort, the
+  /// elapsed time of a run just short of 5 km, or the official time); every
+  /// other run's is its effort.
+  static int? _effortMs(engine.BoardInput i, engine.BestEffortDistance d) {
+    final key = i.comparisonKey;
+    if (d == engine.BestEffortDistance.k5 &&
+        key != null &&
+        engine.ComparisonKey.isParkrun(key)) {
+      final m = engine.Leaderboards.membership(i)[d.key]?.metric;
+      return m == null ? null : (m * 1000).round();
+    }
+    return i.efforts[d]?.elapsedMs;
   }
 
   /// A pause this long inside the effort rules the companion pb out.

@@ -152,6 +152,7 @@ class RunIndexEntry {
       trailDistanceM: trailMovingMs == null ? null : distanceM,
       trailMovingMs: trailMovingMs,
       runDistanceM: distanceM,
+      runElapsedMs: durationMs,
       onBelt:
           mode == engine.RunMode.treadmill ||
           row?.treadmillInclinePct != null ||

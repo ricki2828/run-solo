@@ -446,6 +446,15 @@ class _DetailBody extends StatelessWidget {
             ),
           ),
           // The key explains the tick, so only where a shown run has one.
+          if (_BoardChart.shownRuns(board).any((e) => e.isEvent)) ...[
+            const SizedBox(height: Space.x8),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.screenGutter,
+              ),
+              child: _EventKey(label: kEventNames.parkrun),
+            ),
+          ],
           if (_BoardChart.shownRuns(board).any(_BoardChart.hasTwin)) ...[
             const SizedBox(height: Space.x8),
             Padding(
@@ -562,6 +571,14 @@ class _Hero extends StatelessWidget {
     final src = boards.sourceOf(pbRun.runId);
     switch (view.board.kind) {
       case engine.BoardKind.bestEffort:
+        if (pbRun.isEvent) {
+          final off = pbRun.officialMetric;
+          return pbRun.official
+              ? 'Official time'
+              : off == null
+              ? 'Watch time'
+              : 'Watch time · official ${Fmt.clock((off * 1000).round())}';
+        }
         final d = engine.BestEffortDistance.ofKey(view.key);
         final eff = d == null ? null : boards.inputOf(pbRun.runId)?.efforts[d];
         if (d == null || eff == null || src == null) {
@@ -681,6 +698,14 @@ class _Hero extends StatelessWidget {
                   style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                 ),
               ),
+              if (pbRun.isEvent) ...[
+                const SizedBox(width: Space.x8),
+                _Tag(
+                  key: const ValueKey('board-hero-event'),
+                  text: kEventNames.parkrun,
+                  color: t.typeGoal,
+                ),
+              ],
               if (pbRun.official) ...[
                 const SizedBox(width: Space.x8),
                 _Tag(text: 'official', color: t.inkSecondary),
@@ -919,8 +944,10 @@ class _BoardChart extends StatelessWidget {
             date: e.date,
             value: board.rankValue(e),
             twin: hasTwin(e) ? _other(e) : null,
+            accent: e.isEvent,
           ),
       ],
+      accentColor: t.typeGoal,
       lowerIsBetter: view.lower,
       format: (v) => view.fmt(v, units),
       tick: (v) => view.tick(v, units),
@@ -959,13 +986,51 @@ class _BoardChart extends StatelessWidget {
             ? ''
             : ' (${board.trueRanked ? 'actual' : 'true pace'} '
                   '${view.fmt(_other(e), units)})';
-        return '${Fmt.dayDate(e.date)} · '
-            '${view.fmt(board.rankValue(e), units)}$other · $gap';
+        final off = e.officialMetric == null
+            ? ''
+            : ' (${view.fmt(e.officialMetric!, units)})';
+        final tag = e.isEvent ? ' · ${kEventNames.parkrun}' : '';
+        return '${Fmt.dayDate(e.date)}$tag · '
+            '${view.fmt(board.rankValue(e), units)}$off$other · $gap';
       },
       moment: pbMoment && board.length >= 2 ? animation : null,
       previousBest: pbMoment && board.length >= 2
           ? board.rankValue(board.ranked[1])
           : null,
+    );
+  }
+}
+
+/// The event bars' key: a swatch in the event colour and the event's name
+/// (K1: from the flavour config, never a literal).
+class _EventKey extends StatelessWidget {
+  const _EventKey({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Row(
+      key: const ValueKey('board-event-key'),
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: t.typeGoal,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1104,7 +1169,12 @@ class _AllTable extends StatelessWidget {
     Units units,
     bool lead,
   ) {
-    final time = metric == null ? '–' : view.fmt(metric, units);
+    // An event run's official time rides in brackets beside the watch time
+    // (the official clock starts at the gun, the watch at your own start).
+    final off = lead && r.officialMetric != null
+        ? ' (${view.fmt(r.officialMetric!, units)})'
+        : '';
+    final time = metric == null ? '–' : '${view.fmt(metric, units)}$off';
     final pace = metric == null
         ? null
         : Boards.avgPace(view.board, metric, units);
@@ -1194,22 +1264,37 @@ class _AllTable extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(
-                  child: Text(
-                    shortDate(r.date),
-                    style: RunSoloType.label13.copyWith(
-                      fontSize: 14,
-                      color: t.inkSecondary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+                Text(
+                  shortDate(r.date),
+                  style: RunSoloType.label13.copyWith(
+                    fontSize: 14,
+                    color: t.inkSecondary,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                if (r.official) ...[
-                  const SizedBox(width: Space.x8),
-                  _Tag(text: 'official', color: t.inkSecondary),
-                ],
+                if (r.isEvent || r.official)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Wrap(
+                      spacing: Space.x4,
+                      runSpacing: 2,
+                      children: [
+                        if (r.isEvent)
+                          _Tag(
+                            key: ValueKey('board-row-event-${r.runId}'),
+                            text: kEventNames.parkrun,
+                            color: t.typeGoal,
+                          ),
+                        if (r.official)
+                          _Tag(text: 'official', color: t.inkSecondary),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1230,7 +1315,7 @@ class _AllTable extends StatelessWidget {
 }
 
 class _Tag extends StatelessWidget {
-  const _Tag({required this.text, required this.color});
+  const _Tag({super.key, required this.text, required this.color});
   final String text;
   final Color color;
 
@@ -1246,6 +1331,8 @@ class _Tag extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: RunSoloType.label13.copyWith(fontSize: 10, color: color),
       ),
     );

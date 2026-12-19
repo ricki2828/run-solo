@@ -774,6 +774,8 @@ class _BoardCard extends StatelessWidget {
                       dotColor: boardCategoryColor(t, item.category),
                     ),
                     if (fresh) _Tag(text: 'NEW', filled: t.accentArc),
+                    if (pb.isEvent)
+                      _Tag(text: kEventNames.parkrun, color: t.typeGoal),
                     if (pb.official)
                       _Tag(text: 'official', color: t.inkSecondary),
                   ],
