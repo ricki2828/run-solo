@@ -58,6 +58,9 @@ private class BleStrapScreenWant(private val context: Context) : StrapScreenWant
 class RecorderApiImpl(
     private val context: Context,
     private val strap: StrapScreenWant = BleStrapScreenWant(context),
+    /** Tests: whether Health Supreme counts as installed and verified (null = the real check). */
+    private val hsVerified: (() -> Boolean)? = null,
+    private val hsBuildAllows: Boolean = app.runsolo.ble.HsLiveHrSetting.buildAllows,
 ) : RecorderApi {
     private val fs = JvmFileSystem(context.filesDir.toPath())
     private val prefs = context.getSharedPreferences(RecorderService.PREFS, Context.MODE_PRIVATE)
@@ -88,6 +91,9 @@ class RecorderApiImpl(
      * The strap is let go of 5 s after the last want ends ([app.runsolo.ble.BleHrClient]).
      */
     override fun startStrapHunt() {
+        // With the Health Supreme bus on, Health owns the strap: a direct connect here would compete with it
+        // (single-connection straps). The strap is only started by the selector's fallback, during a run.
+        if (hsHrFeedFactory() != null) return
         strap.wants()
     }
 
@@ -184,8 +190,8 @@ class RecorderApiImpl(
      * only, exactly as before) when the setting is off or Health Supreme is not installed and verified, or this build may not use the bus (Play).
      */
     internal fun hsHrFeedFactory(
-        buildAllows: Boolean = app.runsolo.ble.HsLiveHrSetting.buildAllows,
-        verified: () -> Boolean = { app.runsolo.HsProviderTrust.isTrusted(context.packageManager) },
+        buildAllows: Boolean = hsBuildAllows,
+        verified: () -> Boolean = hsVerified ?: { app.runsolo.HsProviderTrust.isTrusted(context.packageManager) },
     ): ((app.runsolo.ble.HrSink) -> app.runsolo.ble.HsHrFeed)? {
         if (!buildAllows) return null
         if (app.runsolo.ble.HsLiveHrSetting.userChoice(prefs) == false) return null

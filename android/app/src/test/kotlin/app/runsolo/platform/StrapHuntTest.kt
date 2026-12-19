@@ -60,4 +60,28 @@ class StrapHuntTest {
         api.stopStrapHunt()
         assertEquals(1, strap.releases)
     }
+
+    @Test
+    fun `with the Health Supreme bus on, Ready does not hunt the strap directly`() {
+        val strap = FakeStrap()
+        val api = RecorderApiImpl(context, strap, hsVerified = { true }, hsBuildAllows = true)
+        api.startStrapHunt()
+        assertEquals(0, strap.wants)
+        api.stopStrapHunt() // safe: releasing a want never held is a no-op in the client
+        assertEquals(1, strap.releases)
+    }
+
+    @Test
+    fun `with the bus forced off or Health unverified, Ready hunts as before`() {
+        val off = FakeStrap()
+        RecorderApiImpl(context, off, hsVerified = { true }, hsBuildAllows = true).also {
+            context.getSharedPreferences(app.runsolo.record.RecorderService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(app.runsolo.ble.HsLiveHrSetting.PREF_OVERRIDE, false).commit()
+        }.startStrapHunt()
+        assertEquals(1, off.wants)
+        val unverified = FakeStrap()
+        context.getSharedPreferences(app.runsolo.record.RecorderService.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        RecorderApiImpl(context, unverified, hsVerified = { false }, hsBuildAllows = true).startStrapHunt()
+        assertEquals(1, unverified.wants)
+    }
 }

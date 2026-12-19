@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  * failing answers null: "no brief".
  */
 object ReadinessBrief {
-    const val AUTHORITY = "xyz.taiaroa.healthsupreme.siblings"
+    const val AUTHORITY = HsProviderTrust.AUTHORITY
     const val METHOD = "readiness_brief"
 
     /** The contract's keys; anything else Health adds is dropped here. */

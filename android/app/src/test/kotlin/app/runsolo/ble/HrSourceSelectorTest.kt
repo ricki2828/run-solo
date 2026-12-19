@@ -176,6 +176,34 @@ class HrSourceSelectorTest {
     }
 
     @Test
+    fun `a run with no strap and no Health samples emits no link events at all`() {
+        repeat(60) { advance(1000); sel.onHsNotFresh(); sel.tick() }
+        assertEquals(1, rec.count("startBle"))
+        assertEquals(emptyList<String>(), rec.events.filter { it.startsWith("link:") })
+    }
+
+    @Test
+    fun `a poll landing before the tick still hands over without dropping the link`() {
+        hsFresh()
+        advance(LiveHrContract.FALLBACK_AFTER_MS)
+        sel.onHsNotFresh() // the poll beats the 1 Hz tick
+        assertEquals(1, rec.count("startBle"))
+        assertEquals(0, rec.count("link:false"))
+        sel.tick()
+        assertEquals(0, rec.count("link:false"))
+        assertEquals(listOf("link:true"), rec.events.filter { it.startsWith("link:") })
+    }
+
+    @Test
+    fun `a strap disconnect during the hunt does not hide recovering Health samples`() {
+        hsFresh()
+        advance(5000); sel.tick()
+        advance(100); sel.onBleNoContact() // never linked: not a strap delivering
+        advance(100); sel.onHsFresh(133)
+        assertEquals(133, rec.readings.last().bpm)
+    }
+
+    @Test
     fun `strap linking keeps the link up after Health drops`() {
         hsFresh()
         advance(5000); sel.tick()

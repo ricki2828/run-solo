@@ -64,6 +64,12 @@ class HrSourceSelector(
     fun tick() {
         if (!started || stopped) return
         val now = clock()
+        maybeFallback(now)
+        updateLink(now)
+    }
+
+    /** No fresh Health sample for [fallbackAfterMs]: start the strap client, once. Always runs before [updateLink]. */
+    private fun maybeFallback(now: Long) {
         if (!bleRunning && now - lastHsFreshAt >= fallbackAfterMs) {
             bleRunning = true
             bleStartedAt = now
@@ -72,7 +78,6 @@ class HrSourceSelector(
             note("hr source -> strap: no fresh Health Supreme sample for ${now - lastHsFreshAt}ms")
             sink.startBle()
         }
-        updateLink(now)
     }
 
     /** A fresh Health sample (already validated by [LiveHrReply.parse]). */
@@ -117,7 +122,9 @@ class HrSourceSelector(
     fun onHsNotFresh() {
         if (!started || stopped) return
         freshStreak = 0
-        updateLink(clock())
+        val now = clock()
+        maybeFallback(now) // the poll can land before the next tick: hand over before judging the link
+        updateLink(now)
     }
 
     fun onBleReading(reading: HrReading) {
@@ -128,7 +135,7 @@ class HrSourceSelector(
 
     fun onBleNoContact() {
         if (!started || stopped || !bleRunning) return
-        lastBleAt = clock()
+        if (bleLinked) lastBleAt = clock() // a disconnect during the hunt is not a strap delivering
         if (source == Source.STRAP) sink.noContact()
     }
 
@@ -140,7 +147,8 @@ class HrSourceSelector(
 
     private fun updateLink(now: Long) {
         val hsAlive = hsEverAlive && now - lastHsAliveAt < fallbackAfterMs
-        val strapAlive = bleRunning && (bleLinked || now - bleStartedAt < bleGraceMs)
+        // The grace only HOLDS a link that is already up through the handover; it never creates one.
+        val strapAlive = bleRunning && (bleLinked || (linked && now - bleStartedAt < bleGraceMs))
         val now1 = hsAlive || strapAlive
         if (now1 != linked) {
             linked = now1

@@ -61,7 +61,7 @@ sealed class LiveHrReply {
 
 /** Constants of the contract; a test asserts they equal the fixture's `constants`. */
 object LiveHrContract {
-    const val AUTHORITY = "xyz.taiaroa.healthsupreme.siblings"
+    const val AUTHORITY = app.runsolo.HsProviderTrust.AUTHORITY
     const val VERSION = 1
     const val METHOD_START = "live_start"
     const val METHOD_HR = "live_hr"

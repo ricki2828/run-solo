@@ -141,9 +141,13 @@ class _SettingsScreenState extends State<SettingsScreen>
   HsLiveHrState? _hsLiveHr;
   bool _hsLiveHrAsked = false;
 
+  int _hsLiveHrSeq = 0;
+
   Future<void> _loadHsLiveHr() async {
+    // Only the newest question's answer is shown: a slower, older reply must not undo a tap.
+    final seq = ++_hsLiveHrSeq;
     final state = await HsLiveHr.state();
-    if (mounted) setState(() => _hsLiveHr = state);
+    if (mounted && seq == _hsLiveHrSeq) setState(() => _hsLiveHr = state);
   }
 
   /// False on Android 14: the volume-key toggle is disabled with a reason.
