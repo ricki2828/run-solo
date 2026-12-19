@@ -28,11 +28,17 @@ void main() {
       onboardingDone: true,
       lastMode: RecordMode.free,
     ),
+    bool gpsFix = false,
   }) async {
     final fake = FakeRecorderGateway(now: now);
     final services = fakeServices(recorder: fake, settings: settings);
     await pumpApp(tester, services, home: StartScreen(hsBrief: read));
     await pumpTimes(tester, 4);
+    // A goal run waits for a pre-start fix before Ready.
+    if (gpsFix) {
+      fake.emitGpsProbe(GpsProbeEvent(fix: true, accuracyM: 8));
+      await pumpTimes(tester, 2);
+    }
     await readyAndGo(tester);
     await pumpTimes(tester, 6);
     return fake.voiceCoach!;
@@ -115,6 +121,7 @@ void main() {
         lastMode: RecordMode.free,
         goalRun: true,
       ),
+      gpsFix: true,
     );
     expect(c.recoveryGuardrail, isTrue);
   });
