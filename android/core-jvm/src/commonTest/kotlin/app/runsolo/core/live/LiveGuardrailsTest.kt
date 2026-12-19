@@ -33,7 +33,7 @@ class LiveGuardrailsTest {
     }
 
     @Test
-    fun `off when the config flag is off, the default`() {
+    fun `off when the config flag is off which is the default`() {
         assertNull(LiveGuardrails(VoiceCoach.Config(full = true)).next(input()))
         assertNull(LiveGuardrails(VoiceCoach.Config(full = true, recoveryGuardrail = false)).next(input()))
     }
@@ -54,7 +54,7 @@ class LiveGuardrailsTest {
     // ---- stale HR is silent ----
 
     @Test
-    fun `stale or missing heart rate is silent, then it fires when the reading is back`() {
+    fun `stale or missing heart rate is silent then it fires when the reading is back`() {
         val g = LiveGuardrails(on())
         assertNull(g.next(input(hr = null)))
         assertNotNull(g.next(input(hr = 140.0)))
@@ -63,7 +63,7 @@ class LiveGuardrailsTest {
     // ---- windows ----
 
     @Test
-    fun `none in the first 30 s of active time, one from 30 s`() {
+    fun `none in the first 30 s of active time and one from 30 s`() {
         val g = LiveGuardrails(on())
         assertNull(g.next(input(activeMs = 0L)))
         assertNull(g.next(input(activeMs = 29_999L)))
@@ -71,7 +71,7 @@ class LiveGuardrailsTest {
     }
 
     @Test
-    fun `only near the start, nothing after 3 minutes of active time`() {
+    fun `only near the start and nothing after 3 minutes of active time`() {
         val g = LiveGuardrails(on())
         assertNotNull(g.next(input(activeMs = 180_000L)))
         assertNull(g.next(input(activeMs = 180_001L)))
@@ -98,7 +98,7 @@ class LiveGuardrailsTest {
     }
 
     @Test
-    fun `none in a rep session's work segments, warm-up, recovery or cool-down`() {
+    fun `none in a rep session work segments warm-up recovery or cool-down`() {
         val g = LiveGuardrails(on())
         assertNull(g.next(input(stretch = false)))
         assertNull(g.next(input(coachable = false)))
@@ -198,7 +198,7 @@ class LiveGuardrailsTest {
     }
 
     @Test
-    fun `the guardrail slot is a coaching priority, never P0 or a game beat`() {
+    fun `the guardrail slot is a coaching priority and never P0 or a game beat`() {
         assertEquals(2, CueSlot.guardrail.priority)
     }
 
