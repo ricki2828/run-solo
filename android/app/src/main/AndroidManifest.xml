@@ -66,7 +66,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
@@ -84,6 +84,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Typed link from Health Supreme: runsupreme://start?workout=...&hr_cap=...
+                 (deep_links_v1). Dart validates every parameter; a link only opens Start. -->
+            <!-- Links go to Dart through captureLink, not Flutter's own route push (which would
+                 open "/?workout=..." as an unknown route, or a second Shell for a bare link). -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="runsupreme" android:host="start" />
             </intent-filter>
         </activity>
         <!-- Health Connect needs a privacy-policy screen: Android 13 and older start the intent

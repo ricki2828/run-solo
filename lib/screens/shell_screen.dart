@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/routes.dart';
 import '../app/services.dart';
+import '../platform/deep_link_channel.dart';
+import '../platform/deep_links.dart';
 import '../platform/gateway.dart';
+import '../state/block_plan.dart' show PlanStart;
+import '../state/deep_link_guard.dart';
 import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
@@ -14,6 +20,7 @@ import 'home_screen.dart';
 import 'permissions_screen.dart';
 import 'recovery_dialog.dart';
 import 'settings_screen.dart';
+import 'start_screen.dart' show StartArgs;
 import 'progress_screen.dart';
 
 /// Bottom-nav shell. On first frame it runs the recovery check (plan §3:
@@ -43,6 +50,96 @@ class _ShellScreenState extends State<ShellScreen> {
   bool _checked = false;
   late bool _onboarding = widget.onboarding;
 
+  /// A link waiting for Start to be reachable, and whether it may be applied:
+  /// only after the live-run check, onboarding and the recovery dialog.
+  String? _pendingLink;
+  bool _linksOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    DeepLinkChannel.listen((raw) {
+      _pendingLink = raw;
+      _drainLink();
+    });
+    // Without the open check (tests) nothing can be live or recovering.
+    if (!widget.checkRecoveryOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openLinks());
+    }
+  }
+
+  @override
+  void dispose() {
+    DeepLinkChannel.stop();
+    super.dispose();
+  }
+
+  /// Start taking links: the link that opened the app, then any that follow.
+  Future<void> _openLinks({bool discard = false}) async {
+    _linksOpen = true;
+    final first = await DeepLinkChannel.take();
+    if (!mounted) return;
+    if (first != null && !discard) _pendingLink = first;
+    await _drainLink();
+  }
+
+  /// A `runsupreme://start` link opens Start, pre-filled, replacing a Start
+  /// already open. It never starts a run, and it is dropped while a run is
+  /// live or recording is being recovered (checked against the recorder, not
+  /// the controller, which only knows once attached).
+  bool _draining = false;
+
+  /// One link at a time: a newer link overwrites a waiting one, and a second
+  /// call while one is applying just returns (the loop picks the newest up).
+  Future<void> _drainLink() async {
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (true) {
+        final raw = _pendingLink;
+        if (raw == null || !_linksOpen || _onboarding || !mounted) break;
+        _pendingLink = null;
+        await _applyLink(raw);
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+
+  Future<void> _applyLink(String raw) async {
+    final link = parseRunLink(raw);
+    if (link == null) return;
+    final RecorderStatus status;
+    try {
+      status = await AppServices.of(context).recorder.status();
+    } catch (_) {
+      return; // Cannot tell whether a run is live: fail closed.
+    }
+    if (!mounted) return;
+    // Never navigate away from a run or its verdict: any recorder state but
+    // idle, or a recording / verdict / lap-fix screen anywhere in the stack.
+    if (deepLinkBlocked(
+      state: status.state,
+      routeNames: routeStack.namesOf(Navigator.of(context)),
+    )) {
+      return;
+    }
+    AppSettings plain(AppSettings s) =>
+        s.copyWith(lastMode: RecordMode.free, goalRun: false);
+    final AppSettings Function(AppSettings)? preset = switch (link.workout) {
+      null => null,
+      RunWorkout.easy => PlanStart.easyRun,
+      _ => plain,
+    };
+    unawaited(
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        Routes.start,
+        (route) => route.isFirst,
+        arguments: StartArgs(preset: preset, note: runLinkNote(link)),
+      ),
+    );
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -60,20 +157,29 @@ class _ShellScreenState extends State<ShellScreen> {
       // A live run wins; onboarding waits for the next launch, as before.
       setState(() => _onboarding = false);
       await services.recording.attach();
+      // A link never interferes with a live run: queued links are dropped.
+      unawaited(_openLinks(discard: true));
       if (mounted) await Navigator.of(context).pushNamed(Routes.recording);
       return;
     }
     // Recovery is offered once onboarding is done (_finishOnboarding).
     if (_onboarding) return;
-    await RecoveryDialog.checkAndShow(context);
+    // A resumed run ends on its verdict: a link must not replace that screen.
+    final resumed = await RecoveryDialog.checkAndShow(context);
     if (mounted) setState(() {});
+    if (mounted) unawaited(_openLinks(discard: resumed));
   }
 
   Future<void> _finishOnboarding() async {
     setState(() => _onboarding = false);
-    if (!widget.checkRecoveryOnOpen) return;
-    await RecoveryDialog.checkAndShow(context);
+    if (!widget.checkRecoveryOnOpen) {
+      unawaited(_drainLink());
+      return;
+    }
+    // A resumed run ends on its verdict: a link must not replace that screen.
+    final resumed = await RecoveryDialog.checkAndShow(context);
     if (mounted) setState(() {});
+    if (mounted) unawaited(_openLinks(discard: resumed));
   }
 
   @override

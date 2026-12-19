@@ -10,6 +10,7 @@ import '../app/perf_diagnostics.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../platform/hs_brief.dart';
 import '../platform/host_caps.dart';
 import '../platform/session_codec.dart';
 import '../state/block_plan.dart';
@@ -37,6 +38,7 @@ import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../widgets/mode_chip.dart';
+import '../widgets/recovery_proposal_line.dart';
 import '../widgets/start_load_line.dart';
 import '../widgets/start_today_card.dart';
 import '../widgets/structure_glyph.dart';
@@ -57,9 +59,12 @@ bool debugLiveCompareAtStart = kLiveCompare;
 /// Arguments for [Routes.start] when Home sends the runner straight to the
 /// Ready screen ([readyFirst]) on a preset session.
 class StartArgs {
-  const StartArgs({this.preset, this.readyFirst = false});
+  const StartArgs({this.preset, this.readyFirst = false, this.note});
   final AppSettings Function(AppSettings)? preset;
   final bool readyFirst;
+
+  /// One plain line for a typed deep link (what the link asked for).
+  final String? note;
 }
 
 /// Start (plan §3.2, design brief A8): INTERVALS / LAPS / FREE. Tapping
@@ -68,7 +73,19 @@ class StartArgs {
 /// Cue toggles, strap status, START. Typed start errors map to copy here;
 /// permission errors route to the checklist.
 class StartScreen extends StatefulWidget {
-  const StartScreen({super.key, this.preset, this.readyFirst = false});
+  const StartScreen({
+    super.key,
+    this.preset,
+    this.readyFirst = false,
+    this.note,
+    this.hsBrief,
+  });
+
+  /// A line for a link that opened Start (never starts a run).
+  final String? note;
+
+  /// Injected for tests; defaults to reading Health Supreme's cached brief.
+  final Future<HsBrief?> Function()? hsBrief;
 
   /// Home's session button: open the Ready screen at once, on the preset.
   /// Backing out of Ready goes back to Home; its CHANGE link opens this
@@ -193,11 +210,30 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   AppSettings? _presetApplied;
   bool _presetKept = false;
 
+  /// Two preset Starts can overlap when a link replaces an open one (the new
+  /// one initialises before the old one disposes). Only the newest restores,
+  /// and to the settings from before the first of them.
+  /// "Make it easy" was tapped on the recovery proposal: the same easy run
+  /// as Home's warned one, so the zone 2 voice watch applies too.
+  bool _madeEasy = false;
+
+  static int _presetGen = 0;
+  static AppSettings? _pendingBefore;
+  static AppSettings? _lastApplied;
+  int? _myPresetGen;
+
   static bool _samePick(AppSettings a, AppSettings b) =>
       a.lastMode == b.lastMode &&
       a.goalRun == b.goalRun &&
       a.goalId == b.goalId &&
       a.sessionId == b.sessionId;
+
+  /// Health Supreme's fresh readiness brief for the proposal line, or null.
+  late Future<HsBrief?> _brief = _readBrief();
+
+  Future<HsBrief?> _readBrief() =>
+      (widget.hsBrief ??
+      HsBriefReader(now: () => _services?.now() ?? DateTime.now()).read)();
 
   @override
   void initState() {
@@ -210,7 +246,13 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   void dispose() {
     _keepIntrosSeen();
     final c = _presetController, before = _presetBefore;
-    if (c != null &&
+    final latest = _myPresetGen != null && _myPresetGen == _presetGen;
+    if (latest) {
+      _pendingBefore = null;
+      _lastApplied = null;
+    }
+    if (latest &&
+        c != null &&
         before != null &&
         !_presetKept &&
         _presetApplied != null &&
@@ -242,6 +284,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _syncProbe();
       _reloadRuns();
+      if (mounted) {
+        setState(() {
+          _brief = _readBrief();
+        });
+      }
     } else {
       _stopProbe();
       _stopStrap();
@@ -421,14 +468,31 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     final preset = widget.preset;
     if (preset != null && _presetController == null) {
       final c = _presetController = _services!.settings;
-      _presetBefore = c.settings;
+      final gen = _myPresetGen = ++_presetGen;
+      // Overlapping with an older preset Start whose pick is still untouched:
+      // restore to what was there before it. A pick the runner changed since
+      // is theirs, and is what to restore to.
+      final carry =
+          _pendingBefore != null &&
+          _lastApplied != null &&
+          _samePick(c.settings, _lastApplied!);
+      _presetBefore = carry ? _pendingBefore : c.settings;
+      _pendingBefore = _presetBefore;
       // After this build: the update notifies listeners.
-      scheduleMicrotask(
-        () => c.update(preset).then((_) {
-          _presetApplied = c.settings;
+      scheduleMicrotask(() {
+        // Gone or taken over by a newer preset Start: apply nothing.
+        if (!mounted || gen != _presetGen) return;
+        // update() changes the settings at once and saves afterwards: note
+        // what was applied now, so an overlapping Start or a dispose during
+        // the save sees the true state.
+        final saving = c.update(preset);
+        _presetApplied = c.settings;
+        _lastApplied = _presetApplied;
+        saving.then((_) {
+          if (!mounted || gen != _presetGen) return;
           _autoReady();
-        }),
-      );
+        });
+      });
     } else if (preset == null) {
       // Home with nothing to preset: Ready on the saved run.
       scheduleMicrotask(_autoReady);
@@ -711,7 +775,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       planned: planned,
       warnedEasy:
           planned == null &&
-          identical(widget.preset, PlanStart.easyRun) &&
+          (identical(widget.preset, PlanStart.easyRun) || _madeEasy) &&
           _samePick(PlanStart.easyRun(s), s),
       vdot: _planCtx?.vdot,
       goalPaceSecPerKm: s.goalRun ? _goalAim(s) : null,
@@ -887,6 +951,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     final err = result.error;
     if (err == null || err == StartError.alreadyRunning) {
       _presetKept = true;
+      _pendingBefore = null;
       _runStarted = true;
       await hold;
       if (!mounted) return true;
@@ -992,6 +1057,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     _readyOpen = false;
     if (mounted) _onBelt.value = false; // each Ready visit asks again
     if (!mounted || _runStarted) return;
+    // A link may have put a newer Start on top while Ready was open: this
+    // one is no longer in front, and must not pop what covers it.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     _syncProbe();
     if (_readyPending) {
       // Came from Home: backing out of Ready goes back to Home.
@@ -1683,6 +1751,35 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ],
+                        if (widget.note != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: Space.x16),
+                            child: Text(
+                              widget.note!,
+                              key: const ValueKey('start-link-note'),
+                              style: RunSoloType.body15.copyWith(
+                                color: t.inkPrimary,
+                              ),
+                            ),
+                          ),
+                        // Every run type: low recovery matters most before a hard
+                        // session. The swap is offered unless the pick is already
+                        // a plain free run.
+                        FutureBuilder<HsBrief?>(
+                          future: _brief,
+                          builder: (context, brief) => RecoveryProposalLine(
+                            brief: brief.data,
+                            now: services.now(),
+                            onEasy: s.goalRun || mode != RecordMode.free
+                                ? () {
+                                    _madeEasy = true;
+                                    services.settings
+                                        .update(PlanStart.easyRun)
+                                        .then((_) => _syncProbe());
+                                  }
+                                : null,
+                          ),
+                        ),
                         if (goal ||
                             mode == RecordMode.free ||
                             mode == RecordMode.trail)

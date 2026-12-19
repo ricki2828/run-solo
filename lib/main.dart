@@ -20,6 +20,7 @@ import 'screens/recording_screen.dart';
 import 'screens/run_detail_screen.dart';
 import 'screens/plan_screen.dart';
 import 'screens/settings_screen.dart';
+import 'state/deep_link_guard.dart';
 import 'state/settings.dart';
 import 'screens/shell_screen.dart';
 import 'screens/start_screen.dart';
@@ -164,14 +165,17 @@ class RunSoloApp extends StatelessWidget {
                   checkRecoveryOnOpen: checkRecoveryOnOpen,
                   onboarding: onboarding,
                 ),
+            navigatorObservers: [routeStack],
             onGenerateRoute: (settings) {
               final page = switch (settings.name) {
                 Routes.start => switch (settings.arguments) {
                   // Home's session button: Ready first, on that session.
-                  StartArgs(:final preset, :final readyFirst) => StartScreen(
-                    preset: preset,
-                    readyFirst: readyFirst,
-                  ),
+                  StartArgs(:final preset, :final readyFirst, :final note) =>
+                    StartScreen(
+                      preset: preset,
+                      readyFirst: readyFirst,
+                      note: note,
+                    ),
                   final AppSettings Function(AppSettings)? preset =>
                     StartScreen(preset: preset),
                   _ => const StartScreen(),

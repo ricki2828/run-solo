@@ -21,6 +21,7 @@ import '../app/routes.dart';
 import '../app/quest_sync.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../platform/hs_brief.dart';
 import '../state/block_plan.dart';
 import '../state/boards.dart';
 import '../state/companion.dart';
@@ -69,7 +70,11 @@ class HomeScreen extends StatefulWidget {
     this.onShowHistory,
     this.onShowProgress,
     this.snapshot,
+    this.hsBrief,
   });
+
+  /// Injected for tests; defaults to reading Health Supreme's cached brief.
+  final Future<HsBrief?> Function()? hsBrief;
 
   /// Injected for tests and goldens; defaults to [buildProgressSnapshot] over
   /// the runs Home loaded.
@@ -90,6 +95,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<List<RunSummary>>? _runs;
+
+  /// Health Supreme's fresh readiness brief, or null (absent, stale, bad).
+  Future<HsBrief?>? _brief;
   Future<engine.HomeEstimates?>? _estimates;
 
   /// The estimates as Home gave them [raceLookback] ago (the race duel).
@@ -118,6 +126,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   DateTime get _now => (widget.now ?? DateTime.now)();
 
+  Future<HsBrief?> _readBrief() =>
+      (widget.hsBrief ?? HsBriefReader(now: () => _now).read)();
+
   @override
   void initState() {
     super.initState();
@@ -129,6 +140,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Back in the app: send what the overlay queued and fetch (cheap, and
     // nothing at all while the overlay is off).
     if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {
+        _brief = _readBrief();
+      });
       unawaited(_syncOverlay(AppServices.of(context), force: true));
     }
   }
@@ -168,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _refresh() {
     final services = AppServices.of(context);
     _runs = services.history.list();
+    _brief = _readBrief();
     // A failed fold only means no best on the last run card.
     _boards = services.history.boards().then<Boards?>(
       (b) => b,
@@ -1289,7 +1304,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             PaceNudgeLine(runs: runs, now: _now),
-                            ReadinessLine(runs: runs, now: _now),
+                            FutureBuilder<HsBrief?>(
+                              future: _brief,
+                              builder: (context, brief) => ReadinessLine(
+                                runs: runs,
+                                now: _now,
+                                brief: brief.data,
+                              ),
+                            ),
                             CooperHomeLine(runs: runs, onOpen: _openRun),
                           ],
                         );
