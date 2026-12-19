@@ -232,7 +232,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   Future<HsBrief?>? _brief;
 
   /// The brief once [_brief] has resolved, for the voice coach's config at Start (no await there). Null
-  /// until then, and again while a new read is under way: unknown means no brief, never an old guess.
+  /// until the first read lands or when it failed; a later read replaces it when it lands.
   HsBrief? _briefNow;
   int _briefGen = 0;
 
@@ -247,8 +247,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
         // A newer read may have started: only the latest one lands.
         if (mounted && gen == _briefGen) _briefNow = b;
         return b;
-        // A failed read is "no brief", also when no FutureBuilder is mounted to take the error.
       },
+      // A failed read is "no brief", also when no FutureBuilder is mounted to take the error.
       onError: (Object _) {
         if (mounted && gen == _briefGen) _briefNow = null;
         return null;

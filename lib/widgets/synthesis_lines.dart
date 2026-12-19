@@ -124,6 +124,7 @@ class SynthesisVerdictLines extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
                     ),
                   ),
                 ),
