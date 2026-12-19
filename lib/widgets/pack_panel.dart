@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../app/event_names.dart';
 import '../app/format.dart';
 import '../platform/gateway.dart';
 import '../state/pack_norms.dart';
+import '../state/progress/progress_build.dart' show fmtDuration;
 import '../state/progress_snapshot.dart';
 import '../theme/hero_colour.dart';
 import '../theme/lanes.dart';
@@ -132,9 +134,10 @@ class PackPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${pack.band} · AGE NORMS',
+                '${pack.band} · 5K AGE NORMS',
                 style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
               ),
+              _Provenance(pack: pack, units: units, color: t.inkSecondary),
               const SizedBox(height: Space.x8),
               _RefTable(pack: pack, units: units),
               if (onShare != null) ...[
@@ -182,7 +185,7 @@ class PackPanel extends StatelessWidget {
               : Semantics(
                   button: true,
                   label:
-                      '${pack.band} age norms. Tap to open pace bands table.',
+                      '${pack.band} 5K age norms. Tap to open pace bands table.',
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
@@ -302,7 +305,7 @@ class _Pace extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Eyebrow(
-          '${pack.band} · AGE NORMS',
+          '${pack.band} · 5K AGE NORMS',
           tag: lvl.calibrating ? 'CALIBRATING' : 'LEVEL ${lvl.level}',
         ),
         const SizedBox(height: Space.x8),
@@ -314,6 +317,12 @@ class _Pace extends StatelessWidget {
         const SizedBox(height: Space.x12),
         _Histogram(histogram: pack.histogram, youBin: pack.youBin),
         const SizedBox(height: Space.x8),
+        Text(
+          '5K PACE · SLOWER → FASTER',
+          key: const ValueKey('pack-axis'),
+          style: RunSoloType.micro11.copyWith(color: PackLook.onVioletSoft),
+        ),
+        const SizedBox(height: Space.x4),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -330,6 +339,12 @@ class _Pace extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+        _Provenance(
+          pack: pack,
+          units: units,
+          color: PackLook.onViolet,
+          topGap: Space.x12,
         ),
         const SizedBox(height: Space.x12),
         Row(
@@ -728,6 +743,55 @@ class _CompactDistanceTile extends StatelessWidget {
   }
 }
 
+/// "From your 5K · 19 Dec" over "23:01 · 21:44 true · 4:21 /km": the run
+/// behind the pack standing, so the card never reads as a guess. Nothing for a
+/// standing with no source (older fixtures).
+class _Provenance extends StatelessWidget {
+  const _Provenance({
+    required this.pack,
+    required this.units,
+    required this.color,
+    this.topGap = Space.x4,
+  });
+  final PackStanding pack;
+  final Units units;
+  final Color color;
+  final double topGap;
+
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final src = pack.source;
+    final trueMs = pack.fiveKTrueMs;
+    if (src == null || trueMs == null) return const SizedBox.shrink();
+    final at = pack.at;
+    final when = at == null ? '' : ' · ${at.day} ${_months[at.month - 1]}';
+    final rawMs = pack.fiveKRawMs;
+    // The clock time differs from the True Pace one only on a hilly or hot
+    // run; say both then.
+    final differs = rawMs != null && (rawMs - trueMs).abs() >= 2000;
+    final own = src == '5K' || src == kEventNames.parkrun;
+    final time = own
+        ? (differs
+              ? '${fmtDuration(rawMs)} (${fmtDuration(trueMs)} true)'
+              : fmtDuration(trueMs))
+        : '5K equivalent ${fmtDuration(trueMs)}';
+    final paceText = Fmt.paceUnit(trueMs / 5000, units);
+    return Padding(
+      padding: EdgeInsets.only(top: topGap),
+      child: Text(
+        'From your $src$when\n$time · $paceText${differs ? ' true' : ''}',
+        key: const ValueKey('pack-source'),
+        style: RunSoloType.label13.copyWith(color: color),
+      ),
+    );
+  }
+}
+
 class _RefTable extends StatelessWidget {
   const _RefTable({required this.pack, required this.units});
   final PackStanding pack;
@@ -1117,11 +1181,12 @@ class _NoPack extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final ran = snapshot.runCount > 0;
+    final needsHard = snapshot.needsHardEffort;
     const rows = [
       (
         engine.IdentityLane.aerobic,
         'AEROBIC',
-        'Any easy run starts your number',
+        'A hard effort starts your number',
       ),
       (engine.IdentityLane.speed, 'SPEED', 'One interval session unlocks it'),
       (engine.IdentityLane.mid, 'MID', 'A clean 5K or 10K effort'),
@@ -1144,12 +1209,23 @@ class _NoPack extends StatelessWidget {
         const _Eyebrow('YOUR AGE BAND · FROM RUN 1'),
         const SizedBox(height: Space.x8),
         Text(
-          ran ? 'YOUR SPOT SHOWS SOON' : 'YOUR PACK STARTS WITH RUN 1',
+          needsHard
+              ? 'DO A HARD EFFORT TO SEE YOUR AGE NORMS'
+              : ran
+              ? 'YOUR SPOT SHOWS SOON'
+              : 'YOUR PACK STARTS WITH RUN 1',
           key: const ValueKey('pack-statement'),
           style: _bigStyle(t),
         ),
         const SizedBox(height: Space.x8),
-        if (ran)
+        if (needsHard)
+          Text(
+            'Easy runs never place you. A 5K, a Cooper test or a hard '
+            'interval session does.',
+            key: const ValueKey('pack-needs-hard'),
+            style: RunSoloType.body15.copyWith(color: PackLook.onVioletSoft),
+          )
+        else if (ran)
           InkWell(
             key: const ValueKey('pack-profile'),
             onTap: onOpenSettings,

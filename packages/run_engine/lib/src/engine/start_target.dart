@@ -14,18 +14,20 @@ import 'predictor.dart';
 /// board input and derived data, never its run file. The local date is the
 /// run's start where it was run ("from your 5K on Sat 12 Sep").
 List<PredictionInput> predictionInputsOf(Iterable<LiveCandidate> runs) => [
+  // An eased goal run is an easy run: it offers no reading.
   for (final c in runs)
-    ...PredictionInput.ofDerived(
-      runId: c.input.runId,
-      localDate: RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
-      mode: c.input.mode,
-      comparisonKey: c.input.comparisonKey,
-      efforts: c.derived.bestEfforts,
-      heatFraction: c.input.heatFraction,
-      gradeFactor: c.input.gradeFactor,
-      trailCounts: c.input.trailMovingMs != null,
-      kmHr: c.derived.live.kmHr,
-    ),
+    if (!c.input.goalEased)
+      ...PredictionInput.ofDerived(
+        runId: c.input.runId,
+        localDate: RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
+        mode: c.input.mode,
+        comparisonKey: c.input.comparisonKey,
+        efforts: c.derived.bestEfforts,
+        heatFraction: c.input.heatFraction,
+        gradeFactor: c.input.gradeFactor,
+        trailCounts: c.input.trailMovingMs != null,
+        kmHr: c.derived.live.kmHr,
+      ),
 ];
 
 /// The target a Start card shows and the live compare races (plan §3.4,

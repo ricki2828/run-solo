@@ -6,6 +6,7 @@ import 'effort_gate.dart';
 import 'fitness_hero.dart';
 import 'leaderboards.dart';
 import 'live_plan.dart';
+import 'predictor.dart' show PredictionSourceKind;
 import 'trail_verdict.dart';
 
 /// Stable identity readings built from verified run evidence, never a verdict.
@@ -115,6 +116,10 @@ abstract final class IdentityScores {
             : 0,
       );
     }
+    // MID: a Free, Laps, goal or event window is out when the VO2 effort gate
+    // rules the run easy (an easy 5K jog is not a 5K standing). No HR and no
+    // hard reading to compare with is no evidence either way: it stays.
+    final midEasy = FitnessHero.easyByEvidenceWindows(all, hr: hr);
     for (final lane in [
       IdentityLane.speed,
       IdentityLane.mid,
@@ -193,7 +198,33 @@ abstract final class IdentityScores {
           if (input.mode == RunMode.trail && input.trailMovingMs == null) {
             continue;
           }
+          if (input.goalEased) continue;
+          final gated =
+              input.mode == RunMode.free ||
+              input.mode == RunMode.laps ||
+              (input.mode == RunMode.intervals &&
+                  input.comparisonKey != null &&
+                  (ComparisonKey.isGoal(input.comparisonKey!) ||
+                      ComparisonKey.isParkrun(input.comparisonKey!)));
+          final parkrunRun =
+              input.mode == RunMode.intervals &&
+              input.comparisonKey != null &&
+              ComparisonKey.isParkrun(input.comparisonKey!);
           for (final d in [BestEffortDistance.k5, BestEffortDistance.k10]) {
+            // An event run offers no 10K reading (its cool-down is open), so
+            // the gate has nothing to say about that window either.
+            if (parkrunRun && d == BestEffortDistance.k10) continue;
+            if (gated &&
+                midEasy.any(
+                  (q) =>
+                      q.$1 == input.runId &&
+                      (d == BestEffortDistance.k5
+                          ? q.$2 == PredictionSourceKind.bestEffort5k ||
+                                q.$2 == PredictionSourceKind.parkrun
+                          : q.$2 == PredictionSourceKind.bestEffort10k),
+                )) {
+              continue;
+            }
             if (efforts.efforts[d] case final e?) {
               add(
                 d.metres,
