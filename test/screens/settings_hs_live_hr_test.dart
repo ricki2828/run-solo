@@ -9,6 +9,7 @@ import '../helpers.dart';
 /// Settings → "Use Health Supreme for strap HR": hidden unless Health Supreme
 /// is installed and verified; the choice goes to the native recorder setting.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(HealthApp.channel, null));
