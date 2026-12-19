@@ -128,9 +128,13 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                       }
                     }
                   : null,
-              onEventChanged: () => setState(() {
-                _load = AppServices.of(context).history.load(widget.runId);
-              }),
+              onEventChanged: () {
+                // The tap awaited disk work: the runner may have left.
+                if (!mounted) return;
+                setState(() {
+                  _load = AppServices.of(context).history.load(widget.runId);
+                });
+              },
               onDelete: () => _delete(d),
               onVerdict: d.summary.isFourByFour
                   ? () =>
