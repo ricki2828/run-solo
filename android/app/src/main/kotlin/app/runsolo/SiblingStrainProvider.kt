@@ -74,7 +74,8 @@ class SiblingStrainProvider : ContentProvider() {
             }
             Bundle().apply { putBoolean("ok", true) }
         } catch (e: java.io.IOException) {
-            reject("payload")
+            // Our storage failed, not the sender's payload: a sender must not treat it as a permanent refusal.
+            reject("storage")
         }
     }
 

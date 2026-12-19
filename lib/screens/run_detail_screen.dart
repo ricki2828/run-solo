@@ -749,7 +749,7 @@ class _HeaderState extends State<_Header> {
                       : const SizedBox.shrink(),
                 ),
                 // Health Supreme's post-run lines (the strain tile above is the strain).
-                SynthesisVerdictLines(runId: d.run.id),
+                SynthesisVerdictLines(runId: d.run.id, ink: ink),
                 if (d.summary.treadmillTag case final tag?) ...[
                   const SizedBox(height: Space.x8),
                   Text(

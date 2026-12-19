@@ -9,8 +9,8 @@ import 'package:run_solo/widgets/synthesis_lines.dart';
 
 import '../helpers.dart';
 
-/// The store prunes on the real clock here (fakeServices does not inject one),
-/// so these stamps are relative to now, not the fixture's.
+/// These stamps are relative to the real clock, not the fixture's (the store
+/// prunes at 120 days on fakeServices' clock).
 final int nowS = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
 SynthesisRecord rec({

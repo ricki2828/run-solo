@@ -39,12 +39,17 @@ class QueueChannelBridge(private val channelName: String, private val fileName: 
                 }
                 "ack" -> {
                     val seq = (call.argument<Number>("seq") ?: 0).toLong()
-                    IO.execute {
-                        try {
-                            queue(app).ack(seq)
-                            main.post { result.success(null) }
-                        } catch (e: Exception) {
-                            main.post { result.error("queue", e.message, null) }
+                    // Sequence numbers start at 1: anything else removes nothing, so it must not rewrite the file.
+                    if (seq <= 0L) {
+                        result.success(null)
+                    } else {
+                        IO.execute {
+                            try {
+                                queue(app).ack(seq)
+                                main.post { result.success(null) }
+                            } catch (e: Exception) {
+                                main.post { result.error("queue", e.message, null) }
+                            }
                         }
                     }
                 }

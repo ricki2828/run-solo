@@ -75,8 +75,12 @@ List<SynthesisRow> synthesisRows(SynthesisRecord r) {
 /// when Health Supreme has sent no synthesis, or when it is final and holds no
 /// extra figure.
 class SynthesisVerdictLines extends StatelessWidget {
-  const SynthesisVerdictLines({super.key, required this.runId});
+  const SynthesisVerdictLines({super.key, required this.runId, this.ink});
   final String runId;
+
+  /// One colour for every row when it sits on a coloured field (the run detail's teal header); null reads the
+  /// theme's ink on a card or the page.
+  final Color? ink;
 
   @override
   Widget build(BuildContext context) {
@@ -111,13 +115,15 @@ class SynthesisVerdictLines extends StatelessWidget {
                           Text(
                             row.label,
                             style: RunSoloType.label13.copyWith(
-                              color: t.inkSecondary,
+                              color: ink ?? t.inkSecondary,
                             ),
                           ),
                           Text(
                             row.value,
                             style: RunSoloType.label13.copyWith(
-                              color: row.settling ? t.inkMuted : t.inkPrimary,
+                              color:
+                                  ink ??
+                                  (row.settling ? t.inkMuted : t.inkPrimary),
                               fontWeight: row.settling
                                   ? FontWeight.w400
                                   : FontWeight.w700,
@@ -136,8 +142,9 @@ class SynthesisVerdictLines extends StatelessWidget {
   }
 }
 
-/// Everything Health Supreme worked out for a run, in one place: the strain chip and the post-run lines. The
-/// verdict screens of every run type and the run detail all use this, so they show the same merged record.
+/// Everything Health Supreme worked out for a run, in one place: the strain chip and the post-run lines, on the 4x4,
+/// goal and trail verdicts (all on a card or the page). The run detail and the Free/Laps/Treadmill summary show the
+/// strain in their teal header tile and use [SynthesisVerdictLines] with the header ink.
 class HsPostRunLines extends StatelessWidget {
   const HsPostRunLines({super.key, required this.runId});
   final String runId;

@@ -144,10 +144,10 @@ class AppServices {
        seenMoments = seenMoments ?? MemorySeenMomentsStore(),
        sessionStrain =
            sessionStrain ??
-           SessionStrainStore(MemorySessionStrainPersistence()),
+           SessionStrainStore(MemorySessionStrainPersistence(), now: now),
        sessionSynthesis =
            sessionSynthesis ??
-           SessionSynthesisStore(MemorySessionStrainPersistence()),
+           SessionSynthesisStore(MemorySessionStrainPersistence(), now: now),
        quests = QuestsController(questStore ?? MemoryQuestStore()),
        plans = plans ?? BlockPlanController(MemoryBlockPlanStore()),
        targetPaces =
