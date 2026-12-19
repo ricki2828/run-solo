@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../platform/session_strain.dart';
+import 'session_synthesis_store.dart' show SessionSynthesisStore;
 
 @immutable
 class StrainRecord {
@@ -75,9 +76,13 @@ class MemorySessionStrainPersistence implements SessionStrainPersistence {
 
 /// `<dir>/session-strain.json`, tmp then rename. Not part of any run file.
 class FileSessionStrainPersistence implements SessionStrainPersistence {
-  FileSessionStrainPersistence(this.dir);
+  FileSessionStrainPersistence(
+    this.dir, {
+    this.fileName = 'session-strain.json',
+  });
   final Directory dir;
-  File get _file => File('${dir.path}/session-strain.json');
+  final String fileName;
+  File get _file => File('${dir.path}/$fileName');
   static int _tmpSeq = 0;
 
   @override
@@ -87,7 +92,7 @@ class FileSessionStrainPersistence implements SessionStrainPersistence {
       final j = jsonDecode(await _file.readAsString());
       return j is Map ? j.cast<String, Object?>() : null;
     } catch (e) {
-      debugPrint('session strain: unreadable ($e)');
+      debugPrint('$fileName: unreadable ($e)');
       return null;
     }
   }
@@ -121,7 +126,35 @@ class SessionStrainStore extends ChangeNotifier {
   static const int pruneDays = 120;
 
   int get length => _byId.length;
-  StrainRecord? of(String id) => _byId[id];
+
+  SessionSynthesisStore? _synthesis;
+
+  /// Links the synthesis store: [of] then answers with whichever of the two
+  /// scored the run later (the contract's `agreesWithStrain`), and a change
+  /// there notifies this store's listeners too.
+  void linkSynthesis(SessionSynthesisStore store) {
+    _synthesis?.removeListener(notifyListeners);
+    _synthesis = store..addListener(notifyListeners);
+  }
+
+  @override
+  void dispose() {
+    _synthesis?.removeListener(notifyListeners);
+    super.dispose();
+  }
+
+  /// The strain to show for [id]: of the strain record and the synthesis's strain,
+  /// a final one is never replaced by a non-final one; otherwise the later
+  /// `scored_at`, and on a tie the synthesis (the richer record).
+  StrainRecord? of(String id) {
+    final own = _byId[id];
+    final other = _synthesis?.of(id)?.asStrain;
+    if (other == null) return own;
+    if (own == null) return other;
+    // A final record is never replaced by a non-final one (the contract's merge rule, across both feeds).
+    if (other.isFinal != own.isFinal) return other.isFinal ? other : own;
+    return other.scoredAt >= own.scoredAt ? other : own;
+  }
 
   int _cutoff() =>
       _now().millisecondsSinceEpoch ~/ 1000 - pruneDays * 24 * 3600;

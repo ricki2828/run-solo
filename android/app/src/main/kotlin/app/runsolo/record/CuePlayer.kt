@@ -625,16 +625,18 @@ class CuePlayer(
     /**
      * Spoken without a vibration pattern of its own (e.g. "GPS weak"). [slot] says how much it matters: the default,
      * structure, always speaks; a coaching line (zone drift, pace status) can be dropped by the [TalkBudget].
+     * Returns whether the line was handed to the speaker (false: dropped by the budget, or cues are off).
      */
     @Synchronized
-    fun announce(text: String, slot: CueSlot = CueSlot.structure) {
-        if (!enabled) return
+    fun announce(text: String, slot: CueSlot = CueSlot.structure): Boolean {
+        if (!enabled) return false
         val t = now()
-        budget.offer(TalkLine(slot, "${slot.name}:${seq++}", text), t, speech.busyUntil, hardEffort) ?: return
+        budget.offer(TalkLine(slot, "${slot.name}:${seq++}", text), t, speech.busyUntil, hardEffort) ?: return false
         forgetUnsaidBeats(t)
         followUp.cancel()
         speech.queued(t, CueComposer.words(text))
         say(null, text, "announce:${slot.name}")
+        return true
     }
 
     /**

@@ -180,6 +180,7 @@ class MainActivity : FlutterActivity() {
             captureLink(intent, live = false)
         }
         SessionStrainBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        SessionSynthesisBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         handleFinish(intent)
         handleDebugIntent(intent)
     }
@@ -194,6 +195,7 @@ class MainActivity : FlutterActivity() {
         linksChannel = null
         linksReady = false
         SessionStrainBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
+        SessionSynthesisBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

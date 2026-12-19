@@ -1722,6 +1722,8 @@ class VoiceCoachConfig {
     this.plannedDistanceM,
     this.reps,
     this.sessionName,
+    this.recoveryGuardrail,
+    this.strainTargetHi,
   });
   bool enabled;
   bool full;
@@ -1748,6 +1750,14 @@ class VoiceCoachConfig {
   double? plannedDistanceM;
   int? reps;
   String? sessionName;
+
+  /// Health Supreme's readiness brief (fresh at Start) says recovery is low or the illness watch is on, and the run
+  /// is not already easy: the recorder may say ONE calm advisory line near the start. Null/false = none (and what a
+  /// config from before this field reads as). Advisory only: it never changes the plan or the recording.
+  bool? recoveryGuardrail;
+
+  /// The brief's strain target ceiling (0..21), carried for later; v1 has no live strain, so nothing speaks it.
+  double? strainTargetHi;
 }
 
 /// The workout write. Android: Health Connect (`androidx.health.connect`).

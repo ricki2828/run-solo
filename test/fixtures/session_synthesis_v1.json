@@ -1,0 +1,79 @@
+{
+ "_doc": "Canonical contract fixture. Copy byte-identical into each repo's test/fixtures; a test in each repo asserts its encoder/decoder accepts/rejects every case. Direction: Health Supreme -> Run (same direction and same provider as session_strain_v1; this EXTENDS it, it does not replace it). HS pushes the post-run picture of a session Run recorded; the first push after Finish may be partial (final:false) and the final one completes it after band sync. Run is the receiver; Gym does not receive this in v1.",
+ "provider": {
+  "authority": "<receiving applicationId>.hs (same provider, same target list and same caller check as session_strain_v1)",
+  "method": "session_synthesis",
+  "call": "ContentResolver.call(Uri.parse('content://<pkg>.hs'), 'session_synthesis', null, extras)",
+  "callerPackage": "xyz.taiaroa.healthsupreme",
+  "callerCertSha256": [
+   "e69b802ea5b499d3bd8304c299625ebee56ef9988587fb0f2008b2c2af8b854c"
+  ],
+  "reply": {
+   "ok": "Bundle{ok:true}",
+   "rejected": "Bundle{ok:false, reason:'caller'|'payload'}"
+  }
+ },
+ "extras": [
+  "v:int=1",
+  "app:string 'run' (the RECEIVER's app; 'gym' is rejected as payload in v1)",
+  "id:string 8..64 [A-Za-z0-9-_] = the sibling session id from sibling_signal_v1",
+  "start_ts:long epoch s",
+  "end_ts:long epoch s (> start_ts, <= 24h after start)",
+  "strain:double 0..21 (finite)",
+  "covered:double 0.8..1.0 share of window with band HR",
+  "avg_hr:int 30..250 (optional)",
+  "max_hr:int 30..250 (optional; >= avg_hr when both present)",
+  "zone_s:int[5] seconds in zones 1..5 (optional; all-or-nothing; each 0..86400; sum <= (end_ts-start_ts)+60)",
+  "hrr60_bpm:int 0..120 heart-rate recovery 60 s after the session's last peak (optional)",
+  "recovery_eta_h:int 0..96 hours until HS expects recovery back to baseline (optional)",
+  "final:bool (true = HS will send nothing more for this session)",
+  "scored_at:long epoch s (last write wins)",
+  "sent_at:long epoch s"
+ ],
+ "rules": {
+  "absent": "An absent optional field means unknown and is shown as 'settling' while final is false, or omitted when final is true. A receiver never turns absent into 0.",
+  "display": "strain follows the session_strain_v1 display rule (covered>=0.95 plain, 0.80<=covered<0.95 prefixed '~').",
+  "lastWriteWins": "by scored_at; equal scored_at -> later arrival. EXCEPT a record with final:true is never replaced by one with final:false, whatever its scored_at.",
+  "skew": "start_ts/end_ts/scored_at/sent_at must be <= now+300s",
+  "agreesWithStrain": "When both session_strain and session_synthesis arrive for one id, the receiver shows the one with the later scored_at; HS computes both from the same window so they must not disagree by more than 0.05 strain.",
+  "clear": "No clear event in v1; the receiver drops a record when its session is deleted.",
+  "size": "The receiver keeps at most one record per session id and a bounded number of records (same bound as session_strain)."
+ },
+ "cases": [
+  {
+   "name": "run_final_full",
+   "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "avg_hr": 142, "max_hr": 171, "zone_s": [120, 900, 1800, 700, 80], "hrr60_bpm": 28, "recovery_eta_h": 18, "final": true, "scored_at": 1766044200, "sent_at": 1766044201},
+   "valid": true
+  },
+  {
+   "name": "run_partial_first_push",
+   "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 10.9, "covered": 0.86, "final": false, "scored_at": 1766043700, "sent_at": 1766043701},
+   "valid": true
+  },
+  {
+   "name": "run_final_no_hrr",
+   "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "avg_hr": 142, "max_hr": 171, "zone_s": [120, 900, 1800, 700, 80], "final": true, "scored_at": 1766044200, "sent_at": 1766044201},
+   "valid": true
+  },
+  {"name": "gym_receiver", "extras": {"v": 1, "app": "gym", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "covered_too_low", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.79, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "strain_over_21", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 21.5, "covered": 0.99, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "max_below_avg", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "avg_hr": 150, "max_hr": 140, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "zone_wrong_length", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "zone_s": [120, 900, 1800, 700], "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "zone_negative", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "zone_s": [120, -1, 1800, 700, 80], "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "zone_sum_over_duration", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "zone_s": [1000, 1000, 1000, 1000, 1000], "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "hrr_over_120", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "hrr60_bpm": 121, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "eta_over_96", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "recovery_eta_h": 97, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "end_before_start", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766043600, "end_ts": 1766040000, "strain": 11.4, "covered": 0.99, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "bad_version", "extras": {"v": 2, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "bad_id", "extras": {"v": 1, "app": "run", "id": "a/b", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "final": true, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"},
+  {"name": "missing_final", "extras": {"v": 1, "app": "run", "id": "run-0001-abcd", "start_ts": 1766040000, "end_ts": 1766043600, "strain": 11.4, "covered": 0.99, "scored_at": 1766044200, "sent_at": 1766044201}, "valid": false, "reason": "payload"}
+ ],
+ "merge_cases": [
+  {"name": "final_not_downgraded", "stored": {"final": true, "scored_at": 1766044200}, "incoming": {"final": false, "scored_at": 1766044900}, "result": "keep_stored"},
+  {"name": "later_final_replaces_final", "stored": {"final": true, "scored_at": 1766044200}, "incoming": {"final": true, "scored_at": 1766044300}, "result": "take_incoming"},
+  {"name": "partial_then_final", "stored": {"final": false, "scored_at": 1766043700}, "incoming": {"final": true, "scored_at": 1766044200}, "result": "take_incoming"},
+  {"name": "older_partial_ignored", "stored": {"final": false, "scored_at": 1766043700}, "incoming": {"final": false, "scored_at": 1766043600}, "result": "keep_stored"},
+  {"name": "equal_scored_at_later_arrival", "stored": {"final": false, "scored_at": 1766043700}, "incoming": {"final": false, "scored_at": 1766043700}, "result": "take_incoming"}
+ ]
+}

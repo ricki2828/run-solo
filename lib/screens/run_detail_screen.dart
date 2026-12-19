@@ -27,6 +27,7 @@ import '../widgets/followed_route_line.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/rep_bars.dart';
 import '../widgets/strain_chip.dart';
+import '../widgets/synthesis_lines.dart';
 import '../widgets/splits_bars.dart';
 import '../widgets/time_in_zone.dart';
 import '../widgets/section_card.dart';
@@ -747,6 +748,8 @@ class _HeaderState extends State<_Header> {
                         )
                       : const SizedBox.shrink(),
                 ),
+                // Health Supreme's post-run lines (the strain tile above is the strain).
+                SynthesisVerdictLines(runId: d.run.id, ink: ink),
                 if (d.summary.treadmillTag case final tag?) ...[
                   const SizedBox(height: Space.x8),
                   Text(

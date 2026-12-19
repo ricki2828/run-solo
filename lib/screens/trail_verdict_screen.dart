@@ -14,6 +14,7 @@ import '../widgets/chrome.dart';
 import '../widgets/rank_chip.dart';
 import '../widgets/result_b/result_b.dart';
 import '../widgets/section_card.dart';
+import '../widgets/synthesis_lines.dart';
 import 'run_detail_screen.dart';
 import 'trail_board_screen.dart';
 import 'verdict_screen.dart';
@@ -333,6 +334,7 @@ class _TrailVerdictScreenState extends State<TrailVerdictScreen>
                     ],
                   ],
                 ),
+                HsPostRunLines(runId: d.run.id),
                 const SizedBox(height: Space.x24),
                 SectionCard(
                   child: FeelRow(runId: d.run.id, initial: d.sidecar.feel),

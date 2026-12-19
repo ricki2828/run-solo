@@ -40,6 +40,14 @@ class VoiceCoach(private val config: Config) {
         val plannedDistanceM: Double? = null,
         val reps: Int? = null,
         val sessionName: String? = null,
+        /**
+         * Health Supreme's readiness brief said (at Start, fresh) that recovery is low or the illness watch is on, and the run
+         * is not already easy: [LiveGuardrails] may say one calm line near the start. False = no guardrail line (the default,
+         * and what a config persisted before this existed reads as).
+         */
+        val recoveryGuardrail: Boolean = false,
+        /** The brief's strain target ceiling (0..21). Carried only: v1 has no live strain, so nothing speaks it. */
+        val strainTargetHi: Double? = null,
     ) {
         init {
             require(zoneBottomsBpm == null || zoneBottomsBpm.size == 4) { "zoneBottomsBpm is zones 2..5" }
