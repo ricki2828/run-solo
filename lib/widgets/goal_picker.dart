@@ -6,6 +6,7 @@ import '../platform/gateway.dart';
 import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'pressable.dart';
 
 /// The GOAL chip's subtitle: the picked goal ("10K", "30 min", "12.3 km",
 /// "7.5 mi", the event's own name from `kEventNames`).
@@ -289,27 +290,33 @@ class _Choice extends StatelessWidget {
       selected: selected,
       label: semanticsLabel ?? label,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56, minWidth: 72),
-          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
-          decoration: BoxDecoration(
-            color: selected ? t.inkPrimary : t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
-            border: onLedger(t)
-                ? null
-                : Border.all(color: selected ? t.inkPrimary : t.lineHair),
-          ),
-          // Sized to its label (a Wrap chip), centred in the 56 dp height.
-          child: Align(
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: RunSoloType.body15.copyWith(
-                color: selected ? t.bgBase : t.inkPrimary,
-                fontWeight: FontWeight.w500,
+      child: Pressable(
+        enabled: onTap != null,
+        haptic: !selected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: MotionDurations.quick,
+            curve: MotionCurves.standard,
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 72),
+            padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+            decoration: BoxDecoration(
+              color: selected ? t.inkPrimary : t.bgRaised,
+              borderRadius: BorderRadius.circular(Radii.button),
+              border: onLedger(t)
+                  ? null
+                  : Border.all(color: selected ? t.inkPrimary : t.lineHair),
+            ),
+            // Sized to its label (a Wrap chip), centred in the 56 dp height.
+            child: Align(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: RunSoloType.body15.copyWith(
+                  color: selected ? t.bgBase : t.inkPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),

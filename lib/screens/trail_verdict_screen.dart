@@ -9,6 +9,7 @@ import '../state/history_store.dart';
 import '../state/trails.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/fade_in.dart';
 import '../widgets/feel_row.dart';
 import '../widgets/chrome.dart';
 import '../widgets/rank_chip.dart';
@@ -171,18 +172,16 @@ class _TrailVerdictScreenState extends State<TrailVerdictScreen>
                 final p = _bloom.value;
                 if (p == 0) return const SizedBox.shrink();
                 return IgnorePointer(
-                  child: Opacity(
-                    opacity: 0.4 - 0.28 * p,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0, 0.15),
-                          radius: 0.2 + 1.2 * p,
-                          colors: [
-                            t.semImproving,
-                            t.semImproving.withValues(alpha: 0),
-                          ],
-                        ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      // The fade is in the colour's alpha: no Opacity layer.
+                      gradient: RadialGradient(
+                        center: const Alignment(0, 0.15),
+                        radius: 0.2 + 1.2 * p,
+                        colors: [
+                          t.semImproving.withValues(alpha: 0.4 - 0.28 * p),
+                          t.semImproving.withValues(alpha: 0),
+                        ],
                       ),
                     ),
                   ),
@@ -225,8 +224,8 @@ class _TrailVerdictScreenState extends State<TrailVerdictScreen>
                           animation: _word,
                           builder: (context, child) => Transform.translate(
                             offset: Offset(0, 96 * (1 - _word.value)),
-                            child: Opacity(
-                              opacity: _word.value.clamp(0, 1),
+                            child: FadeTransition(
+                              opacity: _word.drive(const Clamp01()),
                               child: child,
                             ),
                           ),
@@ -254,8 +253,8 @@ class _TrailVerdictScreenState extends State<TrailVerdictScreen>
                         animation: _lines,
                         builder: (context, child) => Transform.translate(
                           offset: Offset(0, 12 * (1 - _lines.value)),
-                          child: Opacity(
-                            opacity: _lines.value.clamp(0, 1),
+                          child: FadeTransition(
+                            opacity: _lines.drive(const Clamp01()),
                             child: child,
                           ),
                         ),

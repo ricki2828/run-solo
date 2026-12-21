@@ -38,8 +38,30 @@ class ShellScreen extends StatefulWidget {
   State<ShellScreen> createState() => _ShellScreenState();
 }
 
-class _ShellScreenState extends State<ShellScreen> {
+class _ShellScreenState extends State<ShellScreen>
+    with SingleTickerProviderStateMixin {
   AppTab _tab = AppTab.home;
+
+  /// The page fades up when the tab changes (a hard cut reads as a glitch next
+  /// to the gliding nav bar). Opacity only, 160 ms, no layout.
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: MotionDurations.quick,
+    value: 1,
+  );
+
+  void _selectTab(AppTab tab) {
+    if (tab == _tab) return;
+    setState(() => _tab = tab);
+    if (!MediaQuery.disableAnimationsOf(context)) _fade.forward(from: 0.35);
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
   bool _checked = false;
   late bool _onboarding = widget.onboarding;
 
@@ -84,28 +106,28 @@ class _ShellScreenState extends State<ShellScreen> {
     return Theme(
       data: ledgerTheme(Theme.of(context)),
       child: Scaffold(
-        body: IndexedStack(
-          index: _tab.index,
-          children: [
-            // Hidden tabs stay mounted: stop their tickers (and with them
-            // Home's rotation, also under the recording screen).
-            for (final (i, screen) in [
-              HomeScreen(
-                now: widget.now,
-                onShowHistory: () => setState(() => _tab = AppTab.history),
-                onShowProgress: () => setState(() => _tab = AppTab.trend),
-              ),
-              HistoryScreen(onStart: () => setState(() => _tab = AppTab.home)),
-              const ProgressScreen(),
-              SettingsScreen(now: widget.now),
-            ].indexed)
-              TickerMode(enabled: i == _tab.index, child: screen),
-          ],
+        body: FadeTransition(
+          opacity: _fade,
+          child: IndexedStack(
+            index: _tab.index,
+            children: [
+              // Hidden tabs stay mounted: stop their tickers (and with them
+              // Home's rotation, also under the recording screen).
+              for (final (i, screen) in [
+                HomeScreen(
+                  now: widget.now,
+                  onShowHistory: () => _selectTab(AppTab.history),
+                  onShowProgress: () => _selectTab(AppTab.trend),
+                ),
+                HistoryScreen(onStart: () => _selectTab(AppTab.home)),
+                const ProgressScreen(),
+                SettingsScreen(now: widget.now),
+              ].indexed)
+                TickerMode(enabled: i == _tab.index, child: screen),
+            ],
+          ),
         ),
-        bottomNavigationBar: BottomNav(
-          current: _tab,
-          onSelect: (t) => setState(() => _tab = t),
-        ),
+        bottomNavigationBar: BottomNav(current: _tab, onSelect: _selectTab),
       ),
     );
   }

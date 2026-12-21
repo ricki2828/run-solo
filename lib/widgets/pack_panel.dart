@@ -8,6 +8,8 @@ import '../state/progress_snapshot.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'glide.dart';
+import 'rolling_number.dart';
 
 /// "Your pack" (direction B): the runner's age band drawn from published
 /// norms. Filter chips pick the lane of evidence; the pace chip carries the
@@ -195,10 +197,11 @@ class _Pace extends StatelessWidget {
           tag: lvl.calibrating ? 'CALIBRATING' : 'LEVEL ${lvl.level}',
         ),
         const SizedBox(height: Space.x8),
-        Text(
+        RollingText(
           _statement(pack.percentile),
-          key: const ValueKey('pack-statement'),
+          textKey: const ValueKey('pack-statement'),
           style: _bigStyle(t),
+          fromZero: true,
         ),
         const SizedBox(height: Space.x16),
         _Histogram(
@@ -402,12 +405,13 @@ class _Consistency extends StatelessWidget {
       children: [
         const _Eyebrow('CONSISTENCY, LAST 8 WEEKS'),
         const SizedBox(height: Space.x8),
-        Text(
+        RollingText(
           weeks == 0
               ? 'ONE RUN STARTS YOUR STREAK'
               : '$weeks ${weeks == 1 ? 'WEEK' : 'WEEKS'} IN A ROW',
-          key: const ValueKey('pack-statement'),
+          textKey: const ValueKey('pack-statement'),
           style: _bigStyle(t),
+          fromZero: true,
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -523,11 +527,12 @@ class _Distance extends StatelessWidget {
       children: [
         const _Eyebrow('DISTANCE, LAST WEEK'),
         const SizedBox(height: Space.x8),
-        Text(
+        RollingText(
           '${Fmt.distance1(s.km * 1000, units).toUpperCase()} IN ${s.runs} '
           '${s.runs == 1 ? 'RUN' : 'RUNS'}',
-          key: const ValueKey('pack-statement'),
+          textKey: const ValueKey('pack-statement'),
           style: _bigStyle(t),
+          fromZero: true,
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -713,36 +718,47 @@ class _Segments extends StatelessWidget {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == selected,
-                child: GestureDetector(
-                  key: ValueKey('pack-chip-$i'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelect(i),
-                  child: AnimatedContainer(
-                    duration: MotionDurations.quick,
-                    alignment: Alignment.center,
-                    color: i == selected ? t.inkPrimary : Colors.transparent,
-                    child: Text(
-                      labels[i],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: RunSoloType.label13.copyWith(
-                        color: i == selected ? t.bgBase : t.inkPrimary,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
+      // One ink pill glides under the labels (spring); each label fades from
+      // ink to the pill's text colour as the pill passes it.
+      child: GlideSelector(
+        count: labels.length,
+        index: selected,
+        pill: ColoredBox(color: t.inkPrimary),
+        builder: (context, pos) => Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == selected,
+                  child: GestureDetector(
+                    key: ValueKey('pack-chip-$i'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(i),
+                    child: SizedBox(
+                      height: double.infinity,
+                      child: Center(
+                        child: Text(
+                          labels[i],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: RunSoloType.label13.copyWith(
+                            color: Color.lerp(
+                              t.inkPrimary,
+                              t.bgBase,
+                              GlideSelector.amount(pos, i),
+                            ),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

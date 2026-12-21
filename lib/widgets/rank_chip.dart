@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'pressable.dart';
 
 /// A10.3 board chip: a hairline rank ("#2 of 4 tests"), a first entry
 /// ("First test on your board"), or a PB: a plain Bone text line led by one
@@ -52,7 +53,7 @@ class _RankChipState extends State<RankChip>
     } else {
       _flash.forward();
     }
-    if (widget.haptics) HapticFeedback.heavyImpact();
+    if (widget.haptics) HapticFeedback.mediumImpact();
   }
 
   @override
@@ -137,15 +138,20 @@ class _RankChipState extends State<RankChip>
         button: widget.onTap != null,
         label: widget.label,
         excludeSemantics: true,
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(Radii.pill),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              widthFactor: 1,
-              child: chip,
+        child: Pressable(
+          enabled: widget.onTap != null,
+          haptic: widget.haptics,
+          scale: 0.96,
+          child: InkWell(
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                child: chip,
+              ),
             ),
           ),
         ),

@@ -12,6 +12,8 @@ Future<void> pumpSettingsTab(WidgetTester tester, AppServices services) async {
   await pumpTimes(tester, 4);
   await tester.tap(find.text('SETTINGS'));
   await pumpTimes(tester, 4);
+  // The tab page fades up over 160 ms (Stage 4): settle it for pixel checks.
+  await tester.pump(const Duration(milliseconds: 200));
 }
 
 /// Finders for the Ledger Settings: switches by label, rows by label, and

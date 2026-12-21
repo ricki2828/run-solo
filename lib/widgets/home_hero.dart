@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'fade_in.dart';
 
 /// One page of the hero. [lines] sit under the title.
 class HeroPage {
@@ -183,12 +184,10 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
       children: [for (final p in pages) _PageBody(p)],
     );
     if (!_still && _stepped) {
-      body = TweenAnimationBuilder<double>(
+      body = FadeIn(
         key: ValueKey(page.id),
-        tween: Tween(begin: 0, end: 1),
         duration: Ledger.standard,
         curve: Ledger.curve,
-        builder: (context, v, child) => Opacity(opacity: v, child: child),
         child: body,
       );
     }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/widgets/odometer_distance.dart';
+import 'package:run_solo/widgets/rolling_number.dart';
 
 /// Runs before every test file. Phase 4 derived data (LB2) is built by a
 /// background batch that `list()` never waits for; in tests it would still
@@ -14,5 +15,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // distance as text and the older goldens keep plain digits. The run-page
   // goldens turn it on explicitly.
   kOdometerDistance = false;
+  // Rolling statement digits: plain text in every test but their own.
+  kRollingNumbers = false;
   await testMain();
 }

@@ -8,6 +8,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'rolling_number.dart';
+
 /// The variant flag. No setting, no UI.
 bool kOdometerDistance = true;
 
@@ -63,7 +65,8 @@ class OdometerDistance extends StatelessWidget {
 }
 
 /// One digit that scrolls vertically to its new value, always forwards (9
-/// rolls on to 0), clipped to a single line.
+/// rolls on to 0), clipped to a single line. Drawn by [RollingCell]
+/// (transform only); reduced motion snaps to the new digit.
 class _Wheel extends StatefulWidget {
   const _Wheel({super.key, required this.digit, required this.style});
   final int digit;
@@ -89,6 +92,11 @@ class _WheelState extends State<_Wheel> with SingleTickerProviderStateMixin {
   void didUpdateWidget(_Wheel old) {
     super.didUpdateWidget(old);
     if (old.digit == widget.digit) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _from = _to = widget.digit.toDouble();
+      _ctl.value = 0;
+      return;
+    }
     final here = _pos;
     var target = widget.digit.toDouble();
     // Forwards only: lift the target above where the wheel is now.
@@ -112,40 +120,17 @@ class _WheelState extends State<_Wheel> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final style = widget.style;
     final size = style.fontSize ?? 48;
-    final h = size;
     // Fixed-width cell so the number never jitters.
-    final w = size * 0.44;
     return Semantics(
       label: '${widget.digit}',
       excludeSemantics: true,
-      child: SizedBox(
-        width: w,
-        height: h,
-        child: ClipRect(
-          child: AnimatedBuilder(
-            animation: _ctl,
-            builder: (context, _) {
-              final p = _pos;
-              final i = p.floor();
-              final frac = p - i;
-              Widget at(int d, double dy) => Positioned(
-                left: 0,
-                right: 0,
-                top: dy,
-                height: h,
-                child: Center(
-                  child: Text('${d % 10}', softWrap: false, style: style),
-                ),
-              );
-              return Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  at(i, -frac * h),
-                  if (frac > 0) at(i + 1, (1 - frac) * h),
-                ],
-              );
-            },
-          ),
+      child: AnimatedBuilder(
+        animation: _ctl,
+        builder: (context, _) => RollingCell(
+          position: _pos,
+          style: style,
+          width: size * 0.44,
+          height: size,
         ),
       ),
     );

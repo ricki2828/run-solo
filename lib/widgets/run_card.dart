@@ -6,6 +6,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
 import 'home_b/block_chip.dart';
+import 'pressable.dart';
 
 /// Direction B run card: the run type's colour as a light wash with a 6 dp
 /// accent down the left edge, on the light page, like Home's lane cards.
@@ -57,26 +58,29 @@ class RunCard extends StatelessWidget {
         : t.bgRaised;
     return Padding(
       padding: margin,
-      child: Material(
-        color: ledger
-            ? plain
-            : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
-        borderRadius: BorderRadius.circular(
-          ledger ? Ledger.radiusCard : Radii.card,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (bar) Container(width: 6, color: accent),
-                Expanded(
-                  child: Padding(padding: padding, child: child),
-                ),
-              ],
+      child: Pressable(
+        enabled: onTap != null || onLongPress != null,
+        child: Material(
+          color: ledger
+              ? plain
+              : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
+          borderRadius: BorderRadius.circular(
+            ledger ? Ledger.radiusCard : Radii.card,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (bar) Container(width: 6, color: accent),
+                  Expanded(
+                    child: Padding(padding: padding, child: child),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

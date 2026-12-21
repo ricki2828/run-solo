@@ -193,14 +193,15 @@ void main() {
     expect(bars.tone, RepTone.faster);
     expect(word(tester), 'FASTER');
     final opacity = tester
-        .widgetList<Opacity>(
+        .widgetList<FadeTransition>(
           find.ancestor(
             of: find.byKey(const ValueKey('verdict-word')),
-            matching: find.byType(Opacity),
+            matching: find.byType(FadeTransition),
           ),
         )
+        // The word's own fade (a FadeTransition since Stage 4, was Opacity).
         .first;
-    expect(opacity.opacity, 1);
+    expect(opacity.opacity.value, 1);
   });
 
   testWidgets('reduced motion: end state within 160 ms', (tester) async {
@@ -216,14 +217,15 @@ void main() {
     final t = tester.widget<Text>(find.byKey(const ValueKey('verdict-word')));
     expect(t.data, 'BASELINE SET');
     final opacity = tester
-        .widgetList<Opacity>(
+        .widgetList<FadeTransition>(
           find.ancestor(
             of: find.byKey(const ValueKey('verdict-word')),
-            matching: find.byType(Opacity),
+            matching: find.byType(FadeTransition),
           ),
         )
+        // The word's own fade (a FadeTransition since Stage 4, was Opacity).
         .first;
-    expect(opacity.opacity, 1);
+    expect(opacity.opacity.value, 1);
   });
 
   testWidgets('just finished: DONE, observed max HR folded into settings', (

@@ -6,6 +6,8 @@ import '../brand/track_bend_paths.dart';
 import '../theme/lanes.dart' show readableOn;
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'glide.dart';
+import 'pressable.dart';
 
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
 /// raised pill.
@@ -234,36 +236,46 @@ class BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    Widget tab(AppTab tab, String label, IconData icon, IconData active) {
+    Widget tab(
+      AppTab tab,
+      String label,
+      IconData icon,
+      IconData active,
+      double pos,
+    ) {
       final on = tab == current;
+      // The colour follows the gliding bar, so the label lights as it lands.
+      final colour = Color.lerp(
+        t.inkMuted,
+        t.inkPrimary,
+        GlideSelector.amount(pos, tab.index),
+      );
       return Expanded(
         child: Semantics(
           button: true,
           selected: on,
           label: label,
-          child: InkWell(
-            onTap: () => onSelect(tab),
-            child: SizedBox(
-              height: 64,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    on ? active : icon,
-                    size: 24,
-                    color: on ? t.inkPrimary : t.inkMuted,
-                  ),
-                  const SizedBox(height: Space.x4),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: RunSoloType.micro11.copyWith(
-                      color: on ? t.inkPrimary : t.inkMuted,
+          child: Pressable(
+            haptic: !on,
+            scale: 0.94,
+            child: InkWell(
+              onTap: () => onSelect(tab),
+              child: SizedBox(
+                height: 64,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(on ? active : icon, size: 24, color: colour),
+                    const SizedBox(height: Space.x4),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      style: RunSoloType.micro11.copyWith(color: colour),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -278,28 +290,48 @@ class BottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: [
-            tab(AppTab.home, 'HOME', Icons.home_outlined, Icons.home),
-            tab(
-              AppTab.history,
-              'HISTORY',
-              Icons.list_alt_outlined,
-              Icons.list_alt,
+        child: GlideSelector(
+          count: AppTab.values.length,
+          index: current.index,
+          pill: Align(
+            alignment: Alignment.topCenter,
+            child: Container(
+              width: 32,
+              height: 3,
+              decoration: BoxDecoration(
+                color: t.inkPrimary,
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(2),
+                ),
+              ),
             ),
-            tab(
-              AppTab.trend,
-              'PROGRESS',
-              Icons.emoji_events_outlined,
-              Icons.emoji_events,
-            ),
-            tab(
-              AppTab.settings,
-              'SETTINGS',
-              Icons.settings_outlined,
-              Icons.settings,
-            ),
-          ],
+          ),
+          builder: (context, pos) => Row(
+            children: [
+              tab(AppTab.home, 'HOME', Icons.home_outlined, Icons.home, pos),
+              tab(
+                AppTab.history,
+                'HISTORY',
+                Icons.list_alt_outlined,
+                Icons.list_alt,
+                pos,
+              ),
+              tab(
+                AppTab.trend,
+                'PROGRESS',
+                Icons.emoji_events_outlined,
+                Icons.emoji_events,
+                pos,
+              ),
+              tab(
+                AppTab.settings,
+                'SETTINGS',
+                Icons.settings_outlined,
+                Icons.settings,
+                pos,
+              ),
+            ],
+          ),
         ),
       ),
     );
