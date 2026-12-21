@@ -9,7 +9,7 @@ this was written, so every timing below is the design intent from the motion cod
   battery > 50 %, Do Not Disturb on, demo-mode status bar (`adb shell settings put global sysui_demo_allowed 1`).
 - `adb shell screenrecord --size 1080x2400 --bit-rate 24M --time-limit 20 /sdcard/clip.mp4`, one take per
   shot, pull with `adb pull`. 60 fps is what screenrecord gives; the motion is spring-based and reads fine.
-- Account with the seeded fixture week (2 parkruns + a 4x4 + 5 runs this week) so numbers are real and calm.
+- Account with the seeded fixture week (2 Saturday 5Ks + a 4x4 + 5 runs this week) so numbers are real and calm.
 - No touch dots. One finger, deliberate. Rest 1 s before and after every move.
 
 ## Shots (each 6-10 s, loopable by trimming the rests)
