@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/screens/progress_screen.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/theme/theme.dart';
@@ -518,19 +519,42 @@ void main() {
   });
 
   group('Design-10x P2: weekly story payoff', () {
+    testWidgets('reduced motion: final km and full bars on the first frame', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        fakeServices(
+          settings: const AppSettings(
+            onboardingDone: true,
+            reducedMotion: true,
+          ),
+        ),
+        pushRoute: Routes.weeklyStory,
+        pushArguments: ProgressSnapshot.sample('month3').story!,
+      );
+      await tester.pump();
+      expect(find.byType(RollingCell), findsNothing);
+      expect(find.text('42.6'), findsOneWidget);
+      final y = tester
+          .widget<Transform>(
+            find.descendant(
+              of: find.byKey(const ValueKey('story-bar-0')),
+              matching: find.byType(Transform),
+            ),
+          )
+          .transform
+          .storage[5];
+      expect(y, 1);
+    });
+
     setUp(() => kRollingNumbers = true);
     tearDown(() => kRollingNumbers = false);
 
-    Future<void> open(WidgetTester tester, {bool reduced = false}) async {
+    Future<void> open(WidgetTester tester) async {
       await pumpApp(
         tester,
         fakeServices(),
-        home: reduced
-            ? MediaQuery(
-                data: const MediaQueryData(disableAnimations: true),
-                child: const SizedBox(),
-              )
-            : null,
         pushRoute: Routes.weeklyStory,
         pushArguments: ProgressSnapshot.sample('month3').story!,
       );
@@ -602,14 +626,25 @@ void main() {
         findsNWidgets(2),
         reason: 'card side and detail side share the tag',
       );
+      // Mid-flight the only live figure is the shuttle in the overlay: the
+      // detail's text inside the FittedBox that scales it (the real hero is a
+      // placeholder while it flies). A flight that never started leaves the
+      // plain detail hero, with no FittedBox above it.
+      final figure = find.byKey(const ValueKey('board-hero'));
+      expect(figure, findsOneWidget);
       expect(
-        tester.hasRunningAnimations,
-        isTrue,
-        reason: 'the fade-through is mid-flight',
+        find.ancestor(of: figure, matching: find.byType(FittedBox)),
+        findsOneWidget,
+        reason: 'the shuttle is flying',
       );
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byKey(const ValueKey('board-hero')), findsOneWidget);
+      expect(figure, findsOneWidget);
+      expect(
+        find.ancestor(of: figure, matching: find.byType(FittedBox)),
+        findsNothing,
+        reason: 'landed: the real hero',
+      );
     });
 
     testWidgets('reduced motion: the board is just there, no transition', (

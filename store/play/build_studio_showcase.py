@@ -122,9 +122,11 @@ def phone(screen):
     # Optical catch-light: a thin bright arc on the lit (upper-left) rim, fading away from it.
     lit = Image.new("L", (bw, bh), 0)
     ImageDraw.Draw(lit).rounded_rectangle([1, 1, bw - 2, bh - 2], BODY_R - 1, outline=255, width=3)
-    fall = Image.linear_gradient("L").rotate(45, expand=True).resize((bw, bh))  # bright toward upper left? inverted below
-    fall = ImageChops.invert(fall).point(lambda v: max(0, v - 70) * 1.4)
-    lit = ImageChops.multiply(lit, fall.convert("L"))
+    # Brightness falls off from the upper-left corner (255 there, 0 at the lower right).
+    gx = ImageChops.invert(Image.linear_gradient("L").rotate(90).resize((bw, bh)))  # left=255
+    gy = ImageChops.invert(Image.linear_gradient("L").resize((bw, bh)))  # top=255
+    fall = ImageChops.add(gx, gy, scale=2).point(lambda v: min(255, int(max(0, v - 70) * 1.4)))
+    lit = ImageChops.multiply(lit, fall)
     body.paste(Image.new("RGBA", (bw, bh), (255, 255, 255, 255)), (0, 0), lit.point(lambda v: min(255, int(v * 0.85))))
 
     # Side keys on the right edge, drawn into the margin, so the body is padded by 8 px.
@@ -166,7 +168,7 @@ def still(golden_name, caption, kicker, top=0):
     d = ImageDraw.Draw(canvas)
     d.text((CANVAS_W // 2, 96), kicker, font=body_font(30, 700), fill=INK2, anchor="mm")
     size = 96
-    while d.textlength(caption.upper(), font=head_font(size)) > CANVAS_W - 200:
+    while size > 24 and d.textlength(caption.upper(), font=head_font(size)) > CANVAS_W - 200:
         size -= 4
     d.text((CANVAS_W // 2, 170), caption.upper(), font=head_font(size), fill=INK, anchor="mm")
     return canvas.convert("RGB")

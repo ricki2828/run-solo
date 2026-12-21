@@ -62,8 +62,8 @@ class _BoardsOverviewState extends State<BoardsOverview> {
     super.dispose();
   }
 
-  void _openBoard(String key) {
-    Navigator.of(context).push(boardDetailRoute(context, key));
+  void _openBoard(String key, ({Boards boards, List<RunSummary> runs}) data) {
+    Navigator.of(context).push(boardDetailRoute(context, key, initial: data));
   }
 
   @override
@@ -124,7 +124,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
               _LatestBestStrip(
                 spot: strip,
                 units: units,
-                onTap: () => _openBoard(strip.card.key),
+                onTap: () => _openBoard(strip.card.key, data),
               ),
               const SizedBox(height: Space.x24),
             ],
@@ -135,7 +135,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                   card: card,
                   units: units,
                   fresh: card.isFresh(now) && unseen(card),
-                  onTap: () => _openBoard(card.key),
+                  onTap: () => _openBoard(card.key, data),
                 ),
                 const SizedBox(height: Space.x12),
               ],

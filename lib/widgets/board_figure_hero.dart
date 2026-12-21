@@ -21,13 +21,10 @@ class BoardFigureHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Hero(
     tag: boardFigureTag(boardKey),
-    // The widget that stays on screen at the end of the flight is the one
-    // that flies: the detail's on a push, the card's on a pop.
-    flightShuttleBuilder: (_, _, direction, fromContext, toContext) {
-      final hero =
-          (direction == HeroFlightDirection.push ? toContext : fromContext)
-                  .widget
-              as Hero;
+    // The destination's figure flies (the detail's on a push, the card's on
+    // a pop), so the flight lands on exactly what stays on screen.
+    flightShuttleBuilder: (_, _, _, _, toContext) {
+      final hero = toContext.widget as Hero;
       return Material(
         type: MaterialType.transparency,
         child: FittedBox(

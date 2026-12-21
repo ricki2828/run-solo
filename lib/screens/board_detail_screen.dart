@@ -32,11 +32,16 @@ void openBoardDetail(BuildContext context, String boardKey) {
   );
 }
 
-/// The Boards tab's way in: a short fade-through (the old page dips, the
-/// board fades up) so the PB figure can fly between them. Other entry points
-/// keep the app's stock push ([openBoardDetail]). Reduced motion: no
-/// transition, so no flight either.
-Route<void> boardDetailRoute(BuildContext context, String boardKey) {
+/// The Boards tab's way in: a short fade-up of the board over the old page,
+/// so the PB figure can fly between them. [initial] is what the overview has
+/// already read: the detail then has its hero on its first frame, which a
+/// flight needs. Other entry points keep the app's stock push
+/// ([openBoardDetail]). Reduced motion: no transition, so no flight either.
+Route<void> boardDetailRoute(
+  BuildContext context,
+  String boardKey, {
+  ({Boards boards, List<RunSummary> runs})? initial,
+}) {
   final reduced = MediaQuery.disableAnimationsOf(context);
   return PageRouteBuilder<void>(
     settings: RouteSettings(name: 'board-detail-$boardKey'),
@@ -46,11 +51,13 @@ Route<void> boardDetailRoute(BuildContext context, String boardKey) {
     reverseTransitionDuration: reduced
         ? Duration.zero
         : const Duration(milliseconds: 240),
-    pageBuilder: (_, _, _) => BoardDetailScreen(boardKey: boardKey),
+    pageBuilder: (_, _, _) =>
+        BoardDetailScreen(boardKey: boardKey, initialData: initial),
     transitionsBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.25, 1, curve: MotionCurves.standard),
+      opacity: animation.drive(
+        CurveTween(
+          curve: const Interval(0.25, 1, curve: MotionCurves.standard),
+        ),
       ),
       child: child,
     ),
@@ -58,7 +65,14 @@ Route<void> boardDetailRoute(BuildContext context, String boardKey) {
 }
 
 class BoardDetailScreen extends StatefulWidget {
-  const BoardDetailScreen({super.key, required this.boardKey});
+  const BoardDetailScreen({
+    super.key,
+    required this.boardKey,
+    this.initialData,
+  });
+
+  /// Boards and runs the opener already holds: shown on the first frame.
+  final ({Boards boards, List<RunSummary> runs})? initialData;
 
   final String boardKey;
 
@@ -156,6 +170,7 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
       body: SafeArea(
         child: FutureBuilder<({Boards boards, List<RunSummary> runs})>(
           future: _load,
+          initialData: widget.initialData,
           builder: (context, snap) {
             final data = snap.data;
             if (data == null) {

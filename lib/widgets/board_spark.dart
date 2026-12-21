@@ -55,11 +55,14 @@ class _BoardSparkState extends State<BoardSpark>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
+    final still = !kRollingNumbers || MediaQuery.disableAnimationsOf(context);
+    // Reduced motion arriving while a muted (hidden-tab) draw-in is pending.
+    if (_started) {
+      if (still && _c.isAnimating) _c.value = 1;
+      return;
+    }
     _started = true;
-    if (!kRollingNumbers ||
-        MediaQuery.disableAnimationsOf(context) ||
-        widget.values.length < 2) {
+    if (still || widget.values.length < 2) {
       _c.value = 1;
       return;
     }
@@ -165,6 +168,7 @@ class BoardSparkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(BoardSparkPainter old) =>
+      old.draw != draw ||
       old.values != values ||
       old.lowerBetter != lowerBetter ||
       old.best != best ||

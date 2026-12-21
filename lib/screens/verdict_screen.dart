@@ -977,12 +977,10 @@ class _Lines extends StatelessWidget {
   }
 }
 
-/// Static 2 % noise (design brief §2.2 texture): a deterministic dot field,
-/// no animation, no image asset.
 /// A line whose digits sit at zero until [reveal] starts, then roll to their
 /// values (the same-shape change [RollingText] rolls). Reduced motion starts
 /// [reveal] settled, so the line is plain from the first frame.
-class _RollOnReveal extends StatelessWidget {
+class _RollOnReveal extends StatefulWidget {
   const _RollOnReveal({
     required this.text,
     required this.reveal,
@@ -993,16 +991,42 @@ class _RollOnReveal extends StatelessWidget {
   final TextStyle style;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: reveal,
-    builder: (context, _) => RollingText(
-      reveal.value > 0 ? text : text.replaceAll(RegExp(r'\d'), '0'),
-      style: style,
-      textKey: const ValueKey('verdict-subline'),
-    ),
+  State<_RollOnReveal> createState() => _RollOnRevealState();
+}
+
+class _RollOnRevealState extends State<_RollOnReveal> {
+  late bool _on = widget.reveal.value > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_on) widget.reveal.addListener(_tick);
+  }
+
+  // Latches once: the subline rebuilds on the one transition, not per frame.
+  void _tick() {
+    if (widget.reveal.value > 0 && mounted) {
+      widget.reveal.removeListener(_tick);
+      setState(() => _on = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.reveal.removeListener(_tick);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RollingText(
+    _on ? widget.text : widget.text.replaceAll(RegExp(r'\d'), '0'),
+    style: widget.style,
+    textKey: const ValueKey('verdict-subline'),
   );
 }
 
+/// Static 2 % noise (design brief §2.2 texture): a deterministic dot field,
+/// no animation, no image asset.
 class VerdictGrain extends StatelessWidget {
   const VerdictGrain({super.key});
 
