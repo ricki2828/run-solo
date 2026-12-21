@@ -814,6 +814,7 @@ class _BoardCard extends StatelessWidget {
                         boardKey: item.key,
                         child: RollingText(
                           _value(board, board.rankValue(pb), units),
+                          maxLines: 1,
                           style: RunSoloType.display44.copyWith(
                             color: t.inkPrimary,
                           ),

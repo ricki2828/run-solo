@@ -50,6 +50,8 @@ void main() {
     await phone(tester);
     await tester.tap(find.text('Test'));
     await pumpTimes(tester, 4);
+    // The chips' selection fade must finish before the capture.
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const ValueKey('cooper-trend-empty')), findsOneWidget);
     await golden(tester, 'trend_cooper_empty_art_360x640');
   });
