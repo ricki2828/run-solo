@@ -289,6 +289,7 @@ class _Body extends StatelessWidget {
                   .toStringAsFixed(1),
               textKey: const ValueKey('story-km'),
               fromZero: true,
+              maxLines: 1,
               style: RunSoloType.display96.copyWith(fontSize: 200, color: ink),
             ),
           ),

@@ -76,11 +76,15 @@ class RollingText extends StatefulWidget {
     required this.style,
     this.textKey,
     this.fromZero = false,
+    this.maxLines,
   });
 
   final String text;
   final TextStyle style;
   final Key? textKey;
+
+  /// As [Text.maxLines]; also bounds the intrinsic height.
+  final int? maxLines;
 
   /// Roll up from 0 the first time it is shown.
   final bool fromZero;
@@ -182,7 +186,14 @@ class _RollingTextState extends State<RollingText>
   @override
   Widget build(BuildContext context) {
     final style = widget.style;
-    if (!_rolling) return Text(widget.text, key: widget.textKey, style: style);
+    if (!_rolling) {
+      return Text(
+        widget.text,
+        key: widget.textKey,
+        maxLines: widget.maxLines,
+        style: style,
+      );
+    }
     final scaler = MediaQuery.textScalerOf(context);
     final size = style.fontSize ?? 14;
     final h = scaler.scale(size) * (style.height ?? 1.2);
@@ -264,7 +275,10 @@ class _RollingTextState extends State<RollingText>
             );
             i = j;
           }
-          return Text.rich(TextSpan(style: style, children: spans));
+          return Text.rich(
+            TextSpan(style: style, children: spans),
+            maxLines: widget.maxLines,
+          );
         },
       ),
     );
