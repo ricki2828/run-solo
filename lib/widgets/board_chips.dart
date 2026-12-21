@@ -127,6 +127,7 @@ class _BoardChipsState extends State<BoardChips> {
             pb: c.pb,
             celebrate: widget.justFinished && c == shown.first,
             haptics: settings.haptics,
+            still: settings.reducedMotion,
             onTap: widget.onTapBoard == null || c.pending
                 ? null
                 : () => widget.onTapBoard!(c.boardKey),

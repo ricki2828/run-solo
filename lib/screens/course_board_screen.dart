@@ -4,13 +4,16 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../app/event_names.dart';
 import '../app/format.dart';
 import '../app/services.dart';
+import '../state/boards.dart';
 import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_card.dart';
+import '../widgets/supreme_icon.dart';
 import 'run_detail_screen.dart';
 
 /// "23:20" for whole seconds.
@@ -148,7 +151,7 @@ class _Row extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                Icon(Icons.chevron_right, color: t.inkSecondary),
+                SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
             ],
           ),
         ),
@@ -220,7 +223,7 @@ Future<bool> showCourseSheet(
                   minTileHeight: 56,
                   contentPadding: EdgeInsets.zero,
                   title: Text(labels.labelOf(c)),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const SupremeIcon(SupremeGlyph.chevron),
                   onTap: () async {
                     await services.history.setCourse(runId, c);
                     if (context.mounted) Navigator.of(context).pop(true);
@@ -244,7 +247,11 @@ Future<bool> showOfficialTimeSheet(
 }) async {
   final services = AppServices.of(context);
   final have = detail.sidecar.parkrun?.officialTimeSeconds;
-  final gps = gpsFinishSeconds(detail.analysis.intervals);
+  // A run tagged as the event after the fact has no event rep: the board's
+  // own watch time (its GPS 5K, else the elapsed time) is the GPS finish.
+  final gps =
+      gpsFinishSeconds(detail.analysis.intervals) ??
+      (eventTagged(detail) ? eventWatchSeconds(detail) : null);
   final text = TextEditingController(
     text: have == null ? '' : _clock(have.toDouble()),
   );
@@ -359,11 +366,21 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
         if (runs == null) {
           return const Scaffold(appBar: RunAppBar(title: 'BOARD'));
         }
-        final board = CourseBoard.fold(
+        var board = CourseBoard.fold(
           runs,
           widget.courseId,
           now: services.now(),
         );
+        final offered = board.hasTwins;
+        final actual = offered && services.settings.settings.boardsActual;
+        if (actual) {
+          board = CourseBoard.fold(
+            runs,
+            widget.courseId,
+            now: services.now(),
+            actual: true,
+          );
+        }
         final label = CourseLabels(
           runs,
           services.courseNames,
@@ -381,12 +398,23 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
             key: const ValueKey('course-board'),
             padding: const EdgeInsets.all(Space.screenGutter),
             children: [
-              if (best == null)
+              if (offered) BoardPaceSwitch(onChanged: () => setState(() {})),
+              if (best == null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Image.asset(
+                    'assets/art/run_route_flag.webp',
+                    width: 96,
+                    height: 96,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                const SizedBox(height: Space.x12),
                 Text(
                   'No finished ${kEventNames.parkrun} on this course yet.',
                   style: RunSoloType.body17.copyWith(color: t.inkSecondary),
-                )
-              else ...[
+                ),
+              ] else ...[
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -395,11 +423,30 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
                     style: RunSoloType.display96.copyWith(color: t.inkPrimary),
                   ),
                 ),
+                if (Boards.paceOver(
+                      best.rankSeconds.roundToDouble(),
+                      5000,
+                      services.settings.settings.units,
+                    )
+                    case final pace?)
+                  Text(
+                    '$pace avg ${actual ? 'pace' : 'true pace'}',
+                    key: const ValueKey('course-hero-pace'),
+                    style: RunSoloType.title28.copyWith(
+                      fontSize: 20,
+                      color: t.inkSecondary,
+                    ),
+                  ),
                 Row(
                   children: [
-                    Text(
-                      'Your best · ${Fmt.dayDate(best.run.start)}',
-                      style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                    Flexible(
+                      child: Text(
+                        '${actual ? 'Your best actual time' : 'Your best'} · '
+                        '${Fmt.dayDate(best.run.start)}',
+                        style: RunSoloType.body15.copyWith(
+                          color: t.inkSecondary,
+                        ),
+                      ),
                     ),
                     if (best.official) ...[
                       const SizedBox(width: Space.x8),
@@ -410,7 +457,10 @@ class _CourseBoardScreenState extends State<CourseBoardScreen> {
                 if (best.trueSeconds != null &&
                     _clock(best.trueSeconds!) != _clock(best.finishSeconds))
                   Text(
-                    'True pace time. Actual ${_clock(best.finishSeconds)}.',
+                    actual
+                        ? 'Actual time. True pace ${_clock(best.trueSeconds!)}.'
+                        : 'True pace time. Actual '
+                              '${_clock(best.finishSeconds)}.',
                     style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                   ),
                 const SizedBox(height: Space.x12),

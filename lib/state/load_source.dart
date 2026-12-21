@@ -38,7 +38,7 @@ class LoadSource {
       if (live != null) {
         await live.prepare();
         vdot = engine.BlockPaces.medianVdot([
-          for (final v in live.identityScores().values) v.vdot,
+          for (final v in live.identityScores().values) v.paceVdot,
         ]);
       }
     } catch (e) {

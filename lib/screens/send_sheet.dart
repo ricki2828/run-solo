@@ -29,9 +29,6 @@ Future<bool?> showSendSheet(
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: Ledger.bg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-    ),
     builder: (_) => Theme(
       data: ledger,
       child: SendSheet(runId: runId, sidecar: sidecar),

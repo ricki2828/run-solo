@@ -62,8 +62,16 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate (plan §4): shows the Lap Line splash on API 29+ and swaps
         // LaunchTheme for NormalTheme; Flutter's first frame dismisses it.
+        // A recreated activity (config change, process death) gets the original VIEW intent
+        // again; the saved flag says its link was already taken.
+        initialLinkHandled = savedInstanceState?.getBoolean(KEY_INITIAL_LINK_HANDLED, false) == true
         installSplashScreen()
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_INITIAL_LINK_HANDLED, initialLinkHandled)
     }
 
     /** The pre-start GPS probe never runs in the background (no service, no battery drain). */
@@ -88,6 +96,41 @@ class MainActivity : FlutterActivity() {
         RecorderEventsStreamHandler.register(flutterEngine.dartExecutor.binaryMessenger, RecorderEventBus)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsolo/diagnostics").setMethodCallHandler { call, result ->
             if (call.method == "exitTail") result.success(DiagnosticsFiles.exitTail(applicationContext)) else result.notImplemented()
+        }
+        // Home's Health score chip: is Health Supreme here (the manifest's <queries>), and open it.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsupreme/health_app").setMethodCallHandler { call, result ->
+            when (call.method) {
+                // Sibling signal to Health Supreme: acked at once, the provider call runs on
+                // a worker; an absent provider is a no-op. No package lookup on this thread.
+                "signal" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args != null) SiblingSignal.send(applicationContext, args)
+                    result.success(args != null)
+                }
+                // Health Supreme's cached readiness brief (read-only), or null.
+                "readinessBrief" -> ReadinessBrief.fetch(applicationContext) { result.success(it) }
+                // "Use Health Supreme for strap HR": the toggle's state (off the main thread), and the user's choice.
+                "liveHrState" -> {
+                    // One process-wide FIFO worker: replies keep the order of the questions and nothing holds the Activity.
+                    app.runsolo.ble.HsLiveHrState.fetch(applicationContext, hsPrefs()) { result.success(it) }
+                }
+                "setLiveHrOverride" -> {
+                    app.runsolo.ble.HsLiveHrSetting.setOverride(hsPrefs(), call.arguments as? Boolean)
+                    result.success(null)
+                }
+                // A typed healthsupreme:// link; false when Health has no activity for it
+                // (an older Health), so Dart falls back to the plain launcher.
+                "openLink" -> result.success(openHealthLink(call.arguments as? String))
+                "installed" -> result.success(packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE) != null)
+                "open" -> try {
+                    val launch = packageManager.getLaunchIntentForPackage(HEALTH_PACKAGE)
+                    if (launch != null) startActivity(launch)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("health_app", e.javaClass.simpleName, null)
+                }
+                else -> result.notImplemented()
+            }
         }
         // Ready's "you won't hear coaching" warning: the media stream the cues play on.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsolo/audio").setMethodCallHandler { call, result ->
@@ -119,6 +162,25 @@ class MainActivity : FlutterActivity() {
                 result.error("audio", e.message, null)
             }
         }
+        // runsupreme:// links (deep_links_v1): Dart takes a link that opened the app, and is told
+        // of one that arrives while it runs. Dart parses and clamps; a link never records.
+        linksChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.runsupreme/links").also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                if (call.method == "take") {
+                    linksReady = true
+                    result.success(pendingLink)
+                    pendingLink = null
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+        if (!initialLinkHandled) {
+            initialLinkHandled = true
+            captureLink(intent, live = false)
+        }
+        SessionStrainBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        SessionSynthesisBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         handleFinish(intent)
         handleDebugIntent(intent)
     }
@@ -129,14 +191,57 @@ class MainActivity : FlutterActivity() {
             healthCallback = null
             cb(emptySet())
         }
+        linksChannel?.setMethodCallHandler(null)
+        linksChannel = null
+        linksReady = false
+        SessionStrainBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
+        SessionSynthesisBridge.unregister(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {
+        // Before super: Flutter's delegate reads intent.data in super.onNewIntent.
+        captureLink(intent, live = true)
         super.onNewIntent(intent)
         setIntent(intent)
         handleFinish(intent)
         handleDebugIntent(intent)
+    }
+
+    private var pendingLink: String? = null
+    private var initialLinkHandled = false
+    private var linksChannel: MethodChannel? = null
+
+    private fun hsPrefs() = getSharedPreferences(app.runsolo.record.RecorderService.PREFS, MODE_PRIVATE)
+
+    /** Dart has taken its first link (its handler is attached and Start is reachable); until then links queue. */
+    private var linksReady = false
+
+    /** A VIEW intent for `runsupreme://`: hand the string to Dart and clear it so a recreate cannot replay it. */
+    private fun captureLink(intent: Intent?, live: Boolean) {
+        val data = intent?.data ?: return
+        if (!LinkIntent.accept(intent.action, data.scheme, intent.flags)) return
+        val link = data.toString()
+        intent.data = null
+        intent.action = null
+        if (live && linksReady && linksChannel != null) linksChannel?.invokeMethod("link", link) else pendingLink = link
+    }
+
+    /** Opens Health Supreme on a typed link; false when nothing there handles it. */
+    private fun openHealthLink(link: String?): Boolean {
+        val uri = link?.let { Uri.parse(it) } ?: return false
+        if (uri.scheme != "healthsupreme") return false
+        return try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, uri)
+                    .setPackage(HEALTH_PACKAGE)
+                    // Health's own task, not an activity inside Run's stack.
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** The paused notification's tap: the run pauses (if not yet) and the app opens its finish screen (`finishRequests`). */
@@ -406,6 +511,8 @@ class MainActivity : FlutterActivity() {
         /** The notification's "Stop" (see [handleFinish]). */
         const val ACTION_FINISH = "app.runsolo.action.FINISH"
         private const val DEBUG_TAG = "RunSolo/debug"
+        private const val KEY_INITIAL_LINK_HANDLED = "runsupreme.initialLinkHandled"
+        private const val HEALTH_PACKAGE = SessionStrainAllowlist.HS_PACKAGE
         private const val REQ_LOCATION = 41
         private const val REQ_NOTIFICATIONS = 42
         private const val REQ_BLUETOOTH = 43

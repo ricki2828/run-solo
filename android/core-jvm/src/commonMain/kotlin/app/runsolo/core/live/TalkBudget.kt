@@ -57,6 +57,9 @@ enum class CueSlot(val priority: Int) {
     ghostGap(2),
     zoneDrift(2),
     paceStatus(2),
+
+    /** An advisory guardrail line from the readiness brief ([LiveGuardrails]): dropped, never queued, like the other coaching lines. */
+    guardrail(2),
     km(3),
     halfKm(4),
 }
@@ -75,6 +78,8 @@ data class TalkLine(
     val whole: Boolean = false,
     /** How long a blocked P1 line waits for a gap before it is dropped; null = the budget's [TalkBudget.HOLD_MS]. */
     val holdMs: Long? = null,
+    /** Silent digest pauses inside the line (its beats minus one, [CueComposer.BEAT_GAP_MS] each): they count for the gap. */
+    val pauses: Int = 0,
 ) {
     val words: Int get() = CueComposer.words(text)
 }
@@ -189,7 +194,7 @@ class TalkBudget(
         if (line.slot.priority > 0) said[line.key] = line.value
         pruneWindow(now)
         if (line.slot.priority > 0) spoken.addLast(now to line.words)
-        lastEndMs = maxOf(now, busyUntil, lastEndMs) + line.words * SpeechClock.MS_PER_WORD
+        lastEndMs = maxOf(now, busyUntil, lastEndMs) + line.words * SpeechClock.MS_PER_WORD + line.pauses * CueComposer.BEAT_GAP_MS
         return line
     }
 
@@ -219,7 +224,7 @@ class TalkBudget(
             if (km.whole) return km
             val short = km.text.trim().substringBefore(". ").let { if (it.endsWith(".")) it else "$it." }
             val text = "$short ${event.text.trim()}"
-            return if (CueComposer.words(text) <= MERGE_MAX_WORDS) km.copy(slot = event.slot, key = event.key, text = text) else km
+            return if (CueComposer.words(text) <= MERGE_MAX_WORDS) km.copy(slot = event.slot, key = event.key, text = text, pauses = 0) else km
         }
     }
 }

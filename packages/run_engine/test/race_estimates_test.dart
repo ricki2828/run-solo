@@ -83,7 +83,8 @@ void main() {
     expect(r.row('Half').whyNot, RaceEstimates.longWhyNot);
     expect(r.vo2?.runId, 'last');
     final paces = TargetPaces.of(history, now: now, hr: hr)!;
-    expect(paces.vdot, 45);
+    // On the VDOT scale: a Cooper figure is converted (11-Dec).
+    expect(paces.vdot, closeTo(FitnessHero.cooperVdot(45), 1e-9));
     expect(paces.sourceLine, endsWith('8 weeks ago'));
   });
 

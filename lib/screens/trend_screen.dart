@@ -263,6 +263,7 @@ class _FourByFourTrend extends StatelessWidget {
     if (points.length < 2) {
       return ChartEmptyState(
         key: const ValueKey('trend-empty'),
+        art: ChartArt.mascot,
         title: emptyText,
         body: points.length == 1
             ? 'One so far: ${Fmt.paceUnit(points.first.paceSecPerKm, units)}.'
@@ -373,6 +374,7 @@ class _FourByFourTrend extends StatelessWidget {
           lowerIsBetter: true,
           format: (v) => Fmt.pace(v, units),
           direction: 'Faster is taller',
+          emptyArt: ChartArt.mascot,
           emptyTitle: emptyText,
           // The hero delta is the current median against the PREVIOUS median,
           // graded against this +/- floor, so the band sits on the previous
@@ -558,6 +560,7 @@ class _DistanceTrend extends StatelessWidget {
               ? (v) => Fmt.clock((v * 1000).round())
               : (v) => Fmt.pace(v, units),
           direction: 'Faster is taller',
+          emptyArt: ChartArt.mascot,
           emptyTitle: 'Two comparable runs draw the first chart.',
           emptyBody: shown.length == 1 ? c!.caption : null,
           caption: c?.caption,
@@ -627,10 +630,10 @@ class _CooperTrend extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final tests = cooperTests(runs);
     if (tests.isEmpty) {
-      return Text(
-        'Take the 12-minute test to see your estimate.',
-        key: const ValueKey('cooper-trend-empty'),
-        style: RunSoloType.body17.copyWith(color: t.inkSecondary),
+      return const ChartEmptyState(
+        key: ValueKey('cooper-trend-empty'),
+        art: ChartArt.mascot,
+        title: 'Take the 12-minute test to see your estimate.',
       );
     }
     final best = tests.map(primeOf).reduce(math.max);
@@ -661,10 +664,12 @@ class _CooperTrend extends StatelessWidget {
                 lowerIsBetter: false,
                 format: (v) => '${v.round()}',
                 direction: 'Higher is taller',
+                emptyArt: ChartArt.mascot,
                 emptyTitle: 'Two tests draw the first chart.',
                 showValues: false,
               )
             : const ChartEmptyState(
+                art: ChartArt.mascot,
                 title: 'Two tests draw the first chart.',
                 body: 'One so far. Your next 12-minute test lands beside it.',
               ),

@@ -14,9 +14,12 @@ import '../state/max_hr.dart';
 import '../state/progress_snapshot.dart';
 import '../state/spoken_summary.dart';
 import '../state/zone_histogram.dart';
+import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/fade_in.dart';
+import '../widgets/synthesis_lines.dart';
+import '../widgets/after_run_reveal.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
@@ -85,6 +88,33 @@ class _VerdictScreenState extends State<VerdictScreen> {
   bool _momentChecked = false;
   Timer? _momentTimer;
 
+  /// The after-run reveal has ended; a moment waiting on it can start.
+  bool _revealDone = false;
+  VoidCallback? _onRevealDone;
+
+  /// A pause on the finished result before the moment covers it.
+  static const Duration _afterReveal = Duration(milliseconds: 300);
+
+  /// The longest a moment waits on a reveal that never reports.
+  static const Duration _revealFallback = Duration(seconds: 4);
+
+  void _revealEnded() {
+    _revealDone = true;
+    _onRevealDone?.call();
+  }
+
+  /// The free, laps and treadmill summary, the only shapes that reveal.
+  static bool _reveals(RunDetail detail) => switch (detail.summary.mode) {
+    RecordMode.free || RecordMode.treadmill => true,
+    RecordMode.laps =>
+      detail.summary.spec?.templateId != engine.SessionSpec.broncoId,
+    _ => false,
+  };
+
+  bool get _still =>
+      MediaQuery.disableAnimationsOf(context) ||
+      AppServices.of(context).settings.settings.reducedMotion;
+
   @override
   void dispose() {
     _momentTimer?.cancel();
@@ -116,6 +146,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
       seenMoments: await seen.load(),
       pausedWeeks: q.pausedWeeks,
       questHistory: q.history,
+      units: p.units,
     );
     if (snapshot.pending.isEmpty || !mounted) return;
     // One moment per run: the highest priority (PB, level-up, first, then
@@ -128,12 +159,26 @@ class _VerdictScreenState extends State<VerdictScreen> {
       for (final m in snapshot.pending)
         if (m.kind != MomentKind.story || m.id == moment.id) m.id,
     ];
-    _momentTimer = Timer(const Duration(milliseconds: 900), () async {
+    Future<void> show() async {
+      _onRevealDone = null;
       if (!mounted) return;
       await seen.markSeen(toMark);
       if (!mounted) return;
       await showMoment(context, moment);
-    });
+    }
+
+    if (!_reveals(detail) || _still) {
+      _momentTimer = Timer(const Duration(milliseconds: 900), show);
+    } else if (_revealDone) {
+      _momentTimer = Timer(_afterReveal, show);
+    } else {
+      _momentTimer = Timer(_revealFallback, show);
+      _onRevealDone = () {
+        _onRevealDone = null;
+        _momentTimer?.cancel();
+        _momentTimer = Timer(_afterReveal, show);
+      };
+    }
   }
 
   @override
@@ -188,7 +233,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
     return FutureBuilder<(RunDetail?, RunSummary?, List<RunSummary>)>(
       future: _load,
       builder: (context, snap) {
-        if (!snap.hasData) {
+        if (!snap.hasData && !snap.hasError) {
           final history = AppServices.of(context).history;
           if (widget.justFinished &&
               history is FileRunStore &&
@@ -208,7 +253,8 @@ class _VerdictScreenState extends State<VerdictScreen> {
           }
           return const Scaffold(body: SizedBox.shrink());
         }
-        final (detail, previous, all) = snap.data!;
+        final (detail, previous, all) =
+            snap.data ?? (null, null, const <RunSummary>[]);
         if (detail == null) {
           return Scaffold(
             appBar: const RunAppBar(title: 'RUN'),
@@ -266,6 +312,7 @@ class _VerdictScreenState extends State<VerdictScreen> {
           RecordMode.laps ||
           RecordMode.free ||
           RecordMode.treadmill => _SummaryScreen(
+            onRevealed: _revealEnded,
             detail: detail,
             justFinished: widget.justFinished,
             // A re-tag (Trail suggestion) reloads the run under its new type.
@@ -572,11 +619,21 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                       offset: Offset(0, 12 * (1 - _lines.value)),
                       child: FadeTransition(opacity: _linesFade, child: child),
                     ),
-                    child: _Lines(
-                      detail: d,
-                      units: units,
-                      flagged: flagged,
-                      reveal: _lines,
+                    // Health Supreme's strain sits in this card, not as a list
+                    // child of its own: absent, the list's extents (and the
+                    // scroll goldens) are as before.
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Lines(
+                          detail: d,
+                          units: units,
+                          flagged: flagged,
+                          reveal: _lines,
+                        ),
+                        HsPostRunLines(runId: d.run.id),
+                      ],
                     ),
                   ),
                 ),
@@ -674,6 +731,8 @@ class _GoalResultScreen extends StatelessWidget {
     // The runner eased off on purpose: an easy run, never graded as a goal.
     final eased = d.sidecar.goalTarget?.eased ?? false;
 
+    final notReached = g != null && !g.reached && !eased;
+
     // The big figure: the goal's own result.
     final String figure;
     final String figureLabel;
@@ -747,6 +806,11 @@ class _GoalResultScreen extends StatelessWidget {
             const SizedBox(height: Space.x16),
             ResultHeadBlock(
               onClose: justFinished ? null : () => Navigator.of(context).pop(),
+              // Teal is banked: the goal reached. Cobalt is effort still
+              // ahead: a goal not reached. White type on both.
+              fill: notReached ? HeroColour.cobalt : HeroColour.teal,
+              ink: HeroColour.onField,
+              ghost: name.length <= 4 ? name.toUpperCase() : null,
               builder: (context, ink) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -755,7 +819,7 @@ class _GoalResultScreen extends StatelessWidget {
                     child: Text(
                       '${eased ? 'EASY RUN' : 'GOAL'} · ${name.toUpperCase()} · ${Fmt.dayDate(d.run.start)} · ${Fmt.clock(d.summary.durationMs)}',
                       style: RunSoloType.label13.copyWith(
-                        color: Ledger.heroInkMuted,
+                        color: ink,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -771,12 +835,30 @@ class _GoalResultScreen extends StatelessWidget {
                       style: RunSoloType.display96.copyWith(color: ink),
                     ),
                   ),
-                  Text(
-                    g != null && !g.reached && !eased
-                        ? '$figureLabel - NOT REACHED'
-                        : figureLabel,
-                    style: RunSoloType.label13.copyWith(
-                      color: Ledger.heroInkMuted,
+                  // Label left, chip right; at the largest text sizes the chip
+                  // drops to its own line (and wraps) rather than overflow.
+                  LayoutBuilder(
+                    builder: (context, box) => Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      runSpacing: Space.x8,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: box.maxWidth),
+                          child: Text(
+                            notReached
+                                ? '$figureLabel - NOT REACHED'
+                                : figureLabel,
+                            style: RunSoloType.label13.copyWith(color: ink),
+                          ),
+                        ),
+                        // Lime is the reward: only for a goal really reached.
+                        if (g != null && g.reached && !eased)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: box.maxWidth),
+                            child: const _GoalReachedChip(),
+                          ),
+                      ],
                     ),
                   ),
                 ],
@@ -807,6 +889,8 @@ class _GoalResultScreen extends StatelessWidget {
                 ],
               ),
             ),
+            // Health Supreme's strain and post-run lines; nothing at all without them.
+            HsPostRunLines(runId: d.run.id),
             const SizedBox(height: Space.x16),
             BoardChips(
               runId: d.run.id,
@@ -848,6 +932,42 @@ class _GoalResultScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "GOAL REACHED": ink on lime (14.5:1), the one reward mark on a result.
+class _GoalReachedChip extends StatelessWidget {
+  const _GoalReachedChip();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('goal-reached-chip'),
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.x12,
+      vertical: Space.x8,
+    ),
+    decoration: BoxDecoration(
+      color: HeroColour.lime,
+      borderRadius: BorderRadius.circular(Radii.pill),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ExcludeSemantics(
+          child: Icon(Icons.check, size: 16, color: HeroColour.onLime),
+        ),
+        const SizedBox(width: Space.x4),
+        Flexible(
+          child: Text(
+            'GOAL REACHED',
+            style: RunSoloType.label13.copyWith(
+              color: HeroColour.onLime,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class VerdictWord extends StatelessWidget {
@@ -1065,10 +1185,12 @@ class _SummaryScreen extends StatelessWidget {
     required this.detail,
     required this.justFinished,
     required this.onChanged,
+    required this.onRevealed,
   });
   final RunDetail detail;
   final bool justFinished;
   final VoidCallback onChanged;
+  final VoidCallback onRevealed;
 
   @override
   Widget build(BuildContext context) {
@@ -1088,7 +1210,7 @@ class _SummaryScreen extends StatelessWidget {
     final suggestTrail =
         justFinished && trailSuggested(detail.run, detail.summary.mode);
     // The same Ledger ground as run detail, whose body it shows.
-    return Scaffold(
+    final screen = Scaffold(
       appBar: RunAppBar(title: title, showBack: justFinished ? false : null),
       body: SafeArea(
         child: Column(
@@ -1168,6 +1290,14 @@ class _SummaryScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!justFinished) return screen;
+    return AfterRunReveal(
+      still:
+          MediaQuery.disableAnimationsOf(context) ||
+          AppServices.of(context).settings.settings.reducedMotion,
+      onDone: onRevealed,
+      child: screen,
     );
   }
 }

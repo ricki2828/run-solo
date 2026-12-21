@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../platform/gateway.dart' show RecordMode;
 import 'history_store.dart';
 
 abstract class CourseNamesStore {
@@ -101,7 +102,10 @@ class CourseNamesController extends ChangeNotifier {
     }
     notifyListeners();
     final snapshot = {..._names};
-    return _writes = _writes.then((_) => _store.save(snapshot));
+    final write = _writes.then((_) => _store.save(snapshot));
+    // The caller sees a failure; the next write still runs.
+    _writes = write.then((_) {}, onError: (Object _) {});
+    return write;
   }
 }
 
@@ -208,7 +212,11 @@ class CourseBoardEntry {
     required this.finishSeconds,
     required this.official,
     this.trueSeconds,
+    this.byActual = false,
   });
+
+  /// The board's switch is on Actual.
+  final bool byActual;
   final RunSummary run;
 
   /// Official when entered and used, else the GPS finish.
@@ -220,7 +228,8 @@ class CourseBoardEntry {
   final double? trueSeconds;
 
   /// The time this entry ranks by: the true time, else the actual finish.
-  double get rankSeconds => trueSeconds ?? finishSeconds;
+  double get rankSeconds =>
+      byActual ? finishSeconds : trueSeconds ?? finishSeconds;
 }
 
 /// One course's board (plan §7 K1: best, last 5, trend, true column). A fold
@@ -247,6 +256,14 @@ class CourseBoard {
 
   CourseBoardEntry? get best => ranked.isEmpty ? null : ranked.first;
 
+  /// Switching between True Pace and actual changes some time here.
+  bool get hasTwins => ranked.any(
+    // The course screen prints whole seconds, rounded.
+    (e) =>
+        e.trueSeconds != null &&
+        e.trueSeconds!.round() != e.finishSeconds.round(),
+  );
+
   /// 1-based rank of [runId], or null when it is not on the board.
   int? rankOf(String runId) {
     final i = ranked.indexWhere((e) => e.run.id == runId);
@@ -257,6 +274,7 @@ class CourseBoard {
     List<RunSummary> runs,
     String courseId, {
     required DateTime now,
+    bool actual = false,
   }) {
     final entries = <CourseBoardEntry>[];
     for (final r in runs) {
@@ -274,6 +292,7 @@ class CourseBoard {
       entries.add(
         CourseBoardEntry(
           run: r,
+          byActual: actual,
           finishSeconds: finish,
           official:
               r.indexedOfficialTime ??
@@ -322,4 +341,42 @@ class CourseBoard {
         : (slopes[n ~/ 2 - 1] + slopes[n ~/ 2]) / 2;
     return median * 30;
   }
+}
+
+/// Whether run detail offers "tag as the event" on [detail]: a finished
+/// outdoor Free or Laps run of 4.9 km or more that was not started as the
+/// event. A tagged run offers the way back instead ([eventTagged]).
+bool canTagAsEvent(RunDetail detail) {
+  if (eventTagged(detail) || startedAsEvent(detail)) return false;
+  final mode = detail.summary.mode;
+  return !detail.analysis.indoor &&
+      (mode == RecordMode.free || mode == RecordMode.laps) &&
+      detail.run.distanceM >= engine.Leaderboards.eventShortMinM;
+}
+
+/// The runner tagged this finished run as the event.
+bool eventTagged(RunDetail detail) =>
+    detail.sidecar.parkrun?.eventTagged == true;
+
+/// The run was started as the event session (not a later tag).
+bool startedAsEvent(RunDetail detail) =>
+    detail.run.session?.templateId == engine.SessionSpec.parkrunId;
+
+/// The watch time the 5K board ranks a tagged run by (and the official time
+/// is checked against), seconds: its GPS 5K window, else the whole elapsed
+/// time of a 4.9 to 5 km run; null when neither stands.
+double? eventWatchSeconds(RunDetail detail) {
+  final eff = const engine.BestEffortFinder()
+      .find(detail.run, detail.analysis)
+      .efforts[engine.BestEffortDistance.k5];
+  if (eff != null) return eff.elapsedMs / 1000;
+  final m = detail.run.distanceM;
+  // The board's own gate for an elapsed time: a clean whole run.
+  return m >= engine.Leaderboards.eventShortMinM &&
+          m < engine.BestEffortDistance.k5.metres &&
+          !detail.analysis.indoor &&
+          !detail.analysis.noisy &&
+          engine.BestEffortFinder.cleanWholeRun(detail.run)
+      ? detail.run.elapsedMs / 1000
+      : null;
 }

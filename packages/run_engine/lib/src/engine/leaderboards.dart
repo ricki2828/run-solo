@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
+import '../model/run_file.dart';
 import '../model/session_spec.dart';
+import '../model/sidecar.dart' show ParkrunInfo;
 import '../run_mode.dart';
 import 'best_efforts.dart';
+import 'format.dart';
 import 'goal.dart';
 import 'true_pace.dart';
 
@@ -30,11 +33,24 @@ class BoardInput {
     this.trailDistanceM,
     this.trailMovingMs,
     this.runDistanceM = 0,
+    this.runElapsedMs = 0,
     this.onBelt = false,
+    this.goalEased = false,
+    this.eventTagged = false,
   });
 
   final String runId;
   final DateTime date;
+
+  /// The runner tagged this finished run as the event (sidecar
+  /// [ParkrunInfo.eventTagged]); it ranks on the 5K board like a run
+  /// started as the event.
+  final bool eventTagged;
+
+  /// An event run: started as the event, or tagged as one afterwards.
+  bool get isEvent =>
+      eventTagged ||
+      (comparisonKey != null && ComparisonKey.isParkrun(comparisonKey!));
 
   /// UTC offset where the run started (null: the phone's zone), for the
   /// run's own calendar date.
@@ -92,8 +108,17 @@ class BoardInput {
   /// not count ([EffortNote]); 0 when unknown.
   final double runDistanceM;
 
+  /// The run's whole elapsed time (Start press to stop); 0 when unknown. An
+  /// event run whose GPS stopped just short of 5 km counts on the 5K board
+  /// at this time ([Leaderboards.eventShortMinM]).
+  final int runElapsedMs;
+
   /// Run on a treadmill: a free treadmill run, or a session on the belt.
   final bool onBelt;
+
+  /// A goal run the runner eased off on: an easy run, never a fitness
+  /// reading (VO2, Age Norms, the 5K/10K standing).
+  final bool goalEased;
 
   /// True Pace factors for a stretch of this run with its own hills factor.
   TruePaceFactors factorsFor([double? grade]) => TruePace.factors(
@@ -110,6 +135,8 @@ class BoardRun {
     required this.metric,
     this.adjMetric,
     this.official = false,
+    this.isEvent = false,
+    this.officialMetric,
   });
 
   final String runId;
@@ -127,6 +154,16 @@ class BoardRun {
   /// The time came from the event's results page, not the GPS (K1). The
   /// boards overview tags the card, the board detail tags the row.
   final bool official;
+
+  /// An event run (K1, the Saturday 5 km) sitting on the 5K board.
+  final bool isEvent;
+
+  /// On the 5K board, an event run's watch (GPS / elapsed) time is the
+  /// [metric] and the results page's official time rides here, in seconds:
+  /// the official clock starts at the gun, the watch at the runner's own
+  /// start, so the two differ. Null when there is no official time or it
+  /// is itself the [metric] ([official]).
+  final double? officialMetric;
 }
 
 /// How a board's metric reads.
@@ -225,6 +262,29 @@ class Leaderboard {
   final List<BoardRun> ranked;
 
   int get length => ranked.length;
+
+  /// Switching between True Pace and actual changes some value here.
+  /// The Cooper board has one figure: the heat-adjusted one.
+  bool get hasTwins => hasTwinsIn(Units.km);
+
+  /// [hasTwins] as printed in [units]: a difference that rounds away is none.
+  bool hasTwinsIn(Units units) {
+    // The same rounding the screens print with.
+    Object shown(double v) => switch (kind) {
+      BoardKind.bestEffort ||
+      BoardKind.course ||
+      BoardKind.goalDistance => (v * 1000).round() ~/ 1000,
+      BoardKind.interval => PaceFormat.paceBare(v, units),
+      BoardKind.distanceInTime =>
+        (v / (units == Units.mi ? PaceFormat.metresPerMile : 1000))
+            .toStringAsFixed(2),
+      BoardKind.cooper => v.round(),
+    };
+    return kind != BoardKind.cooper &&
+        ranked.any(
+          (r) => r.adjMetric != null && shown(r.adjMetric!) != shown(r.metric),
+        );
+  }
 
   BoardRun? get pb => ranked.isEmpty ? null : ranked.first;
 
@@ -355,18 +415,25 @@ abstract final class Leaderboards {
       }
       return out;
     }
+    // A finished run the runner tagged as the event: its place on the 5K
+    // board only (its verdict, laps and course boards stay as they were).
+    if (r.eventTagged && (key == null || !ComparisonKey.isParkrun(key))) {
+      _eventOn5k(r, out, adj);
+    }
     if (key == null) return out;
     if (ComparisonKey.isParkrun(key)) {
+      _eventOn5k(r, out, adj);
       if (key == ComparisonKey.parkrun) return out;
       final gps = r.efforts[BestEffortDistance.k5];
-      final ms = r.officialTimeMs ?? gps?.elapsedMs;
+      final officialMs = _validOfficialMs(r, _watchS(r));
+      final ms = officialMs ?? gps?.elapsedMs;
       if (ms != null) {
         out[key] = BoardRun(
           runId: r.runId,
           date: r.date,
           metric: ms / 1000,
           adjMetric: adj(ms / 1000, gps?.gradeFactor),
-          official: r.officialTimeMs != null,
+          official: officialMs != null,
         );
       }
       return out;
@@ -394,6 +461,70 @@ abstract final class Leaderboards {
       );
     }
     return out;
+  }
+
+  /// An event run with no GPS 5K effort but at least this far on GPS counts
+  /// on the 5K board at its elapsed time: the course is 5 km, the GPS
+  /// under-reads.
+  static const double eventShortMinM = 4900;
+
+  /// The event run's place on `be:5000` (K1; Ricki 19-Dec): the watch time
+  /// ranks, the official time is carried beside it.
+  /// - a GPS 5K effort: that time (as for any run), official beside it;
+  /// - no effort, but 4.90 km or more on a clean GPS run: its elapsed time;
+  /// - otherwise an official time on its own, if there is one.
+  /// An event run's watch time: its GPS 5K effort, else the whole run's
+  /// elapsed time when GPS read 4.90 to 5 km. The app sets
+  /// [BoardInput.runElapsedMs] only for a clean whole-run event (no warm-up,
+  /// pauses, gaps, jumps or noise).
+  static double? eventWatchS(BoardInput r) => _watchS(r);
+
+  static double? _watchS(BoardInput r) {
+    final eff = r.efforts[BestEffortDistance.k5];
+    if (eff != null) return eff.elapsedMs / 1000;
+    return r.runDistanceM >= eventShortMinM &&
+            r.runDistanceM < BestEffortDistance.k5.metres &&
+            r.runElapsedMs > 0
+        ? r.runElapsedMs / 1000
+        : null;
+  }
+
+  /// [BoardInput.officialTimeMs] when it is a real 5 km time and near
+  /// [watchS] (the sidecar's own rule), else null: a typo is ignored.
+  static int? _validOfficialMs(BoardInput r, double? watchS) {
+    final ms = r.officialTimeMs;
+    if (ms == null) return null;
+    return ParkrunInfo.officialTimeProblem(
+              (ms / 1000).round(),
+              gpsSeconds: watchS,
+            ) ==
+            null
+        ? ms
+        : null;
+  }
+
+  static void _eventOn5k(
+    BoardInput r,
+    Map<String, BoardRun> out,
+    double Function(double, [double?]) adj,
+  ) {
+    final k = BestEffortDistance.k5.key;
+    final eff = r.efforts[BestEffortDistance.k5];
+    final watch = _watchS(r);
+    final double? grade = eff?.gradeFactor;
+    final official = _validOfficialMs(r, watch);
+    final metric = watch ?? (official == null ? null : official / 1000);
+    if (metric == null) return;
+    final byOfficial = watch == null;
+    out[k] = BoardRun(
+      runId: r.runId,
+      date: r.date,
+      metric: metric,
+      adjMetric: adj(metric, grade),
+      official: byOfficial,
+      isEvent: true,
+      officialMetric: byOfficial || official == null ? null : official / 1000,
+    );
   }
 
   static BoardKind kindOf(String key) {

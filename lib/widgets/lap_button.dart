@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// The 200 dp LAP button with signature moment M2 (design brief §3):
@@ -129,7 +130,7 @@ class _LapButtonState extends State<LapButton> with TickerProviderStateMixin {
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: t.inkPrimary,
-                    borderRadius: BorderRadius.circular(Radii.lap),
+                    borderRadius: BorderRadius.circular(SupremeShapes.rLg),
                   ),
                   alignment: Alignment.center,
                   // Inset so a long label ("START 4x4") scales down clear of
@@ -158,7 +159,7 @@ class _LapButtonState extends State<LapButton> with TickerProviderStateMixin {
                         painter: _RingPainter(
                           progress: v,
                           color: t.inkPrimary,
-                          radius: Radii.lap,
+                          radius: SupremeShapes.rLg,
                         ),
                       );
                     },

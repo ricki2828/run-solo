@@ -5,8 +5,10 @@ import '../brand/track_bend.dart';
 import '../brand/track_bend_paths.dart';
 import '../theme/lanes.dart' show readableOn;
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import 'glide.dart';
+import 'supreme_icon.dart';
+import 'count_up_text.dart';
 import 'pressable.dart';
 import 'scroll_compress.dart';
 
@@ -51,13 +53,22 @@ class StatTile extends StatelessWidget {
     this.labelColor,
     this.size = 44,
     this.align = CrossAxisAlignment.start,
+    this.countUp = false,
   });
   final String label;
   final String value;
+
+  /// The figure counts up from zero ([CountUpText]); off, it is as given.
+  final bool countUp;
   final Color? valueColor;
   final Color? labelColor;
   final double size;
   final CrossAxisAlignment align;
+
+  TextStyle _figure(RunSoloTokens t) => RunSoloType.display44.copyWith(
+    fontSize: size,
+    color: valueColor ?? t.inkPrimary,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -71,14 +82,9 @@ class StatTile extends StatelessWidget {
           alignment: align == CrossAxisAlignment.end
               ? Alignment.centerRight
               : Alignment.centerLeft,
-          child: Text(
-            value,
-            softWrap: false,
-            style: RunSoloType.display44.copyWith(
-              fontSize: size,
-              color: valueColor ?? t.inkPrimary,
-            ),
-          ),
+          child: countUp
+              ? CountUpText(value, style: _figure(t))
+              : Text(value, softWrap: false, style: _figure(t)),
         ),
         const SizedBox(height: Space.x4),
         Text(
@@ -237,20 +243,20 @@ class BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    Widget tab(
-      AppTab tab,
-      String label,
-      IconData icon,
-      IconData active,
-      double pos,
-    ) {
+    // The pill's slide; the tab colours fade over the same beat, so a label
+    // lights as the pill lands. Reduced motion: both at once.
+    final slide = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    Widget fade(Color to, Widget Function(Color) builder) =>
+        TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: to),
+          duration: slide,
+          curve: Curves.easeOutCubic,
+          builder: (context, c, _) => builder(c ?? to),
+        );
+    Widget tab(AppTab tab, String label, SupremeGlyph glyph) {
       final on = tab == current;
-      // The colour follows the gliding bar, so the label lights as it lands.
-      final colour = Color.lerp(
-        t.inkMuted,
-        t.inkPrimary,
-        GlideSelector.amount(pos, tab.index),
-      );
       return Expanded(
         child: Semantics(
           button: true,
@@ -266,14 +272,29 @@ class BottomNav extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(on ? active : icon, size: 24, color: colour),
+                    fade(
+                      on ? SupremePalette.run : t.inkMuted,
+                      (c) => SupremeIcon(glyph, size: 24, color: c),
+                    ),
                     const SizedBox(height: Space.x4),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.fade,
-                      softWrap: false,
-                      style: RunSoloType.micro11.copyWith(color: colour),
+                    // Kept inside the pill: large text grows to 1.15 only, and
+                    // the narrowest phones shrink it back towards 11 sp.
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: fade(
+                          on ? t.inkPrimary : t.inkMuted,
+                          (c) => Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            textScaler: MediaQuery.textScalerOf(context)
+                                .clamp(maxScaleFactor: 1.15),
+                            style: RunSoloType.micro11.copyWith(color: c),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -291,48 +312,55 @@ class BottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: GlideSelector(
-          count: AppTab.values.length,
-          index: current.index,
-          pill: Align(
-            alignment: Alignment.topCenter,
-            child: Container(
-              width: 32,
-              height: 3,
-              decoration: BoxDecoration(
-                color: t.inkPrimary,
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(2),
+        child: Stack(
+          children: [
+            // The pill under the current tab slides to the one tapped
+            // (220 ms, no overshoot); reduced motion moves it at once.
+            Positioned.fill(
+              child: ExcludeSemantics(
+                child: AnimatedAlign(
+                  key: const ValueKey('nav-pill'),
+                  alignment: Alignment(
+                    -1 + 2 * current.index / (AppTab.values.length - 1),
+                    0,
+                  ),
+                  duration: slide,
+                  curve: Curves.easeOutCubic,
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / AppTab.values.length,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: Space.x8,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          // The ring carries the contrast (>= 3:1 on the
+                          // bar); the soft fill only on the light ledger,
+                          // where the label stays readable on it.
+                          color: onLedger(t) ? SupremePalette.runSoft : null,
+                          border: Border.all(
+                            color: SupremePalette.run,
+                            width: 2,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const SizedBox(height: 48),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          builder: (context, pos) => Row(
-            children: [
-              tab(AppTab.home, 'HOME', Icons.home_outlined, Icons.home, pos),
-              tab(
-                AppTab.history,
-                'HISTORY',
-                Icons.list_alt_outlined,
-                Icons.list_alt,
-                pos,
-              ),
-              tab(
-                AppTab.trend,
-                'PROGRESS',
-                Icons.emoji_events_outlined,
-                Icons.emoji_events,
-                pos,
-              ),
-              tab(
-                AppTab.settings,
-                'SETTINGS',
-                Icons.settings_outlined,
-                Icons.settings,
-                pos,
-              ),
-            ],
-          ),
+            Row(
+              children: [
+                tab(AppTab.home, 'HOME', SupremeGlyph.home),
+                tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
+                tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
+                tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -602,7 +630,7 @@ class RunButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(Radii.button),
+      borderRadius: SupremeTheme.pill(context, Radii.button),
     );
     final text = FittedBox(
       fit: BoxFit.scaleDown,

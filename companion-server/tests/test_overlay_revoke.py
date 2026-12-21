@@ -28,7 +28,8 @@ def test_run_and_gym_keep_their_tokens_after_their_own_switch_off(hub):
     gym = enrol_app(hub, "gym")
     for token in (hub.token, gym):
         assert hub.delete("/v1/overlay/app", headers=auth(token)).status_code == 200
-        assert hub.get("/v1/overlay", headers=auth(token)).status_code == 200
+        assert hub.svc.authenticate_device(token) is not None   # still enrolled
+        assert hub.get("/v1/overlay", headers=auth(token)).status_code == (200 if token == hub.token else 404)
 
 
 def test_self_revoke_keeps_data_and_is_repeatable(hub):

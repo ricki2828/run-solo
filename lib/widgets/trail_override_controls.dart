@@ -5,6 +5,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../theme/theme.dart';
+import 'supreme_icon.dart';
 import 'run_card.dart';
 
 /// The quiet "looks off" hint for a run that sits near a matching gate of its
@@ -196,7 +197,7 @@ class _CandidateTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: t.inkSecondary),
+              SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
             ],
           ),
         ),

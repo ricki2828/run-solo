@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/services.dart';
+import '../platform/gateway.dart' show Units;
 import '../state/load_source.dart';
 import '../state/progress_snapshot.dart';
 import '../theme/lanes.dart';
@@ -91,6 +92,7 @@ class _WeeklyStoryScreenState extends State<WeeklyStoryScreen>
           now: src.now,
           sex: p.profileSex,
           birthYear: p.birthYear,
+          units: p.units,
         ).story;
     List<engine.WeekLoad>? weeks;
     try {
@@ -281,7 +283,10 @@ class _Body extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: RollingText(
-              story.km.toStringAsFixed(1),
+              (AppServices.of(context).settings.settings.units == Units.mi
+                      ? story.km * 1000 / engine.PaceFormat.metresPerMile
+                      : story.km)
+                  .toStringAsFixed(1),
               textKey: const ValueKey('story-km'),
               fromZero: true,
               style: RunSoloType.display96.copyWith(fontSize: 200, color: ink),
@@ -291,7 +296,9 @@ class _Body extends StatelessWidget {
         FadeTransition(
           opacity: rest,
           child: Text(
-            'KILOMETRES',
+            AppServices.of(context).settings.settings.units == Units.mi
+                ? 'MILES'
+                : 'KILOMETRES',
             style: RunSoloType.display44.copyWith(color: ink),
           ),
         ),

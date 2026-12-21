@@ -9,6 +9,7 @@ import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/main.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
+import 'package:run_solo/platform/sibling_signal.dart';
 import 'package:run_solo/platform/health_gateway.dart';
 import 'package:run_solo/platform/session_codec.dart';
 import 'package:run_solo/platform/transfer_gateway.dart';
@@ -17,6 +18,7 @@ import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/target_pace.dart';
+import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/quests/quest_store.dart';
 import 'package:run_solo/state/overlay_host.dart';
@@ -69,7 +71,10 @@ AppServices fakeServices({
   CompanionController? companion,
   OverlayHost? overlay,
   TargetPaceController? targetPaces,
+  SiblingSignal? siblingSignal,
+  DateTime Function()? clock,
 }) => AppServices.fake(
+  siblingSignal: siblingSignal,
   companion: companion,
   overlay: overlay,
   targetPaces: targetPaces,
@@ -98,7 +103,7 @@ AppServices fakeServices({
   transfer: transfer,
   health: health,
   storage: storage,
-  now: now,
+  now: clock ?? now,
   customSessions: customSessions,
   courseNames: courseNames,
   seenMoments: seenMoments,
@@ -116,7 +121,7 @@ SessionSpec presetSpec(String id, {int? reps}) =>
 /// named route on first frame, so screens that pop can be tested.
 bool _fontsLoaded = false;
 
-/// Every family in the app's FontManifest (Saira Extra Condensed, Schibsted Grotesk and
+/// Every family in the app's FontManifest (Barlow Condensed, Plus Jakarta Sans and
 /// MaterialIcons), so text metrics and icons match the phone; the default
 /// test font is square-glyph and icons render as empty boxes.
 Future<void> loadRunSoloFonts() async {
@@ -278,11 +283,31 @@ Future<void> useTallPhoneView(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Decode the bundled art before a golden, or it is captured blank.
+Future<void> precacheArt(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image, skipOffstage: false).evaluate()) {
+      final image = (e.widget as Image).image;
+      if (image is AssetImage) await precacheImage(image, e);
+    }
+  });
+  await tester.pump();
+}
+
 /// What Home's hero names on the page showing: what Start sets up.
 String? heroTitle(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const ValueKey('hero-title'))).data;
 
 /// Settle without `pumpAndSettle` (the record screen keeps a periodic timer).
+/// Lets Home's last run card play to its rest frame, so a golden shows the
+/// card and not its first frame. 1.8 s covers the card's 1.6 s and the
+/// picture's 1.4 s, both counted from Home's first frames (the picture's
+/// read is in-memory and lands within them). Call it straight after those
+/// frames: the hero turns 3 s after its own first frame, so 1.8 s more is
+/// still inside that turn only when nothing else has waited before.
+Future<void> restHome(WidgetTester tester) =>
+    tester.pump(const Duration(milliseconds: 1800));
+
 Future<void> pumpTimes(WidgetTester tester, [int n = 3]) async {
   for (var i = 0; i < n; i++) {
     await tester.pump();
@@ -310,3 +335,39 @@ Future<void> readyAndGo(WidgetTester tester) async {
   await settleAnimations(tester);
   await goFromReady(tester);
 }
+
+/// Progress keeps each score's evidence closed: open it.
+Future<void> openCompare(WidgetTester tester) async {
+  final toggle = find.byKey(const ValueKey('compare-toggle'));
+  await tester.scrollUntilVisible(
+    toggle,
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.ensureVisible(toggle);
+  await tester.pump();
+  await tester.tap(toggle);
+  await pumpTimes(tester, 4);
+}
+
+/// Progress builds lazily and finders skip what is off screen: scroll to it.
+Future<void> scrollProgressTo(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    300,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const ValueKey('score-analysis')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(target);
+  await pumpTimes(tester, 4);
+}
+
+/// A [SupremeIcon] of [glyph], the system's tick, chevron and rings.
+Finder findGlyph(SupremeGlyph glyph) => find.byWidgetPredicate(
+  (w) => w is SupremeIcon && w.glyph == glyph,
+  description: 'SupremeIcon $glyph',
+);

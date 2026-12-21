@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
 import '../platform/gateway.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'delta_glyph.dart';
 
@@ -63,7 +64,7 @@ class CompareCard extends StatelessWidget {
             color: backdrop == null
                 ? ground
                 : Color.alphaBlend(ground, backdrop!),
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(SupremeShapes.rMd),
             border: Border.all(color: border),
           ),
           child: Column(

@@ -17,6 +17,7 @@ void main() {
       isTrue,
       reason: 'golden $name.png missing: commit it from CI',
     );
+    await precacheArt(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/$name.png'),
@@ -26,9 +27,13 @@ void main() {
   testWidgets('home hero: every page', (tester) async {
     await pumpHome(tester, heroServices());
     await settleAnimations(tester);
-    for (final page in ['next', 'last', 'lanes', 'race']) {
+    await tester.pump(const Duration(seconds: 1));
+    // The last run is its own card under the hero (home_motion goldens).
+    for (final page in ['next', 'lanes', 'race']) {
       await golden(tester, 'home_hero_$page');
       await swipeHero(tester);
+      // The page's figure counts up for 900 ms once it shows.
+      await settleAnimations(tester);
     }
   });
 
@@ -44,6 +49,9 @@ void main() {
     // A new runner: the default session, "Norwegian 4x4" (spec R6).
     await pumpHome(tester, fakeServices());
     expect(find.text('NORWEGIAN 4x4'), findsOneWidget);
+    // Motion is on here: past the calm arrival (220 ms) so the skyline has
+    // faded in, well inside the hero's first turn (3 s).
+    await tester.pump(const Duration(milliseconds: 400));
     await golden(tester, 'home_hero_text13');
   });
 
@@ -53,13 +61,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpHome(tester, heroServices(reducedMotion: true));
     await swipeHero(tester);
-    await swipeHero(tester);
     await golden(tester, 'home_hero_lanes_text13');
   });
 
   testWidgets('home hero: a lane still to unlock', (tester) async {
     await pumpHome(tester, heroServices(reducedMotion: true, lockedLane: true));
-    await swipeHero(tester);
     await swipeHero(tester);
     await golden(tester, 'home_hero_lanes_locked');
   });

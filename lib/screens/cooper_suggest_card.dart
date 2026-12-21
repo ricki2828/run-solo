@@ -5,6 +5,7 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// Whether [d] may be a 12-minute test the runner has not been asked about:
@@ -149,7 +150,8 @@ class _CooperSuggestCardState extends State<CooperSuggestCard> {
             padding: const EdgeInsets.all(Space.cardPadding),
             decoration: BoxDecoration(
               color: t.bgRaised,
-              borderRadius: BorderRadius.circular(Radii.card),
+              borderRadius: SupremeTheme.card(context, Radii.card),
+              border: SupremeTheme.cardBorder(context),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

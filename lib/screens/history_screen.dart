@@ -8,13 +8,17 @@ import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/history_store.dart';
 import '../state/history_weeks.dart';
+import '../state/session_strain_store.dart' show StrainRecord;
+import '../theme/supreme.dart';
 import '../theme/caps_text.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/choice_chips.dart';
+import '../widgets/delight_art.dart';
 import '../widgets/delta_glyph.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
+import '../widgets/run_type_color.dart';
 import '../widgets/run_card.dart';
+import '../widgets/strain_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../widgets/zone_strip.dart';
 import 'trend_screen.dart';
@@ -93,42 +97,68 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 Space.screenGutter,
                 Space.x8,
               ),
-              child: Row(
-                // Intrinsic widths, left aligned. Boards and records live on
-                // the Progress tab; History is the run log only.
-                children: [
-                  for (final (i, label) in const [
-                    (1, 'CHRONOLOGICAL'),
-                    (2, 'TRENDS'),
-                  ])
-                    Semantics(
-                      button: true,
-                      selected: _view == i,
-                      child: InkWell(
-                        key: ValueKey('history-view-$i'),
-                        onTap: () => setState(() => _view = i),
-                        child: Container(
-                          alignment: Alignment.center,
-                          height: 48,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Space.x8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _view == i ? t.bgRaised : null,
-                            borderRadius: BorderRadius.circular(Radii.button),
-                          ),
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: RunSoloType.label13.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: _view == i ? t.inkPrimary : t.inkSecondary,
+              // Intrinsic widths, left aligned, in one pill track. Boards and
+              // records live on the Progress tab; History is the run log only.
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DecoratedBox(
+                  key: const ValueKey('history-track'),
+                  decoration: BoxDecoration(
+                    color: t.bgSunken,
+                    borderRadius: SupremeTheme.pill(context, Radii.button),
+                  ),
+                  // Its own Material, or the press paints under the track.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (i, label) in const [
+                          (1, 'CHRONOLOGICAL'),
+                          (2, 'TRENDS'),
+                        ])
+                          Semantics(
+                            button: true,
+                            selected: _view == i,
+                            child: InkWell(
+                              key: ValueKey('history-view-$i'),
+                              borderRadius: SupremeTheme.pill(
+                                context,
+                                Radii.button,
+                              ),
+                              onTap: () => setState(() => _view = i),
+                              child: Ink(
+                                decoration: BoxDecoration(
+                                  color: _view == i ? t.bgRaised : null,
+                                  borderRadius: SupremeTheme.pill(
+                                    context,
+                                    Radii.button,
+                                  ),
+                                ),
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  height: 48,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: Space.x8,
+                                  ),
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    style: RunSoloType.label13.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: _view == i
+                                          ? t.inkPrimary
+                                          : t.inkSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -177,7 +207,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: Space.x32),
                               child: Text(
-                                'Nothing here yet.',
+                                'No runs of this type yet.',
                                 style: text.bodyLarge?.copyWith(
                                   color: t.inkSecondary,
                                 ),
@@ -214,9 +244,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: t.bgRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(Space.screenGutter),
@@ -268,7 +295,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    await services.history.delete(r.id);
+    await services.deleteRun(r);
     if (!mounted) return;
     final refreshed = services.history.list();
     setState(() {
@@ -292,7 +319,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(height: Space.x4),
               Text(
-                g.runs.isEmpty ? 'No runs yet this week' : g.totals(units),
+                g.runs.isEmpty ? 'No runs this week' : g.totals(units),
                 key: ValueKey('history-totals-${g.header}'),
                 style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),
@@ -361,6 +388,14 @@ class HistoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = AppServices.of(context).sessionStrain;
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _row(context, store.of(run.id)),
+    );
+  }
+
+  Widget _row(BuildContext context, StrainRecord? strain) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final muted = run.missing ? t.inkMuted : t.inkPrimary;
     final (direction, glyph, glyphColor) = verdictGlyph(run.verdict, t);
@@ -372,7 +407,7 @@ class HistoryRow extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       label:
-          '$label, ${runWhereWhen(run)}${run.verdict == null ? '' : ', ${run.verdict!.headline.text}'}',
+          '$label, ${runWhereWhen(run)}${run.verdict == null ? '' : ', ${run.verdict!.headline.text}'}${strain == null ? '' : ', ${strainSpoken(strain).toLowerCase()}'}',
       child: RunCard(
         accent: run.missing ? t.inkMuted : runTypeColor(run, t),
         onTap: onTap,
@@ -530,6 +565,11 @@ class HistoryRow extends StatelessWidget {
                         color: t.inkSecondary,
                       ),
                     ),
+                    if (strain != null)
+                      StrainChip(
+                        key: ValueKey('strain-${run.id}'),
+                        record: strain,
+                      ),
                     if (run.treadmillTag case final tag?)
                       Text(
                         tag,
@@ -569,7 +609,7 @@ class _Empty extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const TrackBendMark(height: 40),
+          const DelightMascot(key: ValueKey('run-mascot')),
           const SizedBox(height: Space.x24),
           Text(
             'Your first 4x4 sets the baseline.',

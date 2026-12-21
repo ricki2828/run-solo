@@ -51,7 +51,8 @@ class LiveCoachTest {
         val f = assertNotNull(k.fire)
         assertEquals(listOf(2, 7), listOf(f.result.rank, f.result.of))
         assertEquals(875_000L - 870_000L, f.result.deltaMs)
-        assertEquals("2nd of 7, 5 seconds off your best.", f.text)
+        // The next place up and the pace over the last 2 km that beats its finish; no room for the place behind.
+        assertEquals("2nd. 5 seconds off 1st, 4:48 takes it.", f.text)
         assertTrue(f.speak)
         assertNull(cross(coach, 3, 876_000), "each km once")
         assertEquals("4 k, 19 minutes 30, pace 4:55.", cross(coach, 4, 1_170_000)!!.base)
@@ -60,7 +61,8 @@ class LiveCoachTest {
     @Test
     fun `free km 5 - best of 7 so far`() {
         val coach = LiveCoach(ctx(six), RunMode.free, null)
-        assertEquals("Fastest yet, 10 seconds up on your best.", cross(coach, 5, 1_440_000)!!.fire!!.text)
+        // The board's last km: no distance left, so no pace.
+        assertEquals("1st. 10 seconds clear of 2nd.", cross(coach, 5, 1_440_000)!!.fire!!.text)
     }
 
     @Test
@@ -68,7 +70,7 @@ class LiveCoachTest {
         val coach = LiveCoach(ctx(fiveK(split(300_000, 600_000, 912_000, 1_210_000, 1_512_000))), RunMode.laps, null)
         val k = assertNotNull(cross(coach, 3, 900_000))
         assertNull(k.base)
-        assertEquals("12 seconds up on last time.", k.fire!!.text)
+        assertEquals("12 seconds up on your best, 5:06 holds it.", k.fire!!.text)
         assertFalse(k.fire!!.speak)
         assertNull(cross(LiveCoach(null, RunMode.laps, null), 3, 900_000))
     }
@@ -283,6 +285,45 @@ class LiveCoachTest {
         assertNull(coach.atCue(CueKind.projection, 4, metres, Phase.work, 0, 240_000, null))
         val one = LiveCoach(ctx(history = listOf(49.4)), RunMode.cooper, SessionSpec.COOPER)
         assertEquals("Up 2 on last time.", one.atCue(CueKind.projection, 6, metres, Phase.work, 0, 360_000, null)!!.text)
+    }
+
+    /** The Saturday 5 km (no warm-up: the step's time is from Start, as a board entry's splits are). */
+    private val event = SessionSpec(
+        templateId = "parkrun", templateVersion = 1, name = "parkrun", warmupSeconds = 0, cooldownSeconds = null, lapLockout = false,
+        autoStop = true, cueProfile = CueProfile.standard, hrBand = null, steps = listOf(Step(StepKind.work, TargetKind.distance, 5_000, RecoveryStyle.run, 1)),
+    )
+
+    /** Two past 5 kms: km 2 at 9:50 and 10:10, finishes 24:50 and 25:50. */
+    private val eventBoard = fiveK(split(290_000, 590_000, 890_000, 1_190_000, 1_490_000), split(300_000, 610_000, 920_000, 1_230_000, 1_550_000))
+
+    @Test
+    fun `parkrun km with a board - the place leads and the predicted time is not said`() {
+        val coach = LiveCoach(ctx(eventBoard, target = LiveTarget(5_000.0, 1_470_000, predicted = true)), RunMode.intervals, event)
+        val f = assertNotNull(coach.atCue(CueKind.projection, 2, 1_450_000.0, Phase.work, 0, 580_000, null))
+        assertEquals("2 k.", f.base, "the km replaces On pace for")
+        assertEquals("1st. 10 seconds clear of 2nd, 5:03 holds it.", f.text)
+        assertTrue(f.speak)
+        // The card is the live screen's and stays as it was: the target's even split.
+        assertEquals(CompareKind.target, f.result.kind)
+        assertTrue(f.overlay)
+        assertNull(coach.atCue(CueKind.projection, 2, 1_450_000.0, Phase.work, 0, 580_000, null), "once per km")
+    }
+
+    @Test
+    fun `parkrun km with a board and no target - the place speaks with no card`() {
+        val coach = LiveCoach(ctx(eventBoard), RunMode.intervals, event)
+        val f = assertNotNull(coach.atCue(CueKind.projection, 2, 1_450_000.0, Phase.work, 0, 580_000, null))
+        assertEquals("2 k.", f.base)
+        assertEquals("1st. 10 seconds clear of 2nd, 5:03 holds it.", f.text)
+        assertFalse(f.overlay, "no card came up here before")
+    }
+
+    @Test
+    fun `parkrun km with a board and tips muted - nothing spoken and the cue keeps its line`() {
+        val coach = LiveCoach(ctx(eventBoard, target = LiveTarget(5_000.0, 1_470_000, predicted = true), muted = true), RunMode.intervals, event)
+        val f = assertNotNull(coach.atCue(CueKind.projection, 2, 1_450_000.0, Phase.work, 0, 580_000, null))
+        assertFalse(f.speak)
+        assertTrue(f.overlay)
     }
 
     @Test

@@ -17,6 +17,11 @@ dependencies:
   # Flutter; the app supplies HTTP, the token and the theme.
   supreme_overlay:
     path: packages/supreme_overlay
+  # The seven code-drawn visuals the three apps share (usual-line columns,
+  # effort belt, trace stamp...). Pure Flutter, no assets; colours come from
+  # lib/theme/visual_look.dart.
+  supreme_visuals:
+    path: packages/supreme_visuals
   # App files dir (settings sidecar, run files).
   path_provider: ^2.1.5
   # sha256 of downloaded offline map packs (pure Dart, already in the lock).
@@ -57,20 +62,26 @@ flutter:
     - assets/topo/glyphs/
     - assets/topo/glyphs/NotoSans/
     - assets/plans/
-    - assets/fonts/OFL-SairaExtraCondensed.txt
-    - assets/fonts/OFL-SchibstedGrotesk.txt
+    - assets/art/
+    # Running-shoe slider and empty-state art (listed one by one: APK size cap).
+    - assets/delight/thumb_shoe.webp
+    - assets/delight/sprite_shoe_step.webp
+    - assets/delight/mascot_run_empty.webp
+    - assets/fonts/OFL-BarlowCondensed.txt
+    - assets/fonts/OFL-PlusJakartaSans.txt
+    - assets/fonts/OFL-JetBrainsMono.txt
 
   # Fonts are bundled (OFL, see assets/fonts/OFL-*.txt). Nothing is fetched at runtime:
   # the app has no network code (plan §2 rule 4).
   fonts:
-    - family: Saira Extra Condensed
+    - family: JetBrains Mono
       fonts:
-        - asset: assets/fonts/SairaExtraCondensed-Medium.ttf
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
           weight: 500
-        - asset: assets/fonts/SairaExtraCondensed-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/SairaExtraCondensed-ExtraBold.ttf
-          weight: 800
-    - family: Schibsted Grotesk
+    - family: Barlow Condensed
       fonts:
-        - asset: assets/fonts/SchibstedGrotesk-Variable.ttf
+        - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
+          weight: 800
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Variable.ttf

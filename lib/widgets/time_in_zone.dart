@@ -4,6 +4,7 @@ import '../app/format.dart';
 import '../state/zone_histogram.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
+import 'supreme_icon.dart';
 
 /// Time in zone, in colour: one stacked bar of the share of moving time per
 /// zone, then a row per zone (swatch, name, bar to scale, %, m:ss). Zones
@@ -16,8 +17,12 @@ class TimeInZone extends StatelessWidget {
     required this.maxHrLine,
     this.onPairStrap,
     this.onMaxHrTap,
+    this.fill = 1,
   });
   final List<double> seconds;
+
+  /// How full the bars are, 0 to 1 (the after-run reveal).
+  final double fill;
   final String maxHrLine;
 
   /// Set when the max HR is the default: [maxHrLine] becomes a link row to
@@ -60,7 +65,7 @@ class TimeInZone extends StatelessWidget {
                     ),
                   ),
                   if (onPairStrap != null)
-                    Icon(Icons.chevron_right, color: t.inkSecondary),
+                    SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
                 ],
               ),
             ),
@@ -103,7 +108,7 @@ class TimeInZone extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Icon(Icons.chevron_right, color: t.inkSecondary),
+                  SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
                 ],
               ),
             ),
@@ -119,28 +124,31 @@ class TimeInZone extends StatelessWidget {
         const SizedBox(height: Space.x12),
         SizedBox(
           height: 14,
-          child: Row(
-            key: const ValueKey('time-in-zone-bar'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var z = 1, shown = 0; z <= 5; z++)
-                if (shares.seconds[z - 1] > 0) ...[
-                  if (shown++ > 0) const SizedBox(width: 2),
-                  Expanded(
-                    flex: (shares.seconds[z - 1] / total * 1000).round().clamp(
-                      1,
-                      1000,
-                    ),
-                    child: DecoratedBox(
-                      key: ValueKey('time-in-zone-segment-$z'),
-                      decoration: BoxDecoration(
-                        color: HrZones.distribution(z, brightness),
-                        borderRadius: BorderRadius.circular(3),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: fill,
+            child: Row(
+              key: const ValueKey('time-in-zone-bar'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var z = 1, shown = 0; z <= 5; z++)
+                  if (shares.seconds[z - 1] > 0) ...[
+                    if (shown++ > 0) const SizedBox(width: 2),
+                    Expanded(
+                      flex: (shares.seconds[z - 1] / total * 1000)
+                          .round()
+                          .clamp(1, 1000),
+                      child: DecoratedBox(
+                        key: ValueKey('time-in-zone-segment-$z'),
+                        decoration: BoxDecoration(
+                          color: HrZones.distribution(z, brightness),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-            ],
+                  ],
+              ],
+            ),
           ),
         ),
         const SizedBox(height: Space.x16),
@@ -150,6 +158,7 @@ class TimeInZone extends StatelessWidget {
             seconds: shares.seconds[z - 1],
             percent: shares.percents[z - 1],
             share: shares.seconds[z - 1] / total,
+            fill: fill,
             hue: HrZones.distribution(z, brightness),
           ),
       ],
@@ -164,12 +173,14 @@ class _ZoneRow extends StatelessWidget {
     required this.percent,
     required this.share,
     required this.hue,
+    required this.fill,
   });
   final int zone;
   final double seconds;
   final int percent;
   final double share;
   final Color hue;
+  final double fill;
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +221,7 @@ class _ZoneRow extends StatelessWidget {
                           child: FractionallySizedBox(
                             heightFactor: 1,
                             widthFactor: seconds > 0
-                                ? share.clamp(0.02, 1.0)
+                                ? share.clamp(0.02, 1.0) * fill
                                 : 0,
                             child: ColoredBox(color: hue),
                           ),

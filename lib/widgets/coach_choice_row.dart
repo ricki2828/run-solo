@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// The pre-run choice for a Free or goal run (founder 22-Oct): two big
@@ -117,13 +118,13 @@ class _ChoiceButton extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
         child: Container(
           constraints: BoxConstraints(minHeight: g == null ? 96 : 72),
           padding: const EdgeInsets.all(Space.x12),
           decoration: BoxDecoration(
             color: fill,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: SupremeTheme.card(context, Radii.card),
             border: Border.all(color: edge, width: 2),
           ),
           child: Column(

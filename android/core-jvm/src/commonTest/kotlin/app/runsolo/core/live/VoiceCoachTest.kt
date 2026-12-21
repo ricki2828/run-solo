@@ -263,7 +263,7 @@ class VoiceCoachTest {
     private fun goalCoach() = VoiceCoach(VoiceCoach.Config(true, targetPaceSecPerKm = 294.0))
 
     /** A run at 1 Hz: [pace] (s/km) at each distance; the lines said, with the second. */
-    private fun VoiceCoach.goalRun(untilM: Double, jumpAtS: Int? = null, pace: (Double) -> Double): List<Pair<Int, String>> {
+    private fun VoiceCoach.goalRun(untilM: Double, jumpAtS: Int? = null, placeLeads: Boolean = false, pace: (Double) -> Double): List<Pair<Int, String>> {
         val said = ArrayList<Pair<Int, String>>()
         var d = 0.0
         var s = 0
@@ -273,7 +273,7 @@ class VoiceCoachTest {
             d += 1_000.0 / p
             if (s == jumpAtS) d += 150.0 // a GPS leap: 150 m that were never run
             val t = s * 1_000L
-            tick(VoiceCoach.Input(t, 0, t, p, null, null, 0, false, VoiceCoach.GoalProgress(goalTarget, d, t)))?.let { said.add(s to it.text) }
+            tick(VoiceCoach.Input(t, 0, t, p, null, null, 0, false, VoiceCoach.GoalProgress(goalTarget, d, t, placeLeads)))?.let { said.add(s to it.text) }
         }
         return said
     }
@@ -289,6 +289,16 @@ class VoiceCoachTest {
             assertTrue(CueWordsCount.of(text) <= 9, text)
         }
         assertTrue(said.any { it.second.endsWith("ahead of 24:30, margin shrinking") }, "$said")
+    }
+
+    @Test
+    fun `a goal whose km place line speaks says no goal time status - the place leads`() {
+        // The same fading run that names 24:30 at every change above: with the place line leading, not one goal-time line.
+        val said = goalCoach().goalRun(4_600.0, placeLeads = true) { d -> if (d < 2_000.0) 279.0 else 302.0 }
+        assertEquals(emptyList<String>(), said.map { it.second })
+        // Nor does it fall back to the pace checks against the goal pace ("Pick it up").
+        val slow = goalCoach().goalRun(4_600.0, placeLeads = true) { 320.0 }
+        assertEquals(emptyList<String>(), slow.map { it.second })
     }
 
     @Test

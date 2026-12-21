@@ -117,6 +117,77 @@ void main() {
     });
   });
 
+  group('a clean whole run (event short-run gate)', () {
+    final base = runWithPaces([300, 300, 300, 300]);
+    RunFile smooth() => base.copyWith(
+      samples: [
+        for (var i = 0; i <= 1500; i++) Sample(tMs: i * 1000, distM: i * 3.3),
+      ],
+      pauses: const [],
+      gaps: const [],
+    );
+
+    test('a steady run is clean', () {
+      expect(BestEffortFinder.cleanWholeRun(smooth()), isTrue);
+    });
+
+    test('a pause, a gap, a long sample gap or a one-step jump is not', () {
+      expect(
+        BestEffortFinder.cleanWholeRun(
+          smooth().copyWith(pauses: const [Span(100000, 110000)]),
+        ),
+        isFalse,
+      );
+      expect(
+        BestEffortFinder.cleanWholeRun(
+          smooth().copyWith(gaps: const [Span(100000, 110000)]),
+        ),
+        isFalse,
+      );
+      final s = smooth().samples.toList();
+      s.removeRange(500, 530);
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: s)),
+        isFalse,
+      );
+      final j = smooth().samples.toList();
+      j[700] = Sample(tMs: j[700].tMs, distM: j[700].distM + 300);
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: j)),
+        isFalse,
+      );
+    });
+
+    test('a smeared jump is caught on a 5 s sampling step too', () {
+      // 47.5 m per 5 s step = 9.5 m/s, under the 10 m/s step cap.
+      final s = <Sample>[];
+      var d = 0.0;
+      for (var i = 0; i <= 300; i++) {
+        d += (i > 120 && i <= 126) ? 47.5 : 16.5;
+        s.add(Sample(tMs: i * 5000, distM: d));
+      }
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: s)),
+        isFalse,
+      );
+    });
+
+    test('a jump smeared under the one-step cap is not clean either', () {
+      // 9.5 m/s for 25 s: under the 10 m/s step cap, over the 8 m/s / 200 m
+      // cap.
+      final s = <Sample>[];
+      var d = 0.0;
+      for (var i = 0; i <= 1500; i++) {
+        d += (i > 600 && i <= 625) ? 9.5 : 3.3;
+        s.add(Sample(tMs: i * 1000, distM: d));
+      }
+      expect(
+        BestEffortFinder.cleanWholeRun(smooth().copyWith(samples: s)),
+        isFalse,
+      );
+    });
+  });
+
   group('membership (WARN-8)', () {
     test('a parkrun counts on be:* and its course board; official time '
         'wins on the course board', () {
@@ -152,6 +223,197 @@ void main() {
         ),
       );
       expect(m.keys, ['be:5000']);
+    });
+
+    group('an event run on the 5K board (K1)', () {
+      BoardInput ev({
+        Map<BestEffortDistance, BestEffort> efforts = const {},
+        int? officialMs,
+        double distM = 5000,
+        int elapsedMs = 0,
+        String key = 'parkrun:albert',
+      }) => BoardInput(
+        runId: 'p',
+        date: day(0),
+        mode: RunMode.intervals,
+        comparisonKey: key,
+        efforts: efforts,
+        officialTimeMs: officialMs,
+        runDistanceM: distM,
+        runElapsedMs: elapsedMs,
+      );
+
+      test('a GPS 5K ranks by the watch time, official time beside it', () {
+        final r = Leaderboards.membership(
+          ev(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+            officialMs: 1488000,
+          ),
+        )['be:5000']!;
+        expect(r.metric, 1470);
+        expect(r.officialMetric, 1488);
+        expect(r.isEvent, isTrue);
+        expect(r.official, isFalse);
+      });
+
+      test('4.90 to 4.99 km with no official time counts at elapsed time', () {
+        final r = Leaderboards.membership(
+          ev(distM: 4930, elapsedMs: 1495000),
+        )['be:5000']!;
+        expect(r.metric, 1495);
+        expect(r.isEvent, isTrue);
+        expect(r.officialMetric, isNull);
+      });
+
+      test('4.90 km or more with an official time: watch ranks, bracket', () {
+        final r = Leaderboards.membership(
+          ev(distM: 4900, elapsedMs: 1495000, officialMs: 1510000),
+        )['be:5000']!;
+        expect(r.metric, 1495);
+        expect(r.officialMetric, 1510);
+      });
+
+      test('under 4.9 km with an official time counts at the official', () {
+        final r = Leaderboards.membership(
+          ev(distM: 4650, elapsedMs: 1400000, officialMs: 1510000),
+        )['be:5000']!;
+        expect(r.metric, 1510);
+        expect(r.official, isTrue);
+        expect(r.officialMetric, isNull);
+        expect(r.isEvent, isTrue);
+      });
+
+      test('under 4.9 km and no official time stays off the board', () {
+        expect(
+          Leaderboards.membership(ev(distM: 4800, elapsedMs: 1400000)).keys,
+          isNot(contains('be:5000')),
+        );
+      });
+
+      test('an official time that is a typo is ignored', () {
+        // 40:00 against a 24:30 watch: far outside the sidecar's own rule.
+        final r = Leaderboards.membership(
+          ev(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+            officialMs: 2400000,
+          ),
+        )['be:5000']!;
+        expect(r.metric, 1470);
+        expect(r.officialMetric, isNull);
+        // Under 4.9 km it has no watch to be checked against but the range.
+        expect(
+          Leaderboards.membership(ev(distM: 4000, officialMs: 100000)).keys,
+          isNot(contains('be:5000')),
+        );
+      });
+
+      test('a typo official time never reaches the course board either', () {
+        final m = Leaderboards.membership(
+          ev(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+            officialMs: 2400000,
+          ),
+        );
+        expect(m['parkrun:albert']!.metric, 1470);
+        expect(m['parkrun:albert']!.official, isFalse);
+      });
+
+      test('a typo official time on a GPS-short run stays off the course '
+          'board too', () {
+        final m = Leaderboards.membership(
+          ev(distM: 4930, elapsedMs: 1495000, officialMs: 895000),
+        );
+        expect(m['be:5000']!.metric, 1495);
+        expect(m['be:5000']!.officialMetric, isNull);
+        expect(m.containsKey('parkrun:albert'), isFalse);
+      });
+
+      test('5 km or more with no effort is not the short-run rule', () {
+        expect(
+          Leaderboards.membership(ev(distM: 5200, elapsedMs: 1700000)).keys,
+          isNot(contains('be:5000')),
+        );
+      });
+
+      test('a course-less event run counts too; a plain run never does', () {
+        final r = Leaderboards.membership(
+          ev(key: ComparisonKey.parkrun, distM: 4950, elapsedMs: 1500000),
+        );
+        expect(r['be:5000']!.metric, 1500);
+        final free = Leaderboards.membership(
+          BoardInput(
+            runId: 'f',
+            date: day(0),
+            mode: RunMode.free,
+            runDistanceM: 4950,
+            runElapsedMs: 1500000,
+          ),
+        );
+        expect(free, isEmpty);
+      });
+
+      test('a finished run tagged as the event counts on the 5K board', () {
+        BoardInput tagged({
+          bool tag = true,
+          double distM = 4950,
+          int elapsedMs = 1500000,
+          int? officialMs,
+          Map<BestEffortDistance, BestEffort> efforts = const {},
+        }) => BoardInput(
+          runId: 't',
+          date: day(0),
+          mode: RunMode.free,
+          efforts: efforts,
+          eventTagged: tag,
+          officialTimeMs: officialMs,
+          runDistanceM: distM,
+          runElapsedMs: elapsedMs,
+        );
+        final r = Leaderboards.membership(tagged())['be:5000']!;
+        expect(r.metric, 1500);
+        expect(r.isEvent, isTrue);
+        expect(tagged().isEvent, isTrue);
+        // Untagged: nothing, as before.
+        expect(Leaderboards.membership(tagged(tag: false)), isEmpty);
+        expect(tagged(tag: false).isEvent, isFalse);
+        // Official time rides beside the watch time.
+        final o = Leaderboards.membership(
+          tagged(officialMs: 1488000),
+        )['be:5000']!;
+        expect(o.metric, 1500);
+        expect(o.officialMetric, 1488);
+        // A typo official time is ignored, never ranked.
+        final typo = Leaderboards.membership(
+          tagged(officialMs: 163000),
+        )['be:5000']!;
+        expect(typo.metric, 1500);
+        expect(typo.officialMetric, isNull);
+        // No course board for a tagged free run.
+        expect(
+          Leaderboards.membership(tagged()).keys
+              .where((k) => k.startsWith('parkrun')),
+          isEmpty,
+        );
+        // Under 4.9 km with no GPS 5K and no official time: nothing.
+        expect(Leaderboards.membership(tagged(distM: 4800)), isEmpty);
+        // With a GPS 5K window, that time ranks.
+        final g = Leaderboards.membership(
+          tagged(
+            efforts: {BestEffortDistance.k5: be(BestEffortDistance.k5, 1470)},
+          ),
+        )['be:5000']!;
+        expect(g.metric, 1470);
+        expect(g.isEvent, isTrue);
+      });
+
+      test('the course board is unchanged: official wins there', () {
+        final m = Leaderboards.membership(
+          ev(distM: 4930, elapsedMs: 1495000, officialMs: 1510000),
+        );
+        expect(m['parkrun:albert']!.metric, 1510);
+        expect(m['parkrun:albert']!.official, isTrue);
+        expect(m['parkrun:albert']!.isEvent, isFalse);
+      });
     });
 
     test('interval boards take verdict-grade sets only', () {

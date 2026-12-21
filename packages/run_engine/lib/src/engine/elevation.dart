@@ -9,9 +9,10 @@ import 'true_pace.dart';
 /// climb per lap and per unit, grade, and grade-adjusted pace (GAP).
 ///
 /// The recorder fuses the barometer and GPS on the phone (Kotlin
-/// `ElevationFuser`); this reads what it wrote. [ClimbTracker] and
-/// [GradeWindow] are the same rules as their Kotlin twins, so the live
-/// total on the run screen and the finished one agree.
+/// `ElevationFuser`); this reads what it wrote. [ClimbTracker], [GradeWindow]
+/// and [DistanceMean] (the average the climb tracker reads) are the same rules
+/// as their Kotlin twins, so the live total on the run screen and the
+/// finished one agree.
 
 /// Total ascent and descent with a dead band, so sensor noise is not counted
 /// as hills. A turning point (the top of a hill, the bottom of a dip) is only
@@ -103,6 +104,66 @@ class ClimbTracker {
     _ref = elevM;
     _ext = elevM;
     _dir = 0;
+  }
+}
+
+/// Mean of the elevations over the last [windowM] metres of distance: the
+/// series [ClimbTracker] reads when a finished run is analysed. Noise is
+/// per-sample, hills are per-distance, so averaging over a short stretch
+/// takes the sample-to-sample jitter out before the dead band sees it. The
+/// dead band alone is a cliff: noise just under the threshold books nothing,
+/// noise just over it books roughly a metre of "climb" every second (an
+/// 8 km run read 2,000+ m of climb off +/-3 m of flat noise). A stopped
+/// runner adds samples at one distance, so standing still averages the noise
+/// instead of booking it. A clean slope only lags by half a window.
+///
+/// Known costs, all small: a turnaround (the top of a hill, the bottom of a
+/// dip) is rounded off, losing about grade x 6 m of height per peak or trough
+/// on the barometer window (a 10% hill top loses ~0.6 m); the last ~half a
+/// window of a run is not booked (the mean still lags the final samples); and
+/// [GradeWindow] still reads the raw elevation (grade has its own, longer
+/// window). Same rules as the Kotlin twin of the live total.
+///
+/// Distance alone would let a stopped runner (stair or tower repeats, stuck
+/// GPS distance) keep every sample forever, so the window also holds at most
+/// [maxSamples] (about 30 s at 1 Hz): the mean then follows the stairs.
+class DistanceMean {
+  DistanceMean(this.windowM);
+
+  final double windowM;
+  static const int maxSamples = 30;
+  static const double baroWindowM = 25;
+  static const double gpsWindowM = 50;
+
+  static double windowFor(ElevSource src) =>
+      src == ElevSource.baro ? baroWindowM : gpsWindowM;
+
+  final List<(double, double)> _pts = [];
+  int _head = 0;
+  double _sum = 0;
+
+  double offer(double distM, double elevM) {
+    _pts.add((distM, elevM));
+    _sum += elevM;
+    while (_pts.length - _head > 1 &&
+        (_pts[_head].$1 < distM - windowM ||
+            _pts.length - _head > maxSamples)) {
+      _sum -= _pts[_head].$2;
+      _head++;
+    }
+    if (_head > 512) {
+      _pts.removeRange(0, _head);
+      _head = 0;
+    }
+    return _sum / (_pts.length - _head);
+  }
+
+  /// Forgets everything (after a pause or a dark gap, so the walk to the cafe
+  /// is not averaged into the run).
+  void reset() {
+    _pts.clear();
+    _head = 0;
+    _sum = 0;
   }
 }
 
@@ -269,6 +330,7 @@ class RunElevation {
     if (src == null) return null;
     final tracker = ClimbTracker(ClimbTracker.thresholdFor(src));
     final window = GradeWindow(GradeWindow.windowFor(src));
+    final smooth = DistanceMean(DistanceMean.windowFor(src));
     final points = <ElevPoint>[];
     final steps = <ClimbStep>[];
     final dark = [...run.pauses, ...run.gaps];
@@ -295,9 +357,10 @@ class RunElevation {
       // climb is not booked.
       final inDark = dark.any((d) => s.tMs > d.t0Ms && s.tMs <= d.t1Ms);
       if (inDark) {
+        smooth.reset();
         tracker.hold(e);
       } else {
-        final d = tracker.offer(e);
+        final d = tracker.offer(smooth.offer(dist, e));
         if (d != 0) {
           steps.add(ClimbStep(tMs: s.tMs, distM: dist, deltaM: d));
         }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 
@@ -43,7 +44,7 @@ class ValueStepper extends StatelessWidget {
               height: 56,
               decoration: BoxDecoration(
                 color: onLedger(t) ? Ledger.card2 : t.bgRaised,
-                borderRadius: BorderRadius.circular(Radii.button),
+                borderRadius: SupremeTheme.pill(context, Radii.button),
                 border: onLedger(t) ? null : Border.all(color: t.lineHair),
               ),
               child: Icon(
@@ -149,7 +150,7 @@ class _RepeatButtonState extends State<_RepeatButton> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: SupremeTheme.pill(context, Radii.button),
         onTap: enabled
             ? () {
                 if (!_repeated) _step();

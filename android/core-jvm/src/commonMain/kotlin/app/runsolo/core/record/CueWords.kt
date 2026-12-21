@@ -51,6 +51,8 @@ object CueWords {
         easeProjection: Boolean = false,
         /** The session runs on a treadmill: a distance step cannot be measured, so the start cue says to tap. */
         treadmill: Boolean = false,
+        /** The run's km place line speaks ([app.runsolo.core.live.LiveCoach.placeLeadsAt]): goal lines leave out the projected finish. */
+        placeLeads: Boolean = false,
     ): String? {
         val step = stepIndex?.let { spec?.steps?.getOrNull(it) }
         val cooper = spec?.cueProfile == CueProfile.cooper
@@ -92,13 +94,14 @@ object CueWords {
             }
             CueKind.stop -> "Run saved"
             // A goal's merges the pace line: "100 metres to go, on pace for 1:28:00" (§G).
-            CueKind.distanceToGo -> if (value != null && spec?.isGoal == true) "100 metres to go, " + (if (easeProjection) "on track for ${aboutMinutes(value)}" else "on pace for ${clock(value)}") else "100 metres to go"
+            // With the km place line leading (12-Dec) the goal's last line is the bare "100 metres to go": no projected finish.
+            CueKind.distanceToGo -> if (value != null && spec?.isGoal == true && !placeLeads) "100 metres to go, " + (if (easeProjection) "on track for ${aboutMinutes(value)}" else "on pace for ${clock(value)}") else "100 metres to go"
             CueKind.lastRep -> null
             CueKind.minuteMark -> value?.let { m -> val n = m.roundToInt(); if (n == 1) "1 minute" else "$n minutes" }
             CueKind.countdown -> null // three tones, no words
             // Cooper: "5 minutes. Heading for about 2.74km. VO2 about 50." (index = the minute); the
             // rank against past tests is LiveCoach's, at 3, 6 and 9 minutes.
-            CueKind.projection -> value?.let { v -> if (cooper && index != null) CooperProjection.cue(index, v) else if (cooper) null else if (easeProjection) "On track for ${aboutMinutes(v)}" else goalProgress(spec, step, index, v) ?: "On pace for ${clock(v)}" }
+            CueKind.projection -> value?.let { v -> if (cooper && index != null) CooperProjection.cue(index, v) else if (cooper) null else if (easeProjection) "On track for ${aboutMinutes(v)}" else goalProgress(spec, step, index, v, finish = !placeLeads) ?: "On pace for ${clock(v)}" }
         }
     }
 
@@ -110,8 +113,10 @@ object CueWords {
      * Km-only by design, for miles users too: the in-run cues fire per km ([CueScheduler]) and every in-run km line
      * ("On pace for", the chase's "2 k to go", the goal compare) says km, so this line matches the cue it replaces.
      * The after-run lines ([SummaryWords], Dart `SpokenVerdict.ofGoal`) use the runner's unit.
+     * [finish] false leaves out "finishing around ...": the run's km place line leads (a km with a place says "3 k."
+     * instead; this is the 75% line and any km the place could not read).
      */
-    fun goalProgress(spec: SessionSpec?, step: Step?, index: Int?, projectedMs: Double): String? {
+    fun goalProgress(spec: SessionSpec?, step: Step?, index: Int?, projectedMs: Double, finish: Boolean = true): String? {
         if (spec?.isGoal != true || step == null || step.target != TargetKind.distance || index == null) return null
         val goalM = step.value.toLong()
         val quarter = index == CueScheduler.QUARTER_INDEX
@@ -119,7 +124,9 @@ object CueWords {
         if (doneM <= 0 || doneM >= goalM) return null
         val atQuarter = quarter || kotlin.math.abs(doneM - CueScheduler.quarterAt(goalM)) <= CueScheduler.GOAL_FINAL_KM_M
         val done = if (quarter) "Three quarters done" else "${km(doneM)} done" + if (atQuarter) ", three quarters" else ""
-        return "$done, ${km(goalM - doneM)} to go, finishing around ${clock(projectedMs)}"
+        val toGo = "$done, ${km(goalM - doneM)} to go"
+        // [finish] false: the km place line leads this run, so no projected finish (12-Dec).
+        return if (finish) "$toGo, finishing around ${clock(projectedMs)}" else toGo
     }
 
     /** "6 k", "4.5 k": a distance in km as the goal lines say it (one decimal, none when whole). */

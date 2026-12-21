@@ -82,6 +82,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('a new best just finished: one ring burst, one haptic', (
+    tester,
+  ) async {
+    final haptics = mockHaptics(tester);
+    final store = await open(tester);
+    store.landDerived();
+    await pumpTimes(tester, 4);
+    final ring = find.byKey(const ValueKey('pb-ring'));
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(ring, findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(ring, findsNothing);
+    expect(haptics, hasLength(1));
+  });
+
   testWidgets('lands inside 4 s: no pending text at all', (tester) async {
     mockHaptics(tester);
     final store = await open(tester);

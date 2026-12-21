@@ -35,8 +35,12 @@ object LiveWords {
     /** A distance goal's km, when its compare follows: "3 k." (the compare says the rest). */
     fun goalKm(km: Int): String = "$km k."
 
-    fun compare(r: CompareResult): String = when (r.kind) {
-        CompareKind.distance -> distance(r)
+    /**
+     * The compare's words. [room] is what the cue it rides leaves of the 16-word budget (a distance line picks the
+     * longest wording that fits); [push] false (ease off) never offers the pace to take a place, only to hold one.
+     */
+    fun compare(r: CompareResult, room: Int = CueComposer.MAX_WORDS, push: Boolean = true): String = when (r.kind) {
+        CompareKind.distance -> place(r, room, push)
         CompareKind.intervals -> intervals(r)
         CompareKind.cooper -> cooper(r)
         CompareKind.target -> target(r)
@@ -45,33 +49,69 @@ object LiveWords {
     private fun seconds(ms: Long): Long = abs(ms / 1_000.0).roundToLong()
 
     /** "2nd", "11th", "21st": said as "second", "eleventh", one word each (TTS). */
-    private fun ordinal(n: Int): String {
+    fun ordinal(n: Int): String {
         val suffix = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
         return "$n$suffix"
     }
 
-    private fun distance(r: CompareResult): String {
-        val d = r.deltaMs!!
-        val s = seconds(d)
-        // At most 9 words: it rides a 7-word km split inside the 16-word budget. A gap of a minute
-        // or more is 3 words ("2 minutes 17"), so the rank is an ordinal ("2nd of 7") and a
-        // two-run board says "last time" (the other run; no board label to lengthen it).
-        return if (r.of > 2) {
+    /**
+     * A km against the runner's own board, like F1 timing (B2, 5-Dec; 11-Dec): the place, the gap to the next place
+     * up and the pace that takes it, the cushion over the place behind. "2nd. 12 seconds off 1st, 5:20 takes it.
+     * 8 seconds clear of 3rd." Only ever the next place up, never the all-time best unless that is the next place.
+     * 1st (or no realistic way up, or [push] off) says the cushion and the pace that holds it instead. A board with
+     * one past run says "your best", never "1st" or "2nd". The longest wording that fits [room] words.
+     */
+    private fun place(r: CompareResult, room: Int, push: Boolean): String {
+        val p = r.place ?: PlaceFacts()
+        fun pace(ms: Long?, verb: String) = ms?.let { ", ${CueWords.clock(it.toDouble())} $verb it" } ?: ""
+        fun gapOf(ms: Long) = seconds(ms)
+        // A place that needs a pace much quicker than the run so far is not offered (it would only nag).
+        val upPace = p.upPaceMs?.takeIf { push && (p.avgPaceMs == null || it >= p.avgPaceMs - UNREALISTIC_MS) }
+        val candidates = if (r.of <= 2) {
+            // One past run: it is the best, so no place numbers.
+            val up = p.upGapMs
+            val down = p.downGapMs
             when {
-                r.rank == 1 && s == 0L -> "Best of ${r.of} so far, level with your best."
-                // Ricki 20-Oct: "50 seconds ahead" did not say of what; the gap is vs the previous best.
-                r.rank == 1 -> "Fastest yet, ${CueWords.gap(s)} up on your best."
-                s == 0L -> "${ordinal(r.rank)} of ${r.of}, level with your best."
-                else -> "${ordinal(r.rank)} of ${r.of}, ${CueWords.gap(s)} off your best."
+                up != null && gapOf(up) > 0 -> listOf(
+                    "${CueWords.gap(gapOf(up))} off your best${pace(upPace, "takes")}.",
+                    "${CueWords.gap(gapOf(up))} off your best.",
+                )
+                down != null && gapOf(down) > 0 -> listOf(
+                    "${CueWords.gap(gapOf(down))} up on your best${pace(p.downPaceMs, "holds")}.",
+                    "${CueWords.gap(gapOf(down))} up on your best.",
+                )
+                else -> listOf("Level with your best.")
             }
         } else {
-            when {
-                s == 0L -> "Level with last time."
-                d < 0 -> "${CueWords.gap(s)} up on last time."
-                else -> "${CueWords.gap(s)} behind last time."
+            val head = "${ordinal(r.rank)}."
+            val up = p.upGapMs?.let { if (gapOf(it) == 0L) "level with ${ordinal(r.rank - 1)}" else "${CueWords.gap(gapOf(it))} off ${ordinal(r.rank - 1)}" }
+            val down = p.downGapMs?.let { if (gapOf(it) == 0L) "level with ${ordinal(r.rank + 1)}" else "${CueWords.gap(gapOf(it))} clear of ${ordinal(r.rank + 1)}" }
+            fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+            // No distance left on the board (its last km): no pace either way, so both gaps, the one up first.
+            val settled = p.upPaceMs == null && p.downPaceMs == null
+            buildList {
+                if (settled && push && up != null) {
+                    if (down != null) add("$head ${cap(up)}. ${cap(down)}.")
+                    add("$head ${cap(up)}.")
+                }
+                if (up != null && upPace != null) {
+                    if (down != null) add("$head ${cap(up)}${pace(upPace, "takes")}. ${cap(down)}.")
+                    add("$head ${cap(up)}${pace(upPace, "takes")}.")
+                }
+                if (down != null) {
+                    add("$head ${cap(down)}${pace(p.downPaceMs, "holds")}.")
+                    add("$head ${cap(down)}.")
+                }
+                // Last, with no realistic way up (or easing off): the place and how far off the next one is.
+                if (up != null && down == null) add("$head ${cap(up)}.")
+                add(head)
             }
         }
+        return candidates.firstOrNull { CueComposer.words(it) <= room } ?: candidates.last()
     }
+
+    /** A place needing a pace this much (ms a km) quicker than the run's average so far is out of reach. */
+    const val UNREALISTIC_MS = 15_000L
 
     private fun intervals(r: CompareResult): String {
         val d = r.deltaSecPerKm!!
@@ -122,23 +162,34 @@ object LiveWords {
 object CueComposer {
     const val MAX_WORDS = 16
 
-    data class Composed(val text: String?, val compareSpoken: Boolean, val nudgeSpoken: Boolean)
+    /**
+     * The digest pause between the points of a km line (Ricki, 18-Dec-2026): distance/time/pace, a pause, the place or
+     * compare, a pause, the extras. A nudge follows after the same gap ([NudgeFollowUp.PAUSE_MS]).
+     */
+    const val BEAT_GAP_MS = 2_500L
+
+    /** [beats]: [text] as the points to say one after another ([BEAT_GAP_MS] apart); their words joined with spaces are [text]. */
+    data class Composed(val text: String?, val compareSpoken: Boolean, val nudgeSpoken: Boolean, val beats: List<String> = listOfNotNull(text))
 
     fun words(s: String?): Int = s?.trim()?.split(Regex("\\s+"))?.count { it.isNotEmpty() } ?: 0
 
     fun compose(base: String?, compare: String? = null, nudge: String? = null): Composed {
         var text = base
+        val beats = ArrayList<String>()
+        if (!base.isNullOrBlank()) beats.add(base.trim())
         var withCompare = false
         var withNudge = false
         if (compare != null && words(text) + words(compare) <= MAX_WORDS) {
             text = join(text, compare)
+            beats.add(compare.trim())
             withCompare = true
         }
         if (nudge != null && words(text) + words(nudge) <= MAX_WORDS) {
             text = join(text, nudge)
+            beats.add(nudge.trim())
             withNudge = true
         }
-        return Composed(text, withCompare, withNudge)
+        return Composed(text, withCompare, withNudge, beats)
     }
 
     private fun join(a: String?, b: String): String = when {

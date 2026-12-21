@@ -119,13 +119,10 @@ jobs:
           fi
 
   flutter:
-    name: analyze + test (app, run_engine)
+    name: analyze + packages (run_engine, overlay, visuals)
     if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full-ci') && github.event_name != 'schedule' }}
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
-    permissions:
-      contents: write
-    # App tests alone reach ~15 min; at 20 the golden render got cancelled.
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -141,6 +138,9 @@ jobs:
       - name: supreme_overlay deps (the shared overlay package has its own tests)
         working-directory: packages/supreme_overlay
         run: flutter pub get
+      - name: supreme_visuals deps (the shared visual kit has its own tests)
+        working-directory: packages/supreme_visuals
+        run: flutter pub get
       - name: Pigeon output is committed and current
         run: |
           dart run pigeon --input pigeons/platform_api.dart
@@ -149,12 +149,13 @@ jobs:
         # Generated Pigeon output is excluded: it is checked for drift above, not formatted.
         run: |
           dart format --output=none --set-exit-if-changed \
-            lib/main.dart lib/screens lib/theme lib/platform/platform.dart test pigeons packages/run_engine packages/supreme_overlay
+            lib/main.dart lib/screens lib/theme lib/platform/platform.dart test pigeons packages/run_engine packages/supreme_overlay packages/supreme_visuals
       - name: Event names come from the flavour config (K1 trademark rule)
         run: python3 tools/check_event_names.py
       - name: Analyze
         run: flutter analyze
-      - name: App tests
+      - name: supreme_visuals tests (the kit's geometry; its goldens are the app's visual_kit_*)
+        working-directory: packages/supreme_visuals
         run: flutter test
       - name: run_engine tests
         working-directory: packages/run_engine
@@ -162,42 +163,6 @@ jobs:
       - name: supreme_overlay tests (no URLs, secrets or host imports; models, outbox, widgets)
         working-directory: packages/supreme_overlay
         run: flutter test
-      - name: Render goldens (artifact; commit into test/golden/goldens to enable the golden tests)
-        # The aarch64 dev host cannot render them; this Linux runner is the
-        # reference. Never fails the job, and still runs when a golden test
-        # failed (that is when the fresh PNG is needed).
-        if: ${{ failure() }}
-        continue-on-error: true
-        run: |
-          mkdir -p test/golden/goldens
-          flutter test --update-goldens test/golden
-      - name: Collect changed and new goldens only (the full set is ~36 MB; artifact quota is 500 MB)
-        if: ${{ failure() }}
-        run: |
-          mkdir -p golden-changed
-          git ls-files --modified --others --exclude-standard -- test/golden/goldens | while read -r f; do
-            rel="${f#test/golden/goldens/}"
-            mkdir -p "golden-changed/$(dirname "$rel")"
-            cp "$f" "golden-changed/$rel"
-          done
-          du -sh golden-changed
-      - name: Publish changed goldens to a release (Actions artifact storage is exhausted)
-        if: ${{ failure() && vars.USE_ARTIFACTS != '1' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          if [ -z "$(ls -A golden-changed 2>/dev/null)" ]; then echo "no changed goldens"; exit 0; fi
-          python3 -c "import shutil; shutil.make_archive('goldens', 'zip', 'golden-changed')"
-          if [ -n "$PR" ]; then tag="goldens-pr-$PR"; else tag="goldens-${{ github.run_id }}"; fi
-          tools/ci_release.sh put "$tag" "goldens $tag" "Changed or new goldens from CI run ${{ github.run_id }}, sha ${{ github.sha }}. Unzip into test/golden/goldens. Deleted after 3 days." --replace-assets goldens.zip
-      - uses: actions/upload-artifact@v4
-        if: ${{ failure() && vars.USE_ARTIFACTS == '1' }}
-        with:
-          name: goldens
-          path: golden-changed
-          if-no-files-found: ignore
-          retention-days: 3
       - name: Kotlin→Dart contract fixtures are identical copies
         # core-jvm writes the top-level (schema 3) files from the real recording
         # path; schema1/ and schema2/ are frozen older output (plan §18.7,
@@ -228,6 +193,89 @@ jobs:
           fi
           diff -r "$kotlin" "$dart"
           echo "event-trace fixtures: $count Kotlin files identical to run_engine copies (both ways)"
+
+  app-tests:
+    # App tests split over 3 runners (card b_bad4f93748a0): golden tests own shard `golden` so
+    # failure-time golden regeneration/publishing never races across runners; all remaining
+    # *_test.dart files split deterministically across `unit-1` and `unit-2`.
+    name: app tests (${{ matrix.shard }})
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full-ci') && github.event_name != 'schedule' }}
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: write
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [golden, unit-1, unit-2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - name: App tests (${{ matrix.shard }})
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          if [ "$SHARD" = "golden" ]; then
+            echo "shard golden: running test/golden"
+            flutter test test/golden
+          else
+            if [ "$SHARD" = "unit-1" ]; then idx=0; else idx=1; fi
+            all="$(find test -name '*_test.dart' -not -path 'test/golden/*' | LC_ALL=C sort)"
+            files=()
+            i=0
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              if [ $((i % 2)) -eq "$idx" ]; then files+=("$f"); fi
+              i=$((i + 1))
+            done <<< "$all"
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "::error::shard $SHARD matched 0 test files" >&2; exit 1
+            fi
+            echo "shard $SHARD: ${#files[@]} of $i non-golden test files"
+            flutter test "${files[@]}"
+          fi
+      - name: Render goldens (artifact; commit into test/golden/goldens to enable the golden tests)
+        # The aarch64 dev host cannot render them; this Linux runner is the
+        # reference. Runs only on the golden shard when a golden test failed.
+        if: ${{ failure() && matrix.shard == 'golden' }}
+        continue-on-error: true
+        run: |
+          mkdir -p test/golden/goldens
+          flutter test --update-goldens test/golden
+      - name: Collect changed and new goldens only (the full set is ~36 MB; artifact quota is 500 MB)
+        if: ${{ failure() && matrix.shard == 'golden' }}
+        run: |
+          mkdir -p golden-changed
+          git ls-files --modified --others --exclude-standard -- test/golden/goldens | while read -r f; do
+            rel="${f#test/golden/goldens/}"
+            mkdir -p "golden-changed/$(dirname "$rel")"
+            cp "$f" "golden-changed/$rel"
+          done
+          du -sh golden-changed
+      - name: Publish changed goldens to a release (Actions artifact storage is exhausted)
+        if: ${{ failure() && matrix.shard == 'golden' && vars.USE_ARTIFACTS != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$(ls -A golden-changed 2>/dev/null)" ]; then echo "no changed goldens"; exit 0; fi
+          python3 -c "import shutil; shutil.make_archive('goldens', 'zip', 'golden-changed')"
+          if [ -n "$PR" ]; then tag="goldens-pr-$PR"; else tag="goldens-${{ github.run_id }}"; fi
+          tools/ci_release.sh put "$tag" "goldens $tag" "Changed or new goldens from CI run ${{ github.run_id }}, sha ${{ github.sha }}. Unzip into test/golden/goldens. Deleted after 3 days." --replace-assets goldens.zip
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && matrix.shard == 'golden' && vars.USE_ARTIFACTS == '1' }}
+        with:
+          name: goldens
+          path: golden-changed
+          if-no-files-found: ignore
+          retention-days: 3
 
   brand:
     name: brand vectors are current

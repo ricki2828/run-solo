@@ -258,7 +258,10 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('One run puts you in the pack'), findsOneWidget);
+    expect(
+      find.textContaining('One hard run puts you in the pack'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Nothing leaves your phone'), findsOneWidget);
   });
 

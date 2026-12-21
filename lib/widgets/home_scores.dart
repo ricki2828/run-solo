@@ -7,6 +7,7 @@ import '../state/home_progress.dart';
 import '../state/settings.dart';
 import '../theme/lanes.dart';
 import '../theme/theme.dart';
+import 'supreme_icon.dart';
 import 'home_score_spark.dart';
 import 'section_card.dart';
 
@@ -88,7 +89,7 @@ class HomeScores extends StatelessWidget {
         children: [
           Text(
             'YOUR SCORES',
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x8),
           for (var i = 0; i < earned.length; i += 2) ...[
@@ -182,7 +183,9 @@ class _LaneMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final colour = t.laneFill(lane);
-    if (set) return Icon(Icons.check, size: size + 2, color: colour);
+    if (set) {
+      return SupremeIcon(SupremeGlyph.check, size: size + 2, color: colour);
+    }
     return SizedBox(
       width: size + 2,
       height: size + 2,
@@ -241,7 +244,8 @@ class _UnlockRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!set) Icon(Icons.chevron_right, color: t.inkSecondary),
+              if (!set)
+                SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
             ],
           ),
         ),

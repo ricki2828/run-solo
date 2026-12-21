@@ -10,6 +10,8 @@ import android.util.Log
 import app.runsolo.BuildConfig
 import app.runsolo.ble.BleHolder
 import app.runsolo.ble.BleHrClient
+import app.runsolo.ble.HrSink
+import app.runsolo.ble.HsHrFeed
 import app.runsolo.core.elevation.ElevSource
 import app.runsolo.core.elevation.LiveElevation
 import app.runsolo.core.elevation.PressureReading
@@ -56,6 +58,7 @@ import app.runsolo.core.live.QuestBeat
 import app.runsolo.core.live.QuestInput
 import app.runsolo.core.live.TrailMoments
 import app.runsolo.core.live.PlannedTimeCues
+import app.runsolo.core.live.LiveGuardrails
 import app.runsolo.core.live.VoiceCoach
 import app.runsolo.core.live.VoiceLevel
 import app.runsolo.core.record.CueWords
@@ -181,7 +184,7 @@ class RecordingSession(
     @Volatile
     private var snapshot: RecorderStatus? = null
     private val handler = Handler(thread.looper)
-    private val cues = CuePlayer(this.context) { clock() }
+    private val cues = CuePlayer(this.context, wallClock = replay == null) { clock() }
     internal val lapInput = LapInput(
         this.context,
         onLap = { lap(LapSource.volumeKey) },
@@ -194,6 +197,13 @@ class RecordingSession(
     private lateinit var core: RecorderCore
     private var location: LocationSource? = null
     private var ble: BleHrClient? = null
+
+    /**
+     * Set (by RecorderApiImpl) only when "Use Health Supreme for strap HR" is on and Health is verified;
+     * null (the default) is today's strap-only path, which never touches any of the Health code.
+     */
+    var hsHrFeedFactory: ((HrSink) -> HsHrFeed)? = null
+    private var hsFeed: HsHrFeed? = null
     private var baro: PressureSource? = null
     private var tickRunnable: Runnable? = null
     private var attached = false
@@ -324,9 +334,10 @@ class RecordingSession(
             when (e) {
                 is RunEvent.Pause, is RunEvent.AutoPause -> if (pauseStart == null) pauseStart = e.t
                 is RunEvent.Resume, is RunEvent.AutoResume -> pauseStart?.let { inactive += e.t - it; pauseStart = null }
-                is RunEvent.Gap -> inactive += e.endT - e.t
+                // A kill while paused: the open pause already spans the dark time.
+                is RunEvent.Gap -> if (pauseStart == null) inactive += e.endT - e.t
                 is RunEvent.Lap -> {
-                    val active = e.t - inactive
+                    val active = e.t - inactive - (pauseStart?.let { e.t - it } ?: 0L)
                     laps.add(LapSummary(index = laps.size.toLong(), tMs = e.t, activeMs = active - prevActive, distanceM = 0.0, source = e.source.toPigeon()))
                     prevActive = active
                     lapT = e.t
@@ -395,6 +406,7 @@ class RecordingSession(
         }
         var cumActive = 0L
         plannedCues?.restoredAt(core.status(t).activeMs)
+        guardrails?.restoredAt(core.status(t).activeMs, t)
         coach.restoreReps(replayed.events, core, laps.map { l -> cumActive += l.activeMs; l.distanceM to cumActive })
         coach.resumeAt(ticker.distanceM)
         trailMoments.resumeAt(ticker.distanceM)
@@ -461,15 +473,66 @@ class RecordingSession(
             }
             val client = BleHolder.client(context)
             ble = client
-            client.listener = object : BleHrClient.Listener {
-                override fun onReading(reading: HrReading) = onHr(reading)
+            val makeFeed = hsHrFeedFactory
+            if (makeFeed == null) {
+                client.listener = object : BleHrClient.Listener {
+                    override fun onReading(reading: HrReading) = onHr(reading)
 
-                override fun onNoContact() = onHrNoContact()
+                    override fun onNoContact() = onHrNoContact()
 
-                override fun onLink(connected: Boolean) = onHrLink(connected)
+                    override fun onLink(connected: Boolean) = onHrLink(connected)
+                }
+                client.connectIfPaired()
+            } else {
+                attachHsBackedHr(client, makeFeed)
             }
-            client.connectIfPaired()
         }
+    }
+
+    /**
+     * Heart rate via Health Supreme with the strap as the automatic fallback. The strap client is only
+     * started by the selector after 5 s without a fresh Health sample. Recording never depends on either
+     * source. Every callback is dropped once the run is finished.
+     */
+    private fun attachHsBackedHr(client: BleHrClient, makeFeed: (HrSink) -> HsHrFeed) {
+        val feed = makeFeed(object : HrSink {
+            override fun reading(reading: HrReading) {
+                synchronized(this@RecordingSession) {
+                    if (!finished) onHr(reading)
+                }
+            }
+
+            override fun noContact() {
+                synchronized(this@RecordingSession) {
+                    if (!finished) onHrNoContact()
+                }
+            }
+
+            override fun link(connected: Boolean) {
+                synchronized(this@RecordingSession) {
+                    if (finished) return
+                    // Link lost: the last bpm must not outlive its source (the strap-only path gets this from
+                    // BleHrClient.onNoContact; Health Supreme has no such callback).
+                    if (!connected) onHrNoContact()
+                    onHrLink(connected)
+                }
+            }
+
+            override fun startBle() {
+                synchronized(this@RecordingSession) {
+                    if (!finished) client.connectIfPaired()
+                }
+            }
+
+            override fun stopBle() {
+                synchronized(this@RecordingSession) {
+                    if (!finished) client.disconnect()
+                }
+            }
+        })
+        hsFeed = feed
+        client.listener = feed.bleListener
+        feed.start()
     }
 
     // Sensor callbacks (recorder thread for fixes/replay, main thread for BLE) enter under the lock.
@@ -521,6 +584,8 @@ class RecordingSession(
         baro?.stop()
         baro = null
         replay?.stop()
+        hsFeed?.stop()
+        hsFeed = null
         ble?.let {
             it.listener = null
             it.disconnect()
@@ -623,9 +688,10 @@ class RecordingSession(
         // Free / Laps: a whole km crossed in this tick says its compare, if there is one.
         checkInTick(t, samples.last().hr)
         val kmCue = coach.onTick(coachPrevT, coachPrevD, t, ticker.distanceM, samples.last().hr, snap = { checkInSnapshot(t) }) { core.status(it).activeMs }
-        // A prompt decided at this km carries the gap and the distance to go itself: the chase line is not said as well.
+        // A prompt decided at this km carries the gap and the distance to go itself: neither the chase line nor the
+        // place line is said as well (two different gaps in one km); the overlay still shows the place.
         val prompted = promptDecide(t)
-        kmCue?.let { speakFire(null, it.base, it.fire, t, it.nudge, it.tail, it.slot, it.key, if (prompted) null else it.chase) }
+        kmCue?.let { speakFire(null, it.base, if (prompted) it.fire?.copy(speak = false) else it.fire, t, it.nudge, it.tail, it.slot, it.key, if (prompted) null else it.chase) }
         promptTick(t)
         trailMomentsTick(t)
         questTick(t)
@@ -866,7 +932,7 @@ class RecordingSession(
 
     @Synchronized
     fun setTreadmillDistance(metres: Double) {
-        require(indoor && !finished)
+        require(indoor && !finished) // the caller tells the runner the distance was not saved
         writer.append(JournalLine.TreadmillDistance(clock(), System.currentTimeMillis(), metres))
         writer.sync()
         check(writer.ok) { "Distance could not be saved" }
@@ -875,7 +941,8 @@ class RecordingSession(
     /** Treadmill: marks [metres] as reached now (moving time). Refused while paused, not past the last mark, or at the last mark's time. Answers the marks standing. */
     @Synchronized
     fun addTreadmillMark(metres: Double): List<Double> {
-        require(indoor && !finished)
+        require(indoor)
+        if (finished) return treadmillMarks.flat() // a tap that landed after STOP
         val t = clock()
         val active = core.status(t).activeMs
         if (treadmillMarks.accepts(metres, active, paused = core.state == RecorderState.paused)) {
@@ -894,7 +961,8 @@ class RecordingSession(
      */
     @Synchronized
     fun undoRepDone() {
-        require(indoor && !finished)
+        require(indoor)
+        if (finished) return // a tap that landed after STOP
         val t = clock()
         // A press's lap waits for the next tick to be sent; send it first so what is taken back is whole.
         dispatch.flush(t, ticker.distanceM)
@@ -915,7 +983,8 @@ class RecordingSession(
     /** Treadmill: takes the latest mark back. Answers the marks left. */
     @Synchronized
     fun undoTreadmillMark(): List<Double> {
-        require(indoor && !finished)
+        require(indoor)
+        if (finished) return treadmillMarks.flat() // a tap that landed after STOP
         if (treadmillMarks.points.isNotEmpty()) {
             writer.append(JournalLine.TreadmillMarkUndo(clock(), System.currentTimeMillis()))
             writer.sync()
@@ -1109,7 +1178,8 @@ class RecordingSession(
         val fire = if (km) coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next) else null
         val chase = if (km) coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs) else null
         val prompted = promptDecide(o.t)
-        speakFire(o.kind, cueText(o), fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
+        // A prompt at this km says its own gap: the place line goes quiet then (the overlay still shows it).
+        speakFire(o.kind, cueText(o), if (prompted) fire?.copy(speak = false) else fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
         RecorderEventBus.emit(CueEvent(kind = o.kind.toPigeon(), value = o.value))
     }
 
@@ -1184,6 +1254,8 @@ class RecordingSession(
             coachLines = value?.let { VoiceCoach(it) }
             // Minimal detail is the next-step line only: no planned-time lines either.
             plannedCues = value?.takeIf { it.full }?.let { PlannedTimeCues(it.plannedKind, it.plannedMinutes) }?.takeIf { it.active }
+            // Advisory guardrail lines (readiness brief): only at full detail with the app's Start decision on.
+            guardrails = value?.takeIf { it.full && it.recoveryGuardrail }?.let { LiveGuardrails(it) }
         }
 
     /** "Halfway." / "5 minutes to go." for a plan easy or long run; null for any other run. Rebuilt on a resume from the clock. */
@@ -1191,6 +1263,10 @@ class RecordingSession(
     private var plannedCues: PlannedTimeCues? = null
 
     private var coachLines: VoiceCoach? = null
+
+    /** The readiness-brief guardrail lines ([LiveGuardrails]); null = none this run. Said only through the [TalkBudget] (`cues.announce`). */
+    @Volatile
+    private var guardrails: LiveGuardrails? = null
 
     /**
      * The run's start heat slowdown (fraction, null = no weather), from the app's `setCoachSlowdown` once
@@ -1344,6 +1420,8 @@ class RecordingSession(
         }
         val toEndMs = st.stepRemainingMs ?: st.stepRemainingM?.let { m -> if (m <= COACH_LAST_M) 0L else pace?.let { (m * it).toLong() } }
         // The sample's HR is null once the strap's last reading is over 2 s old (HrJoin.hrAt), so a dropped strap reaches the coach as null.
+        // A prompt waiting or open owns the speech: no coaching line lands in its answer window.
+        val busyUntil = if (planned != null || prompter.pending != null || prompter.open != null) Long.MAX_VALUE else if (cues.nudgePending) t + 1 else cues.coachBusyUntil
         val line = vc.tick(
             VoiceCoach.Input(
                 t = t,
@@ -1352,8 +1430,7 @@ class RecordingSession(
                 paceSecPerKm = truePace,
                 hr = hr?.toDouble(),
                 msToPhaseEnd = toEndMs,
-                // A prompt waiting or open owns the speech: no status line lands in its answer window.
-                busyUntil = if (planned != null || prompter.pending != null || prompter.open != null) Long.MAX_VALUE else if (cues.nudgePending) t + 1 else cues.coachBusyUntil,
+                busyUntil = busyUntil,
                 wideBand = mode == RunMode.trail || (grade != null && abs(grade) > COACH_STEEP_GRADE),
                 // A goal run with a target time: the status describes the margin to that clock instead of ordering pace.
                 goal = coach.goalProgress(ticker.distanceM, st.activeMs),
@@ -1361,9 +1438,30 @@ class RecordingSession(
                 zoneCues = steps.size <= 1,
                 position = VoiceCoach.Position(ticker.distanceM, st.activeMs),
             ),
-        ) ?: return
+        ) ?: run {
+            // No coaching line this tick: the one place a guardrail may speak, so it never competes with, or lands on top of, one.
+            guardrailTick(t, st.activeMs, hr?.toDouble(), segment != null, steps.size <= 1, toEndMs, busyUntil)
+            return
+        }
         Log.i(TAG, "coach ${line.kind}: ${line.text}")
         cues.announce(line.text, if (line.kind == VoiceCoach.Kind.status) CueSlot.paceStatus else CueSlot.zoneDrift)
+    }
+
+    /**
+     * The readiness-brief guardrail ([LiveGuardrails]) for a tick on which nothing else is due. [hr] is null for a stale reading.
+     * Quiet means what it means for the coaching lines: nothing queued or waiting ([busyUntil] is the same figure the coach used)
+     * and not near a part's end. The line goes through the [TalkBudget] like every coaching line; only a line the budget let
+     * through counts toward the rate limit.
+     */
+    private fun guardrailTick(t: Long, activeMs: Long, hr: Double?, coachable: Boolean, stretch: Boolean, toEndMs: Long?, busyUntil: Long) {
+        val g = guardrails ?: return
+        if (replay != null || !cues.enabled) return
+        val quiet = busyUntil <= t && (toEndMs == null || toEndMs > VoiceCoach.NEAR_END_MS)
+        val line = g.next(LiveGuardrails.Input(t, activeMs, hr, coachable, stretch, toEndMs, quiet)) ?: return
+        if (cues.announce(line.text, CueSlot.guardrail)) {
+            g.said(line.kind, t)
+            Log.i(TAG, "coach guardrail ${line.kind}: ${line.text}")
+        }
     }
 
     // ---- mid-run two-button prompts (decisions 22-Oct) ----
@@ -1624,7 +1722,7 @@ class RecordingSession(
 
     // Voice coaching names the next step in the ten-seconds cue; a replay's transcript stays pinned.
     private fun cueText(o: RecorderCore.Output.Cue): String? =
-        CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index, coach = voiceCoach != null && replay == null, easeProjection = coach.easeMode, treadmill = indoor)
+        CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index, coach = voiceCoach != null && replay == null, easeProjection = coach.easeMode, treadmill = indoor, placeLeads = coach.placeLeadsAt(ticker.distanceM))
 
     private fun emitState() {
         refreshSnapshot()

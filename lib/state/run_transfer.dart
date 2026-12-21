@@ -176,6 +176,7 @@ class RunTransfer {
         final r = await history.importBundles(pending);
         imported += r.imported;
         already += r.skippedIds.length;
+        saveFailed += r.failed;
       } catch (_) {
         // A storage error loses this batch only; the counts so far stand.
         saveFailed += pending.length;

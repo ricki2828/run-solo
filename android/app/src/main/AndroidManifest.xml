@@ -51,10 +51,22 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         tools:targetApi="s">
+        <!-- Health Supreme pushes the strain it scored for a run here. Exported on purpose:
+             another app has to call it, and no permission can stand in (different signing
+             keys). The caller is checked inside (calling uid, exact package name, signing-cert
+             allowlist, fail closed) before the payload is read; it only appends a validated
+             record to a bounded queue. Authority is <applicationId>.hs (play app.runsupreme.hs,
+             dogfood app.runsolo.dogfood.hs, debug adds .debug). See SiblingStrainProvider.kt. -->
+        <provider
+            android:name=".SiblingStrainProvider"
+            android:authorities="${applicationId}.hs"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
@@ -72,6 +84,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Typed link from Health Supreme: runsupreme://start?workout=...&hr_cap=...
+                 (deep_links_v1). Dart validates every parameter; a link only opens Start. -->
+            <!-- Links go to Dart through captureLink, not Flutter's own route push (which would
+                 open "/?workout=..." as an unknown route, or a second Shell for a bare link). -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="runsupreme" android:host="start" />
             </intent-filter>
         </activity>
         <!-- Health Connect needs a privacy-policy screen: Android 13 and older start the intent
@@ -126,6 +149,10 @@
     <queries>
         <!-- Health Connect's provider app (Android 13 and older). -->
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Home's Health score chip: shown only with Health Supreme installed. -->
+        <package android:name="xyz.taiaroa.healthsupreme" />
+        <!-- Sibling signal: Health Supreme's exported provider. -->
+        <provider android:authorities="xyz.taiaroa.healthsupreme.siblings" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

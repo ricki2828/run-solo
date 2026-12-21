@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/screens/progress_screen.dart';
+import 'package:run_solo/screens/weekly_story_screen.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/board_figure_hero.dart';
@@ -321,7 +321,7 @@ void main() {
     expect(texts(), lessThan(rolling));
   });
 
-  testWidgets('bottom nav: bar glides, tap selects', (tester) async {
+  testWidgets('bottom nav: pill slides, tap selects', (tester) async {
     AppTab cur = AppTab.home;
     late StateSetter set;
     await tester.pumpWidget(
@@ -530,9 +530,9 @@ void main() {
             reducedMotion: true,
           ),
         ),
-        pushRoute: Routes.weeklyStory,
-        pushArguments: ProgressSnapshot.sample('month3').story!,
+        home: WeeklyStoryScreen(story: ProgressSnapshot.sample('month3').story),
       );
+      await pumpTimes(tester, 6);
       await tester.pump();
       expect(find.byType(RollingCell), findsNothing);
       expect(find.text('42.6'), findsOneWidget);
@@ -555,9 +555,9 @@ void main() {
       await pumpApp(
         tester,
         fakeServices(),
-        pushRoute: Routes.weeklyStory,
-        pushArguments: ProgressSnapshot.sample('month3').story!,
+        home: WeeklyStoryScreen(story: ProgressSnapshot.sample('month3').story),
       );
+      await pumpTimes(tester, 6);
     }
 
     double barScaleY(WidgetTester tester, int i) => tester
@@ -606,6 +606,8 @@ void main() {
         home: const ProgressScreen(),
       );
       await pumpTimes(tester, 6);
+      await tester.tap(find.byKey(const ValueKey('progress-tab-boards')));
+      await pumpTimes(tester, 6);
       await useTallPhoneView(tester);
       final hero = find.byType(BoardFigureHero).first;
       final key = tester.widget<BoardFigureHero>(hero).boardKey;
@@ -628,8 +630,8 @@ void main() {
       );
       // Mid-flight the only live figure is the shuttle in the overlay: the
       // detail's text inside the FittedBox that scales it (the real hero is a
-      // placeholder while it flies). A flight that never started leaves the
-      // plain detail hero, with no FittedBox above it.
+      // placeholder while it flies), so no BoardFigureHero is above it. A
+      // flight that never started leaves the figure inside its own hero.
       final figure = find.byKey(const ValueKey('board-hero'));
       expect(figure, findsOneWidget);
       expect(
@@ -637,12 +639,17 @@ void main() {
         findsOneWidget,
         reason: 'the shuttle is flying',
       );
+      expect(
+        find.ancestor(of: figure, matching: find.byType(BoardFigureHero)),
+        findsNothing,
+        reason: 'out of its hero while flying',
+      );
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 600));
       expect(figure, findsOneWidget);
       expect(
-        find.ancestor(of: figure, matching: find.byType(FittedBox)),
-        findsNothing,
+        find.ancestor(of: figure, matching: find.byType(BoardFigureHero)),
+        findsOneWidget,
         reason: 'landed: the real hero',
       );
     });
@@ -653,11 +660,15 @@ void main() {
       await pumpApp(
         tester,
         fakeServices(files: [...files()]),
-        home: MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: const ProgressScreen(),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: const ProgressScreen(),
+          ),
         ),
       );
+      await pumpTimes(tester, 6);
+      await tester.tap(find.byKey(const ValueKey('progress-tab-boards')));
       await pumpTimes(tester, 6);
       await useTallPhoneView(tester);
       final hero = find.byType(BoardFigureHero).first;

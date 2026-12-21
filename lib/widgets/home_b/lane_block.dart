@@ -4,6 +4,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import '../../theme/lanes.dart';
 import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
+import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 
 /// A flat lane-colour tile: the lane's name, a big number, a caption. [value]
@@ -31,7 +32,6 @@ class LaneBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final fill = t.laneFill(lane);
-    final ink = readableOn(fill);
     return Semantics(
       button: onTap != null,
       label:
@@ -42,78 +42,124 @@ class LaneBlock extends StatelessWidget {
               ? ', up $change'
               : ', down ${-change!}'}. $caption',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.card),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 96),
-          padding: const EdgeInsets.fromLTRB(
-            Space.x8,
-            Space.x8,
-            Space.x8,
-            Space.x8,
-          ),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(Radii.card),
-          ),
+      child: Material(
+        color: t.bgRaised,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SupremeShapes.rMd),
+          side: BorderSide(color: SupremeTheme.edge(context, t.lineHair)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                lane.name.toUpperCase(),
-                maxLines: 1,
-                style: RunSoloType.micro11.copyWith(
-                  color: ink,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: Space.x4),
-              if (value != null)
-                Text(
-                  value!,
-                  maxLines: 1,
-                  style: RunSoloType.display44.copyWith(color: ink),
-                )
-              else
-                // Not set yet: the caption is the way in, at a readable
-                // size, instead of a lone dash (UI review 24-Oct #6).
-                const SizedBox(height: Space.x16),
-              if (change != null && change != 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.x4),
-                  child: DecoratedBox(
-                    key: ValueKey('lane-change-${lane.name}'),
-                    decoration: BoxDecoration(
-                      color: t.bgRaised,
-                      borderRadius: BorderRadius.circular(Radii.pill),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Space.x8,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        change! > 0 ? '+$change' : '$change',
-                        maxLines: 1,
-                        style: RunSoloType.label13.copyWith(
-                          color: change! > 0 ? t.semImproving : t.semSlower,
-                          fontWeight: FontWeight.w700,
+              Container(height: 4, color: fill),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: fill,
+                            shape: BoxShape.circle,
+                          ),
                         ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            lane.name.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: RunSoloType.kicker.copyWith(
+                              fontSize: 11,
+                              color: t.inkSecondary,
+                            ),
+                          ),
+                        ),
+                        if (change != null && change != 0)
+                          DecoratedBox(
+                            key: ValueKey('lane-change-${lane.name}'),
+                            decoration: BoxDecoration(
+                              color: t.bgSunken,
+                              borderRadius: BorderRadius.circular(
+                                SupremeShapes.rPill,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Space.x8,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                change! > 0 ? '+$change' : '$change',
+                                maxLines: 1,
+                                style: RunSoloType.label13.copyWith(
+                                  fontSize: 11,
+                                  color: change! > 0
+                                      ? t.semImproving
+                                      : t.semSlower,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: Space.x4),
+                    if (value != null)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              value!,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: RunSoloType.display44.copyWith(
+                                fontSize: 38,
+                                color: t.inkPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'pct',
+                              style: RunSoloType.micro11.copyWith(
+                                color: t.inkMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      const SizedBox(height: Space.x12),
+                    const SizedBox(height: Space.x4),
+                    Text(
+                      value == null && onTap != null ? '$caption ›' : caption,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: RunSoloType.label13.copyWith(
+                        color: value == null ? t.inkPrimary : t.inkSecondary,
+                        fontSize: 12,
+                        height: 1.25,
+                        fontWeight: value == null
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
-                  ),
-                ),
-              Text(
-                value == null && onTap != null ? '$caption ›' : caption,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: RunSoloType.label13.copyWith(
-                  color: ink,
-                  fontSize: 12,
-                  height: 1.2,
-                  fontWeight: value == null ? FontWeight.w800 : FontWeight.w500,
+                  ],
                 ),
               ),
             ],
@@ -124,24 +170,36 @@ class LaneBlock extends StatelessWidget {
   }
 }
 
-/// The four scores side by side. [blocks] must be four, in lane order.
+/// The four scores as a calm 2x2 grid (Option A Progress redesign) so every
+/// label, percentile, delta and caption breathes at 360 wide and 1.3x text.
 class LaneBlockRow extends StatelessWidget {
   const LaneBlockRow({super.key, required this.blocks});
 
   final List<LaneBlock> blocks;
 
-  @override
-  Widget build(BuildContext context) => IntrinsicHeight(
+  Widget _pair(List<LaneBlock> pair) => IntrinsicHeight(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < blocks.length; i++) ...[
-          if (i > 0) const SizedBox(width: Space.x8),
-          Expanded(child: blocks[i]),
+        for (var i = 0; i < pair.length; i++) ...[
+          if (i > 0) const SizedBox(width: Space.x12),
+          Expanded(child: pair[i]),
         ],
       ],
     ),
   );
+
+  @override
+  Widget build(BuildContext context) {
+    if (blocks.length <= 2) return _pair(blocks);
+    return Column(
+      children: [
+        _pair(blocks.sublist(0, 2)),
+        const SizedBox(height: Space.x12),
+        _pair(blocks.sublist(2)),
+      ],
+    );
+  }
 }
 
 /// A block on the light page washed in a lane colour, with that colour as a
@@ -167,6 +225,13 @@ class LaneTintCard extends StatelessWidget {
     final ledger = onLedger(t);
     return Container(
       width: double.infinity,
+      // Foreground: the child clip would otherwise paint over the stroke.
+      foregroundDecoration: BoxDecoration(
+        border: SupremeTheme.cardBorder(context),
+        borderRadius: BorderRadius.circular(
+          ledger ? Ledger.radiusCard : Radii.sheet,
+        ),
+      ),
       decoration: BoxDecoration(
         color: ledger
             ? t.bgRaised

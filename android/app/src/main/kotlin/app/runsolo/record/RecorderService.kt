@@ -196,6 +196,8 @@ class RecorderService : Service() {
         const val PREF_VC_PLAN_DIST = "voiceCoachPlanDistance"
         const val PREF_VC_REPS = "voiceCoachReps"
         const val PREF_VC_SESSION = "voiceCoachSession"
+        const val PREF_VC_RECOVERY_GUARD = "voiceCoachRecoveryGuardrail"
+        const val PREF_VC_STRAIN_HI = "voiceCoachStrainTargetHi"
 
         /** The run id whose start line has been spoken (see `StartSpoken`): a restored or resumed session never speaks it again. */
         const val PREF_START_SPOKEN = "startSpokenRun"

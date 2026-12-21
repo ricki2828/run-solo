@@ -222,13 +222,7 @@ class Writer:
     def _cli_scope(self, user_id: str, u) -> bool:
         """claude-cli runs on Ricki's personal Max plan (not zero data retention): only the coach allowlist and the operators
         get model-written cards on it; every other runner gets the template (review P1-1, 23-Nov)."""
-        if self.s.is_operator(user_id):
-            return True
-        keys = {user_id}
-        if u is not None:
-            keys |= {f"T{u['tester_no']}"} if u["tester_no"] else set()
-            keys |= {f"{u['channel']}:{u['chat_ref']}"} if u["chat_ref"] else set()
-        return bool(keys & set(self.s.coach_allowlist))
+        return self.s.cli_scope_ok(user_id, u)
 
     def _blocked(self, user_id: str | None) -> str | None:
         """Why this runner gets no model call: operator-paused (costs nothing), outside the claude-cli scope, or over their

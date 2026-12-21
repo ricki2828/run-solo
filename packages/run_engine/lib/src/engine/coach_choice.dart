@@ -51,7 +51,7 @@ abstract final class MonthFurthest {
       if (!d.isFinite || d <= 0) continue;
       final start = RunIdentity.localStart(r.date, r.utcOffsetMin);
       if (start.year != now.year || start.month != now.month) continue;
-      if (r.date.isAfter(now)) continue;
+      if (start.isAfter(now)) continue;
       if (best == null || d > best) best = d;
     }
     return best != null && best >= minMetres ? best : null;

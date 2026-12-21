@@ -186,6 +186,7 @@ class RunSummary {
     this.routeOffCount,
     this.hrHist,
     this.trailOverride,
+    this.sidecarGoalEased = false,
   });
 
   /// From the index (W5b): no file decoded, no analysis.
@@ -308,6 +309,7 @@ class RunSummary {
     routeOffCount: routeOffCount,
     hrHist: hrHist,
     trailOverride: override,
+    sidecarGoalEased: sidecarGoalEased,
   );
 
   /// The start as the runner lived it (see [engine.RunIdentity.localStart]).
@@ -326,6 +328,13 @@ class RunSummary {
   /// W1/W2: this run's heat slowdown (0.047 = 4.7%, 0 when cool); null
   /// without usable weather or when too hot to compare.
   double? get heatFraction => indexedHeatFraction ?? analysis?.heat?.fraction;
+
+  /// The runner eased off on this goal run (index row): an easy run.
+  bool get goalEased => row?.goalEased ?? sidecarGoalEased;
+
+  /// The same flag read from the sidecar, for a summary built without an
+  /// index row (memory store, a loaded run).
+  final bool sidecarGoalEased;
 
   /// True Pace of [workPaceSecPerKm] (hills and heat taken out); null for a
   /// run with no work pace. The trend and the boards plot this, raw beside.
@@ -483,8 +492,12 @@ class ImportResult {
     required this.imported,
     required this.alreadyOnDeviceIds,
     required this.duplicateIds,
+    this.failed = 0,
   });
   final int imported;
+
+  /// Runs that could not be written.
+  final int failed;
 
   /// Already here: kept as is, the incoming sidecar was not merged.
   final List<String> alreadyOnDeviceIds;
@@ -509,6 +522,17 @@ engine.Verdict? displayVerdict(
 
 abstract class RunStore implements HistoryStore {
   Future<RunDetail?> load(String id);
+
+  /// Reads, decodes and analyses run [id] away from the UI isolate (a file
+  /// store does it in a worker) and returns [work] applied to it: only what
+  /// [work] returns crosses back, never the samples. The analysis has no
+  /// priors (they change the verdict word only). Null when the run is gone
+  /// or cannot be read, or [work] throws. [work] must be sendable: a
+  /// top-level function, or a closure over plain values.
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  );
 
   /// Changes when [load] would read something new (the run file or its
   /// sidecar), without decoding either run; null when the run is gone.
@@ -544,6 +568,11 @@ abstract class RunStore implements HistoryStore {
 
   /// K1: move an event run to another course (the runner's pick).
   Future<RunDetail> setCourse(String id, String courseId);
+
+  /// Tag a finished run as the event (or untag it), so it ranks on the 5K
+  /// board though it was not started as the event. Untagging also drops an
+  /// official time entered for it.
+  Future<RunDetail> setEventTag(String id, bool tagged);
   Future<void> delete(String id);
 
   /// Name (or clear, with null) the place the run started. Display only: no
@@ -601,9 +630,11 @@ engine.ParkrunInfo _parkrunWith(
   engine.ParkrunInfo? info, {
   Object? courseId = _keep,
   Object? officialTimeSeconds = _keep,
+  bool? eventTagged,
 }) {
   final base = info ?? const engine.ParkrunInfo();
   return engine.ParkrunInfo(
+    eventTagged: eventTagged ?? base.eventTagged,
     courseId: identical(courseId, _keep) ? base.courseId : courseId as String?,
     officialTimeSeconds: identical(officialTimeSeconds, _keep)
         ? base.officialTimeSeconds
@@ -772,6 +803,7 @@ RunSummary _summaryOf(
   routeOffCount: run.route?.offRouteCount,
   hrHist: HrHist.of(run),
   trailOverride: sidecar?.trailOverride,
+  sidecarGoalEased: sidecar?.goalTarget?.eased ?? false,
   // Only a 4x4 carries a verdict word (plan §18.2); guard by the effective
   // mode so nothing else ever shows one.
   verdict:
@@ -916,6 +948,21 @@ class MemoryRunStore implements RunStore {
   }
 
   @override
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) async {
+    final d = await load(id);
+    if (d == null) return null;
+    try {
+      return work(d.run, d.analysis);
+    } catch (e) {
+      debugPrint('history: readRun $id failed ($e)');
+      return null;
+    }
+  }
+
+  @override
   Future<RunDetail?> load(String id) async {
     if (_deleted.contains(id)) return null;
     final run = files.where((f) => f.id == id).firstOrNull;
@@ -963,6 +1010,20 @@ class MemoryRunStore implements RunStore {
   Future<RunDetail> setOfficialTime(String id, int? seconds) => _mutate(
     id,
     (s) => s.withParkrun(_parkrunWith(s.parkrun, officialTimeSeconds: seconds)),
+  );
+
+  @override
+  Future<RunDetail> setEventTag(String id, bool tagged) => _mutate(
+    id,
+    (s) => s.withParkrun(
+      tagged
+          ? _parkrunWith(s.parkrun, eventTagged: true)
+          : _parkrunWith(
+              s.parkrun,
+              eventTagged: false,
+              officialTimeSeconds: null,
+            ),
+    ),
   );
 
   @override
@@ -1625,6 +1686,35 @@ class FileRunStore implements RunStore {
   /// verdict and the priors are current), then only this file is decoded
   /// and analysed, with the other runs' priors from the index.
   @override
+  Future<T?> readRun<T>(
+    String id,
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) async {
+    final file = await _fileFor(id);
+    if (file == null) return null;
+    final job = DeriveJob(
+      id: id,
+      runPath: file.path,
+      sidecarPath: _sidecarFor(file).path,
+      runEngine: _analyser.runEngine,
+    );
+    try {
+      return await runOffThread(() => job.readWith(work));
+    } catch (e) {
+      debugPrint('history: readRun $id failed ($e)');
+      return null;
+    }
+  }
+
+  /// Where [readRun] works: a short-lived isolate. Test seam.
+  @visibleForTesting
+  static Future<R> Function<R>(FutureOr<R> Function() work) runOffThread =
+      _isolateRun;
+
+  static Future<R> _isolateRun<R>(FutureOr<R> Function() work) =>
+      Isolate.run(work);
+
+  @override
   Future<RunDetail?> load(String id) async {
     final index = await _refresh();
     final file = await _fileFor(id);
@@ -1687,6 +1777,20 @@ class FileRunStore implements RunStore {
   Future<RunDetail> setOfficialTime(String id, int? seconds) => _mutate(
     id,
     (s) => s.withParkrun(_parkrunWith(s.parkrun, officialTimeSeconds: seconds)),
+  );
+
+  @override
+  Future<RunDetail> setEventTag(String id, bool tagged) => _mutate(
+    id,
+    (s) => s.withParkrun(
+      tagged
+          ? _parkrunWith(s.parkrun, eventTagged: true)
+          : _parkrunWith(
+              s.parkrun,
+              eventTagged: false,
+              officialTimeSeconds: null,
+            ),
+    ),
   );
 
   @override
@@ -1911,6 +2015,7 @@ class FileRunStore implements RunStore {
     );
     await runsDir.create(recursive: true);
     var imported = 0;
+    var failed = 0;
     for (final b in plan.toImport) {
       final runFile = File('${runsDir.path}/run-${b.run.id}.json.gz');
       try {
@@ -1929,6 +2034,7 @@ class FileRunStore implements RunStore {
         await tmp.rename(runFile.path);
         imported += 1;
       } catch (e) {
+        failed += 1;
         debugPrint('import: could not write ${b.run.id} ($e)');
       }
     }
@@ -1936,6 +2042,7 @@ class FileRunStore implements RunStore {
       imported: imported,
       alreadyOnDeviceIds: plan.alreadyOnDeviceIds,
       duplicateIds: plan.duplicateIds,
+      failed: failed,
     );
   }
 
@@ -1992,7 +2099,13 @@ class DeriveJob {
   /// throws. The analysis has no priors and no profile: neither changes
   /// the reps, laps or gates the derived data reads (only the verdict word
   /// and HR zones, which it does not use).
-  engine.RunDerived? run() {
+  engine.RunDerived? run() => readWith(RunIndexEntry.deriveOrNull);
+
+  /// Read, decode and analyse the run, then [work] on it; null when any
+  /// step throws.
+  T? readWith<T>(
+    T? Function(engine.RunFile run, engine.RunAnalysis analysis) work,
+  ) {
     try {
       final text = utf8.decode(gzip.decode(File(runPath).readAsBytesSync()));
       final r = engine.RunFileCodec.decode(text);
@@ -2005,12 +2118,9 @@ class DeriveJob {
           sidecar = null;
         }
       }
-      return RunIndexEntry.deriveOrNull(
-        r,
-        runEngine.analyze(r, sidecar: sidecar),
-      );
+      return work(r, runEngine.analyze(r, sidecar: sidecar));
     } catch (e) {
-      debugPrint('index: derived job $id failed ($e)');
+      debugPrint('index: run job $id failed ($e)');
       return null;
     }
   }

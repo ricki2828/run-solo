@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../platform/platform_api.g.dart' show TrailProgress;
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// "12 s", "1:05": the size of a gap, never signed.
@@ -103,7 +104,7 @@ class TrailGhostReadout extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: _ground,
-            borderRadius: BorderRadius.circular(Radii.chip),
+            borderRadius: BorderRadius.circular(SupremeShapes.rSm),
             border: Border.all(color: tone, width: 2),
           ),
           child: Column(
@@ -235,7 +236,7 @@ class TrailTurnCard extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(Radii.chip),
+          borderRadius: BorderRadius.circular(SupremeShapes.rSm),
           border: Border.all(color: ink, width: 3),
         ),
         child: Row(

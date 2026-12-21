@@ -5,6 +5,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/format.dart';
 import '../platform/gateway.dart' show Units;
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'chrome.dart';
 
@@ -69,7 +70,7 @@ class _ElevationProfileState extends State<ElevationProfile> {
       decoration: BoxDecoration(
         color: t.bgRaised,
         border: Border.all(color: t.lineHair),
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
       ),
       padding: const EdgeInsets.all(Space.x16),
       child: Column(

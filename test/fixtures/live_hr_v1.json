@@ -1,0 +1,89 @@
+{
+  "_doc": "Canonical contract fixture. Copy byte-identical into each repo's test/fixtures; a test in each repo asserts its encoder/decoder accepts/rejects every case and reads the constants from here. Direction: Run (caller) polls Health Supreme (provider) for the strap's live heart rate at 1 Hz. HS returns only its latest in-memory sample; it never starts BLE work for the call and never persists the caller's data.",
+  "provider": {
+    "authority": "xyz.taiaroa.healthsupreme.siblings",
+    "methods": ["live_start", "live_hr", "live_stop"],
+    "call": "ContentResolver.call(Uri.parse('content://xyz.taiaroa.healthsupreme.siblings'), <method>, null, extras)",
+    "callerPackagePrefixes": {"run": ["app.runsolo", "app.runsupreme"]},
+    "gate": "Every method runs the same caller check as sibling_session/readiness_brief (Binder uid -> packages -> name prefix + signing-cert SHA-256) BEFORE any extra is read. A failed check replies {ok:false, reason:'caller'} and changes nothing (no lease, no stream owner)."
+  },
+  "constants": {
+    "ttl_s": 15,
+    "poll_ms": 1000,
+    "max_age_ms": 3000,
+    "fallback_after_ms": 5000,
+    "switch_back_after_fresh": 10,
+    "restart_retry_s": 10,
+    "hr_min": 30,
+    "hr_max": 230,
+    "lease_id_pattern": "^[A-Za-z0-9_-]{8,64}$"
+  },
+  "requests": {
+    "live_start": "extras {lease_id:string, app:string, want:string}; app must be one the caller is verified as ('run'); want must be 'hr' (anything else -> payload)",
+    "live_hr": "extras {lease_id:string}; renews the lease",
+    "live_stop": "extras {lease_id:string}; releases the lease; idempotent"
+  },
+  "reply_fields": [
+    "ok:boolean (required)",
+    "v:int=1 (required when ok:true)",
+    "reason:string 'caller'|'payload'|'lease' (only when ok:false)",
+    "state:string 'streaming'|'engine_down'|'no_strap' (live_start and live_stop replies; informational)",
+    "ttl_s:int (live_start reply; = constants.ttl_s)",
+    "seq:long >=0 (live_hr; increments with every NEW sample HS received from the strap)",
+    "hr_bpm:int hr_min..hr_max (live_hr; ABSENT when HS has no sample; never 0)",
+    "age_ms:long >=0 (live_hr; ms since HS received that sample; present only with hr_bpm)",
+    "contact:boolean (live_hr; false = strap off wrist / no skin contact; only with hr_bpm)",
+    "strap:string 'connected'|'searching'|'off' (live_hr; HS's view of the BLE link)",
+    "battery_pct:int 0..100 (live_hr; optional)"
+  ],
+  "rules": [
+    "Lease: live_start creates (or replaces; last wins, one lease at a time) the lease. Every live_hr renews it. A lease unrenewed for ttl_s seconds is released by HS itself (watchdog) and the HS live-HR stream owner turns off. A live_hr/live_stop for an unknown or expired lease_id replies {ok:false, reason:'lease'} and Run must live_start again.",
+    "HS replies ok:true with no hr_bpm when it has no sample (cold engine, strap searching): Run treats that as 'no fresh sample', not as an error and not as 0.",
+    "Receiver (Run) accepts a live_hr sample as FRESH only when: v==1, ok==true, hr_bpm int in [hr_min,hr_max], age_ms in [0,max_age_ms], contact==true, seq strictly greater than the last accepted seq. contact==false is reported as no-contact (not as a heart rate). A repeated or lower seq is the same sample served twice: not fresh.",
+    "Unknown v (!= 1) is refused. Unknown strap value is treated as 'off'. Extra unknown fields are ignored.",
+    "Run falls back to its own BLE client after fallback_after_ms with no fresh HS sample, and returns to HS only after switch_back_after_fresh consecutive fresh samples.",
+    "HS reads nothing from the caller's extras except lease_id/app/want, each length- and pattern-checked; it never echoes them back.",
+    "A stale in-memory sample (HS stopped receiving frames) keeps its true age_ms, so Run rejects it by age; HS never refreshes a timestamp it did not receive."
+  ],
+  "cases": {
+    "start_ok": [
+      {"name": "run start", "extras": {"lease_id": "run-0123456789ab", "app": "run", "want": "hr"}, "reply": {"ok": true, "v": 1, "state": "streaming", "ttl_s": 15}},
+      {"name": "engine down", "extras": {"lease_id": "run-0123456789ab", "app": "run", "want": "hr"}, "reply": {"ok": true, "v": 1, "state": "engine_down", "ttl_s": 15}}
+    ],
+    "start_reject": [
+      {"name": "short lease id", "extras": {"lease_id": "abc", "app": "run", "want": "hr"}, "reason": "payload"},
+      {"name": "lease id with slash", "extras": {"lease_id": "run/../0123456789", "app": "run", "want": "hr"}, "reason": "payload"},
+      {"name": "lease id too long", "extras": {"lease_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app": "run", "want": "hr"}, "reason": "payload"},
+      {"name": "want strain", "extras": {"lease_id": "run-0123456789ab", "app": "run", "want": "strain"}, "reason": "payload"},
+      {"name": "app not caller", "extras": {"lease_id": "run-0123456789ab", "app": "gym", "want": "hr"}, "reason": "caller"},
+      {"name": "missing want", "extras": {"lease_id": "run-0123456789ab", "app": "run"}, "reason": "payload"},
+      {"name": "lease id not a string", "extras": {"lease_id": 12345678, "app": "run", "want": "hr"}, "reason": "payload"}
+    ],
+    "sample_fresh": [
+      {"name": "typical", "reply": {"ok": true, "v": 1, "seq": 41, "hr_bpm": 142, "age_ms": 180, "contact": true, "strap": "connected", "battery_pct": 63}, "last_seq": 40, "expect_hr": 142},
+      {"name": "first sample (no last seq)", "reply": {"ok": true, "v": 1, "seq": 0, "hr_bpm": 96, "age_ms": 0, "contact": true, "strap": "connected"}, "last_seq": null, "expect_hr": 96},
+      {"name": "age at the limit", "reply": {"ok": true, "v": 1, "seq": 9, "hr_bpm": 150, "age_ms": 3000, "contact": true, "strap": "connected"}, "last_seq": 8, "expect_hr": 150},
+      {"name": "bounds low", "reply": {"ok": true, "v": 1, "seq": 2, "hr_bpm": 30, "age_ms": 10, "contact": true, "strap": "connected"}, "last_seq": 1, "expect_hr": 30},
+      {"name": "bounds high", "reply": {"ok": true, "v": 1, "seq": 2, "hr_bpm": 230, "age_ms": 10, "contact": true, "strap": "connected"}, "last_seq": 1, "expect_hr": 230},
+      {"name": "unknown extra field ignored", "reply": {"ok": true, "v": 1, "seq": 5, "hr_bpm": 120, "age_ms": 5, "contact": true, "strap": "connected", "future": "x"}, "last_seq": 4, "expect_hr": 120}
+    ],
+    "sample_not_fresh": [
+      {"name": "stale by age", "reply": {"ok": true, "v": 1, "seq": 41, "hr_bpm": 142, "age_ms": 3001, "contact": true, "strap": "connected"}, "last_seq": 40, "kind": "stale"},
+      {"name": "same seq served twice", "reply": {"ok": true, "v": 1, "seq": 41, "hr_bpm": 142, "age_ms": 200, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "stale"},
+      {"name": "lower seq", "reply": {"ok": true, "v": 1, "seq": 39, "hr_bpm": 142, "age_ms": 200, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "stale"},
+      {"name": "no sample", "reply": {"ok": true, "v": 1, "seq": 41, "strap": "searching"}, "last_seq": 41, "kind": "none"},
+      {"name": "no contact", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": 71, "age_ms": 100, "contact": false, "strap": "connected"}, "last_seq": 41, "kind": "no_contact"},
+      {"name": "negative age", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": 100, "age_ms": -1, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "hr zero", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": 0, "age_ms": 100, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "hr below min", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": 29, "age_ms": 100, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "hr above max", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": 231, "age_ms": 100, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "hr is a string", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": "142", "age_ms": 100, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "contact missing", "reply": {"ok": true, "v": 1, "seq": 42, "hr_bpm": 142, "age_ms": 100, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "unknown version", "reply": {"ok": true, "v": 2, "seq": 42, "hr_bpm": 142, "age_ms": 100, "contact": true, "strap": "connected"}, "last_seq": 41, "kind": "invalid"},
+      {"name": "ok false lease", "reply": {"ok": false, "reason": "lease"}, "last_seq": 41, "kind": "lease"},
+      {"name": "ok false caller", "reply": {"ok": false, "reason": "caller"}, "last_seq": 41, "kind": "refused"},
+      {"name": "ok false payload", "reply": {"ok": false, "reason": "payload"}, "last_seq": 41, "kind": "refused"},
+      {"name": "null reply (provider missing)", "reply": null, "last_seq": 41, "kind": "none"}
+    ]
+  }
+}

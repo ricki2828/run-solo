@@ -1,0 +1,50 @@
+{
+  "_doc": "Canonical contract fixture. Copy byte-identical into each repo's test fixtures; a test in each repo asserts its encoder/decoder accepts/rejects every case. Direction: Run/Gym reads from Health Supreme (HS -> caller, reply of a call). Read-only: HS returns its CACHED brief, computes nothing on the call, and writes nothing from the caller.",
+  "provider": {
+    "authority": "xyz.taiaroa.healthsupreme.siblings",
+    "method": "readiness_brief",
+    "call": "ContentResolver.call(Uri.parse('content://xyz.taiaroa.healthsupreme.siblings'), 'readiness_brief', null, null)",
+    "callerPackagePrefixes": {"run": ["app.runsolo", "app.runsupreme"], "gym": ["app.gymsupreme"]},
+    "reply": {"ok": "Bundle{ok:true, <fields>}", "rejected": "Bundle{ok:false, reason:'caller'|'none'}"}
+  },
+  "fields": [
+    "v:int=1 (required)",
+    "as_of:long epoch s, when HS wrote the cache (required, 1e9..4e9)",
+    "derive_version:int >=0 (required; the HS derivation version the numbers came from)",
+    "recovery_pct:int 0..100 (optional)",
+    "hrv_ms:double 0<x<=400 (optional)",
+    "hrv_delta_pct:double -100..300 vs the user's usual (optional)",
+    "sleep_min:int 0..1440 (optional)",
+    "sleep_debt_min:int 0..1440 (optional)",
+    "strain_today:double 0..21 (optional)",
+    "strain_lo:double 0..21 and strain_hi:double 0..21, both or neither, lo<=hi (optional)",
+    "illness_watch:boolean (optional; absent = unknown, never false-by-default)",
+    "max_hr_used:int 100..230 (optional)",
+    "resting_hr:int 25..120 (optional)"
+  ],
+  "rules": [
+    "Absent field = unknown. A receiver never turns absent into 0 or false.",
+    "Receiver treats the brief as stale when now - as_of > 64800 s (18 h) or as_of > now + 300 s; stale means show nothing from it.",
+    "Unknown v (!= 1) is refused whole. Unknown extra keys are ignored.",
+    "resting_hr < max_hr_used when both present, else the pair is refused."
+  ],
+  "now": 1766100000,
+  "cases": [
+    {"name": "full", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 84, "hrv_ms": 68.0, "hrv_delta_pct": 9.0, "sleep_min": 462, "sleep_debt_min": 20, "strain_today": 4.2, "strain_lo": 13.0, "strain_hi": 15.5, "illness_watch": false, "max_hr_used": 188, "resting_hr": 52}, "valid": true, "stale": false},
+    {"name": "minimal", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142}, "valid": true, "stale": false},
+    {"name": "recovery_only", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 34}, "valid": true, "stale": false},
+    {"name": "illness_true", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 40, "illness_watch": true}, "valid": true, "stale": false},
+    {"name": "stale_19h", "reply": {"ok": true, "v": 1, "as_of": 1766031600, "derive_version": 142, "recovery_pct": 84}, "valid": true, "stale": true},
+    {"name": "future_as_of", "reply": {"ok": true, "v": 1, "as_of": 1766101000, "derive_version": 142}, "valid": true, "stale": true},
+    {"name": "unknown_extra_key_ignored", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "mood": "great"}, "valid": true, "stale": false},
+    {"name": "rejected_caller", "reply": {"ok": false, "reason": "caller"}, "valid": false},
+    {"name": "rejected_none_yet", "reply": {"ok": false, "reason": "none"}, "valid": false},
+    {"name": "bad_version", "reply": {"ok": true, "v": 2, "as_of": 1766096400, "derive_version": 142}, "valid": false},
+    {"name": "missing_as_of", "reply": {"ok": true, "v": 1, "derive_version": 142}, "valid": false},
+    {"name": "recovery_out_of_range", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 140}, "valid": false},
+    {"name": "strain_lo_without_hi", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "strain_lo": 13.0}, "valid": false},
+    {"name": "strain_lo_above_hi", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "strain_lo": 15.5, "strain_hi": 13.0}, "valid": false},
+    {"name": "resting_above_max", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "max_hr_used": 150, "resting_hr": 160}, "valid": false},
+    {"name": "nan_hrv", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "hrv_ms": "NaN"}, "valid": false}
+  ]
+}

@@ -110,6 +110,9 @@ class Plan:
     extra: dict = field(default_factory=dict)
 
 
+UNCOUNTED_TITLE = "Run Supreme gym sentence box"   # companion.gym_edit.TITLE; kept as a literal so the broker imports nothing from the app
+
+
 def plan_for(body: Any) -> Plan:
     """The OpenAI-shaped body -> what to run. Raises BrokerError(400) on a body it will not run."""
     if not isinstance(body, dict) or not isinstance(body.get("messages"), list) or not body["messages"]:
@@ -308,17 +311,20 @@ class Broker:
                 self.stats.update(calls_failed=self.stats["calls_failed"] + 1, consecutive_failures=self.stats["consecutive_failures"] + 1,
                                   last_error=err, last_error_at=now)
 
-    def complete(self, body: Any, deadline_s: float) -> dict:
+    def complete(self, body: Any, deadline_s: float, count: bool = True) -> dict:
+        """count=False (the Gym sentence box): the call never touches the health counters, so a slow or failing optional
+        feature cannot flip /healthz or the coach alert."""
         t0 = time.monotonic()
         deadline_s = max(1.0, min(deadline_s, MAX_DEADLINE_S))
         plan = plan_for(body)   # 400s are the caller's fault: not counted against the backend
         try:
             out = self._complete(plan, str(body.get("model")), t0, deadline_s)
         except BrokerError as e:
-            if e.status != 503:   # busy / low memory is load, not a broken backend
+            if e.status != 503 and count:   # busy / low memory is load, not a broken backend
                 self._note(e.code)
             raise
-        self._note(None)
+        if count:
+            self._note(None)
         return out
 
     def _complete(self, plan: Plan, model_name: str, t0: float, deadline_s: float) -> dict:
@@ -429,7 +435,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 deadline = float(self.headers.get("X-Deadline-S") or DEFAULT_DEADLINE_S)
             except ValueError:
                 deadline = DEFAULT_DEADLINE_S
-            out = self.server.broker.complete(body, deadline)
+            out = self.server.broker.complete(body, deadline, count=self.headers.get("X-Title") != UNCOUNTED_TITLE)
             log.info("llm call model=%s ok %.1fs tokens_in=%s out=%s", out["model"], time.monotonic() - t0,
                      out["usage"]["prompt_tokens"], out["usage"]["completion_tokens"])
             self._send(200, out)

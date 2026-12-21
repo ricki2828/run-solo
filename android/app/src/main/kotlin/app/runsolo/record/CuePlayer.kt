@@ -40,7 +40,12 @@ import java.util.Locale
  * [now]: the session's clock for the 3 s stale rule; a replay passes its trace clock, so what is
  * dropped depends on trace time only, as in the JVM transcript fixture (T4).
  */
-class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.elapsedRealtime() }) {
+class CuePlayer(
+    context: Context,
+    /** False for a replay: [now] is trace time then, so what is judged against the real engine clock is left out ([dueNudge]). */
+    private val wallClock: Boolean = true,
+    private val now: () -> Long = { SystemClock.elapsedRealtime() },
+) {
     private val context = context.applicationContext
     private val audio = this.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
@@ -97,6 +102,13 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** The quiet countdown beats among [inFlight] (not in the queue): a re-created engine never reports them done. */
     private val quiet = QuietBeats()
     var enabled: Boolean = true
+        set(value) {
+            synchronized(this) {
+                field = value
+                // Cues turned off in the silence between two beats: the rest of the km line is not said.
+                if (!value) cancelBeats("muted")
+            }
+        }
 
     private var releaseWhenIdle = false
 
@@ -251,6 +263,18 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
                     if (!released) createEngine()
                 }
                 is SpeechQueue.Action.Finish -> done()
+                is SpeechQueue.Action.Gap -> {
+                    // The silence between two beats is OUR timer, not an engine silent utterance (Samsung's engine is not
+                    // trusted to honour one, nor to report it done): the line stays in flight, so focus is held across the
+                    // gap and music neither resumes nor ducks again between beats. The pause cap must outlast the gap.
+                    capPause(a.ms + PAUSE_MARGIN_MS)
+                    val id = a.item.id
+                    main.postDelayed({
+                        synchronized(this) {
+                            if (!released) if (enabled) run(queue.gapElapsed(id, mono())) else cancelBeats("muted")
+                        }
+                    }, a.ms)
+                }
                 SpeechQueue.Action.Silence -> try {
                     tts?.stop()
                 } catch (e: Exception) {
@@ -272,6 +296,18 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** Logs lines the engine has not confirmed yet, for the journal's last read before it closes. */
     @Synchronized
     fun noteUnfinished() = queue.noteUnfinished()
+
+    /** Ends what is left of a km line said in beats ([SpeechQueue.cancelBeats]); the clock forgets the beats that will not be said. */
+    private fun cancelBeats(why: String) {
+        val actions = queue.cancelBeats(why, mono())
+        if (actions.isNotEmpty()) speech.interrupt(now())
+        run(actions)
+    }
+
+    /** A line about to be queued cuts a km line out of its silence (or a step line cuts a beat): its unsaid beats leave the clock. */
+    private fun forgetUnsaidBeats(t: Long, boundary: Boolean = false) {
+        if (queue.isGapping() || (boundary && queue.chainActive())) speech.interrupt(t)
+    }
 
     private fun capPause(ms: Long) {
         main.removeCallbacks(pauseCap)
@@ -420,10 +456,12 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         followUp.cancel()
         if (kind == CueKind.countdown) {
             vibrate(kind)
+            cancelBeats("countdown")
             countdown()
             return null
         }
         val t = now()
+        forgetUnsaidBeats(t, boundary = kind == CueKind.start || kind == CueKind.phaseEnd)
         val fresh = speech.freshAt(t)
         val composed = CueComposer.compose(text, extra?.takeIf { fresh })
         val head = composed.text
@@ -432,8 +470,10 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
             return null
         }
         val full = if (tail != null && fresh) "${head.trimEnd()} $tail" else head
+        // A km line is said in beats (distance/time/pace, the place, the extras) with a pause to digest between them.
+        val beats = if (kind == null && slot == CueSlot.km) composed.beats + listOfNotNull(tail?.takeIf { fresh }) else listOf(full)
         // Interval and plan cues (a kind) are structure: they always speak. A km or half km line can be dropped or merged.
-        val line = TalkLine(slot, key ?: "${slot.name}:${seq++}", full, whole = composed.compareSpoken)
+        val line = TalkLine(slot, key ?: "${slot.name}:${seq++}", full, whole = composed.compareSpoken, pauses = beats.size - 1)
         val offered = budget.offer(line, t, speech.busyUntil, hardEffort)
         if (offered == null) {
             dropped = true
@@ -446,8 +486,10 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
         vibrate(kind ?: CueKind.minuteMark)
         val words = offered.text
-        speech.queued(t, CueComposer.words(words))
-        say(kind, words, line.key, boundary = kind == CueKind.start || kind == CueKind.phaseEnd)
+        // Merged with an event by the budget: its text is no longer the beats, so it is said whole.
+        val said = if (offered.pauses > 0 && words == full) beats else listOf(words)
+        speech.queued(t, CueComposer.words(words), said.size - 1)
+        say(kind, said.first(), line.key, boundary = kind == CueKind.start || kind == CueKind.phaseEnd, rest = said.drop(1))
         nudge?.let { followUp.offer(it, speech.busyUntil) }
         return if (words === head) composed else composed.copy(text = words)
     }
@@ -473,6 +515,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     }
 
     private fun sayMoment(line: TalkLine, t: Long) {
+        forgetUnsaidBeats(t)
         followUp.cancel()
         vibrate(CueKind.minuteMark)
         speech.queued(t, line.words)
@@ -500,12 +543,22 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
 
     /** A pause or Mute tips: a follow-up nudge still waiting is not said. */
     @Synchronized
-    fun dropNudge() = followUp.cancel()
+    fun dropNudge() {
+        followUp.cancel()
+        // The same moments end a km line part way: its remaining beats describe a run that has stopped or is muted.
+        cancelBeats("paused")
+    }
 
     /** Once a tick: the follow-up nudge now due, said here; null when none is (or it was dropped). The caller journals it. */
     @Synchronized
     fun dueNudge(): LiveCoach.Nudge? {
         val t = now()
+        // The nudge is estimated to follow its km line by the beat gap, but the engine may be slower than the estimate:
+        // it waits (until its own window ends) for the line to be really over, and then for the same silence.
+        if (wallClock) {
+            val quiet = queue.quietForMs(mono())
+            if (queue.chainActive() || quiet == null || quiet < CueComposer.BEAT_GAP_MS) return null
+        }
         val n = followUp.due(t, speech.busyUntil) ?: return null
         if (!enabled) return null
         // A nudge is the tail of its km cue: it is counted against the budget but never gated by it.
@@ -521,6 +574,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         vibrate(longArrayOf(0, 400, 150, 400))
         if (!enabled) return
         followUp.cancel()
+        forgetUnsaidBeats(now())
         budget.record(TalkLine(CueSlot.finish, "goal:${seq++}", text), now(), speech.busyUntil)
         speech.queued(now(), CueComposer.words(text))
         say(CueKind.phaseEnd, text, "goal")
@@ -550,6 +604,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
         releaseWhenIdle = thenRelease
         followUp.cancel()
+        forgetUnsaidBeats(now())
         budget.record(TalkLine(CueSlot.structure, "summary:${seq++}", text), now(), speech.busyUntil)
         speech.queued(now(), CueComposer.words(text))
         if (briefing) briefingEndsAt = speech.busyUntil
@@ -560,6 +615,8 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /** Releases now when nothing is being said, else once the last line is done, and in any case within [IDLE_CAP_MS]. */
     @Synchronized
     fun releaseWhenIdle() {
+        // A km line waiting out its silence belongs to a run that is over: not started again.
+        cancelBeats("released")
         if (inFlight == 0) return release()
         releaseWhenIdle = true
         main.postDelayed({ release() }, IDLE_CAP_MS)
@@ -568,15 +625,18 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
     /**
      * Spoken without a vibration pattern of its own (e.g. "GPS weak"). [slot] says how much it matters: the default,
      * structure, always speaks; a coaching line (zone drift, pace status) can be dropped by the [TalkBudget].
+     * Returns whether the line was handed to the speaker (false: dropped by the budget, or cues are off).
      */
     @Synchronized
-    fun announce(text: String, slot: CueSlot = CueSlot.structure) {
-        if (!enabled) return
+    fun announce(text: String, slot: CueSlot = CueSlot.structure): Boolean {
+        if (!enabled) return false
         val t = now()
-        budget.offer(TalkLine(slot, "${slot.name}:${seq++}", text), t, speech.busyUntil, hardEffort) ?: return
+        budget.offer(TalkLine(slot, "${slot.name}:${seq++}", text), t, speech.busyUntil, hardEffort) ?: return false
+        forgetUnsaidBeats(t)
         followUp.cancel()
         speech.queued(t, CueComposer.words(text))
         say(null, text, "announce:${slot.name}")
+        return true
     }
 
     /**
@@ -647,7 +707,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
     }
 
-    private fun say(kind: CueKind?, text: String, tag: String, boundary: Boolean = false) {
+    private fun say(kind: CueKind?, text: String, tag: String, boundary: Boolean = false, rest: List<String> = emptyList()) {
         // Read before the focus request, which is what stops the music.
         val music = otherMediaPlaying()
         // A step line's age counts from here, not from after the hold for the countdown's "Go".
@@ -659,14 +719,14 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         val wait = holdSpeechUntil - SystemClock.elapsedRealtime()
         val accent = kind == CueKind.start
         if (wait > 0) {
-            main.postDelayed({ sayNow(text, tag, accent, boundary, askedAt) }, wait)
+            main.postDelayed({ sayNow(text, tag, accent, boundary, askedAt, rest) }, wait)
         } else {
-            sayNow(text, tag, accent, boundary, askedAt)
+            sayNow(text, tag, accent, boundary, askedAt, rest)
         }
     }
 
     @Synchronized
-    private fun sayNow(text: String, tag: String, accent: Boolean, boundary: Boolean, askedAt: Long) {
+    private fun sayNow(text: String, tag: String, accent: Boolean, boundary: Boolean, askedAt: Long, rest: List<String> = emptyList()) {
         // Released while it waited out the countdown's "Go": nothing left to say it with.
         if (released) {
             queue.note(tag, "dropped:released")
@@ -674,7 +734,7 @@ class CuePlayer(context: Context, private val now: () -> Long = { SystemClock.el
         }
         // Asked for only now, so the countdown's "Go" is not paused over while this line waits for it.
         requestFocus(speech = ttsReady)
-        run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary, askedAt = askedAt))
+        run(queue.submit(text, tag, mono(), accent = accent, boundary = boundary, askedAt = askedAt, beats = rest, gapMs = if (rest.isEmpty()) 0L else CueComposer.BEAT_GAP_MS))
         // The 2 s watchdog alone could leave a step line's beep late: look again just as it goes stale.
         if (boundary) main.postDelayed(stepCheck, STEP_CHECK_MS)
     }

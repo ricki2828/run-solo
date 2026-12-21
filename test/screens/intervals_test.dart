@@ -199,6 +199,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const ValueKey('seg-Recovery style-Stand')),
     );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('seg-Recovery style-Stand')));
     await pumpTimes(tester);
     expect(find.text('Walk and stand recoveries are timed.'), findsOneWidget);

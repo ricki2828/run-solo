@@ -124,7 +124,7 @@ def test_weeks_cover_whole_weeks_and_sessions_only_the_range(hub):
     add(hub, entry("op-tue-0001", 3, strain=6))       # Tuesday
     out = read(hub, "2026-11-24", "2026-11-24")
     assert [s["day"] for s in out["sessions"]] == ["2026-11-24"] and out["weeks"][0]["strain"] == 11.0
-    assert read(hub, token=hub.token)["weeks"][0]["strain"] == 11.0    # Run may read it too
+    assert hub.get("/v1/overlay/activities?from=2026-11-23&to=2026-11-29", headers=auth(hub.token)).status_code == 404   # hub only
     for bad in ("from=2026-11-29&to=2026-11-23", "from=2026-01-01&to=2026-11-23", "from=2026-11-23",
                 "from=0001-01-01&to=0001-01-02"):
         assert hub.get(f"/v1/overlay/activities?{bad}", headers=auth(hub.hub)).status_code == 422
@@ -180,7 +180,7 @@ def test_one_confirm_marks_the_slot_done_and_runs_week_plan_cannot_remove_it(hub
 
 
 def test_only_the_hub_writes_fixed_slots(hub):
-    assert hub.put("/v1/overlay/fixed-slots", json={"slots": []}, headers=auth(hub.token)).status_code == 422
+    assert hub.put("/v1/overlay/fixed-slots", json={"slots": []}, headers=auth(hub.token)).status_code == 404   # token scope
     assert q(hub, "SELECT COUNT(*) n FROM overlay_fixed_slots")[0]["n"] == 2
 
 
@@ -203,11 +203,11 @@ def test_the_hubs_app_delete_purges_its_rows_only(hub):
     fill_every_overlay_table(hub)
     r = hub.delete("/v1/overlay/app", headers=auth(hub.token))          # Run's switch-off leaves the hub's rows
     assert "measured" not in r.json()
-    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots")).values())
+    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
     r = hub.delete("/v1/overlay/app", headers=auth(hub.hub))
     assert r.json() == {"status": "ok", "app": "health", "slots": 0, "workout_summaries": 0, "measured": 1, "activities": 1,
-                        "fixed_slots": 2}
-    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots")).values())
+                        "fixed_slots": 2, "progress": 1}
+    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
     assert all(counts(hub, ("daily_habits", "overlay_profile", "health_age_daily")).values())
 
 
@@ -239,6 +239,8 @@ def fill_every_overlay_table(c):
     with db.tx(c.svc.s.db_path) as con:
         con.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, offset_y, factors_json, computed_at) "
                     "VALUES (?,'2026-11-23',2,0,'[]','t')", (c.uid,))
+        con.execute("INSERT INTO overlay_progress (user_id, day, score, parts, parts_of, formula_v, computed_at) "
+                    "VALUES (?,'2026-11-23',70,3,3,1,'t')", (c.uid,))
 
 
 def counts(c, tables):
@@ -255,7 +257,7 @@ def test_every_user_keyed_table_is_emptied(hub, path):
     assert set(OVERLAY_TABLES) <= set(every)
     assert {t for t in every if t.startswith("overlay_")} <= set(OVERLAY_TABLES)
     if path == "overlay_off":
-        hub.delete("/v1/overlay", headers=auth(hub.hub))
+        assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200   # Run's switch-off (token scope)
         tables = OVERLAY_TABLES
     elif path == "account_delete":
         hub.delete("/v1/me", headers=auth(hub.token))

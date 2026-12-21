@@ -127,6 +127,46 @@ class Boards {
 
   bool get isEmpty => byKey.isEmpty;
 
+  /// The same boards ranked on the clock. Only the board screens read it
+  /// (their switch); chips, PBs and Home stay on [byKey].
+  late final Map<String, engine.Leaderboard> byActual =
+      engine.Leaderboards.fold(_inputs.values, trueRanked: false);
+
+  /// The boards as the switch has them. A board whose two figures print the
+  /// same stays on its True Pace ranking.
+  Map<String, engine.Leaderboard> ranked({
+    required bool actual,
+    required Units units,
+  }) => !actual
+      ? byKey
+      : {
+          for (final e in byKey.entries)
+            e.key: e.value.hasTwinsIn(_engineUnits(units))
+                ? byActual[e.key]!
+                : e.value,
+        };
+
+  static engine.Units _engineUnits(Units units) =>
+      units == Units.mi ? engine.Units.mi : engine.Units.km;
+
+  /// [key]'s board offers the switch, printed in [units].
+  bool offers(String key, Units units) =>
+      byKey[key]?.hasTwinsIn(_engineUnits(units)) ?? false;
+
+  /// Switching changes a value on some board.
+  bool hasTwins(Units units) => byKey.keys.any((k) => offers(k, units));
+
+  /// A11.6 "PB seen", per figure: on Actual the best can be another run. A
+  /// best seen on True Pace counts as seen on Actual too.
+  static bool pbIsSeen(
+    Map<String, String> seen,
+    String key,
+    String runId, {
+    required bool actual,
+  }) => seen[key] == runId || (actual && seen[pbKey(key, true)] == runId);
+
+  static String pbKey(String key, bool actual) => actual ? '$key|actual' : key;
+
   /// The companion's `pb`: `half`, `10k` or `5k` (the longest that applies)
   /// with that best effort's own time in seconds (it can be a stretch inside
   /// a longer run). Only when all of these hold, so the coach and the result
@@ -178,20 +218,34 @@ class Boards {
       (engine.BestEffortDistance.k10, '10k'),
       (engine.BestEffortDistance.k5, '5k'),
     ]) {
-      final mine = run.efforts[d];
-      if (mine == null || mine.pausedMs >= maxPbPauseMs) continue;
-      final prior = [
-        for (final i in before)
-          if (i.efforts[d] case final e?) e.elapsedMs,
-      ];
-      if (prior.isEmpty || !prior.every((ms) => mine.elapsedMs < ms)) continue;
+      final mineMs = _effortMs(run, d);
+      if (mineMs == null || (run.efforts[d]?.pausedMs ?? 0) >= maxPbPauseMs) {
+        continue;
+      }
+      final prior = [for (final i in before) ?_effortMs(i, d)];
+      if (prior.isEmpty || !prior.every((ms) => mineMs < ms)) continue;
       final board = then[d.key];
       if (board == null || board.length < 2 || board.rankOf(run.runId) != 1) {
         continue;
       }
-      return (wire: wire, seconds: (mine.elapsedMs / 1000).round());
+      return (wire: wire, seconds: (mineMs / 1000).round());
     }
     return null;
+  }
+
+  /// [i]'s time over [d] as its board has it, so the coach's pb and the chip
+  /// never disagree: an event run's 5K is the board's entry (GPS effort, the
+  /// elapsed time of a run just short of 5 km, or the official time); every
+  /// other run's is its effort.
+  static int? _effortMs(engine.BoardInput i, engine.BestEffortDistance d) {
+    final key = i.comparisonKey;
+    if (d == engine.BestEffortDistance.k5 &&
+        key != null &&
+        engine.ComparisonKey.isParkrun(key)) {
+      final m = engine.Leaderboards.membership(i)[d.key]?.metric;
+      return m == null ? null : (m * 1000).round();
+    }
+    return i.efforts[d]?.elapsedMs;
   }
 
   /// A pause this long inside the effort rules the companion pb out.
@@ -199,8 +253,12 @@ class Boards {
 
   static bool _pbKind(engine.BoardInput i) => switch (i.mode) {
     engine.RunMode.cooper => false,
+    // A goal run, and an event run (K1: its 5K is on the 5K board, so the
+    // coach's pb and the chip agree).
     engine.RunMode.intervals =>
-      i.comparisonKey != null && engine.ComparisonKey.isGoal(i.comparisonKey!),
+      i.comparisonKey != null &&
+          (engine.ComparisonKey.isGoal(i.comparisonKey!) ||
+              engine.ComparisonKey.isParkrun(i.comparisonKey!)),
     _ => true,
   };
 
@@ -276,9 +334,9 @@ class Boards {
       BoardChip(
         boardKey: k,
         label: board.length == 1
-            ? 'First ${_one(k, names)} on your board'
+            ? 'First ${_one(k, names, units: units)} on your board'
             : '#${board.rankOf(runId)} of ${board.length} '
-                  '${_many(k, names)} · ${_keep(_gap(k, board, runId, units))}',
+                  '${_many(k, names, units: units)} · ${_keep(_gap(k, board, runId, units))}',
         pb: false,
       ),
     ];
@@ -291,39 +349,92 @@ class Boards {
     return -(engine.Leaderboards.metresOf(key) ?? 0).round();
   }
 
-  String _one(String key, engine.EventNames names) => switch (key) {
-    _ when key == engine.ComparisonKey.cooper => 'test',
-    _ when engine.BestTimeWindow.ofKey(key) != null =>
-      '${engine.BestTimeWindow.ofKey(key)!.seconds ~/ 60} min',
-    _ when engine.ComparisonKey.isGoal(key) => 'goal',
-    _ when engine.ComparisonKey.isParkrun(key) => names.parkrun,
-    _ => switch (engine.BestEffortDistance.ofKey(key)) {
-      engine.BestEffortDistance.km1 => '1 km',
-      engine.BestEffortDistance.mile => 'mile',
-      engine.BestEffortDistance.k5 => '5K',
-      engine.BestEffortDistance.k10 => '10K',
-      engine.BestEffortDistance.half => 'half marathon',
-      engine.BestEffortDistance.marathon => 'marathon',
-      null => _names[key] ?? 'session',
-    },
-  };
+  /// Dynamic target label for a custom goal board key (`goal:d<m>` /
+  /// `goal:t<s>`) in [units], e.g. `8km`, `12.3km`, `8.04km`, `800m`, `5 mi`,
+  /// `45 min`, `45m 30s`. Returns null for non-goal or malformed keys.
+  static String? goalTargetLabel(String key, Units units) {
+    if (!engine.ComparisonKey.isGoal(key)) return null;
+    final body = key.substring(engine.ComparisonKey.goalPrefix.length);
+    if (body.length < 2) return null;
+    final kind = body[0];
+    final raw = double.tryParse(body.substring(1));
+    if (raw == null || !raw.isFinite || raw <= 0) return null;
+    if (kind == 'd') {
+      if (units == Units.mi) {
+        final miles = raw / engine.PaceFormat.metresPerMile;
+        if (miles < 0.1) return '${raw.round()}m';
+        return '${_trimDistance(miles)} mi';
+      }
+      if (raw.round() < 1000) return '${raw.round()}m';
+      return '${_trimDistance(raw / 1000)}km';
+    }
+    if (kind == 't') {
+      final secs = raw.round();
+      if (secs < 60) return '${secs}s';
+      final mins = secs ~/ 60;
+      final rem = secs % 60;
+      if (rem == 0) return '$mins min';
+      return '${mins}m ${rem}s';
+    }
+    return null;
+  }
 
-  String _many(String key, engine.EventNames names) => switch (key) {
-    _ when key == engine.ComparisonKey.cooper => 'tests',
-    _ when engine.BestTimeWindow.ofKey(key) != null =>
-      '${engine.BestTimeWindow.ofKey(key)!.seconds ~/ 60} min runs',
-    _ when engine.ComparisonKey.isGoal(key) => 'goals',
-    _ when engine.ComparisonKey.isParkrun(key) => names.parkrunPlural,
-    _ => switch (engine.BestEffortDistance.ofKey(key)) {
-      engine.BestEffortDistance.km1 => '1 km runs',
-      engine.BestEffortDistance.mile => 'miles',
-      engine.BestEffortDistance.k5 => '5Ks',
-      engine.BestEffortDistance.k10 => '10Ks',
-      engine.BestEffortDistance.half => 'half marathons',
-      engine.BestEffortDistance.marathon => 'marathons',
-      null => _sessionPlural(_names[key]),
-    },
-  };
+  /// Keeps whole numbers clean (`8`), tenths clean (`12.3`), and preserves
+  /// hundredths (`8.04`) when two distinct custom distances would otherwise
+  /// collide at 1 decimal place.
+  static String _trimDistance(double v) {
+    final tenths = (v * 10).round() / 10;
+    final s = (v - tenths).abs() <= 0.005
+        ? tenths.toStringAsFixed(1)
+        : v.toStringAsFixed(2);
+    if (s.endsWith('.00')) return s.substring(0, s.length - 3);
+    if (s.endsWith('.0')) return s.substring(0, s.length - 2);
+    if (s.contains('.') && s.endsWith('0')) return s.substring(0, s.length - 1);
+    return s;
+  }
+
+  String _one(String key, engine.EventNames names, {required Units units}) =>
+      switch (key) {
+        _ when key == engine.ComparisonKey.cooper => 'test',
+        _ when engine.BestTimeWindow.ofKey(key) != null =>
+          '${engine.BestTimeWindow.ofKey(key)!.seconds ~/ 60} min',
+        _ when engine.ComparisonKey.isGoal(key) =>
+          goalTargetLabel(key, units) ?? 'goal',
+        _ when engine.ComparisonKey.isParkrun(key) => names.parkrun,
+        _ => switch (engine.BestEffortDistance.ofKey(key)) {
+          engine.BestEffortDistance.km1 => '1 km',
+          engine.BestEffortDistance.mile => 'mile',
+          engine.BestEffortDistance.k5 => '5K',
+          engine.BestEffortDistance.k10 => '10K',
+          engine.BestEffortDistance.half => 'half marathon',
+          engine.BestEffortDistance.marathon => 'marathon',
+          null => _names[key] ?? 'session',
+        },
+      };
+
+  String _many(String key, engine.EventNames names, {required Units units}) =>
+      switch (key) {
+        _ when key == engine.ComparisonKey.cooper => 'tests',
+        _ when engine.BestTimeWindow.ofKey(key) != null =>
+          '${engine.BestTimeWindow.ofKey(key)!.seconds ~/ 60} min runs',
+        _ when engine.ComparisonKey.isGoal(key) => switch (goalTargetLabel(
+          key,
+          units,
+        )) {
+          final label? => '$label runs',
+          null => 'goals',
+        },
+        _ when engine.ComparisonKey.isParkrun(key) => names.parkrunPlural,
+        _ => switch (engine.BestEffortDistance.ofKey(key)) {
+          engine.BestEffortDistance.km1 => '1 km runs',
+          engine.BestEffortDistance.mile => 'miles',
+          engine.BestEffortDistance.k5 => '5Ks',
+          engine.BestEffortDistance.k10 => '10Ks',
+          engine.BestEffortDistance.half => 'half marathons',
+          engine.BestEffortDistance.marathon => 'marathons',
+          null => _sessionPlural(_names[key]),
+        },
+      };
 
   /// A10.3's "Norwegian 4x4s": a name ending in a digit takes an s, one
   /// ending in s stands as it is ("Yasso 800s"), anything else is "…
@@ -353,10 +464,39 @@ class Boards {
         engine.BoardKind.cooper => 'VO2 est. ${metric.round()}',
       };
 
-  /// A board's short title for the Boards overview (LB3c): "5K", "40 min",
-  /// the session's name. A course board reads as the event name here; the
-  /// overview substitutes the course's own label (CourseLabels).
-  String titleOf(String key, engine.EventNames names) => _one(key, names);
+  /// The average pace a time on a distance board works out to, "5:20/km":
+  /// [metric] seconds over the board's own distance, in [units]. Null where
+  /// a pace says nothing new or cannot be told: interval boards already are
+  /// a pace, time-goal and Cooper boards have no fixed distance.
+  static String? avgPace(engine.Leaderboard b, double metric, Units units) {
+    final timeBoard =
+        b.kind == engine.BoardKind.bestEffort ||
+        b.kind == engine.BoardKind.course ||
+        b.kind == engine.BoardKind.goalDistance;
+    final m = b.metres;
+    if (!timeBoard || m == null || !metric.isFinite) return null;
+    // The whole seconds [value] prints, so the pace never contradicts them.
+    return paceOver(((metric * 1000).round() ~/ 1000).toDouble(), m, units);
+  }
+
+  /// "5:20/km" for [seconds] over [metres], in [units]; null without both.
+  static String? paceOver(double seconds, double metres, Units units) =>
+      seconds <= 0 || metres <= 0 || !seconds.isFinite
+      ? null
+      : Fmt.paceUnit(seconds / (metres / 1000), units);
+
+  /// A board's display title for the Boards overview and detail (LB3c / P3):
+  /// standard boards stay clean ("5K", "Norwegian 4x4", "30 min"), while custom
+  /// goal boards carry their dynamic target ("8km board", "45 min board").
+  /// A course board reads as the event name here; the overview substitutes the
+  /// course's own label (CourseLabels).
+  String titleOf(String key, engine.EventNames names, {required Units units}) {
+    if (engine.ComparisonKey.isGoal(key)) {
+      final label = goalTargetLabel(key, units);
+      return label == null ? 'Goal board' : '$label board';
+    }
+    return _one(key, names, units: units);
+  }
 
   String _pbLabel(
     String key,
@@ -365,7 +505,7 @@ class Boards {
     engine.EventNames names,
   ) => key == engine.ComparisonKey.cooper
       ? 'New best test · ${value(b, b.rankValue(b.pb!), units)}'
-      : 'New best ${_one(key, names)} · ${value(b, b.rankValue(b.pb!), units)}';
+      : 'New best ${_one(key, names, units: units)} · ${value(b, b.rankValue(b.pb!), units)}';
 
   static String _gap(
     String key,

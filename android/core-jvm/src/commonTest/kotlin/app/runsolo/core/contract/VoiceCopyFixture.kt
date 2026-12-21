@@ -9,6 +9,7 @@ import app.runsolo.core.live.GoalCoach
 import app.runsolo.core.live.GoalMargin
 import app.runsolo.core.live.KmFacts
 import app.runsolo.core.live.LiveWords
+import app.runsolo.core.live.PlaceFacts
 import app.runsolo.core.live.VoiceCoach
 import app.runsolo.core.model.CueKind
 import app.runsolo.core.model.CueProfile
@@ -90,14 +91,39 @@ object VoiceCopyFixture {
 
         // Free run km splits (LiveWords.kmSplit).
         add("km.split", LiveWords.kmSplit(3, 920_000, 307_000))
-        // A goal km with its compare (§G): the km replaces "On pace for", the longest two-digit case.
+        // A goal km with its place line (§G, 11-Dec): the km replaces "On pace for", the longest two-digit case.
+        val goalBase = LiveWords.goalKm(41)
         add(
             "km.goal",
             CueComposer.compose(
-                LiveWords.goalKm(41),
-                LiveWords.compare(CompareResult("be:42195", "Marathon", CompareKind.distance, 41, rank = 12, of = 21, deltaMs = 137_000)),
+                goalBase,
+                LiveWords.compare(
+                    CompareResult(
+                        "be:42195", "Marathon", CompareKind.distance, 41, rank = 10, of = 21, deltaMs = 137_000,
+                        place = PlaceFacts(upGapMs = 17_000, upPaceMs = 359_000, downGapMs = 21_000, downPaceMs = 399_000, avgPaceMs = 369_000),
+                    ),
+                    room = CueComposer.MAX_WORDS - CueComposer.words(goalBase),
+                ),
             ).text!!,
         )
+        // The timed 5 km's km (12-Dec): its board place leads, as on a goal.
+        add(
+            "km.event",
+            CueComposer.compose(
+                LiveWords.goalKm(4),
+                LiveWords.compare(
+                    CompareResult(
+                        "parkrun:c", "5K time trial", CompareKind.distance, 4, rank = 1, of = 21, deltaMs = -59_000,
+                        place = PlaceFacts(downGapMs = 59_000, downPaceMs = 599_000, avgPaceMs = 299_000),
+                    ),
+                    room = CueComposer.MAX_WORDS - CueComposer.words(LiveWords.goalKm(4)),
+                ),
+            ).text,
+        )
+        // With the place line leading, a goal's progress and to-go lines have no projected finish (12-Dec).
+        add("cue.projection.goal-place-leads", CueWords.text(CueKind.projection, 2_630_000.0, SessionSpec.goalDistance(8_000, "8K"), Phase.work, 1, 0, 6, placeLeads = true))
+        add("cue.projection.goal-quarter-place-leads", CueWords.text(CueKind.projection, 3_000_000.0, SessionSpec.goalDistance(10_000, "10K"), Phase.work, 1, 0, app.runsolo.core.record.CueScheduler.QUARTER_INDEX, placeLeads = true))
+        add("cue.distance-to-go.goal-place-leads", CueWords.text(CueKind.distanceToGo, 17_999_000.0, SessionSpec.goalDistance(42_195, "Marathon"), Phase.work, 1, 0, placeLeads = true))
         add("km.split.whole-minutes", LiveWords.kmSplit(2, 600_000, 300_000))
         add("km.split.over-an-hour", LiveWords.kmSplit(12, 3_845_000, 320_000))
         add("km.split.longest", LiveWords.kmSplit(10, 7_199_000, 599_000))
@@ -106,14 +132,36 @@ object VoiceCopyFixture {
         // Live compares (LiveWords.compare), every branch.
         fun r(kind: CompareKind, rank: Int, of: Int, label: String = "10K", index: Int = 20, deltaMs: Long? = null, deltaSec: Double? = null, deltaVo2: Double? = null, value: Double? = null) =
             LiveWords.compare(CompareResult("k", label, kind, index, rank, of, deltaMs, deltaSec, deltaVo2, value))
-        add("compare.distance.best", r(CompareKind.distance, 1, 21, deltaMs = -999_000))
-        add("compare.distance.best-level", r(CompareKind.distance, 1, 21, deltaMs = 0))
-        add("compare.distance.rank", r(CompareKind.distance, 20, 21, deltaMs = 999_000))
-        add("compare.distance.rank-1s", r(CompareKind.distance, 3, 7, deltaMs = 1_000))
-        add("compare.distance.rank-level", r(CompareKind.distance, 2, 21, deltaMs = 0))
-        add("compare.distance.one-other-up", r(CompareKind.distance, 1, 2, deltaMs = -999_000))
-        add("compare.distance.one-other-behind", r(CompareKind.distance, 2, 2, deltaMs = 999_000))
-        add("compare.distance.one-other-level", r(CompareKind.distance, 1, 2, deltaMs = 0))
+
+        // The place line (11-Dec): gaps and paces in seconds, 0 = none; [room] what the km cue leaves (a Free km split
+        // is up to 7 words, a goal's "41 k." 2), [push] false after an ease off.
+        fun place(rank: Int, of: Int, up: Int? = null, upPace: Int = 0, down: Int? = null, downPace: Int = 0, avg: Int = 599, room: Int = 9, push: Boolean = true) =
+            LiveWords.compare(
+                CompareResult(
+                    "k", "10K", CompareKind.distance, 3, rank, of, deltaMs = 0,
+                    place = PlaceFacts(
+                        upGapMs = up?.let { it * 1_000L }, upPaceMs = upPace.takeIf { it > 0 }?.let { it * 1_000L },
+                        downGapMs = down?.let { it * 1_000L }, downPaceMs = downPace.takeIf { it > 0 }?.let { it * 1_000L },
+                        avgPaceMs = avg * 1_000L,
+                    ),
+                ),
+                room = room,
+                push = push,
+            )
+        add("compare.distance.place-goal", place(20, 21, up = 999, upPace = 599, down = 59, room = 14))
+        add("compare.distance.place-free", place(20, 21, up = 999, upPace = 599, down = 999, downPace = 599))
+        add("compare.distance.place-first", place(1, 21, down = 999, downPace = 599))
+        add("compare.distance.place-last", place(21, 21, up = 999, upPace = 599))
+        add("compare.distance.place-out-of-reach", place(20, 21, up = 999, upPace = 120, down = 999, downPace = 599))
+        add("compare.distance.place-last-out-of-reach", place(21, 21, up = 999, upPace = 120))
+        add("compare.distance.place-level", place(2, 21, up = 0, upPace = 599, down = 0))
+        add("compare.distance.place-board-end", place(20, 21, up = 59, down = 59, room = 14))
+        add("compare.distance.place-board-end-free", place(20, 21, up = 999, down = 999))
+        add("compare.distance.place-ease", place(20, 21, up = 999, upPace = 599, down = 59, downPace = 599, room = 6, push = false))
+        add("compare.distance.place-1s", place(3, 7, up = 1, upPace = 599, down = 1, room = 14))
+        add("compare.distance.one-other-up", place(1, 2, down = 999, downPace = 599))
+        add("compare.distance.one-other-behind", place(2, 2, up = 999, upPace = 599))
+        add("compare.distance.one-other-level", place(1, 2, down = 0))
         add("compare.intervals.best", r(CompareKind.intervals, 1, 21, deltaSec = -9.0))
         add("compare.intervals.rank", r(CompareKind.intervals, 20, 21, deltaSec = 9.0))
         add("compare.intervals.rank-1-rep", r(CompareKind.intervals, 2, 21, index = 1, deltaSec = 9.0))
@@ -143,6 +191,23 @@ object VoiceCopyFixture {
         add("goal.distance.new-best", goal(tenK, RecorderCore.StepEnd(0, 2_952_000, 10_000.0), LiveContext(listOf(board), builtAtMs = 0, engineVersion = 3)))
         add("goal.distance.marathon", goal(SessionSpec.goalDistance(42_195, "Marathon"), RecorderCore.StepEnd(0, 17_999_000, 42_195.0), null))
         add("goal.time", goal(SessionSpec.goalTime(1_800, "30 min").copy(spokenName = "30 minutes"), RecorderCore.StepEnd(0, 1_800_000, 7_210.0), null))
+        // 12-Dec: a finish that is not a new best names its place, up to 10th; the longest numbers.
+        val ten = LiveBoard(
+            "be:21097", "Half", LiveBoardKind.distance, 21_097.5,
+            (0 until 12).map { i -> LiveEntry("h$i", 0, fromStartSplitsMs = List(21) { (it + 1) * 300_000L }, finalMetric = 6_000_000.0 + i * 60_000) },
+        )
+        val halfSpoken = SessionSpec.goalDistance(21_098, "Half").copy(spokenName = "Half marathon")
+        val halfBoard = LiveContext(listOf(ten), builtAtMs = 0, engineVersion = 3)
+        add("goal.distance.place", goal(halfSpoken, RecorderCore.StepEnd(0, 6_539_000, 21_098.0), halfBoard))
+        val pair = LiveContext(listOf(ten.copy(entries = ten.entries.take(2))), builtAtMs = 0, engineVersion = 3)
+        add("goal.distance.place-level", goal(halfSpoken, RecorderCore.StepEnd(0, 6_000_400, 21_098.0), pair))
+        add(
+            "goal.time.place",
+            goal(
+                SessionSpec.goalTime(1_800, "30 min").copy(spokenName = "30 minutes"), RecorderCore.StepEnd(0, 1_800_000, 6_200.0),
+                LiveContext(listOf(LiveBoard("be:t1800", "30 min", LiveBoardKind.distanceInTime, entries = listOf(6_300.0, 6_100.0).mapIndexed { i, m -> LiveEntry("t$i", 0, cooperMinuteM = emptyList(), finalMetric = m) })), builtAtMs = 0, engineVersion = 3),
+            ),
+        )
         add("goal.distance.miles", goal(SessionSpec.goalDistance(12_070, "7.5 mi").copy(spokenName = "7.5 miles"), RecorderCore.StepEnd(0, 3_599_000, 12_070.0), null))
 
         // The timed 5 km's end line (#83): against its course board, no cool-down.

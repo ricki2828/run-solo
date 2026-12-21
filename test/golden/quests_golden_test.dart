@@ -106,6 +106,12 @@ void main() {
         );
         tester.view.physicalSize = const Size(1080, 800 * 3);
         await pumpTimes(tester, 8);
+        if (variant != 'none') {
+          await scrollProgressTo(
+            tester,
+            find.byKey(const ValueKey('quests-section')),
+          );
+        }
         expect(tester.takeException(), isNull);
         expect(
           find.byKey(const ValueKey('quests-section')),
@@ -117,6 +123,7 @@ void main() {
               autoUpdateGoldenFiles,
           isTrue,
         );
+        await precacheArt(tester);
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile('goldens/$name.png'),

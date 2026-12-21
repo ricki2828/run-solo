@@ -42,7 +42,8 @@ def test_a_health_token_cannot_replace_runs_week_plan(hub):
     slot = {"slot_id": "w1s1", "date": mon.isoformat(), "kind": "run", "title": "Easy run"}
     hub.put("/v1/overlay/week-plan", json={"monday": mon.isoformat(), "slots": [slot]}, headers=auth(hub.token))
     r = hub.put("/v1/overlay/week-plan", json={"monday": mon.isoformat(), "slots": []}, headers=auth(hub.hub))
-    assert r.status_code == 422
+    assert r.status_code == 404   # token scope (was 422 before it)
+    assert q(hub, "SELECT COUNT(*) n FROM week_slots")[0]["n"] == 1
     assert q(hub, "SELECT COUNT(*) n FROM week_slots")[0]["n"] == 1
 
 
@@ -122,7 +123,7 @@ def test_export_backup_and_switch_off(hub, tmp_path):
     snap = sqlite3.connect(":memory:")
     snap.deserialize(backup._snapshot(hub.svc.s.db_path))
     assert snap.execute("SELECT COUNT(*) FROM overlay_measured").fetchone()[0] == 1   # in the backup, like the other overlay tables
-    hub.delete("/v1/overlay", headers=auth(hub.hub))
+    assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200   # Run's switch-off; the hub's is /app
     assert q(hub, "SELECT COUNT(*) n FROM overlay_measured")[0]["n"] == 0
     assert post(hub, night(today_of(hub)), hub.hub).status_code == 404
 

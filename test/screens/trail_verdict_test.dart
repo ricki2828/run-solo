@@ -230,7 +230,7 @@ void main() {
         home: const Scaffold(body: BoardsOverview()),
       );
       await pumpTimes(tester, 6);
-      expect(find.text('TRAILS'), findsOneWidget);
+      expect(find.text('TRAIL'), findsOneWidget);
       expect(find.text('Kastro loop'), findsOneWidget);
       expect(find.text('Elsewhere loop'), findsNothing);
       expect(find.text('40:00'), findsOneWidget);
@@ -268,6 +268,7 @@ void main() {
     );
     await pumpTimes(tester, 8);
     // The race-times card sits above the lanes; the list builds lazily.
+    await openCompare(tester);
     await scrollTo(tester, find.byKey(const ValueKey('analysis-long-trail')));
     expect(find.byKey(const ValueKey('analysis-long-trail')), findsOneWidget);
     expect(find.text('Trail runs count at true pace.'), findsWidgets);

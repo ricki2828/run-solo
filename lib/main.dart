@@ -20,22 +20,25 @@ import 'screens/recording_screen.dart';
 import 'screens/run_detail_screen.dart';
 import 'screens/plan_screen.dart';
 import 'screens/settings_screen.dart';
+import 'state/deep_link_guard.dart';
 import 'state/settings.dart';
 import 'screens/shell_screen.dart';
 import 'screens/start_screen.dart';
 import 'screens/verdict_screen.dart';
-import 'screens/weekly_story_screen.dart';
+import 'screens/weekly_recap_screen.dart';
 import 'state/progress_snapshot.dart' show WeeklyStory;
 import 'splash/intro_gate.dart';
 import 'splash/intro_host.dart';
+import 'theme/ledger_tokens.dart';
 import 'theme/theme.dart';
 
 /// The bundled fonts' OFL texts, on Flutter's licence page.
 void _registerFontLicences() {
   LicenseRegistry.addLicense(() async* {
     for (final (name, file) in const [
-      ('Saira Extra Condensed', 'OFL-SairaExtraCondensed.txt'),
-      ('Schibsted Grotesk', 'OFL-SchibstedGrotesk.txt'),
+      ('Barlow Condensed', 'OFL-BarlowCondensed.txt'),
+      ('Plus Jakarta Sans', 'OFL-PlusJakartaSans.txt'),
+      ('JetBrains Mono', 'OFL-JetBrainsMono.txt'),
     ]) {
       yield LicenseEntryWithLineBreaks([
         name,
@@ -137,8 +140,8 @@ class RunSoloApp extends StatelessWidget {
           return MaterialApp(
             title: 'Run Supreme',
             debugShowCheckedModeBanner: false,
-            theme: runSoloTheme(brightness: Brightness.light),
-            darkTheme: runSoloTheme(brightness: Brightness.light),
+            theme: ledgerTheme(runSoloTheme()),
+            darkTheme: ledgerTheme(runSoloTheme()),
             themeMode: ThemeMode.light,
             builder: (context, child) {
               // Dark status and navigation icons on the light ground (spec v2
@@ -162,14 +165,17 @@ class RunSoloApp extends StatelessWidget {
                   checkRecoveryOnOpen: checkRecoveryOnOpen,
                   onboarding: onboarding,
                 ),
+            navigatorObservers: [routeStack],
             onGenerateRoute: (settings) {
               final page = switch (settings.name) {
                 Routes.start => switch (settings.arguments) {
                   // Home's session button: Ready first, on that session.
-                  StartArgs(:final preset, :final readyFirst) => StartScreen(
-                    preset: preset,
-                    readyFirst: readyFirst,
-                  ),
+                  StartArgs(:final preset, :final readyFirst, :final note) =>
+                    StartScreen(
+                      preset: preset,
+                      readyFirst: readyFirst,
+                      note: note,
+                    ),
                   final AppSettings Function(AppSettings)? preset =>
                     StartScreen(preset: preset),
                   _ => const StartScreen(),
@@ -198,7 +204,7 @@ class RunSoloApp extends StatelessWidget {
                 Routes.settings => SettingsScreen(now: now),
                 Routes.offlineMaps => const OfflineMapsScreen(),
                 Routes.plan => PlanScreen(now: now),
-                Routes.weeklyStory => WeeklyStoryScreen(
+                Routes.weeklyStory => WeeklyRecapScreen(
                   story: settings.arguments is WeeklyStory
                       ? settings.arguments as WeeklyStory
                       : null,

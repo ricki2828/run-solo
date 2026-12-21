@@ -4,7 +4,9 @@ import '../run_mode.dart';
 import 'best_efforts.dart';
 import 'effort_gate.dart';
 import 'fitness_hero.dart';
+import 'leaderboards.dart';
 import 'live_plan.dart';
+import 'predictor.dart' show PredictionSourceKind;
 import 'trail_verdict.dart';
 
 /// Stable identity readings built from verified run evidence, never a verdict.
@@ -29,7 +31,8 @@ class IdentityScore {
     this.priorSource,
     this.stale = false,
     this.uncertaintyPct = 0,
-  });
+    double? paceVdot,
+  }) : paceVdot = paceVdot ?? vdot;
 
   /// How far the true figure may now sit from a [stale] reading, plus or
   /// minus: [pctPerWeek] for each week (or part) past the six-week window, up
@@ -53,6 +56,11 @@ class IdentityScore {
 
   /// Run-derived VDOT estimate underlying the app-specific 0-99 display.
   final double vdot;
+
+  /// [vdot] on the race-table scale, for paces and plans: differs only when
+  /// a Cooper test set the aerobic lane (its figure is on Cooper's scale,
+  /// which reads the same effort several points higher).
+  final double paceVdot;
   final int? changeVs6Weeks;
 
   /// The same lane's reading six weeks ago (VDOT and what set it), so a
@@ -89,6 +97,7 @@ abstract final class IdentityScores {
         lane: IdentityLane.aerobic,
         score: displayScore(aerobic.vo2),
         vdot: aerobic.vo2,
+        paceVdot: aerobic.raceVdot,
         changeVs6Weeks: aerobic.deltaVs6wks == null
             ? null
             : displayScore(aerobic.vo2) -
@@ -107,6 +116,10 @@ abstract final class IdentityScores {
             : 0,
       );
     }
+    // MID: a Free, Laps, goal or event window is out when the VO2 effort gate
+    // rules the run easy (an easy 5K jog is not a 5K standing). No HR and no
+    // hard reading to compare with is no evidence either way: it stays.
+    final midEasy = FitnessHero.easyByEvidenceWindows(all, hr: hr);
     for (final lane in [
       IdentityLane.speed,
       IdentityLane.mid,
@@ -115,7 +128,13 @@ abstract final class IdentityScores {
       final obs = <_Evidence>[];
       for (final c in all) {
         final input = c.input;
-        if (input.date.isAfter(now)) continue;
+        // [now] is wall clock, so the run's date must be too.
+        if (RunIdentity.localStart(
+          input.date,
+          input.utcOffsetMin,
+        ).isAfter(now)) {
+          continue;
+        }
         void add(
           double metres,
           int milliseconds,
@@ -179,7 +198,33 @@ abstract final class IdentityScores {
           if (input.mode == RunMode.trail && input.trailMovingMs == null) {
             continue;
           }
+          if (input.goalEased) continue;
+          final gated =
+              input.mode == RunMode.free ||
+              input.mode == RunMode.laps ||
+              (input.mode == RunMode.intervals &&
+                  input.comparisonKey != null &&
+                  (ComparisonKey.isGoal(input.comparisonKey!) ||
+                      ComparisonKey.isParkrun(input.comparisonKey!)));
+          final parkrunRun =
+              input.mode == RunMode.intervals &&
+              input.comparisonKey != null &&
+              ComparisonKey.isParkrun(input.comparisonKey!);
           for (final d in [BestEffortDistance.k5, BestEffortDistance.k10]) {
+            // An event run offers no 10K reading (its cool-down is open), so
+            // the gate has nothing to say about that window either.
+            if (parkrunRun && d == BestEffortDistance.k10) continue;
+            if (gated &&
+                midEasy.any(
+                  (q) =>
+                      q.$1 == input.runId &&
+                      (d == BestEffortDistance.k5
+                          ? q.$2 == PredictionSourceKind.bestEffort5k ||
+                                q.$2 == PredictionSourceKind.parkrun
+                          : q.$2 == PredictionSourceKind.bestEffort10k),
+                )) {
+              continue;
+            }
             if (efforts.efforts[d] case final e?) {
               add(
                 d.metres,
@@ -187,6 +232,19 @@ abstract final class IdentityScores {
                 d == BestEffortDistance.k5 ? '5K' : '10K',
                 d.key,
                 e.gradeFactor,
+              );
+            }
+          }
+          // An event run with no GPS 5K window but 4.90 km or more on a clean
+          // GPS run counts at its elapsed time, as on the 5K board.
+          if (input.isEvent && efforts.efforts[BestEffortDistance.k5] == null) {
+            final watch = Leaderboards.eventWatchS(input);
+            if (watch != null) {
+              add(
+                5000,
+                (watch * 1000).round(),
+                '5K',
+                BestEffortDistance.k5.key,
               );
             }
           }

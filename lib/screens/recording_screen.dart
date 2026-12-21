@@ -20,6 +20,8 @@ import '../state/true_pace_smoother.dart';
 import '../state/voice_coach_plan.dart' show CoachTarget;
 import '../theme/caps_text.dart';
 import '../theme/grade_band.dart';
+import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
 import '../widgets/compare_card.dart';
@@ -30,6 +32,7 @@ import '../widgets/inrun_prompt.dart';
 import '../widgets/lap_button.dart';
 import '../widgets/odometer_distance.dart';
 import '../widgets/pace_dial.dart';
+import '../widgets/roll_text.dart';
 import '../widgets/route_to_go.dart';
 import '../widgets/start_readout.dart';
 import '../widgets/target_band.dart';
@@ -43,7 +46,7 @@ import 'live_map_view.dart';
 /// Record screen (design brief §4.4, addendum A1/A2): three layouts on one
 /// screen. 4x4 = countdown + LAP; Laps run = count-up + LAP; Free run = no
 /// LAP, the 200 dp go to time / distance / pace / HR. The background follows
-/// the HR zone from the engine tracker (400 ms crossfade, instant reduced;
+/// the HR zone from the engine tracker (600 ms crossfade, instant reduced;
 /// never a black frame after a wake because the controller seeds the last
 /// zone). Timer counts down in a timed phase, up otherwise. No animation
 /// runs except M2 (LAP ring), M3 (rep-complete invert) and the zone fade.
@@ -332,6 +335,16 @@ class _RecordingScreenState extends State<RecordingScreen>
     // #90: the paused notification's "tap to finish" lands on the finish
     // screen directly.
     if (_ctl!.takeFinishRequest() && mounted) unawaited(_tapStop());
+    // Bronco (manual sets, founder 28-Sep): the fifth set ends the test.
+    // Read off the count, not after lap(): the native lap event lands later,
+    // and volume-key and notification laps never pass through the button.
+    if (s.bronco &&
+        !_broncoEnded &&
+        s.lapIndex >= engine.SessionSpec.broncoSets &&
+        mounted) {
+      _broncoEnded = true;
+      unawaited(_tapStop());
+    }
     if (s.active && s.runId != null) _liveRunId = s.runId;
     if (s.state == RecorderState.finalising) _sawFinalising = true;
     // Auto-stop (K1 event at 5.00 km, plan §3.6): native ends the run on
@@ -371,16 +384,8 @@ class _RecordingScreenState extends State<RecordingScreen>
   /// screen then shows the live clock, since SAVE ends the run at SAVE.
   int? _stoppedAtMs;
 
-  /// Bronco (manual sets, founder 28-Sep): every tap is one 240 m set;
-  /// the [engine.SessionSpec.broncoSets]-th tap also pauses into the
-  /// finish flow, so the test ends itself exactly on the last set.
-  Future<void> _broncoLap(RecordingController ctl) async {
-    await ctl.lap();
-    if (!mounted) return;
-    if (ctl.snapshot.lapIndex >= engine.SessionSpec.broncoSets) {
-      await _tapStop();
-    }
-  }
+  /// The fifth Bronco set has ended the test once (RESUME is not re-stopped).
+  bool _broncoEnded = false;
 
   Future<void> _tapStop() async {
     if (_finishing || _stopping) return;
@@ -420,11 +425,13 @@ class _RecordingScreenState extends State<RecordingScreen>
         content: const Text("It won't be saved. This can't be undone."),
         actions: [
           TextButton(
+            style: dialogButton(),
             key: const ValueKey('discard-keep'),
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('KEEP'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.destructive),
             key: const ValueKey('discard-confirm'),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('DISCARD'),
@@ -499,16 +506,19 @@ class _RecordingScreenState extends State<RecordingScreen>
             ),
             actions: [
               TextButton(
+                style: dialogButton(),
                 onPressed: () => Navigator.pop(context),
                 child: const Text('CANCEL'),
               ),
               if (!required)
                 TextButton(
+                  style: dialogButton(),
                   key: const ValueKey('treadmill-distance-skip'),
                   onPressed: () => Navigator.pop(context, 0.0),
                   child: const Text('SKIP'),
                 ),
               TextButton(
+                style: dialogButton(DialogAction.primary),
                 onPressed: () {
                   final distance = double.tryParse(
                     input.trim().replaceAll(',', '.'),
@@ -617,7 +627,7 @@ class _RecordingScreenState extends State<RecordingScreen>
           // it: the zone's fill, or the run type's colour with no HR (D3).
           final flood = RunFlood.of(s.zone, liveRunTypeColor(liveRunType(s)));
           final zoneBg = flood.background;
-          // Same-family fades (Bone to Bone, ink to ink) stay >= 7:1 at every
+          // Same-family fades (white to white, ink to ink) stay readable at every
           // frame; crossing families is instant so no frame is unreadable.
           final crossesFamily =
               _lastFloodInk != null && _lastFloodInk != flood.ink;
@@ -726,6 +736,16 @@ class _RecordingScreenState extends State<RecordingScreen>
               (s.isCooper ||
                   (s.isPreset && !(s.phase == Phase.warmup || s.showEndRep)) ||
                   (!s.isPreset && !s.lapsEnabled));
+          // Laps on a short phone at large text: the fixed numbers are taller
+          // than the screen, so the countdown scales down.
+          final lapsTight =
+              compact &&
+              s.lapsEnabled &&
+              !s.isPreset &&
+              !s.isCooper &&
+              !isEventRun(s) &&
+              !s.isGoal &&
+              MediaQuery.textScalerOf(context).scale(100) > 100;
           const Widget gap = SizedBox.shrink();
           // Page 2: the map and every route readout (none of it is on page 1).
           final route = s.route;
@@ -830,7 +850,8 @@ class _RecordingScreenState extends State<RecordingScreen>
           );
           final page1 = <Widget>[
             // The Free / Trail block takes the room itself.
-            if (!freeBlock && !(s.isPreset && s.indoor)) const Spacer(),
+            if (!freeBlock && !(s.isPreset && s.indoor) && !lapsTight)
+              const Spacer(),
             if ((isEventRun(s) || s.isGoal) && s.phase == Phase.work) ...[
               // K1 / A10.10, G3 (A8): distance or time to go is
               // the biggest number, projected finish second;
@@ -973,6 +994,28 @@ class _RecordingScreenState extends State<RecordingScreen>
                     ),
                   ),
                 ),
+            ] else if (lapsTight) ...[
+              // Only the countdown gives up size: it is by far the biggest
+              // number; its caption and the figures stay as drawn.
+              Expanded(
+                flex: 3,
+                child: _PausedHidden(
+                  paused: s.paused,
+                  child: _TimerBlock(s: s, ctl: ctl, fill: true),
+                ),
+              ),
+              // No slot without a coach: an empty one would still take room.
+              if (coach != null) _CoachSlot(coach, flex: 1),
+              CompareSlot(
+                link: _cardLink,
+                child: Visibility(
+                  visible: !s.paused,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _Stats(s: s, units: settings.units),
+                ),
+              ),
             ] else if (s.lapsEnabled) ...[
               _PausedHidden(
                 paused: s.paused,
@@ -1046,7 +1089,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                // Aurora: 400 ms zone crossfade, final state directly when
+                // Aurora: 600 ms zone crossfade, final state directly when
                 // motion is reduced. HR loss stays in its zone for five seconds with
                 // RECONNECTING, then the engine sends zone 0 (neutral).
                 AnimatedContainer(
@@ -1212,7 +1255,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                           gap
                         else if (s.lapsEnabled)
                           LapButton(
-                            onLap: s.bronco ? () => _broncoLap(ctl) : ctl.lap,
+                            onLap: ctl.lap,
                             pulse: ctl.lapPulse,
                             haptics: settings.haptics,
                             height: lapHeight,
@@ -2011,7 +2054,7 @@ class GradeFigure extends StatelessWidget {
             key: ValueKey('live-grade-chip-${band.name}'),
             decoration: BoxDecoration(
               color: band.fill,
-              borderRadius: BorderRadius.circular(Radii.chip),
+              borderRadius: BorderRadius.circular(SupremeShapes.rSm),
               border: Border.all(color: valueColor, width: 2),
             ),
             child: Padding(
@@ -2037,9 +2080,8 @@ class GradeFigure extends StatelessWidget {
 }
 
 /// Heart rate and total time as a row of large tabular figures with small
-/// labels (founder, tester 0.2). Bone digits on every zone background
-/// (≥ 7:1, zone contrast test); a dropped strap reads "--" + reconnecting in
-/// warn, never 0.
+/// labels (founder, tester 0.2). The flood's foreground (white or ink, at
+/// least 4.5:1); a dropped strap reads "--" + "lost" in warn, never 0.
 class _Vitals extends StatelessWidget {
   const _Vitals({
     required this.s,
@@ -2120,23 +2162,28 @@ class _Vitals extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Text(
+                      RollText(
                         hr == null ? '--' : '$hr',
-                        key: const ValueKey('vitals-hr'),
+                        textKey: const ValueKey('vitals-hr'),
                         style: hr == null
                             ? number.copyWith(color: secondary)
                             : number,
                       ),
                       const SizedBox(width: Space.x8),
+                      // Scaled down rather than faded off beside a TOTAL
+                      // past one hour.
                       Flexible(
-                        child: Text(
-                          hr == null ? 'reconnecting' : '$pct%',
-                          key: const ValueKey('vitals-hr-pct'),
-                          softWrap: false,
-                          overflow: TextOverflow.fade,
-                          style: hr == null
-                              ? RunSoloType.runNote.copyWith(color: t.semWarn)
-                              : AuxFigure.style.copyWith(color: secondary),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            hr == null ? 'lost' : '$pct%',
+                            key: const ValueKey('vitals-hr-pct'),
+                            softWrap: false,
+                            style: hr == null
+                                ? RunSoloType.runNote.copyWith(color: t.semWarn)
+                                : AuxFigure.style.copyWith(color: secondary),
+                          ),
                         ),
                       ),
                     ],
@@ -2173,20 +2220,21 @@ class _Vitals extends StatelessWidget {
           ),
         ),
       // TOTAL sits flush right beside a heart rate, so the zone label under
-      // the bpm has the gap between them (24-Oct review #10).
-      if (showTotal)
-        Expanded(
-          child: cell(
-            'TOTAL',
-            Text(
-              Fmt.clock(s.elapsedMs),
-              key: const ValueKey('vitals-total'),
-              softWrap: false,
-              style: number,
-            ),
-            end: s.hrPaired,
+      // the bpm has the gap between them (24-Oct review #10). It takes only
+      // what it needs, so the bpm and percent are not cut beside it.
+      if (showTotal) ...[
+        if (s.hrPaired) const SizedBox(width: Space.x8),
+        cell(
+          'TOTAL',
+          Text(
+            Fmt.clock(s.elapsedMs),
+            key: const ValueKey('vitals-total'),
+            softWrap: false,
+            style: number,
           ),
+          end: s.hrPaired,
         ),
+      ],
     ];
     if (cells.isEmpty) return const SizedBox.shrink();
     return Row(crossAxisAlignment: CrossAxisAlignment.end, children: cells);
@@ -2331,20 +2379,21 @@ class _FreeRunBlock extends StatelessWidget {
   /// dial, not a size step, is what sets it apart.
   static double _dialPaceSize(double size) => size;
 
-  static double _textH(TextStyle style) {
+  static double _textH(TextStyle style, TextScaler scaler) {
     final p = TextPainter(
       text: TextSpan(text: '0', style: style),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
     )..layout();
     return p.height;
   }
 
   /// The RUN trio's height at [size]: distance, then time and average pace
   /// side by side, all at [size].
-  static double _trioH(double size) {
+  static double _trioH(double size, TextScaler scaler) {
     final row =
-        _textH(RunSoloType.runLabel) +
-        _textH(RunSoloType.display44.copyWith(fontSize: size));
+        _textH(RunSoloType.runLabel, scaler) +
+        _textH(RunSoloType.display44.copyWith(fontSize: size), scaler);
     return 2 * row + Space.x4;
   }
 
@@ -2394,7 +2443,8 @@ class _FreeRunBlock extends StatelessWidget {
               _FreePlan(RunSoloType.runSize(40), 96),
             ];
             double heightOf(_FreePlan p, {required double slot}) =>
-                _planH(p, width, minGap) + slot;
+                _planH(p, width, minGap, MediaQuery.textScalerOf(context)) +
+                slot;
             final full = minGap + cardH;
             final reserve =
                 reserveCard &&
@@ -2408,7 +2458,12 @@ class _FreeRunBlock extends StatelessWidget {
               }
             }
             final plan = fit ?? plans.last;
-            final size = EqualFigures.sizeFor(width, plan.trioCap);
+            final size = EqualFigures.sizeFor(
+              width,
+              plan.trioCap,
+              time: liveHero(s, ctl, units).figures[1].value,
+              pace: liveHero(s, ctl, units).figures[2].value,
+            );
             final dial = plan.big
                 ? Center(
                     child: SizedBox(
@@ -2518,27 +2573,38 @@ class _FreeRunBlock extends StatelessWidget {
     );
   }
 
-  double _planH(_FreePlan p, double width, double minGap) {
-    final size = EqualFigures.sizeFor(width, p.trioCap);
-    final label = _textH(RunSoloType.runLabel);
+  double _planH(_FreePlan p, double width, double minGap, TextScaler scaler) {
+    final size = EqualFigures.sizeFor(
+      width,
+      p.trioCap,
+      time: liveHero(s, ctl, units).figures[1].value,
+      pace: liveHero(s, ctl, units).figures[2].value,
+    );
+    final label = _textH(RunSoloType.runLabel, scaler);
     final double pace;
     if (p.big) {
       final w = width * 0.6;
       pace =
           w / 2 +
           Space.x4 +
-          _textH(AuxFigure.style.copyWith(fontSize: _dialPaceSize(size))) +
+          _textH(
+            AuxFigure.style.copyWith(fontSize: _dialPaceSize(size)),
+            scaler,
+          ) +
           label;
     } else {
       final paceCol =
           label +
-          _textH(AuxFigure.style.copyWith(fontSize: _dialPaceSize(size)));
+          _textH(
+            AuxFigure.style.copyWith(fontSize: _dialPaceSize(size)),
+            scaler,
+          );
       pace = paceCol > p.dialWidth / 2 ? paceCol : p.dialWidth / 2;
     }
     final ghost = trail == null
         ? 0.0
         : TrailGhostReadout.heightFor(trail!, size);
-    return ghost + _trioH(size) + minGap + pace;
+    return ghost + _trioH(size, scaler) + minGap + pace;
   }
 }
 
@@ -2573,20 +2639,35 @@ class _FreeFigures extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(figures[i].label, style: RunLabelScope.style(context, labelColor)),
+        // One line (the plan counts one): "AVG PACE /km" wraps at text 1.3.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            figures[i].label,
+            softWrap: false,
+            style: RunLabelScope.style(context, labelColor),
+          ),
+        ),
         if (i == 0 && odometer != null)
           KeyedSubtree(key: valueKeys[i], child: odometer!(style))
         else
-          Text(
-            figures[i].value,
-            key: valueKeys[i],
-            softWrap: false,
-            maxLines: 1,
-            overflow: TextOverflow.visible,
-            style: style,
+          // At a large text scale a figure scales down rather than run into
+          // its neighbour (33:20 over 4:30 at 1.3).
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              figures[i].value,
+              key: valueKeys[i],
+              softWrap: false,
+              maxLines: 1,
+              style: style,
+            ),
           ),
       ],
     );
+    final split = EqualFigures.splitFor(figures[1].value, figures[2].value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -2596,9 +2677,9 @@ class _FreeFigures extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(child: one(1)),
+            Expanded(flex: split.$1, child: one(1)),
             const SizedBox(width: Space.x16),
-            Expanded(child: one(2)),
+            Expanded(flex: split.$2, child: one(2)),
           ],
         ),
       ],
@@ -2702,13 +2783,13 @@ class PageSwitchButton extends StatelessWidget {
       child: Material(
         color: t.bgRaised,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.button),
+          borderRadius: BorderRadius.circular(SupremeShapes.rPill),
           side: BorderSide(color: t.inkPrimary, width: 2),
         ),
         child: InkWell(
           key: buttonKey,
           customBorder: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
           ),
           onTap: onTap,
           child: SizedBox(
@@ -2782,6 +2863,7 @@ class _TimerBlock extends StatelessWidget {
     required this.ctl,
     this.style,
     this.captionBeside = false,
+    this.fill = false,
   });
   final RecordingSnapshot s;
   final RecordingController ctl;
@@ -2792,6 +2874,9 @@ class _TimerBlock extends StatelessWidget {
   /// Short phones with a next-step line: the caption sits beside the
   /// countdown, so it costs no height the line needs.
   final bool captionBeside;
+
+  /// The digits take (and scale down into) the height the caption leaves.
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -2873,7 +2958,7 @@ class _TimerBlock extends StatelessWidget {
     }
     return Column(
       children: [
-        figure,
+        if (fill) Expanded(child: figure) else figure,
         const SizedBox(height: Space.x4),
         caption,
       ],
@@ -3190,7 +3275,7 @@ class _Banner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.chip),
+        borderRadius: BorderRadius.circular(SupremeShapes.rSm),
         border: Border(left: BorderSide(color: color, width: 4)),
       ),
       child: Text(
@@ -3214,12 +3299,12 @@ class _PauseButton extends StatelessWidget {
       label: paused ? 'Resume' : 'Pause',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: Container(
           height: 56,
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             border: Border.all(color: t.lineHair),
           ),
           child: Row(
@@ -3284,12 +3369,12 @@ class _StopButton extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('stop'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: Container(
           height: 56,
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
             border: Border.all(color: t.lineHair),
           ),
           child: Row(
@@ -3381,6 +3466,7 @@ class _FinishScreen extends StatelessWidget {
               FilledButton(
                 key: const ValueKey('finish-save'),
                 style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
                   minimumSize: const Size.fromHeight(96),
                   textStyle: RunSoloType.display44,
                 ),
@@ -3392,9 +3478,7 @@ class _FinishScreen extends StatelessWidget {
                 key: const ValueKey('finish-resume'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(64),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Radii.button),
-                  ),
+                  shape: const StadiumBorder(),
                   textStyle: RunSoloType.title28,
                 ),
                 onPressed: onResume,
@@ -3656,6 +3740,7 @@ class _PausedPanel extends StatelessWidget {
                 FilledButton(
                   key: const ValueKey('resume'),
                   style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
                     minimumSize: Size.fromHeight(compact ? 80 : 96),
                     textStyle: RunSoloType.display44,
                   ),
@@ -3684,7 +3769,10 @@ class _RecoveryRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(2);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(24));
+    final rrect = RRect.fromRectAndRadius(
+      rect,
+      const Radius.circular(SupremeShapes.rLg),
+    );
     canvas.drawRRect(
       rrect,
       Paint()
@@ -3731,7 +3819,7 @@ class _WaitingForGps extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: t.bgRaised,
-          borderRadius: BorderRadius.circular(Radii.lap),
+          borderRadius: BorderRadius.circular(SupremeShapes.rLg),
           border: Border.all(color: t.semWarn, width: 2),
         ),
         child: Column(
@@ -4076,7 +4164,7 @@ class GoalDoneBlock extends StatelessWidget {
             vertical: Space.x8,
           ),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(SupremeShapes.rMd),
             border: Border.all(color: muted),
           ),
           child: Column(
@@ -4148,7 +4236,7 @@ class MuteTipsButton extends StatelessWidget {
       child: InkWell(
         key: const ValueKey('mute-tips'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
         child: ExcludeSemantics(
           // Icon only, 56 dp like Pause and Hold to stop beside it.
           child: Container(
@@ -4156,7 +4244,7 @@ class MuteTipsButton extends StatelessWidget {
             height: 56,
             decoration: BoxDecoration(
               color: t.bgRaised,
-              borderRadius: BorderRadius.circular(Radii.button),
+              borderRadius: BorderRadius.circular(SupremeShapes.rPill),
               border: Border.all(color: t.lineHair),
             ),
             child: Icon(Icons.volume_off, size: 22, color: t.inkPrimary),
@@ -4565,7 +4653,7 @@ class _RepDoneBlock extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: primary,
-                      borderRadius: BorderRadius.circular(Radii.card),
+                      borderRadius: BorderRadius.circular(SupremeShapes.rMd),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,

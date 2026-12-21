@@ -8,6 +8,7 @@ import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/supreme_icon.dart';
 
 /// Fix laps (plan §5, §6; design brief §4.7): a simple list of the laps the
 /// detector ran over, each with merge / split / keep / drop. Every edit is
@@ -62,6 +63,10 @@ class _FixLapsScreenState extends State<FixLapsScreen> {
     final ledger = ledgerTheme(Theme.of(context));
     final action = await showModalBottomSheet<_LapAction>(
       context: context,
+      // As tall as its content (past the default 9/16); the sheet scrolls
+      // if even the screen is too short.
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Ledger.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
@@ -397,14 +402,14 @@ class _LapSheetState extends State<_LapSheet> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: t.inkSecondary),
+              SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
             ],
           ),
         ),
       ),
     );
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           Space.screenGutter,
           Space.x24,

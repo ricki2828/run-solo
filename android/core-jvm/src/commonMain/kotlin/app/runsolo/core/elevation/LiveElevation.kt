@@ -9,6 +9,8 @@ package app.runsolo.core.elevation
 class LiveElevation(private val fuser: ElevationFuser = ElevationFuser()) {
     private val baroClimb = ClimbTracker(ClimbTracker.BARO_THRESHOLD_M)
     private val gpsClimb = ClimbTracker(ClimbTracker.GPS_THRESHOLD_M)
+    private val baroMean = DistanceMean(DistanceMean.BARO_WINDOW_M)
+    private val gpsMean = DistanceMean(DistanceMean.GPS_WINDOW_M)
     private val baroGrade = GradeWindow(GradeWindow.BARO_WINDOW_M)
     private val gpsGrade = GradeWindow(GradeWindow.GPS_WINDOW_M)
     private var baroGradeNow: Double? = null
@@ -33,7 +35,15 @@ class LiveElevation(private val fuser: ElevationFuser = ElevationFuser()) {
      */
     fun offer(t: Long, hpa: Double?, altM: Double?, accuracyM: Double?, distM: Double, paused: Boolean): Double? {
         val e = fuser.offer(t, hpa, altM, accuracyM) ?: return null
-        for (tr in listOf(baroClimb, gpsClimb)) if (paused) tr.hold(e) else tr.offer(e)
+        if (paused) {
+            baroMean.reset()
+            gpsMean.reset()
+            baroClimb.hold(e)
+            gpsClimb.hold(e)
+        } else {
+            baroClimb.offer(baroMean.offer(distM, e))
+            gpsClimb.offer(gpsMean.offer(distM, e))
+        }
         baroGradeNow = baroGrade.offer(distM, e)
         gpsGradeNow = gpsGrade.offer(distM, e)
         return e

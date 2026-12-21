@@ -10,6 +10,7 @@ import '../app/perf_diagnostics.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../platform/hs_brief.dart';
 import '../platform/host_caps.dart';
 import '../platform/session_codec.dart';
 import '../state/block_plan.dart';
@@ -32,13 +33,16 @@ import '../state/today_target.dart';
 import '../state/voice_coach_plan.dart';
 import '../theme/caps_text.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../widgets/mode_chip.dart';
+import '../widgets/recovery_proposal_line.dart';
 import '../widgets/start_load_line.dart';
 import '../widgets/start_today_card.dart';
 import '../widgets/structure_glyph.dart';
+import '../widgets/supreme_icon.dart';
 import '../widgets/today_target_line.dart';
 import '../widgets/value_stepper.dart';
 import 'custom_builder_screen.dart';
@@ -55,9 +59,12 @@ bool debugLiveCompareAtStart = kLiveCompare;
 /// Arguments for [Routes.start] when Home sends the runner straight to the
 /// Ready screen ([readyFirst]) on a preset session.
 class StartArgs {
-  const StartArgs({this.preset, this.readyFirst = false});
+  const StartArgs({this.preset, this.readyFirst = false, this.note});
   final AppSettings Function(AppSettings)? preset;
   final bool readyFirst;
+
+  /// One plain line for a typed deep link (what the link asked for).
+  final String? note;
 }
 
 /// Start (plan §3.2, design brief A8): INTERVALS / LAPS / FREE. Tapping
@@ -66,7 +73,19 @@ class StartArgs {
 /// Cue toggles, strap status, START. Typed start errors map to copy here;
 /// permission errors route to the checklist.
 class StartScreen extends StatefulWidget {
-  const StartScreen({super.key, this.preset, this.readyFirst = false});
+  const StartScreen({
+    super.key,
+    this.preset,
+    this.readyFirst = false,
+    this.note,
+    this.hsBrief,
+  });
+
+  /// A line for a link that opened Start (never starts a run).
+  final String? note;
+
+  /// Injected for tests; defaults to reading Health Supreme's cached brief.
+  final Future<HsBrief?> Function()? hsBrief;
 
   /// Home's session button: open the Ready screen at once, on the preset.
   /// Backing out of Ready goes back to Home; its CHANGE link opens this
@@ -191,11 +210,51 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   AppSettings? _presetApplied;
   bool _presetKept = false;
 
+  /// Two preset Starts can overlap when a link replaces an open one (the new
+  /// one initialises before the old one disposes). Only the newest restores,
+  /// and to the settings from before the first of them.
+  /// "Make it easy" was tapped on the recovery proposal: the same easy run
+  /// as Home's warned one, so the zone 2 voice watch applies too.
+  bool _madeEasy = false;
+
+  static int _presetGen = 0;
+  static AppSettings? _pendingBefore;
+  static AppSettings? _lastApplied;
+  int? _myPresetGen;
+
   static bool _samePick(AppSettings a, AppSettings b) =>
       a.lastMode == b.lastMode &&
       a.goalRun == b.goalRun &&
       a.goalId == b.goalId &&
       a.sessionId == b.sessionId;
+
+  /// Health Supreme's fresh readiness brief for the proposal line, or null.
+  Future<HsBrief?>? _brief;
+
+  /// The brief once [_brief] has resolved, for the voice coach's config at Start (no await there). Null
+  /// until the first read lands or when it failed; a later read replaces it when it lands.
+  HsBrief? _briefNow;
+  int _briefGen = 0;
+
+  Future<HsBrief?> _readBrief() {
+    // The last value stays until the new read lands (VoiceCoachPlan re-checks its age at Start).
+    final gen = ++_briefGen;
+    final read =
+        (widget.hsBrief ??
+        HsBriefReader(now: () => _services?.now() ?? DateTime.now()).read)();
+    return read.then(
+      (b) {
+        // A newer read may have started: only the latest one lands.
+        if (mounted && gen == _briefGen) _briefNow = b;
+        return b;
+      },
+      // A failed read is "no brief", also when no FutureBuilder is mounted to take the error.
+      onError: (Object _) {
+        if (mounted && gen == _briefGen) _briefNow = null;
+        return null;
+      },
+    );
+  }
 
   @override
   void initState() {
@@ -208,7 +267,13 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   void dispose() {
     _keepIntrosSeen();
     final c = _presetController, before = _presetBefore;
-    if (c != null &&
+    final latest = _myPresetGen != null && _myPresetGen == _presetGen;
+    if (latest) {
+      _pendingBefore = null;
+      _lastApplied = null;
+    }
+    if (latest &&
+        c != null &&
         before != null &&
         !_presetKept &&
         _presetApplied != null &&
@@ -240,6 +305,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _syncProbe();
       _reloadRuns();
+      if (mounted) {
+        setState(() {
+          _brief = _readBrief();
+        });
+      }
     } else {
       _stopProbe();
       _stopStrap();
@@ -374,7 +444,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   // Selected colour is the text colour on Ledger: the check
                   // is what marks the pick.
                   selected: c == _course,
-                  trailing: c == _course ? const Icon(Icons.check) : null,
+                  trailing: c == _course
+                      ? const SupremeIcon(SupremeGlyph.check)
+                      : null,
                   onTap: () => Navigator.of(context).pop((c,)),
                 ),
               ListTile(
@@ -388,7 +460,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                 ),
                 selected: _course == null,
-                trailing: _course == null ? const Icon(Icons.check) : null,
+                trailing: _course == null
+                    ? const SupremeIcon(SupremeGlyph.check)
+                    : null,
                 onTap: () => Navigator.of(context).pop((null,)),
               ),
             ],
@@ -411,18 +485,38 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _services = AppServices.of(context);
+    // Every way into Start reads the brief once, whichever screen shows first (Home's Ready-first flow never builds
+    // the picker, and Start config is built from this read).
+    _brief ??= _readBrief();
     _plans ??= _services!.plans..addListener(_onPlanChanged);
     final preset = widget.preset;
     if (preset != null && _presetController == null) {
       final c = _presetController = _services!.settings;
-      _presetBefore = c.settings;
+      final gen = _myPresetGen = ++_presetGen;
+      // Overlapping with an older preset Start whose pick is still untouched:
+      // restore to what was there before it. A pick the runner changed since
+      // is theirs, and is what to restore to.
+      final carry =
+          _pendingBefore != null &&
+          _lastApplied != null &&
+          _samePick(c.settings, _lastApplied!);
+      _presetBefore = carry ? _pendingBefore : c.settings;
+      _pendingBefore = _presetBefore;
       // After this build: the update notifies listeners.
-      scheduleMicrotask(
-        () => c.update(preset).then((_) {
-          _presetApplied = c.settings;
+      scheduleMicrotask(() {
+        // Gone or taken over by a newer preset Start: apply nothing.
+        if (!mounted || gen != _presetGen) return;
+        // update() changes the settings at once and saves afterwards: note
+        // what was applied now, so an overlapping Start or a dispose during
+        // the save sees the true state.
+        final saving = c.update(preset);
+        _presetApplied = c.settings;
+        _lastApplied = _presetApplied;
+        saving.then((_) {
+          if (!mounted || gen != _presetGen) return;
           _autoReady();
-        }),
-      );
+        });
+      });
     } else if (preset == null) {
       // Home with nothing to preset: Ready on the saved run.
       scheduleMicrotask(_autoReady);
@@ -705,7 +799,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       planned: planned,
       warnedEasy:
           planned == null &&
-          identical(widget.preset, PlanStart.easyRun) &&
+          (identical(widget.preset, PlanStart.easyRun) || _madeEasy) &&
           _samePick(PlanStart.easyRun(s), s),
       vdot: _planCtx?.vdot,
       goalPaceSecPerKm: s.goalRun ? _goalAim(s) : null,
@@ -721,6 +815,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
               reps: day.reps,
               sessionName: day.type == 'quality' ? day.name : null,
             ),
+      // Health Supreme's brief (null until read, or when stale/absent: no guardrail, today's zones).
+      brief: _briefNow,
+      now: services.now(),
+      // Today's recovery, not the coach day: a goal run on an easy coach day is not an easy run.
+      coachDayEasy: !s.goalRun && day?.type == 'easy',
     );
   }
 
@@ -881,6 +980,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     final err = result.error;
     if (err == null || err == StartError.alreadyRunning) {
       _presetKept = true;
+      _pendingBefore = null;
       _runStarted = true;
       await hold;
       if (!mounted) return true;
@@ -986,6 +1086,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     _readyOpen = false;
     if (mounted) _onBelt.value = false; // each Ready visit asks again
     if (!mounted || _runStarted) return;
+    // A link may have put a newer Start on top while Ready was open: this
+    // one is no longer in front, and must not pop what covers it.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     _syncProbe();
     if (_readyPending) {
       // Came from Home: backing out of Ready goes back to Home.
@@ -1499,12 +1602,15 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                                   (x) =>
                                       x.copyWith(lastMode: m, goalRun: false),
                                 ).then((_) => _syncProbe()),
-                          testsSelected: mode == RecordMode.cooper,
+                          testsSelected: !goal && mode == RecordMode.cooper,
                           testsLabel: _pickedTest == 'bronco'
                               ? 'Bronco'
                               : '12-minute test',
                           onTests: () => set(
-                            (x) => x.copyWith(lastMode: RecordMode.cooper),
+                            (x) => x.copyWith(
+                              lastMode: RecordMode.cooper,
+                              goalRun: false,
+                            ),
                           ).then((_) => _syncProbe()),
                         ),
                         const SizedBox(height: Space.x16),
@@ -1674,6 +1780,35 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ],
+                        if (widget.note != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: Space.x16),
+                            child: Text(
+                              widget.note!,
+                              key: const ValueKey('start-link-note'),
+                              style: RunSoloType.body15.copyWith(
+                                color: t.inkPrimary,
+                              ),
+                            ),
+                          ),
+                        // Every run type: low recovery matters most before a hard
+                        // session. The swap is offered unless the pick is already
+                        // a plain free run.
+                        FutureBuilder<HsBrief?>(
+                          future: _brief,
+                          builder: (context, brief) => RecoveryProposalLine(
+                            brief: brief.data,
+                            now: services.now(),
+                            onEasy: s.goalRun || mode != RecordMode.free
+                                ? () {
+                                    _madeEasy = true;
+                                    services.settings
+                                        .update(PlanStart.easyRun)
+                                        .then((_) => _syncProbe());
+                                  }
+                                : null,
+                          ),
+                        ),
                         if (goal ||
                             mode == RecordMode.free ||
                             mode == RecordMode.trail)
@@ -1688,7 +1823,11 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                         Row(
                           children: [
                             if (HostCaps.strapPairing) ...[
-                              Icon(Icons.favorite, size: 16, color: t.hrZone),
+                              SupremeIcon(
+                                SupremeGlyph.heart,
+                                size: 16,
+                                color: t.hrZone,
+                              ),
                               const SizedBox(width: Space.x8),
                               Text(
                                 s.strap == null
@@ -1855,14 +1994,7 @@ class _Toggle extends StatelessWidget {
               style: RunSoloType.body17.copyWith(color: t.inkPrimary),
             ),
           ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: t.bgBase,
-            activeTrackColor: t.inkPrimary,
-            inactiveThumbColor: t.inkSecondary,
-            inactiveTrackColor: t.bgRaised,
-          ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -2116,14 +2248,14 @@ class _Choice extends StatelessWidget {
         selected: selected,
         child: InkWell(
           key: ValueKey('choice-$text'),
-          borderRadius: BorderRadius.circular(Radii.chip),
+          borderRadius: SupremeTheme.pill(context, Radii.chip),
           onTap: selected ? null : onTap,
           child: Container(
             height: 48,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? t.inkPrimary : t.bgRaised,
-              borderRadius: BorderRadius.circular(Radii.chip),
+              borderRadius: SupremeTheme.pill(context, Radii.chip),
               border: onLedger(t) ? null : Border.all(color: t.lineHair),
             ),
             child: Text(
@@ -2201,6 +2333,11 @@ class _TestChoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final stroke = SupremeTheme.maybeOf(context) != null
+        ? SupremeTheme.edgeWidth(context, picked: selected)
+        : selected || onLedger(t)
+        ? 2.0
+        : 1.0;
     return Semantics(
       button: true,
       selected: selected,
@@ -2208,22 +2345,21 @@ class _TestChoiceCard extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.button),
+        borderRadius: SupremeTheme.card(context, Radii.button),
         child: Container(
-          height: 96,
-          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+          height: tileHeight(context, 96),
+          padding: EdgeInsets.symmetric(horizontal: Space.x16 + 2 - stroke),
           decoration: BoxDecoration(
             color: t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: SupremeTheme.card(context, Radii.button),
             border: Border.all(
               color: selected
                   ? t.inkPrimary
-                  : onLedger(t)
-                  ? Colors.transparent
-                  : t.inkSecondary,
-              // Same width either way on Ledger, so picking does not shift
-              // the text.
-              width: selected || onLedger(t) ? 2 : 1,
+                  : SupremeTheme.edge(
+                      context,
+                      onLedger(t) ? Colors.transparent : t.inkSecondary,
+                    ),
+              width: stroke,
             ),
           ),
           child: Column(
@@ -2265,7 +2401,8 @@ class _FirstRunCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: SupremeTheme.card(context, Radii.card),
+        border: SupremeTheme.cardBorder(context),
       ),
       padding: const EdgeInsets.all(Space.x16),
       child: Column(

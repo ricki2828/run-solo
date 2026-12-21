@@ -157,8 +157,9 @@ class TargetPaces {
         FitnessHero.of(runs, now: now, names: names, hr: hr) ??
         FitnessHero.latest(runs, now: now, names: names, hr: hr);
     if (hero == null) return null;
+    // The VDOT scale: a Cooper figure read as VDOT made every pace fast.
     return fromVdot(
-      hero.vo2,
+      hero.raceVdot,
       sourceLine: hero.stale
           ? '${_sourceLine(hero)} · ${FitnessHero.ageText(hero.asOf, now)}'
           : _sourceLine(hero),
@@ -259,11 +260,12 @@ class TargetPaces {
   ];
 
   static String _sourceLine(FitnessHero h) {
-    final d = h.asOf;
+    // The reading the paces come from (the best on the VDOT scale).
+    final d = h.raceAsOf;
     final when = '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
-    return h.sourceLabel == 'Cooper test'
+    return h.raceSourceLabel == 'Cooper test'
         ? 'From your Cooper test on $when'
-        : 'From your ${h.sourceLabel} on $when';
+        : 'From your ${h.raceSourceLabel} on $when';
   }
 
   /// Climbs and descents steeper than this make pace the wrong guide.

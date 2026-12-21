@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/app/event_names.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/app/services.dart';
@@ -16,8 +17,8 @@ import 'package:run_solo/screens/board_detail_screen.dart';
 import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/screens/course_board_screen.dart';
 import 'package:run_solo/screens/custom_builder_screen.dart';
+import 'package:run_solo/widgets/delight_art.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
-import 'package:run_solo/widgets/recent_activity.dart';
 import 'package:run_solo/widgets/rep_bars.dart';
 import 'package:run_solo/screens/home_screen.dart';
 import 'package:run_solo/screens/permissions_screen.dart';
@@ -59,6 +60,7 @@ Future<void> golden(WidgetTester tester, String name) async {
     isTrue,
     reason: 'golden $name.png missing: commit it from the CI goldens artifact',
   );
+  await precacheArt(tester);
   await expectLater(
     find.byType(MaterialApp),
     matchesGoldenFile('goldens/$name.png'),
@@ -219,6 +221,30 @@ void main() {
     await golden(tester, 'record_paused');
   });
 
+  testWidgets('record: laps, short phone at large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final fake = FakeRecorderGateway(now: now);
+    final services = fakeServices(recorder: fake);
+    await services.recording.start(RecordMode.laps, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    await pumpTimes(tester, 4);
+    fake.advance(const Duration(seconds: 95));
+    await pumpTimes(tester, 5);
+    await tester.pump(const Duration(milliseconds: 500));
+    await golden(tester, 'record_laps_text13_360x640');
+    await tester.tap(find.byType(LapButton));
+    await tester.pump(const Duration(milliseconds: 400));
+    fake.advance(const Duration(seconds: 70));
+    await pumpTimes(tester, 5);
+    await tester.pump(const Duration(milliseconds: 500));
+    await golden(tester, 'record_laps_text13_lapped_360x640');
+    await fake.pause();
+    await pumpTimes(tester, 5);
+    await golden(tester, 'record_laps_text13_paused_360x640');
+  });
+
   testWidgets('record: LAP ring mid-flight (M2)', (tester) async {
     final fake = FakeRecorderGateway(now: now);
     final services = fakeServices(recorder: fake);
@@ -229,46 +255,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 100));
     await golden(tester, 'record_lap_ring');
-  });
-
-  testWidgets('home: ESTIMATED TIMES, closed and with the band (PD2)', (
-    tester,
-  ) async {
-    final e = engine.RunBestEfforts(
-      efforts: {
-        engine.BestEffortDistance.k5: engine.BestEffort(
-          distance: engine.BestEffortDistance.k5,
-          elapsedMs: 1470000,
-          startMs: 0,
-          startOffsetM: 0,
-          splitsMs: const [],
-          avgHr: 170,
-        ),
-      },
-      fromStartSplitsMs: const [],
-    );
-    final services = fakeServices(
-      live: LiveContextSource.prepared([
-        engine.LiveCandidate(
-          engine.BoardInput(
-            runId: 'a',
-            date: DateTime(2026, 9, 12, 12).toUtc(),
-            mode: engine.RunMode.free,
-            efforts: e.efforts,
-            heatFraction: 0,
-          ),
-          engine.RunDerived(bestEfforts: e),
-        ),
-      ], now: now),
-    );
-    await pumpApp(tester, services, home: HomeScreen(now: now));
-    await pumpTimes(tester, 4);
-    await golden(tester, 'home_estimates');
-    await tester.ensureVisible(find.text('ESTIMATED TIMES'));
-    await tester.tap(find.text('ESTIMATED TIMES'));
-    await pumpTimes(tester, 4);
-    await settleAnimations(tester);
-    await golden(tester, 'home_estimates_band');
   });
 
   testWidgets('home: empty and with a last run', (tester) async {
@@ -293,6 +279,7 @@ void main() {
       home: HomeScreen(now: now),
     );
     await pumpTimes(tester, 4);
+    await restHome(tester);
     await golden(tester, 'home_last_run');
   });
 
@@ -785,41 +772,6 @@ void main() {
     });
   }
 
-  testWidgets('recent activity: long street ellipsizes at 360 wide', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360 * 3, 560 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    RunSummary run(String id, String street) => RunSummary(
-      id: id,
-      mode: RecordMode.free,
-      start: DateTime(2026, 9, 24, 6).toUtc(),
-      durationMs: 40 * 60 * 1000,
-      distanceM: 6000,
-      laps: 0,
-      place: 'Albert Park',
-      street: street,
-      row: IndexRow(lapCount: 0, place: 'Albert Park', street: street),
-    );
-    final runs = [
-      run('a', 'Lakeside Dr'),
-      run('b', 'Avenida Presidente Juscelino Kubitschek de Oliveira'),
-    ];
-    await pumpApp(
-      tester,
-      fakeServices(runs: runs),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: RecentActivity(runs: runs, units: Units.km, now: now()),
-        ),
-      ),
-    );
-    await pumpTimes(tester, 6);
-    await golden(tester, 'recent_activity_long_street_360');
-  });
-
   testWidgets('verdict: indoor run', (tester) async {
     final indoor = fourByFourFile(n: 6, start: d1, indoor: true);
     await verdictGolden(tester, [indoor], indoor.id, 'verdict_indoor');
@@ -1074,74 +1026,6 @@ void main() {
     await golden(tester, 'start_trail_360x640');
   });
 
-  testWidgets('recent activity: a Trail run card at 360 wide', (tester) async {
-    tester.view.physicalSize = const Size(360 * 3, 400 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final runs = [
-      RunSummary(
-        id: 'trail',
-        mode: RecordMode.trail,
-        start: DateTime(2026, 9, 24, 6).toUtc(),
-        durationMs: 72 * 60 * 1000,
-        distanceM: 8400,
-        laps: 0,
-        place: 'Mount Macedon',
-        street: 'Sanctuary Rd',
-        row: const IndexRow(
-          lapCount: 0,
-          place: 'Mount Macedon',
-          street: 'Sanctuary Rd',
-        ),
-      ),
-    ];
-    await pumpApp(
-      tester,
-      fakeServices(runs: runs),
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: RecentActivity(runs: runs, units: Units.km, now: now()),
-        ),
-      ),
-    );
-    await pumpTimes(tester, 6);
-    expect(
-      find.textContaining('Trail run', findRichText: true),
-      findsOneWidget,
-    );
-    await golden(tester, 'recent_activity_trail_360');
-  });
-
-  testWidgets('recent activity: trail run cards lead with the map', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360 * 3, 640 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final services = fakeServices(
-      files: [
-        trailLoopRun(n: 21, start: DateTime.utc(2026, 9, 24, 6), climbAmpM: 40),
-        freeRunFile(n: 22, start: DateTime.utc(2026, 9, 22, 6)),
-      ],
-      maps: const FakeMapSurfaceFactory(available: true),
-    );
-    final runs = await services.history.list();
-    await pumpApp(
-      tester,
-      services,
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: RecentActivity(runs: runs, units: Units.km, now: now()),
-        ),
-      ),
-    );
-    await pumpTimes(tester, 8);
-    expect(find.byKey(const ValueKey('fake-card-map')), findsWidgets);
-    await golden(tester, 'recent_activity_trail_map_360');
-  });
-
   testWidgets('run detail: map failed to load, no Play services', (
     tester,
   ) async {
@@ -1184,6 +1068,22 @@ void main() {
     );
     await pumpTimes(tester, 6);
     await golden(tester, 'fix_laps');
+  });
+
+  testWidgets('fix laps: the lap sheet on a short phone', (tester) async {
+    final r = fourByFourFile(n: 2, start: d1);
+    await pumpApp(
+      tester,
+      fakeServices(files: [r]),
+      pushRoute: Routes.fixLaps,
+      pushArguments: r.id,
+    );
+    tester.view.physicalSize = const Size(1080, 640 * 3.0);
+    await pumpTimes(tester, 6);
+    await scrollTo(tester, find.text('REP 1'));
+    await tester.tap(find.text('REP 1'));
+    await settleAnimations(tester);
+    await golden(tester, 'fix_laps_sheet_360x640');
   });
 
   testWidgets('trend: 4x4 with five sessions', (tester) async {
@@ -1295,6 +1195,9 @@ void main() {
     );
     await pumpTimes(tester, 6);
     await tester.tap(find.text('HISTORY'));
+    // The nav pill starts on the next frame and takes 220 ms to land.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await pumpTimes(tester, 6);
     await tester.tap(find.byKey(const ValueKey('history-view-1')));
     await pumpTimes(tester, 2);
@@ -1545,6 +1448,7 @@ void main() {
       await tester.pageBack();
       await pumpTimes(tester, 6);
       await tester.pump(const Duration(milliseconds: 600));
+      await tester.runAsync(DelightArt.load);
       await pumpApp(
         tester,
         services,
@@ -1994,7 +1898,7 @@ void main() {
     final row = find.byKey(ValueKey('start-course-$course'));
     expect(tester.widget<ListTile>(row).selected, isTrue);
     expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.check)),
+      find.descendant(of: row, matching: findGlyph(SupremeGlyph.check)),
       findsOneWidget,
     );
     final none = find.byKey(const ValueKey('start-course-none'));
@@ -2026,47 +1930,6 @@ void main() {
       tenK(2, 300, 330),
       tenK(3, 300, 332),
     ];
-
-    testWidgets('Scores-first Home estimated times at 360 x 640', (
-      tester,
-    ) async {
-      final efforts = engine.RunBestEfforts(
-        efforts: {
-          engine.BestEffortDistance.k5: engine.BestEffort(
-            distance: engine.BestEffortDistance.k5,
-            elapsedMs: 1470000,
-            startMs: 0,
-            startOffsetM: 0,
-            splitsMs: const [],
-            avgHr: 170,
-          ),
-        },
-        fromStartSplitsMs: const [],
-      );
-      final services = fakeServices(
-        files: fading(),
-        live: LiveContextSource.prepared([
-          engine.LiveCandidate(
-            engine.BoardInput(
-              runId: 'a',
-              date: DateTime(2026, 9, 12, 12).toUtc(),
-              mode: engine.RunMode.free,
-              efforts: efforts.efforts,
-            ),
-            engine.RunDerived(bestEfforts: efforts),
-          ),
-        ], now: now),
-      );
-      await pumpApp(tester, services, home: HomeScreen(now: now));
-      tester.view.physicalSize = const Size(1080, 1920);
-      await pumpTimes(tester, 8);
-      await Scrollable.ensureVisible(
-        tester.element(find.text('ESTIMATED TIMES')),
-      );
-      await pumpTimes(tester, 2);
-      expect(find.text('ESTIMATED TIMES').hitTestable(), findsOneWidget);
-      await golden(tester, 'home_try_next_360x640');
-    });
 
     for (final h in [800, 640]) {
       testWidgets('verdict with the coaching section at 360 x $h', (

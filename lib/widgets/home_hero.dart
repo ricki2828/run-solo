@@ -5,10 +5,15 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supreme_visuals/supreme_visuals.dart' show SettleDots;
 
+import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
+import 'count_up_text.dart';
 import 'fade_in.dart';
+import 'home_motion/motion_kit.dart';
 import 'scroll_compress.dart';
 
 /// One page of the hero. [lines] sit under the title.
@@ -18,17 +23,53 @@ class HeroPage {
     required this.kicker,
     required this.title,
     this.lines = const [],
-    this.chip,
+    this.shortLines,
     this.onTap,
+    this.counts = true,
+    this.rises = false,
+    this.visual,
+    this.chip,
+    this.ghost,
   });
 
-  /// A short state word beside the kicker ("VOICE: COACH").
-  final String? chip;
+  /// A numeral ghosted behind the tile's bottom-right corner (the "8" of
+  /// "8 × 400 m"); null shows none.
+  final String? ghost;
+
+  /// The title rises out of its line when the page first shows (a figure
+  /// that does not count up: "5K 23:03").
+  final bool rises;
+
+  /// The page's one picture (a visual from the shared kit), told whether
+  /// it is the page showing (it plays once, calm, the first time it is) and
+  /// whether the phone is short ([isShort]: a compact picture, so the last
+  /// run card still shows under the hero).
+  final Widget Function(bool play, bool compact)? visual;
+
+  /// A delta beside the kicker ("+11% vs usual").
+  final Widget? chip;
+
+  /// False where the title is a name that holds a number ("Yasso 800s").
+  final bool counts;
+
   final String id;
   final String kicker;
   final String title;
   final List<String> lines;
+
+  /// What a short phone ([HeroPage.isShort]) shows instead of [lines], so
+  /// the last run card under the hero still shows on the first screen; null
+  /// shows the first two of [lines] there (the rest are on Progress or the
+  /// cards below the hero).
+  final List<String>? shortLines;
   final VoidCallback? onTap;
+
+  /// A phone this short or shorter (logical px) gets [shortLines]: a
+  /// 360x640 phone does, a 360x800 one does not.
+  static const double shortHeight = 700;
+
+  static bool isShort(BuildContext context) =>
+      MediaQuery.sizeOf(context).height <= shortHeight;
 }
 
 /// Capitals for a hero title, keeping units and the "x" of "4x4" lower case:
@@ -40,23 +81,6 @@ String heroCase(String s) => s
       (m) => '${m[1]}${m[2]!.toLowerCase()}',
     )
     .replaceAllMapped(RegExp(r'(\d)X(\d)'), (m) => '${m[1]}x${m[2]}');
-
-/// Which pages the hero shows: [lead] (next, last), then up to
-/// [heroExtraPages] insights that have data, then [fill] (lanes, race) in any
-/// spare slots. A null insight has no data. [held] slots are kept empty for
-/// insights still being worked out, so a page being read is never bumped.
-List<HeroPage> heroSlots({
-  required List<HeroPage> lead,
-  required List<HeroPage?> insights,
-  required List<HeroPage?> fill,
-  int held = 0,
-}) {
-  final shown = insights.nonNulls.take(heroExtraPages).toList();
-  final spare = heroExtraPages - shown.length - held;
-  return [...lead, ...shown, ...fill.nonNulls.take(spare < 0 ? 0 : spare)];
-}
-
-const int heroExtraPages = 3;
 
 class HomeHero extends StatefulWidget {
   const HomeHero({
@@ -167,6 +191,10 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     });
   }
 
+  /// Keeps the pages' state (a figure already counted) as the fade around
+  /// them is re-keyed on each turn.
+  final GlobalKey _stack = GlobalKey();
+
   /// The first page is there at once; only a change of page fades in.
   bool _stepped = false;
 
@@ -189,8 +217,21 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     // Sized to the tallest page, so the footer and what follows never jump.
     // Pages not showing are offstage: not painted, tapped or read out.
     Widget body = IndexedStack(
+      key: _stack,
       index: index,
-      children: [for (final p in pages) _PageBody(p)],
+      children: [
+        // Keyed by page: when an insight lands and the pages shift, each
+        // page keeps its own played-once state.
+        for (final p in pages)
+          KeyedSubtree(
+            key: ValueKey('hero-body-${p.id}'),
+            child: _PageBody(
+              p,
+              shown: p == page && p.counts,
+              visible: p == page,
+            ),
+          ),
+      ],
     );
     if (!_still && _stepped) {
       body = FadeIn(
@@ -206,57 +247,78 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
       child: Container(
         key: const ValueKey('home-hero'),
         width: double.infinity,
-        padding: const EdgeInsets.all(Ledger.heroPad),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: Ledger.hero,
-          borderRadius: BorderRadius.circular(Ledger.radiusHero),
+          color: HeroColour.cobalt,
+          borderRadius: BorderRadius.circular(
+            SupremeTheme.maybeOf(context) == null
+                ? Ledger.radiusHero
+                : SupremeShapes.rLg,
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: page.onTap,
-              onHorizontalDragEnd: pages.length < 2
-                  ? null
-                  : (d) {
-                      final v = d.primaryVelocity ?? 0;
-                      if (v.abs() >= _swipeVelocity) _step(v < 0 ? 1 : -1);
-                    },
-              child: KeyedSubtree(
-                key: ValueKey('hero-page-${page.id}'),
-                child: widget.scroll == null
-                    ? body
-                    : ScrollParallax(scroll: widget.scroll!, child: body),
-              ),
-            ),
-            const SizedBox(height: Space.x16),
-            widget.footer(page),
-            if (pages.length > 1) ...[
-              const SizedBox(height: Space.x16),
-              Semantics(
-                container: true,
-                label: 'Card ${index + 1} of ${pages.length}',
-                onIncrease: () => _step(1),
-                onDecrease: () => _step(-1),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < pages.length; i++)
-                      Container(
-                        width: i == index ? 18 : 6,
-                        height: 6,
-                        margin: const EdgeInsets.only(right: 6),
-                        decoration: BoxDecoration(
-                          color: i == index
-                              ? Ledger.heroInk
-                              : Ledger.heroInkMuted.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                  ],
+            if (page.ghost case final ghost?)
+              Positioned(
+                right: -Space.x16,
+                bottom: -Space.x32,
+                child: ExcludeSemantics(
+                  child: Text(
+                    ghost,
+                    key: const ValueKey('hero-ghost'),
+                    softWrap: false,
+                    // A decoration: it does not grow with the text size.
+                    textScaler: TextScaler.noScaling,
+                    style: RunSoloType.display96.copyWith(
+                      fontSize: 280,
+                      color: HeroColour.ghost,
+                    ),
+                  ),
                 ),
               ),
-            ],
+            Padding(
+              padding: const EdgeInsets.all(Ledger.heroPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: page.onTap,
+                    onHorizontalDragEnd: pages.length < 2
+                        ? null
+                        : (d) {
+                            final v = d.primaryVelocity ?? 0;
+                            if (v.abs() >= _swipeVelocity) {
+                              _step(v < 0 ? 1 : -1);
+                            }
+                          },
+                    child: KeyedSubtree(
+                      key: ValueKey('hero-page-${page.id}'),
+                      child: widget.scroll == null
+                          ? body
+                          : ScrollParallax(scroll: widget.scroll!, child: body),
+                    ),
+                  ),
+                  const SizedBox(height: Space.x16),
+                  widget.footer(page),
+                  if (pages.length > 1) ...[
+                    const SizedBox(height: Space.x16),
+                    Semantics(
+                      container: true,
+                      label: 'Card ${index + 1} of ${pages.length}',
+                      onIncrease: () => _step(1),
+                      onDecrease: () => _step(-1),
+                      child: SettleDots(
+                        count: pages.length,
+                        index: index,
+                        active: HeroColour.onField,
+                        idle: HeroColour.mark,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -265,78 +327,103 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
 }
 
 class _PageBody extends StatelessWidget {
-  const _PageBody(this.page);
+  const _PageBody(this.page, {required this.shown, required this.visible});
+  final bool shown;
+
+  /// The page is the one showing (its picture may play).
+  final bool visible;
   final HeroPage page;
 
-  static final TextStyle _kicker = RunSoloType.micro11.copyWith(
-    fontSize: 12,
-    height: 16 / 12,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 1.2,
-    color: Ledger.heroInkMuted,
+  /// The title's rise ("5K 23:03"): as long as the old page moves were.
+  static const Duration _rise = Duration(milliseconds: 800);
+
+  // White on cobalt (4.81:1), for the pixel contrast check.
+  static final TextStyle _kicker = RunSoloType.kicker.copyWith(
+    color: HeroColour.onField,
   );
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      // The chip drops under the kicker when both don't fit on one line.
-      SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Space.x8,
-          runSpacing: Space.x4,
+  Widget build(BuildContext context) {
+    final visual = page.visual;
+    final chip = page.chip;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Text(
-              page.kicker,
-              key: const ValueKey('hero-kicker'),
-              style: _kicker,
-            ),
-            if (page.chip case final chip?)
-              Container(
-                key: const ValueKey('hero-chip'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.x8,
-                  vertical: Space.x4,
-                ),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Ledger.heroInkMuted),
-                  borderRadius: BorderRadius.circular(Ledger.radiusChip),
-                ),
-                child: Text(chip, style: _kicker),
+            Expanded(
+              child: Text(
+                page.kicker,
+                key: const ValueKey('hero-kicker'),
+                style: _kicker,
               ),
+            ),
+            if (chip != null) ...[const SizedBox(width: Space.x8), chip],
           ],
         ),
-      ),
-      const SizedBox(height: Space.x8),
-      _FittedTitle(heroCase(page.title)),
-      for (final line in page.lines) ...[
         const SizedBox(height: Space.x8),
-        Text(
-          line,
-          style: RunSoloType.body15.copyWith(color: Ledger.heroInkMuted),
-        ),
+        if (page.rises)
+          PlayOnce(
+            key: ValueKey('hero-rise-${page.id}'),
+            play: visible,
+            duration: _rise,
+            builder: (context, t) => RiseReveal(
+              p: seg(t, 0, 0.6),
+              child: _FittedTitle(heroCase(page.title), play: false),
+            ),
+          )
+        else
+          _FittedTitle(heroCase(page.title), play: shown),
+        if (visual != null) ...[
+          const SizedBox(height: Space.x12),
+          // Full width: a painter given no width draws nothing.
+          SizedBox(
+            key: ValueKey('hero-visual-${page.id}'),
+            width: double.infinity,
+            child: visual(visible, HeroPage.isShort(context)),
+          ),
+        ],
+        for (final line
+            in HeroPage.isShort(context)
+                ? page.shortLines ?? page.lines.take(2)
+                : page.lines) ...[
+          const SizedBox(height: Space.x8),
+          Text(
+            line,
+            style: RunSoloType.body15.copyWith(color: HeroColour.onField),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 /// A title that wraps between words and shrinks until its longest word fits:
 /// a long session name is never clipped or broken mid-word (spec R6).
 class _FittedTitle extends StatelessWidget {
-  const _FittedTitle(this.text);
+  static final RegExp _figureUnit = RegExp(r'\d ?(km|m|min|mi)$');
+
+  const _FittedTitle(this.text, {required this.play});
+  final bool play;
   final String text;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final style = RunSoloType.display64.copyWith(color: Ledger.heroInk);
+      // A short phone: a tighter title, so the last run fits under the hero.
+      final short = HeroPage.isShort(context);
+      final base = RunSoloType.display64.copyWith(color: HeroColour.onField);
+      final style = short
+          ? base.copyWith(fontSize: base.fontSize! * 0.8)
+          : base;
       final scaler = MediaQuery.textScalerOf(context);
       var widest = 0.0;
-      for (final word in text.split(' ')) {
+      // A title that ends in a figure and its unit ("8 × 400 m", "10 × 1000
+      // m") is one unit: it shrinks to stay on one line rather than strand
+      // its unit on a second one at 1.3 text.
+      for (final word
+          in _figureUnit.hasMatch(text) ? [text] : text.split(' ')) {
         final painter = TextPainter(
           text: TextSpan(text: word, style: style),
           textDirection: TextDirection.ltr,
@@ -346,9 +433,10 @@ class _FittedTitle extends StatelessWidget {
         painter.dispose();
       }
       final fit = widest <= box.maxWidth ? 1.0 : box.maxWidth / widest;
-      return Text(
+      return CountUpText(
         text,
-        key: const ValueKey('hero-title'),
+        textKey: const ValueKey('hero-title'),
+        play: play,
         style: style.copyWith(fontSize: style.fontSize! * fit * 0.98),
       );
     },

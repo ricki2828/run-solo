@@ -13,8 +13,23 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 | on | available AND `users.overlay_optin = 1` | every other overlay route, the Telegram `habits` slot, the coach `habits` block |
 
 - **Every gate miss answers `404 {"detail":"not found"}`, never 403** (B6: the app wipes its token on 401/403).
-- 401 only for a missing or unknown device token (same `current_user` as `/v1/runs`). The package client hands 401 to the host's
-  `onUnauthorized` and never wipes the token itself.
+- 401 only for a missing or unknown device token. The package client hands 401 to the host's `onUnauthorized` and never wipes
+  the token itself.
+- **Token scope** (fitness-score-link plan): a known token of an app not allowed on a route also answers `404 {"detail":"not
+  found"}` with `no-store`, before the body is read (so never a 422) and before the rate limit (so it spends no calls).
+
+| Route | run | health | gym |
+|---|---|---|---|
+| `/v1/runs*`, `/v1/me*`, `DELETE /v1/overlay` | yes | 404 | 404 |
+| `GET /v1/overlay` | yes | yes | 404 (Gym left it: a leaked Gym token must not read the overlay) |
+| `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
+| `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
+| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots`, `PUT /v1/overlay/progress` | 404 | yes | 404 |
+| `DELETE /v1/overlay/app`, `POST /v1/devices/self/revoke` | yes | yes | yes |
+| `POST /v1/gym/edit` (docs/gym-edit.md) | 404 | 404 | yes (also needs the flag and allowlist) |
+
+  The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
+  Run and Health clients' real calls.
 - Rate limit: 120 overlay calls per hour per runner, all overlay routes together except `DELETE /v1/overlay` (never limited). Over it: `429 {"detail":"slow down"}`.
   The client treats 429 like 5xx: keep the queue and retry with backoff.
 - Body cap 8 KB (all of `/v1`): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
@@ -52,7 +67,7 @@ Body: `{}` or no body. Gate: available. Sets `overlay_optin=1`. Reply: 200, the 
 ### `DELETE /v1/overlay` (turn off)
 No body. Gate: none beyond the token (switching off always works, even with the flag off). Deletes the runner's rows in
 `daily_habits`, `week_slots`, `overlay_profile`, `health_age_daily` and sets `overlay_optin=0`. Reply: 200 `{"status":"off"}`.
-Idempotent.
+Idempotent. Run's token only (it wipes every app's rows); the hub and Gym use `DELETE /v1/overlay/app`.
 
 ### `GET /v1/overlay`
 Gate: on. Reply 200:
@@ -104,6 +119,15 @@ Gate: on. Reply 200:
 - `why`: what still blocks the first number, any of `need_profile` (no birth year or sex on the server; added in round 4,
   additive), `need_vo2`, `need_answers` (fewer than 4 of the last 7 days fully answered),
   `need_run` (no run in 28 d). `[]` once a number exists.
+- `progress` (fitness-score-link plan; additive, `null` from older servers is the same as "nothing today"): Health Supreme's
+  daily Progress score for the reply's `today` only, else `null`. Never an older day's score.
+  ```json
+  {"day": "2026-11-24", "score": 73, "parts": 3, "of": 3, "computed_at": "2026-11-24T09:55:00Z", "delta": 12}
+  ```
+  `score` may be `null` (the hub had too little data today). `delta` is today minus the row for exactly `day - 7`, only when
+  both have a number and the same `formula_v`, `parts` and `of`; else `null`. An app shows the number only when
+  `progress.day` is the phone's own local date (a cached reply from yesterday shows a dash). Fixture:
+  `tests/fixtures/overlay_progress_reply.json`.
 
 ### `POST /v1/overlay/habits`
 Gate: on. Body:
@@ -134,6 +158,7 @@ Gate: on. Body: this week's and next week's planned sessions; the latest call re
   stays). A PUT deletes and replaces only `app_plan` rows owned by that app: a Gym PUT never touches Run's rows and vice versa.
   The server stores `slot_id` as `<app>:<id>` (the client's ids have no colon, so the prefix is unambiguous) with `owner_app` and
   `filled_by` = the token's app. The same client id from both apps is two rows. Rows with no owner (`coach` / `manual`, none today) are never deleted by a PUT.
+  Under the token scope only Run's token may call this route today (Gym's gets 404); the ownership rules stand for when Gym does.
 - Reply 200 `{"status": "ok", "slots": N}`.
 
 ### `DELETE /v1/overlay/app` (S5)
@@ -196,7 +221,7 @@ Everything here keeps `v: 1`. Same gate (404), rate limit (120/h, shared), body 
 
 ### Enrolment and the hub token
 `app: "health"` joins `run` and `gym`; the same chat is the same runner, and a `health` confirm rotates only the hub's token.
-Habit edits from it have `source: "health"`. It cannot `PUT /v1/overlay/week-plan` (`422`): it uses fixed slots.
+Habit edits from it have `source: "health"`. It cannot `PUT /v1/overlay/week-plan` (`404`, token scope; was `422`): it uses fixed slots.
 
 ### Health Age, `formula_v: 2`
 A new series: v1 snapshots stay stored and are not shown. Factor statuses stay `ok | estimated | missing`; each factor with a
@@ -237,7 +262,7 @@ One day from one source per call:
 
 `DELETE /v1/overlay/activities/{op_id}` -> `{"status": "deleted"}`. Leaves a tombstone, also for an `op_id` not yet received.
 
-`GET /v1/overlay/activities?from=YYYY-MM-DD&to=YYYY-MM-DD` (local days, at most 62 apart; any app's token):
+`GET /v1/overlay/activities?from=YYYY-MM-DD&to=YYYY-MM-DD` (local days, at most 62 apart; the hub's token only, else `404`):
 ```json
 {"v": 1, "from": "2026-11-23", "to": "2026-11-29",
  "sessions": [{"day": "2026-11-24", "op_id": null, "run_id": "abc", "start": "2026-11-24T07:00:00Z",
@@ -250,7 +275,7 @@ One day from one source per call:
 - One session per overlapping window: `run` > `slot_confirm` > `manual` > `strap_auto`.
 - `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
 
-### `PUT /v1/overlay/fixed-slots` (hub token only, else `422`)
+### `PUT /v1/overlay/fixed-slots` (hub token only, else `404`; was `422`)
 ```json
 {"slots": [{"slot_id": "match", "weekday": 6, "time": "11:00", "title": "Hockey match", "match": true}]}
 ```
@@ -260,18 +285,45 @@ Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default s
 "time": "11:00", "state": "planned" | "done", "source": "manual"}`. `done` = an activity that is not deleted names the
 `slot_id`. `fx-` ids cannot be sent to week-plan.
 
+### `PUT /v1/overlay/progress` (hub token only, else `404`)
+```json
+{"day": "2026-11-24", "score": 73, "parts": 3, "of": 3, "formula_v": 1, "computed_at": "2026-11-24T09:55:00+13:00"}
+```
+- `score` 0..100 or `null` (must be sent), `parts` 0..`of`, `of` 1..10, `formula_v` 1..1000 (the hub's own Progress formula
+  version, not Health Age's), `computed_at` with a timezone. `extra=forbid`: no part values, ever.
+- One row per runner and day. Last write wins on `computed_at` (clamped to now + 2 min); an equal one goes to the later
+  arrival, so a later `score: null` for today replaces a number. Reply `{"status": "applied"}`, `{"status": "stale"}`
+  (an older `computed_at`: drop it) or `{"status": "rejected", "reason": "day"}` (`day` outside today-35..today in the
+  runner's zone). Gate miss 404.
+- Does not count as overlay use for the idle purge. Logged as a status only, never the score.
+
 ### Deletion and export
 `overlay_measured`, `overlay_activities` and `overlay_fixed_slots` go with `DELETE /v1/overlay`, `DELETE /v1/me` and the idle
 purge, are in the nightly backup, and are exported as `measured`, `activities`, `fixed_slots`. Measured and activity writes do
 **not** count as overlay use for the idle purge. A client that gets the gate's 404 drops its queue and does not backfill by
 itself when the overlay is switched on again. These values are never logged or put in a model prompt.
 
-`DELETE /v1/overlay/app` with the hub's token removes all three (reply adds `measured`, `activities`, `fixed_slots` counts) and
+`overlay_progress` (the daily Progress score, see below) goes the same ways and is exported as `progress`
+(`[{day, score, parts, of, formula_v, computed_at}]`).
+
+`DELETE /v1/overlay/app` with the hub's token removes all four (reply adds `measured`, `activities`, `fixed_slots`, `progress` counts) and
 nothing else. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
 slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 
 ## Changelog
 
+- Progress score (fitness-score-link plan, phase 1): `overlay_progress`, `PUT /v1/overlay/progress`, `progress` in
+  `GET /v1/overlay` (additive) and in the export; the hub's app delete counts it as `progress`. The table and its deletes
+  and export shipped one release before the route, so a rollback to that release leaves no rows behind.
+- Token scoping (fitness-score-link plan, phase 1): each app's token reaches only its routes (table under "Gate"); a refused app
+  gets 404. Changes for existing callers: a `health` or `gym` token loses `/v1/me*`, `/v1/runs*` and `DELETE /v1/overlay`;
+  `run` loses the hub's routes (measured, activities, fixed-slots); `gym` loses every overlay write (it reads only until Gym
+  gets its link). Neither app calls a route it lost (checked against both clients). Hub week-plan and non-hub fixed-slots
+  answer 404 instead of 422.
+
 - Health Supreme (S1-S4): Health Age `formula_v` 2 **resets every series**: v1 snapshots stay stored, are not shown, and
   nothing is recomputed. Accepted by the lead: `health_age_daily` had 0 rows on 2-Dec-2026 and the overlay allowlist is the
   owner only, so there is no trend to lose. No split deploy. Also added: app `health`, measured values, activities, fixed slots.
+- Gym token narrowed (Gym sentence box): `GET /v1/overlay` is no longer in the `gym` scope, so a Gym token reaches only `POST /v1/gym/edit`
+  plus the two unscoped self-service routes. No shipped Gym client called it (checked 13-Dec in the Gym repo). When Gym gets its plan link,
+  re-add `gym` to `overlay_read` (and the ownership tests read as Gym through the service until then).

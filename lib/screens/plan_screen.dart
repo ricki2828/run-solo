@@ -7,10 +7,13 @@ import '../platform/gateway.dart';
 import '../state/block_plan.dart';
 import '../state/load_guard.dart';
 import '../state/home_progress.dart';
+import '../theme/supreme.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/supreme_icon.dart';
 import '../widgets/chrome.dart';
+import '../widgets/section_card.dart';
 
 /// The 4-week block: build one, see every session with its reason, swap a
 /// session or end the plan. Never blocks a run; Home's Start is what runs it.
@@ -269,7 +272,7 @@ class _LaneChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.x4),
           decoration: BoxDecoration(
             color: selected ? fill : t.bgRaised,
-            borderRadius: BorderRadius.circular(Radii.button),
+            borderRadius: SupremeTheme.pill(context, Radii.button),
             border: Border.all(
               color: selected
                   ? fill
@@ -349,31 +352,40 @@ class _PlanBody extends StatelessWidget {
             ),
           ],
           for (var w = 1; w <= engine.BlockPlanner.weeks; w++) ...[
-            const SizedBox(height: Space.x24),
-            Row(
-              children: [
-                Text(
-                  'WEEK $w',
-                  // The block's lane colour, kept at full strength for 4.5:1.
-                  style: RunSoloType.heading19.copyWith(color: laneText),
-                ),
-                if (PlanText.weekTag(plan, w) != null) ...[
-                  const SizedBox(width: Space.x8),
-                  Text(
-                    PlanText.weekTag(plan, w)!,
-                    style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            const SizedBox(height: Space.x12),
+            SectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'WEEK $w',
+                        // The block's lane colour, kept at full strength for 4.5:1.
+                        style: RunSoloType.heading19.copyWith(color: laneText),
+                      ),
+                      if (PlanText.weekTag(plan, w) != null) ...[
+                        const SizedBox(width: Space.x8),
+                        Text(
+                          PlanText.weekTag(plan, w)!,
+                          style: RunSoloType.micro11.copyWith(
+                            color: t.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
+                  Text(
+                    '${Fmt.dayMonth(engine.BlockPlanner.weekStart(plan.start, w, view.shifts))}'
+                    ' to ${Fmt.dayMonth(engine.addDays(engine.BlockPlanner.weekEnd(plan.start, w, view.shifts), -1))}',
+                    key: ValueKey('plan-week-$w-range'),
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  ),
+                  for (final s in view.weeks[w - 1])
+                    _SessionRow(state: s, ctx: ctx, units: units),
                 ],
-              ],
+              ),
             ),
-            Text(
-              '${Fmt.dayMonth(engine.BlockPlanner.weekStart(plan.start, w, view.shifts))}'
-              ' to ${Fmt.dayMonth(engine.addDays(engine.BlockPlanner.weekEnd(plan.start, w, view.shifts), -1))}',
-              key: ValueKey('plan-week-$w-range'),
-              style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-            ),
-            for (final s in view.weeks[w - 1])
-              _SessionRow(state: s, ctx: ctx, units: units),
           ],
           const SizedBox(height: Space.x24),
           Text(
@@ -400,10 +412,12 @@ class _PlanBody extends StatelessWidget {
         content: const Text('Your runs stay. Only the plan goes.'),
         actions: [
           TextButton(
+            style: dialogButton(),
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Keep plan'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.destructive),
             key: const ValueKey('plan-end-confirm'),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('End plan'),
@@ -433,14 +447,18 @@ class _SessionRow extends StatelessWidget {
     final open =
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
     final (icon, tag, tagColor) = switch (st) {
-      engine.BlockStatus.done => (Icons.check_circle, 'DONE', t.semImproving),
-      engine.BlockStatus.next => (Icons.play_circle, 'NEXT', t.inkPrimary),
+      engine.BlockStatus.done => (
+        SupremeGlyph.checkDone,
+        'DONE',
+        t.semImproving,
+      ),
+      engine.BlockStatus.next => (SupremeGlyph.playRing, 'NEXT', t.inkPrimary),
       engine.BlockStatus.missed => (
-        Icons.remove_circle_outline,
+        SupremeGlyph.minusRing,
         'MISSED',
         t.semWarn,
       ),
-      engine.BlockStatus.planned => (Icons.circle_outlined, '', t.inkMuted),
+      engine.BlockStatus.planned => (SupremeGlyph.ring, '', t.inkMuted),
     };
     final target = open
         ? PlanText.targetLine(
@@ -455,7 +473,7 @@ class _SessionRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: tagColor),
+          SupremeIcon(icon, size: 20, color: tagColor),
           const SizedBox(width: Space.x12),
           Expanded(
             child: Column(
@@ -491,15 +509,19 @@ class _SessionRow extends StatelessWidget {
             Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
           ],
           if (open && !s.isTest)
-            Icon(Icons.swap_horiz, size: 20, color: t.inkMuted),
+            SupremeIcon(SupremeGlyph.swap, size: 20, color: t.inkMuted),
         ],
       ),
     );
     if (!open || s.isTest) return body;
-    return InkWell(
-      key: ValueKey('plan-row-${s.id}'),
-      onTap: () => _swap(context),
-      child: body,
+    // Its own Material, or the press highlight paints under the week card.
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: ValueKey('plan-row-${s.id}'),
+        onTap: () => _swap(context),
+        child: body,
+      ),
     );
   }
 

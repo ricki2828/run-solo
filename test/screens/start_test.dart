@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
@@ -291,13 +292,13 @@ void main() {
     await settleAnimations(tester);
     // Its own selection: ticked after the tap whatever the plan's reps are.
     expect(
-      find.descendant(of: card, matching: find.byIcon(Icons.check)),
+      find.descendant(of: card, matching: findGlyph(SupremeGlyph.check)),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('goal-chip')));
     await pumpTimes(tester, 4);
     expect(
-      find.descendant(of: card, matching: find.byIcon(Icons.check)),
+      find.descendant(of: card, matching: findGlyph(SupremeGlyph.check)),
       findsNothing,
     );
   });

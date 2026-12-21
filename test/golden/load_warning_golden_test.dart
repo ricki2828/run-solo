@@ -42,6 +42,7 @@ void main() {
         );
         tester.view.physicalSize = Size(1080, height * 3);
         await pumpTimes(tester, 8);
+        if (state.startsWith('home')) await restHome(tester);
         expect(tester.takeException(), isNull);
         final name = 'load_warning_${state}_360x$height';
         expect(

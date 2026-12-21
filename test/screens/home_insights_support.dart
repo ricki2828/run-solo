@@ -12,12 +12,14 @@ import '../helpers.dart';
 /// A runner with data for the insight pages. Each flag takes one away:
 /// [weeks] the four weeks of history, [trend] the steady runs the VO2 line
 /// needs, [zones] this week's heart rate. [hot] is a week that warns.
+/// [priorEffortDaysAgo] adds a second hard 5K, 26:00, that long ago.
 AppServices insightServices({
   bool weeks = true,
   bool trend = true,
   bool zones = true,
   int zoneBpm = 125,
   int effortDaysAgo = 1,
+  int? priorEffortDaysAgo,
   bool hot = false,
   bool knownMaxHr = true,
   bool reducedMotion = true,
@@ -48,6 +50,9 @@ AppServices insightServices({
     runs: runs,
     live: LiveContextSource.prepared([
       _effort('best', daysAgo: effortDaysAgo, ms: 1500000, hr: 170),
+      // A slower hard 5K before the race page's Then: a minute slower.
+      if (priorEffortDaysAgo != null)
+        _effort('prior', daysAgo: priorEffortDaysAgo, ms: 1560000, hr: 170),
       if (trend) ..._steadyRuns(),
     ], now: now),
     settings: AppSettings(

@@ -12,6 +12,7 @@ import '../app/services.dart';
 import '../app/version.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
+import '../platform/hs_live_hr.dart';
 import '../state/max_hr.dart';
 import '../state/intervals_icu.dart';
 import '../state/recording_controller.dart';
@@ -71,6 +72,12 @@ const String kOnboardingInternetLine =
 const String kCoachingTipsLine =
     'Where you stand and short tips, spoken at your splits.';
 
+/// Settings → Recording → Use Health Supreme for strap HR (shown only with a verified Health Supreme).
+const String kHsLiveHrLabel = 'Use Health Supreme for strap HR';
+const String kHsLiveHrLine =
+    'Heart rate comes via Health Supreme; falls back to the strap directly '
+    'after 5 s. Takes effect on the next run.';
+
 /// Settings → Recording → Auto-pause.
 const String kAutoPauseLine =
     'Pauses when you stop, resumes when you move. Free, Goal and Laps runs; '
@@ -128,6 +135,19 @@ class _SettingsScreenState extends State<SettingsScreen>
     await services.settings.update(
       (x) => x.withAutoSend(target.id, on, services.now()),
     );
+  }
+
+  /// Health Supreme for strap HR: null until asked; hidden unless available.
+  HsLiveHrState? _hsLiveHr;
+  bool _hsLiveHrAsked = false;
+
+  int _hsLiveHrSeq = 0;
+
+  Future<void> _loadHsLiveHr() async {
+    // Only the newest question's answer is shown: a slower, older reply must not undo a tap.
+    final seq = ++_hsLiveHrSeq;
+    final state = await HsLiveHr.state();
+    if (mounted && seq == _hsLiveHrSeq) setState(() => _hsLiveHr = state);
   }
 
   /// False on Android 14: the volume-key toggle is disabled with a reason.
@@ -199,7 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     ];
     if (!mounted) return;
     if (runs.isEmpty) {
-      _toast('No runs to send yet.');
+      _toast('No runs to send.');
       return;
     }
     final n = runs.length;
@@ -210,11 +230,13 @@ class _SettingsScreenState extends State<SettingsScreen>
         content: const Text('Runs already there are updated, not doubled.'),
         actions: [
           TextButton(
+            style: dialogButton(),
             key: const ValueKey('backfill-cancel'),
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('CANCEL'),
           ),
           TextButton(
+            style: dialogButton(DialogAction.primary),
             key: const ValueKey('backfill-confirm'),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('SEND'),
@@ -343,6 +365,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.didChangeDependencies();
     _refreshPerms();
     _loadRestingSuggestion();
+    if (!_hsLiveHrAsked) {
+      _hsLiveHrAsked = true;
+      _loadHsLiveHr();
+    }
     if (_volumeKeyChecked) return;
     _volumeKeyChecked = true;
     AppServices.of(context).permissions.volumeKeyLapsSupported().then((ok) {
@@ -557,6 +583,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                   needs: 'Not available',
                   needsDetail: kVolumeKeyToggleReason,
                 ),
+                if (_hsLiveHr?.available ?? false)
+                  SettingsToggle(
+                    label: kHsLiveHrLabel,
+                    value: _hsLiveHr!.enabled,
+                    onChanged: (v) async {
+                      await HsLiveHr.set(v);
+                      await _loadHsLiveHr();
+                    },
+                    detail: kHsLiveHrLine,
+                  ),
                 SettingsToggle(
                   label: 'Haptics',
                   value: s.haptics,
@@ -1215,9 +1251,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: t.bgRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-      ),
       builder: (ctx) => SafeArea(
         child: ListenableBuilder(
           listenable: services.settings,
@@ -1319,9 +1352,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: t.bgRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1439,9 +1469,6 @@ Future<void> showPendingMaxSheet(BuildContext context) async {
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: t.bgRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-    ),
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(Space.screenGutter),

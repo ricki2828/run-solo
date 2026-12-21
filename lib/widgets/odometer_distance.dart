@@ -44,7 +44,7 @@ class OdometerDistance extends StatelessWidget {
           : _Wheel(key: key, digit: d, style: s);
     }
 
-    return Row(
+    final row = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -60,6 +60,11 @@ class OdometerDistance extends StatelessWidget {
             child: Text(unit, softWrap: false, style: s),
           ),
       ],
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: row,
     );
   }
 }
@@ -119,19 +124,23 @@ class _WheelState extends State<_Wheel> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final style = widget.style;
-    final size = style.fontSize ?? 48;
-    // Fixed-width cell so the number never jitters.
+    // Fixed-width cell so the number never jitters: one tabular digit as it
+    // will be drawn, the system text scale included.
+    final probe = TextPainter(
+      text: TextSpan(text: '0', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final w = probe.width;
+    final h = probe.height;
+    probe.dispose();
     return Semantics(
       label: '${widget.digit}',
       excludeSemantics: true,
       child: AnimatedBuilder(
         animation: _ctl,
-        builder: (context, _) => RollingCell(
-          position: _pos,
-          style: style,
-          width: size * 0.44,
-          height: size,
-        ),
+        builder: (context, _) =>
+            RollingCell(position: _pos, style: style, width: w, height: h),
       ),
     );
   }

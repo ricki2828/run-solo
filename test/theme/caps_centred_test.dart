@@ -22,7 +22,7 @@ double capsMid(WidgetTester tester, Finder button) {
   final baseline = para.computeDistanceToActualBaseline(
     TextBaseline.alphabetic,
   );
-  return top + baseline - kSairaCapEm * size / 2;
+  return top + baseline - kDisplayCapEm * size / 2;
 }
 
 Future<void> pumpButton(
@@ -92,7 +92,8 @@ void main() {
       final b = tester.getRect(find.byKey(const ValueKey('b')));
       expect(
         (capsMid(tester, find.byKey(const ValueKey('b'))) - b.center.dy).abs(),
-        greaterThan(2),
+        // Barlow sits only ~0.017 em high in a height-1.0 line box.
+        greaterThan(1),
       );
     },
   );

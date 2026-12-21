@@ -95,6 +95,7 @@ void main() {
         );
         tester.view.physicalSize = Size(1080, height * 3);
         await pumpTimes(tester, 8);
+        await restHome(tester);
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey('pack-hero')), findsOneWidget);
         final name = 'home_b_${stage}_360x$height';
@@ -121,6 +122,41 @@ void main() {
     }
   }
 
+  // The sparse hero at large text: no runs (one page, the next session's
+  // skyline) and one run.
+  for (final stage in ['day1', 'week2']) {
+    testWidgets('Home B $stage 360x800 at text 1.3', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(
+        tester,
+        fakeServices(
+          runs: stage == 'day1' ? [] : [run],
+          settings: const AppSettings(
+            onboardingDone: true,
+            profileSex: ProfileSex.male,
+            birthYear: 1982,
+          ),
+        ),
+        home: HomeScreen(now: now, snapshot: ProgressSnapshot.sample(stage)),
+      );
+      tester.view.physicalSize = const Size(1080, 800 * 3);
+      await pumpTimes(tester, 8);
+      await restHome(tester);
+      expect(tester.takeException(), isNull);
+      final name = 'home_b_${stage}_360x800_text13';
+      expect(
+        File('test/golden/goldens/$name.png').existsSync() ||
+            autoUpdateGoldenFiles,
+        isTrue,
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/$name.png'),
+      );
+    });
+  }
+
   // Has runs, no age or sex: the hero says what to add, never "find your pack".
   for (final height in [640, 800]) {
     testWidgets('Home B has runs, no profile 360x$height', (tester) async {
@@ -134,6 +170,7 @@ void main() {
       );
       tester.view.physicalSize = Size(1080, height * 3);
       await pumpTimes(tester, 8);
+      await restHome(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('ADD YOUR\nAGE BAND'), findsOneWidget);
       expect(find.text('FIND\nYOUR PACK'), findsNothing);
@@ -168,6 +205,7 @@ void main() {
     );
     tester.view.physicalSize = const Size(1080, 800 * 3);
     await pumpTimes(tester, 8);
+    await restHome(tester);
     final card = find.byKey(const ValueKey('home-streak'));
     await Scrollable.ensureVisible(tester.element(card), alignment: 0.4);
     await pumpTimes(tester, 4);
@@ -220,8 +258,9 @@ void main() {
         ),
       ),
     );
-    tester.view.physicalSize = const Size(1080, 600);
+    tester.view.physicalSize = const Size(1080, 840);
     await pumpTimes(tester, 4);
+    expect(tester.takeException(), isNull);
     int? change(engine.IdentityLane l) =>
         ScoreNorms.change(scores[l]!, sex: ProfileSex.male, age: 44);
     final up = change(engine.IdentityLane.aerobic)!;

@@ -40,6 +40,14 @@ class VoiceCoach(private val config: Config) {
         val plannedDistanceM: Double? = null,
         val reps: Int? = null,
         val sessionName: String? = null,
+        /**
+         * Health Supreme's readiness brief said (at Start, fresh) that recovery is low or the illness watch is on, and the run
+         * is not already easy: [LiveGuardrails] may say one calm line near the start. False = no guardrail line (the default,
+         * and what a config persisted before this existed reads as).
+         */
+        val recoveryGuardrail: Boolean = false,
+        /** The brief's strain target ceiling (0..21). Carried only: v1 has no live strain, so nothing speaks it. */
+        val strainTargetHi: Double? = null,
     ) {
         init {
             require(zoneBottomsBpm == null || zoneBottomsBpm.size == 4) { "zoneBottomsBpm is zones 2..5" }
@@ -78,7 +86,13 @@ class VoiceCoach(private val config: Config) {
      * turns the status line into a description of the margin to the goal clock (no "Ease off" order) and nothing
      * else changes. Null on Free, Trail, intervals, Cooper and event runs, and once the goal is reached.
      */
-    data class GoalProgress(val target: app.runsolo.core.model.LiveTarget, val distanceM: Double, val elapsedMs: Long)
+    data class GoalProgress(
+        val target: app.runsolo.core.model.LiveTarget,
+        val distanceM: Double,
+        val elapsedMs: Long,
+        /** The km place line speaks on this run ([LiveCoach.placeLeadsAt]): the goal-time status steps aside. */
+        val placeLeads: Boolean = false,
+    )
 
     enum class Kind { drift, zoneChange, status }
 
@@ -466,7 +480,8 @@ class VoiceCoach(private val config: Config) {
 
     private fun status(i: Input, quiet: Boolean): Line? {
         if (ease) return easeStatus(i, quiet)
-        i.goal?.let { return goalStatus(i, it, quiet) }
+        // The km place line leads on this goal run: no goal-time line, and no pace checks against the goal pace either.
+        i.goal?.let { return if (it.placeLeads) null else goalStatus(i, it, quiet) }
         if (targetPace == null || !checked || i.paceSecPerKm == null) return null
         if (i.segmentActiveMs < nextEvalMs) return null
         if (checkDir != 0 && offStreak < 2) return null // wait for the second check

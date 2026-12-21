@@ -5,9 +5,11 @@ library;
 import 'package:flutter/material.dart';
 
 import '../platform/gateway.dart' show Units;
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
+import '../widgets/supreme_icon.dart';
 
 /// A scrolling bottom sheet in the app's sheet style.
 Future<void> showSettingsSheet(BuildContext context, Widget child) {
@@ -17,9 +19,6 @@ Future<void> showSettingsSheet(BuildContext context, Widget child) {
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: t.bgRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
-    ),
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -101,7 +100,12 @@ class SettingsGroup extends StatelessWidget {
         ),
         Material(
           color: t.bgRaised,
-          borderRadius: BorderRadius.circular(Ledger.radiusCard),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Ledger.radiusCard),
+            side: SupremeTheme.maybeOf(context) == null
+                ? BorderSide.none
+                : const BorderSide(color: SupremePalette.line200),
+          ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -178,8 +182,8 @@ class SettingsRow extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: Space.x8),
-              Icon(
-                Icons.chevron_right,
+              SupremeIcon(
+                SupremeGlyph.chevron,
                 size: 20,
                 color: onTap == null ? t.inkDisabled : t.inkSecondary,
               ),
@@ -229,20 +233,21 @@ class SettingsUnitsRow extends StatelessWidget {
         selected: on,
         child: InkWell(
           key: ValueKey('units-$label'),
-          borderRadius: BorderRadius.circular(Ledger.radiusChip),
+          borderRadius: SupremeTheme.pill(context, Ledger.radiusChip),
           onTap: () => onChanged(u),
           child: Container(
             constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on ? t.inkPrimary : t.bgSunken,
-              borderRadius: BorderRadius.circular(Ledger.radiusChip),
+              borderRadius: SupremeTheme.pill(context, Ledger.radiusChip),
             ),
             child: Text(
               label,
               style: RunSoloType.body15.copyWith(
                 color: on ? t.bgBase : t.inkSecondary,
-                fontWeight: FontWeight.w600,
+                // 700: Jakarta draws thin, and this grey sits on grey.
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -355,10 +360,6 @@ class SettingsToggle extends StatelessWidget {
               key: ValueKey('switch-$label'),
               value: value,
               onChanged: change,
-              activeThumbColor: t.bgBase,
-              activeTrackColor: t.inkPrimary,
-              inactiveThumbColor: t.inkSecondary,
-              inactiveTrackColor: t.bgRaised,
             ),
           ),
         ],

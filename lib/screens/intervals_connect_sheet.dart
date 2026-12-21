@@ -62,7 +62,12 @@ class _IntervalsConnectSheetState extends State<IntervalsConnectSheet> {
   Future<IntervalsCredentials?> _creds() async {
     if (_key.text.trim().isEmpty && widget.target.connected) {
       final saved = await widget.target.credentials();
-      if (saved != null) return saved;
+      if (saved != null) {
+        if (_athlete.text.trim().isEmpty) return saved;
+        final edited = parseCredentials(saved.apiKey, _athlete.text);
+        if (edited.creds == null) _say(edited.error!, ok: false);
+        return edited.creds;
+      }
     }
     final p = parseCredentials(_key.text, _athlete.text);
     if (p.creds == null) _say(p.error!, ok: false);
@@ -85,12 +90,9 @@ class _IntervalsConnectSheetState extends State<IntervalsConnectSheet> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      final p = parseCredentials(_key.text, _athlete.text);
-      if (p.creds == null) {
-        _say(p.error!, ok: false);
-        return;
-      }
-      if (!await widget.target.connect(p.creds!)) {
+      final c = await _creds();
+      if (c == null) return;
+      if (!await widget.target.connect(c)) {
         if (mounted) _say('Could not save the key on this phone', ok: false);
         return;
       }

@@ -134,7 +134,9 @@ class RunIndexEntry {
           : null,
       headlineSecPerKm: headlineSecPerKm,
       verdictGrade: row?.eligibleAsPrior ?? prior != null,
-      officialTimeMs: official && headlineSecPerKm != null
+      officialTimeMs: row?.eventOfficialS != null
+          ? row!.eventOfficialS! * 1000
+          : official && headlineSecPerKm != null
           ? (headlineSecPerKm! * 5000).round()
           : null,
       // C1: a valid test's raw VO2 estimate and its HV1 twin (the Cooper
@@ -152,6 +154,9 @@ class RunIndexEntry {
       trailDistanceM: trailMovingMs == null ? null : distanceM,
       trailMovingMs: trailMovingMs,
       runDistanceM: distanceM,
+      runElapsedMs: row?.eventWholeRun == true ? durationMs : 0,
+      goalEased: row?.goalEased ?? false,
+      eventTagged: row?.eventTagged == true,
       onBelt:
           mode == engine.RunMode.treadmill ||
           row?.treadmillInclinePct != null ||
@@ -392,6 +397,10 @@ class IndexRow {
     this.restingHrBpm,
     this.hrHist,
     this.treadmillInclinePct,
+    this.eventOfficialS,
+    this.eventWholeRun = false,
+    this.goalEased = false,
+    this.eventTagged = false,
   });
 
   /// Bump when a field is added, so old rows are rebuilt once.
@@ -414,7 +423,14 @@ class IndexRow {
   /// 17: [trailOverride] (the runner's split / merge of a trail).
   /// 18: [treadmillInclinePct] (a session run on a treadmill) and the Cooper
   /// figures' treadmill tag.
-  static const int currentVersion = 18;
+  /// 19: [climbM], [descentM], [gapSecPerKm] worked out again: the climb
+  /// tracker now reads elevation averaged over a short stretch, so sensor
+  /// jitter no longer books phantom climb.
+  /// 20: [eventOfficialS], [eventWholeRun] (event runs on the 5K board).
+  /// 21: [eventWholeRun] also needs no no-fix patch inside the run, and
+  /// [eventTagged] (a finished run tagged as the event); rebuilds old rows.
+  /// 22: [goalEased] (an eased goal run is an easy run: no Age Norms).
+  static const int currentVersion = 22;
 
   final int version;
   final int lapCount;
@@ -422,6 +438,22 @@ class IndexRow {
   /// A session run on a treadmill: the incline in percent (run file
   /// `treadmillInclinePct`); null for an outdoor run and a free treadmill run.
   final double? treadmillInclinePct;
+
+  /// The official time (seconds) the runner entered for an event run.
+  final int? eventOfficialS;
+
+  /// An event run with no warm-up that is one clean GPS stretch: its whole
+  /// elapsed time may stand in for a 5K the GPS read just short.
+  final bool eventWholeRun;
+
+  /// The runner chose ease off on this goal run (sidecar `goal_target.eased`):
+  /// an easy run, never a fitness reading.
+  final bool goalEased;
+
+  /// The runner tagged this finished run as the event (sidecar
+  /// `parkrun.event_tagged`), so it ranks on the 5K board though it was not
+  /// started as the event.
+  final bool eventTagged;
 
   /// The recorded session (run file `session`).
   final engine.SessionSpec? session;
@@ -565,6 +597,9 @@ class IndexRow {
     engine.RunSidecar? sidecar,
   }) {
     final first = engine.RunIdentity.startOf(run);
+    final started = run.session?.templateId == engine.SessionSpec.parkrunId;
+    final tagged = sidecar?.parkrun?.eventTagged == true;
+    final isEvent = started || tagged;
     double dp4(double v) => (v * 1e4).round() / 1e4;
     final m = a?.intervals;
     final start = run.session?.templateId == engine.SessionSpec.parkrunId
@@ -643,6 +678,16 @@ class IndexRow {
       restingHrBpm: engine.RestingHr.of(run),
       hrHist: HrHist.of(run),
       treadmillInclinePct: run.treadmillInclinePct,
+      eventOfficialS: isEvent ? sidecar?.parkrun?.officialTimeSeconds : null,
+      goalEased: sidecar?.goalTarget?.eased ?? false,
+      eventTagged: tagged,
+      eventWholeRun:
+          isEvent &&
+          (tagged && !started || run.session?.warmupSeconds == 0) &&
+          a != null &&
+          !a.indoor &&
+          !a.noisy &&
+          engine.BestEffortFinder.cleanWholeRun(run),
     );
   }
 
@@ -690,6 +735,10 @@ class IndexRow {
     'rest_hr': ?restingHrBpm,
     'hr_hist': ?hrHist?.toJson(),
     'tm_incline': ?treadmillInclinePct,
+    'ev_off': ?eventOfficialS,
+    if (eventWholeRun) 'ev_whole': true,
+    if (goalEased) 'goal_eased': true,
+    if (eventTagged) 'ev_tag': true,
   };
 
   /// null for a missing or unreadable row (the entry is then stale).
@@ -756,6 +805,10 @@ class IndexRow {
         restingHrBpm: j['rest_hr'] as int?,
         hrHist: HrHist.fromJson(j['hr_hist']),
         treadmillInclinePct: d('tm_incline'),
+        eventOfficialS: j['ev_off'] as int?,
+        eventWholeRun: j['ev_whole'] == true,
+        goalEased: j['goal_eased'] == true,
+        eventTagged: j['ev_tag'] == true,
       );
     } catch (e) {
       debugPrint('index: unreadable row ($e)');

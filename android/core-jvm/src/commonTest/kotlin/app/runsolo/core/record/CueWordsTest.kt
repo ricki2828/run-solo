@@ -114,7 +114,7 @@ class CueWordsTest {
             app.runsolo.core.live.GoalCoach(event, ctx).atCue(CueKind.phaseEnd, Phase.cooldown, RecorderCore.StepEnd(0, activeMs, 5_000.0))!!.text
         assertNull(CueWords.text(CueKind.phaseEnd, null, event, Phase.cooldown, 1, null), "no \"Done. Cool down\": the run stops")
         assertEquals("5K time trial done, 23:40, new best.", end(board(1_440_000, 1_500_000), 1_420_000))
-        assertEquals("5K time trial done, 23:52, 12 seconds off your best.", end(board(1_420_000, 1_500_000), 1_432_000))
+        assertEquals("5K time trial done, 23:52, 2nd on your board, 12 seconds off 1st.", end(board(1_420_000, 1_500_000), 1_432_000))
         assertEquals("5K time trial done, 23:41, 1 second off your best.", end(board(1_420_000), 1_421_000))
         assertEquals("5K time trial done, 26:17, 2 minutes 37 off your best.", end(board(1_420_000), 1_577_000))
         assertEquals("5K time trial done, 23:40, level with your best.", end(board(1_420_000), 1_420_000))

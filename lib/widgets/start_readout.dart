@@ -75,13 +75,16 @@ class StartReadout extends StatelessWidget {
                   Icon(Icons.u_turn_left, size: 18, color: lbl),
                   const SizedBox(width: Space.x4),
                   Flexible(
-                    child: Text(
-                      'BACK TO START',
-                      key: const ValueKey('back-to-start-label'),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.fade,
-                      style: label,
+                    // Scaled down, never cut, at a large text scale.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'BACK TO START',
+                        key: const ValueKey('back-to-start-label'),
+                        softWrap: false,
+                        style: label,
+                      ),
                     ),
                   ),
                 ],

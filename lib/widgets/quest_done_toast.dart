@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// "QUEST DONE · SADDLE ×5": the 4 s toast on the record screen when a quest
@@ -39,7 +40,7 @@ class QuestDoneToast extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(Radii.chip),
+          borderRadius: BorderRadius.circular(SupremeShapes.rSm),
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,

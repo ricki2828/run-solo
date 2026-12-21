@@ -78,6 +78,25 @@ void main() {
     expect(find.text('RESET'), findsNothing);
   });
 
+  for (final (scale, h) in [(1.0, 640), (1.0, 800), (1.3, 640), (1.3, 800)]) {
+    testWidgets('screen and lap sheet fit 360 x $h at text x$scale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final r = fourByFourFile(n: 2, start: d1);
+      await openFixLaps(tester, fakeServices(files: [r]), r.id);
+      tester.view.physicalSize = Size(1080, h * 3.0);
+      await settleAnimations(tester);
+      expect(tester.takeException(), isNull, reason: 'the list');
+      await scrollTo(tester, find.text('REP 1'));
+      await tester.tap(find.text('REP 1'));
+      await settleAnimations(tester);
+      expect(find.text('Drop it'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'the lap sheet');
+    });
+  }
+
   testWidgets('merge is unavailable on the last lap', (tester) async {
     final r = fourByFourFile(n: 3, start: d1);
     await openFixLaps(tester, fakeServices(files: [r]), r.id);

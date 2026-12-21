@@ -44,6 +44,7 @@ class LiveContextSource {
     this.budget = const Duration(milliseconds: 150),
     this.names = kEventNames,
     DateTime Function()? now,
+    this.utcOffsetMin,
     this.trailGhosts,
     this.effortHr,
   }) : now = now ?? DateTime.now;
@@ -58,6 +59,7 @@ class LiveContextSource {
     List<engine.LiveCandidate> candidates, {
     this.names = kEventNames,
     DateTime Function()? now,
+    this.utcOffsetMin,
     this.trailGhosts,
     engine.EffortHr Function()? effortHr,
   }) : indexFile = File('/nonexistent/index.json'),
@@ -71,10 +73,24 @@ class LiveContextSource {
   static const String _preparedForTest = 'prepared';
   static engine.EffortHr _testEffortHr() => const engine.EffortHr(190);
 
+  /// Test seam for the phone's UTC offset.
+  final int? utcOffsetMin;
+
   final File indexFile;
   final Duration budget;
   final engine.EventNames names;
   final DateTime Function() now;
+
+  /// [now] as the runner's wall clock, the clock run dates are on
+  /// (`RunIdentity.localStart`): what every engine call here takes. Native
+  /// timestamps (`builtAtMs`) stay on [now].
+  DateTime _wall([DateTime? at]) {
+    final t = at ?? now();
+    return engine.RunIdentity.localStart(
+      t.toUtc(),
+      utcOffsetMin ?? t.timeZoneOffset.inMinutes,
+    );
+  }
 
   /// The runner's HR yardsticks for the VO2 effort gate (read live, so a
   /// settings change applies at once). Null, or a default max HR the runner
@@ -224,7 +240,7 @@ class LiveContextSource {
     final furthest = choice == engine.CoachChoice.chase
         ? engine.MonthFurthest.of([
             for (final c in _cached) c.input,
-          ], now: now())
+          ], now: _wall())
         : null;
     final out =
         ctx ??
@@ -275,7 +291,7 @@ class LiveContextSource {
     final shown = engine.StartTarget.forSession(
       session,
       runs: _cached,
-      now: now(),
+      now: _wall(),
       names: names,
       hr: _hr,
       courseKey: courseKey,
@@ -290,35 +306,26 @@ class LiveContextSource {
     );
   }
 
-  /// Whether any run in the last prepare has an event course (K1): the
-  /// Home card's event row shows only then (A10.4).
-  bool get hasEventCourse => _cached.any((c) {
-    final k = c.input.comparisonKey;
-    return k != null &&
-        engine.ComparisonKey.isParkrun(k) &&
-        k != engine.ComparisonKey.parkrun;
-  });
-
   /// The Home ESTIMATED TIMES card (A10.4) from the last prepare, or null
   /// when never prepared. Cheap (no I/O): call [prepare] first.
   /// The Home fitness hero (product call 27-Sep), from the last prepare,
   /// or null when never prepared. Cheap (no I/O): call [prepare] first.
   engine.FitnessHero? fitnessHero() => _cachedVersion == null
       ? null
-      : engine.FitnessHero.of(_cached, now: now(), names: names, hr: _hr);
+      : engine.FitnessHero.of(_cached, now: _wall(), names: names, hr: _hr);
 
   /// The VO2 figure to carry ([engine.FitnessHero.latest]). Null only when
   /// none has ever qualified, or never prepared.
   engine.FitnessHero? vo2Hero() => _cachedVersion == null
       ? null
-      : engine.FitnessHero.latest(_cached, now: now(), names: names, hr: _hr);
+      : engine.FitnessHero.latest(_cached, now: _wall(), names: names, hr: _hr);
 
   /// The line under the VO2 number ([engine.Vo2Trend.line]), or null. Kept
   /// until the index, the max HR or the day changes: the reading resamples
   /// the runs a few thousand times.
   String? vo2TrendLine() {
     if (_cachedVersion == null) return null;
-    final hr = _hr, at = now();
+    final hr = _hr, at = _wall();
     final key = (_cachedVersion, hr, DateTime(at.year, at.month, at.day));
     if (_trendKey != key || !identical(_trendFor, _cached)) {
       trendComputes++;
@@ -352,7 +359,7 @@ class LiveContextSource {
       ? const {}
       : engine.IdentityScores.of(
           _cached,
-          now: now(),
+          now: _wall(),
           hero: fitnessHero(),
           hr: _hr,
         );
@@ -363,7 +370,7 @@ class LiveContextSource {
   engine.EffortNote? effortNote({engine.Units units = engine.Units.km}) =>
       _cachedVersion == null
       ? null
-      : engine.EffortNote.latest(_cached, now: now(), units: units);
+      : engine.EffortNote.latest(_cached, now: _wall(), units: units);
 
   engine.HomeEstimates? homeEstimates({
     bool includeEvent = false,
@@ -372,7 +379,28 @@ class LiveContextSource {
       ? null
       : engine.HomeEstimates.of(
           _cached,
-          now: now(),
+          now: _wall(),
+          names: names,
+          hr: _hr,
+          includeEvent: includeEvent,
+          units: units,
+        );
+
+  /// The estimates as Home would have shown them at [then]: only the runs
+  /// before it, judged as of then (the hero's race duel). Null when never
+  /// prepared.
+  engine.HomeEstimates? homeEstimatesAsOf(
+    DateTime then, {
+    bool includeEvent = false,
+    engine.Units units = engine.Units.km,
+  }) => _cachedVersion == null
+      ? null
+      : engine.HomeEstimates.of(
+          [
+            for (final c in _cached)
+              if (c.input.date.isBefore(then)) c,
+          ],
+          now: _wall(then),
           names: names,
           hr: _hr,
           includeEvent: includeEvent,
@@ -383,7 +411,7 @@ class LiveContextSource {
   /// prepare; null when never prepared.
   engine.RaceEstimates? raceEstimates() => _cachedVersion == null
       ? null
-      : engine.RaceEstimates.of(_cached, now: now(), names: names, hr: _hr);
+      : engine.RaceEstimates.of(_cached, now: _wall(), names: names, hr: _hr);
 
   /// Session target paces from the last prepare (with the runner's accepted
   /// [adopted] paces); null when never prepared or with no fitness figure.
@@ -394,7 +422,7 @@ class LiveContextSource {
       ? null
       : engine.TargetPaces.of(
           _cached,
-          now: now(),
+          now: _wall(),
           names: names,
           adopted: adopted,
           adoptedFrom: adoptedFrom,
@@ -432,7 +460,7 @@ class LiveContextSource {
       : engine.StartTarget.forSession(
           spec?.toEngine(),
           runs: _cached,
-          now: now(),
+          now: _wall(),
           names: names,
           hr: _hr,
           courseKey: courseKey,

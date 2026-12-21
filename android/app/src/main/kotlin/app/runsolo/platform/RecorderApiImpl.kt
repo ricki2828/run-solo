@@ -58,6 +58,9 @@ private class BleStrapScreenWant(private val context: Context) : StrapScreenWant
 class RecorderApiImpl(
     private val context: Context,
     private val strap: StrapScreenWant = BleStrapScreenWant(context),
+    /** Tests: whether Health Supreme counts as installed and verified (null = the real check). */
+    private val hsVerified: (() -> Boolean)? = null,
+    private val hsBuildAllows: Boolean = app.runsolo.ble.HsLiveHrSetting.buildAllows,
 ) : RecorderApi {
     private val fs = JvmFileSystem(context.filesDir.toPath())
     private val prefs = context.getSharedPreferences(RecorderService.PREFS, Context.MODE_PRIVATE)
@@ -88,6 +91,9 @@ class RecorderApiImpl(
      * The strap is let go of 5 s after the last want ends ([app.runsolo.ble.BleHrClient]).
      */
     override fun startStrapHunt() {
+        // With the Health Supreme bus on, Health owns the strap: a direct connect here would compete with it
+        // (single-connection straps). The strap is only started by the selector's fallback, during a run.
+        if (hsHrFeedFactory() != null) return
         strap.wants()
     }
 
@@ -169,6 +175,7 @@ class RecorderApiImpl(
             .also { it.voiceCoach = voiceCoachFromPrefs() }
             .also { if (replay == null) it.checkIn = checkInFromPrefs() }
             .also { it.autoPause = prefs.getBoolean(RecorderService.PREF_AUTO_PAUSE, true) }
+            .also { if (replay == null) it.hsHrFeedFactory = hsHrFeedFactory() }
 
     /**
      * Volume-key laps are a Laps-run feature only (W8): the user's setting, default on, applies
@@ -177,6 +184,20 @@ class RecorderApiImpl(
      */
     internal fun volumeKeyLaps(mode: app.runsolo.core.model.RunMode): Boolean =
         mode == app.runsolo.core.model.RunMode.laps && prefs.getBoolean(RecorderService.PREF_VOLUME_KEY_LAPS, mode.volumeKeyLapsDefault)
+
+    /**
+     * "Use Health Supreme for strap HR": a factory for the Health-backed heart rate, or null (the strap
+     * only, exactly as before) when the setting is off or Health Supreme is not installed and verified, or this build may not use the bus (Play).
+     */
+    internal fun hsHrFeedFactory(
+        buildAllows: Boolean = hsBuildAllows,
+        verified: () -> Boolean = hsVerified ?: { app.runsolo.HsProviderTrust.isTrusted(context.packageManager) },
+    ): ((app.runsolo.ble.HrSink) -> app.runsolo.ble.HsHrFeed)? {
+        if (!buildAllows) return null
+        if (app.runsolo.ble.HsLiveHrSetting.userChoice(prefs) == false) return null
+        if (!app.runsolo.ble.HsLiveHrSetting.enabled(prefs, verified())) return null
+        return { sink -> app.runsolo.ble.HsHrFeed.create(context, sink) }
+    }
 
     private fun startWith(mode: RecordMode, spec: SessionSpec?, units: Units, replay: ((CoreSpec?) -> ReplayRunner?)?, liveContext: LiveContext? = null, route: FollowRoute? = null, treadmillInclinePct: Double? = null): StartResult {
         probe.stop() // the run's own location request takes over
@@ -253,6 +274,7 @@ class RecorderApiImpl(
             .also { it.spokenSummary = prefs.getBoolean(RecorderService.PREF_SPOKEN_SUMMARY, true) }
             .also { it.voiceCoach = voiceCoachFromPrefs() }
             .also { it.checkIn = checkInFromPrefs() }
+            .also { it.hsHrFeedFactory = hsHrFeedFactory() }
             .also { it.autoPause = prefs.getBoolean(RecorderService.PREF_AUTO_PAUSE, true) }
     }
 
@@ -280,7 +302,7 @@ class RecorderApiImpl(
 
     override fun addTreadmillMark(distanceM: Double): List<Double> = active()?.addTreadmillMark(distanceM) ?: error("No active run")
 
-    override fun undoRepDone() { active()?.undoRepDone() ?: error("No active run") }
+    override fun undoRepDone() { active()?.undoRepDone() }
 
     override fun undoTreadmillMark(): List<Double> = active()?.undoTreadmillMark() ?: error("No active run")
 
@@ -444,6 +466,9 @@ class RecorderApiImpl(
             .putString(RecorderService.PREF_VC_PLAN_DIST, config.plannedDistanceM?.toString())
             .putInt(RecorderService.PREF_VC_REPS, config.reps?.toInt() ?: 0)
             .putString(RecorderService.PREF_VC_SESSION, config.sessionName)
+            // Every set writes both, a clear included: yesterday's low-recovery decision must not outlive a run with no brief.
+            .putBoolean(RecorderService.PREF_VC_RECOVERY_GUARD, config.recoveryGuardrail == true)
+            .putString(RecorderService.PREF_VC_STRAIN_HI, config.strainTargetHi?.toString())
             .commit()
     }
 
@@ -471,6 +496,9 @@ class RecorderApiImpl(
             plannedDistanceM = prefs.getString(RecorderService.PREF_VC_PLAN_DIST, null)?.toDoubleOrNull(),
             reps = prefs.getInt(RecorderService.PREF_VC_REPS, 0).takeIf { it > 0 },
             sessionName = prefs.getString(RecorderService.PREF_VC_SESSION, null),
+            // Prefs written before the guardrail existed read as off.
+            recoveryGuardrail = prefs.getBoolean(RecorderService.PREF_VC_RECOVERY_GUARD, false),
+            strainTargetHi = prefs.getString(RecorderService.PREF_VC_STRAIN_HI, null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..21.0 },
         )
     }
 

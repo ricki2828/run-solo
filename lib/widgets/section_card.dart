@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// The one container for a screen section: white surface, a hairline border,
@@ -34,10 +35,14 @@ class SectionCard extends StatelessWidget {
         color: a == null
             ? t.bgRaised
             : Color.alphaBlend(a.withValues(alpha: 0.07), t.bgRaised),
-        border: ledger ? null : Border.all(color: t.lineHair),
+        border:
+            SupremeTheme.cardBorder(context) ??
+            (ledger ? null : Border.all(color: t.lineHair)),
         borderRadius: BorderRadius.circular(r),
         // 6% of the ink, light theme only.
-        boxShadow: Theme.of(context).brightness == Brightness.light
+        boxShadow:
+            SupremeTheme.maybeOf(context) == null &&
+                Theme.of(context).brightness == Brightness.light
             ? [
                 BoxShadow(
                   color: t.inkPrimary.withValues(alpha: 0.06),

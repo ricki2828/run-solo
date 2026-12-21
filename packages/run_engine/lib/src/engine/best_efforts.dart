@@ -451,6 +451,53 @@ class BestEffortFinder {
   /// the one-step cap below misses.
   static const List<(double, double)> speedCaps = [(100, 9), (200, 8)];
 
+  /// The whole run is one clean stretch: no pause, no recording gap, no long
+  /// sample gap and no single-step GPS jump. Gate for counting an event run
+  /// that stopped just short of 5 km at its elapsed time.
+  static bool cleanWholeRun(
+    RunFile run, [
+    EngineConstants constants = EngineConstants.defaults,
+  ]) {
+    if (run.pauses.isNotEmpty || run.gaps.isNotEmpty) return false;
+    final s = run.samples;
+    if (s.length < 2) return false;
+    // No fix once the first is in: a no-fix patch inside the run is a GPS
+    // dropout, not a clean stretch (fixes before the first are the start).
+    var fixed = false;
+    for (final x in s) {
+      // The same usable-fix rule as the finder's dropouts (`_isFix`).
+      if (x.hasFix && (x.accM == null || x.accM! <= constants.noFixAccuracyM)) {
+        fixed = true;
+      } else if (fixed) {
+        return false;
+      }
+    }
+    for (var i = 1; i < s.length; i++) {
+      final dt = s[i].tMs - s[i - 1].tMs;
+      if (dt <= 0) continue;
+      if (dt > constants.sampleGapInterruptMs) return false;
+      if ((s[i].distM - s[i - 1].distM) / (dt / 1000) > maxStepMps) {
+        return false;
+      }
+    }
+    // The same smeared-jump caps the effort finder cuts at: 100 m faster
+    // than 9 m/s, 200 m faster than 8 m/s.
+    for (final (metres, mps) in speedCaps) {
+      var i = 0;
+      for (var j = 1; j < s.length; j++) {
+        while (i + 1 < j && s[j].distM - s[i + 1].distM >= metres) {
+          i++;
+        }
+        final span = s[j].distM - s[i].distM;
+        final ms = s[j].tMs - s[i].tMs;
+        // Average speed over the stretch, not its exact [metres]: a coarse
+        // sample step overshoots the distance and its time with it.
+        if (span >= metres && ms > 0 && span > mps * ms / 1000) return false;
+      }
+    }
+    return true;
+  }
+
   /// A single-sample spike: one step between samples faster than this is
   /// a GPS jump, not a stride (Bolt's top speed is ~12 m/s; a 1 Hz step
   /// over 10 m/s from a recreational runner is the fix moving).
@@ -530,12 +577,18 @@ class BestEffortFinder {
         : bridgedStretches;
 
     final efforts = <BestEffortDistance, BestEffort>{};
-    BestEffort build(List<_Pt> home, _Window best, BestEffortDistance d) {
+    BestEffort build(
+      List<_Pt> home,
+      _Window best,
+      BestEffortDistance d, {
+      double scale = 1,
+    }) {
       final splits = _splits(home, best, d);
       // Times are on the home stretch's clock (moving time when bridged);
       // the window's place on the run's clock is what the hills factor and
       // the heart rate read.
-      final elapsedMs = best.end.round() - best.start.round();
+      final rawMs = best.end.round() - best.start.round();
+      final elapsedMs = (rawMs * scale).round();
       final startMs = _clockAt(home, best.start).round();
       final endMs = _clockAt(home, best.end).round();
       return BestEffort(
@@ -545,7 +598,7 @@ class BestEffortFinder {
         startOffsetM: best.startD - pts.first.d,
         splitsMs: [for (final t in splits) (t - best.start).round()],
         avgHr: run.hasHr ? Trace(run.samples).meanHr(startMs, endMs) : null,
-        pausedMs: endMs - startMs - elapsedMs,
+        pausedMs: endMs - startMs - rawMs,
         gpsGapMs: _bridgedGapMs(home, best),
       );
     }
@@ -564,6 +617,23 @@ class BestEffortFinder {
       final found = _fastest(search, d, bridged: long);
       if (found == null) continue;
       efforts[d] = build(found.$1, found.$2, d);
+    }
+    // A clean whole run a hair short of 5 km (phone GPS under-reads by a few
+    // metres) still counts as a 5K, at its time pro-rated to 5000 m.
+    if (!clip &&
+        (analysis.mode == RunMode.free || analysis.mode == RunMode.laps) &&
+        !_hasDropout(run) &&
+        cleanWholeRun(run, constants) &&
+        !efforts.containsKey(BestEffortDistance.k5)) {
+      final near = _nearlyFiveK(stretches, pts);
+      if (near != null) {
+        efforts[BestEffortDistance.k5] = build(
+          near.$1,
+          near.$2,
+          BestEffortDistance.k5,
+          scale: BestEffortDistance.k5.metres / near.$3,
+        );
+      }
     }
     // A 5K/10K goal run that reached its distance counts despite a short
     // pause or gap (moving time; see [maxBridgedInterruptMs]).
@@ -1117,6 +1187,31 @@ class BestEffortFinder {
       out.add(_Window(_tAtDBack(p, k, target), p[j].t, target));
     }
     return out;
+  }
+
+  /// How far under 5 km a clean whole run may fall and still count as a 5K.
+  static const double fiveKTolerance = 0.005;
+
+  /// Only Free and Laps runs (a session has its own warm-up and reps) with
+  /// no GPS dropout (a no-fix patch inside one stretch is not clean).
+  ///
+  /// A whole run that is one clean stretch of 99.5% to under 100% of 5 km:
+  /// (stretch, window over it, its length in metres). Null for anything
+  /// else: a pause, gap, jump or dropout splits the run into stretches, and a
+  /// clean piece of a longer run is not the whole run (more than [edgeM]
+  /// outside the stretch).
+  static (List<_Pt>, _Window, double)? _nearlyFiveK(
+    List<List<_Pt>> stretches,
+    List<_Pt> pts, {
+    double edgeM = 50,
+  }) {
+    if (stretches.length != 1) return null;
+    final s = stretches.single;
+    final m = s.last.d - s.first.d;
+    final five = BestEffortDistance.k5.metres;
+    if (m >= five || m < five * (1 - fiveKTolerance)) return null;
+    if ((pts.last.d - pts.first.d) - m > edgeM) return null;
+    return (s, _Window(s.first.t, s.last.t, s.first.d), m);
   }
 
   /// The fastest window of [d] across [pool]; ties keep the earliest. Null

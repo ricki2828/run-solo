@@ -308,10 +308,12 @@ class _WeeklyLoadPageState extends State<WeeklyLoadPage>
                             builder: (ctx) => Theme(
                               data: ledgerTheme(Theme.of(ctx)),
                               child: AlertDialog(
+                                scrollable: true,
                                 title: const Text('Why this number?'),
                                 content: Text(engine.LoadWords.why(week)),
                                 actions: [
                                   TextButton(
+                                    style: dialogButton(),
                                     onPressed: () => Navigator.of(ctx).pop(),
                                     child: const Text('Got it'),
                                   ),

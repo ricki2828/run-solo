@@ -218,9 +218,14 @@ class RouteShape extends StatelessWidget {
     this.overlay = false,
     this.plan,
     this.card = false,
+    this.drawn = 1,
   });
   final RouteGeometry route;
   final String? caption;
+
+  /// How much of the run's line is drawn so far, 0 to 1 (the after-run
+  /// reveal). Below 1 only the start marker shows.
+  final double drawn;
 
   /// Home-card look: square corners (the card clips), a lane-colour wash with
   /// a soft radial glow and dot grid for ground (texture, never contours), a bolder route with a soft glow, and
@@ -280,6 +285,7 @@ class RouteShape extends StatelessWidget {
                   muted: t.inkMuted,
                   ground: t.bgBase,
                   casing: overlay,
+                  drawn: drawn,
                 ),
               ),
               if (caption != null)
@@ -340,8 +346,10 @@ class _RoutePainter extends CustomPainter {
     required this.ground,
     this.casing = false,
     this.card = false,
+    this.drawn = 1,
   });
   final bool card;
+  final double drawn;
   final RouteGeometry route;
   final List<GeoPoint>? plan;
   final Color? planInk;
@@ -395,10 +403,17 @@ class _RoutePainter extends CustomPainter {
     }
     if (route.isEmpty) return;
     final first = map(route.points.first);
-    final path = Path()..moveTo(first.dx, first.dy);
+    var path = Path()..moveTo(first.dx, first.dy);
     for (final p in route.points.skip(1)) {
       final o = map(p);
       path.lineTo(o.dx, o.dy);
+    }
+    if (drawn < 1) {
+      final part = Path();
+      for (final metric in path.computeMetrics()) {
+        part.addPath(metric.extractPath(0, metric.length * drawn), Offset.zero);
+      }
+      path = part;
     }
     if (card) {
       canvas.drawPath(
@@ -433,6 +448,7 @@ class _RoutePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
     for (final m in route.markers) {
+      if (drawn < 1 && m.kind != RouteMarkerKind.start) continue;
       final o = map(m.point);
       switch (m.kind) {
         case RouteMarkerKind.start:
@@ -478,6 +494,7 @@ class _RoutePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RoutePainter old) =>
+      old.drawn != drawn ||
       old.route != route ||
       old.plan != plan ||
       old.ink != ink ||

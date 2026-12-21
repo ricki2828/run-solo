@@ -3969,6 +3969,8 @@ class VoiceCoachConfig {
     this.plannedDistanceM,
     this.reps,
     this.sessionName,
+    this.recoveryGuardrail,
+    this.strainTargetHi,
   });
 
   bool enabled;
@@ -4008,6 +4010,14 @@ class VoiceCoachConfig {
 
   String? sessionName;
 
+  /// Health Supreme's readiness brief (fresh at Start) says recovery is low or the illness watch is on, and the run
+  /// is not already easy: the recorder may say ONE calm advisory line near the start. Null/false = none (and what a
+  /// config from before this field reads as). Advisory only: it never changes the plan or the recording.
+  bool? recoveryGuardrail;
+
+  /// The brief's strain target ceiling (0..21), carried for later; v1 has no live strain, so nothing speaks it.
+  double? strainTargetHi;
+
   List<Object?> _toList() {
     return <Object?>[
       enabled,
@@ -4024,6 +4034,8 @@ class VoiceCoachConfig {
       plannedDistanceM,
       reps,
       sessionName,
+      recoveryGuardrail,
+      strainTargetHi,
     ];
   }
 
@@ -4047,6 +4059,8 @@ class VoiceCoachConfig {
       plannedDistanceM: result[11] as double?,
       reps: result[12] as int?,
       sessionName: result[13] as String?,
+      recoveryGuardrail: result[14] as bool?,
+      strainTargetHi: result[15] as double?,
     );
   }
 
@@ -4059,7 +4073,7 @@ class VoiceCoachConfig {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(enabled, other.enabled) && _deepEquals(full, other.full) && _deepEquals(slowerIsFine, other.slowerIsFine) && _deepEquals(targetPaceSecPerKm, other.targetPaceSecPerKm) && _deepEquals(bandSecPerKm, other.bandSecPerKm) && _deepEquals(zoneBottomsBpm, other.zoneBottomsBpm) && _deepEquals(plannedMaxZone, other.plannedMaxZone) && _deepEquals(plannedKind, other.plannedKind) && _deepEquals(plannedMinutes, other.plannedMinutes) && _deepEquals(briefingTemplate, other.briefingTemplate) && _deepEquals(briefingFallback, other.briefingFallback) && _deepEquals(plannedDistanceM, other.plannedDistanceM) && _deepEquals(reps, other.reps) && _deepEquals(sessionName, other.sessionName);
+    return _deepEquals(enabled, other.enabled) && _deepEquals(full, other.full) && _deepEquals(slowerIsFine, other.slowerIsFine) && _deepEquals(targetPaceSecPerKm, other.targetPaceSecPerKm) && _deepEquals(bandSecPerKm, other.bandSecPerKm) && _deepEquals(zoneBottomsBpm, other.zoneBottomsBpm) && _deepEquals(plannedMaxZone, other.plannedMaxZone) && _deepEquals(plannedKind, other.plannedKind) && _deepEquals(plannedMinutes, other.plannedMinutes) && _deepEquals(briefingTemplate, other.briefingTemplate) && _deepEquals(briefingFallback, other.briefingFallback) && _deepEquals(plannedDistanceM, other.plannedDistanceM) && _deepEquals(reps, other.reps) && _deepEquals(sessionName, other.sessionName) && _deepEquals(recoveryGuardrail, other.recoveryGuardrail) && _deepEquals(strainTargetHi, other.strainTargetHi);
   }
 
   @override

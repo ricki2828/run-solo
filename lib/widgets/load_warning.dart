@@ -3,6 +3,8 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/services.dart';
 import '../state/load_guard.dart';
+import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
 
 /// The "don't overdo it" notice: one plain line, why it is showing, and a
@@ -23,7 +25,7 @@ class LoadWarning extends StatelessWidget {
       padding: const EdgeInsets.all(Space.x12),
       decoration: BoxDecoration(
         color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: SupremeTheme.card(context, Radii.card),
         border: Border.all(color: t.semWarn),
       ),
       child: Column(
@@ -51,10 +53,12 @@ class LoadWarning extends StatelessWidget {
                 onPressed: () => showDialog<void>(
                   context: context,
                   builder: (ctx) => AlertDialog(
+                    scrollable: true,
                     title: const Text('Why this warning?'),
                     content: Text(engine.LoadGuard.rules),
                     actions: [
                       TextButton(
+                        style: dialogButton(),
                         onPressed: () => Navigator.of(ctx).pop(),
                         child: const Text('Got it'),
                       ),

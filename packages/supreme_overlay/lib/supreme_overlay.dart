@@ -9,6 +9,7 @@ export 'src/api/overlay_client.dart';
 export 'src/model/habits.dart';
 export 'src/model/health_age.dart';
 export 'src/model/overlay_snapshot.dart';
+export 'src/model/progress_score.dart';
 export 'src/model/week.dart';
 export 'src/overlay_controller.dart';
 export 'src/store/overlay_cache.dart';

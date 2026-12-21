@@ -3647,6 +3647,12 @@ struct VoiceCoachConfig: Hashable {
   var plannedDistanceM: Double? = nil
   var reps: Int64? = nil
   var sessionName: String? = nil
+  /// Health Supreme's readiness brief (fresh at Start) says recovery is low or the illness watch is on, and the run
+  /// is not already easy: the recorder may say ONE calm advisory line near the start. Null/false = none (and what a
+  /// config from before this field reads as). Advisory only: it never changes the plan or the recording.
+  var recoveryGuardrail: Bool? = nil
+  /// The brief's strain target ceiling (0..21), carried for later; v1 has no live strain, so nothing speaks it.
+  var strainTargetHi: Double? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -3665,6 +3671,8 @@ struct VoiceCoachConfig: Hashable {
     let plannedDistanceM: Double? = nilOrValue(pigeonVar_list[11])
     let reps: Int64? = nilOrValue(pigeonVar_list[12])
     let sessionName: String? = nilOrValue(pigeonVar_list[13])
+    let recoveryGuardrail: Bool? = nilOrValue(pigeonVar_list[14])
+    let strainTargetHi: Double? = nilOrValue(pigeonVar_list[15])
 
     return VoiceCoachConfig(
       enabled: enabled,
@@ -3680,7 +3688,9 @@ struct VoiceCoachConfig: Hashable {
       briefingFallback: briefingFallback,
       plannedDistanceM: plannedDistanceM,
       reps: reps,
-      sessionName: sessionName
+      sessionName: sessionName,
+      recoveryGuardrail: recoveryGuardrail,
+      strainTargetHi: strainTargetHi
     )
   }
   func toList() -> [Any?] {
@@ -3699,13 +3709,15 @@ struct VoiceCoachConfig: Hashable {
       plannedDistanceM,
       reps,
       sessionName,
+      recoveryGuardrail,
+      strainTargetHi,
     ]
   }
   static func == (lhs: VoiceCoachConfig, rhs: VoiceCoachConfig) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsPlatformApi(lhs.enabled, rhs.enabled) && deepEqualsPlatformApi(lhs.full, rhs.full) && deepEqualsPlatformApi(lhs.slowerIsFine, rhs.slowerIsFine) && deepEqualsPlatformApi(lhs.targetPaceSecPerKm, rhs.targetPaceSecPerKm) && deepEqualsPlatformApi(lhs.bandSecPerKm, rhs.bandSecPerKm) && deepEqualsPlatformApi(lhs.zoneBottomsBpm, rhs.zoneBottomsBpm) && deepEqualsPlatformApi(lhs.plannedMaxZone, rhs.plannedMaxZone) && deepEqualsPlatformApi(lhs.plannedKind, rhs.plannedKind) && deepEqualsPlatformApi(lhs.plannedMinutes, rhs.plannedMinutes) && deepEqualsPlatformApi(lhs.briefingTemplate, rhs.briefingTemplate) && deepEqualsPlatformApi(lhs.briefingFallback, rhs.briefingFallback) && deepEqualsPlatformApi(lhs.plannedDistanceM, rhs.plannedDistanceM) && deepEqualsPlatformApi(lhs.reps, rhs.reps) && deepEqualsPlatformApi(lhs.sessionName, rhs.sessionName)
+    return deepEqualsPlatformApi(lhs.enabled, rhs.enabled) && deepEqualsPlatformApi(lhs.full, rhs.full) && deepEqualsPlatformApi(lhs.slowerIsFine, rhs.slowerIsFine) && deepEqualsPlatformApi(lhs.targetPaceSecPerKm, rhs.targetPaceSecPerKm) && deepEqualsPlatformApi(lhs.bandSecPerKm, rhs.bandSecPerKm) && deepEqualsPlatformApi(lhs.zoneBottomsBpm, rhs.zoneBottomsBpm) && deepEqualsPlatformApi(lhs.plannedMaxZone, rhs.plannedMaxZone) && deepEqualsPlatformApi(lhs.plannedKind, rhs.plannedKind) && deepEqualsPlatformApi(lhs.plannedMinutes, rhs.plannedMinutes) && deepEqualsPlatformApi(lhs.briefingTemplate, rhs.briefingTemplate) && deepEqualsPlatformApi(lhs.briefingFallback, rhs.briefingFallback) && deepEqualsPlatformApi(lhs.plannedDistanceM, rhs.plannedDistanceM) && deepEqualsPlatformApi(lhs.reps, rhs.reps) && deepEqualsPlatformApi(lhs.sessionName, rhs.sessionName) && deepEqualsPlatformApi(lhs.recoveryGuardrail, rhs.recoveryGuardrail) && deepEqualsPlatformApi(lhs.strainTargetHi, rhs.strainTargetHi)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -3724,6 +3736,8 @@ struct VoiceCoachConfig: Hashable {
     deepHashPlatformApi(value: plannedDistanceM, hasher: &hasher)
     deepHashPlatformApi(value: reps, hasher: &hasher)
     deepHashPlatformApi(value: sessionName, hasher: &hasher)
+    deepHashPlatformApi(value: recoveryGuardrail, hasher: &hasher)
+    deepHashPlatformApi(value: strainTargetHi, hasher: &hasher)
   }
 }
 

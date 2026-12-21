@@ -161,12 +161,12 @@ void main() {
     expect(c.duration, Duration.zero);
   });
 
-  testWidgets('default zone crossfade is 400 ms', (tester) async {
+  testWidgets('default zone crossfade is 600 ms', (tester) async {
     await open(tester, mode: RecordMode.free, hr: 140);
     final c = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('zone-background')),
     );
-    expect(c.duration, const Duration(milliseconds: 400));
+    expect(c.duration, const Duration(milliseconds: 600));
   });
 
   testWidgets(
@@ -186,7 +186,7 @@ void main() {
       await pumpTimes(tester, 3);
       expect(services.recording.snapshot.zone, 3);
       expect(find.text('RECONNECTING'), findsNothing);
-      expect(find.text('reconnecting'), findsOneWidget);
+      expect(find.text('lost'), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('vitals-hr'))).data,
         '--',
@@ -201,7 +201,7 @@ void main() {
       expect(services.recording.snapshot.zone, 0);
       expect(tester.widget<ZoneGauge>(find.byType(ZoneGauge)).zone, 0);
       expect(background(tester), AuroraRunType.free);
-      expect(find.text('reconnecting'), findsOneWidget);
+      expect(find.text('lost'), findsOneWidget);
     },
   );
 

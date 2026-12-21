@@ -56,6 +56,25 @@ class LiveCard {
         final s = _seconds(deltaMs);
         final dir = _dir(s == 0 ? 0 : deltaMs);
         if (many) {
+          // 11-Dec: the next place, not the all-time best. [value] is the gap
+          // to the place above (2nd or lower), or to 2nd when 1st, as the
+          // voice says it; a native without it sends null (the old line).
+          final n = value;
+          if (n != null) {
+            final g = _seconds(n.round());
+            final next = rank > 1 ? _ordinal(rank - 1) : _ordinal(rank + 1);
+            final nDir = _dir(g == 0 ? 0 : n);
+            return LiveCard(
+              rank: '#$rank OF $of',
+              eyebrow: 'ON PACE FOR · ${_plural(label)}',
+              detail: switch (nDir) {
+                LiveCardDirection.level => 'Level with $next',
+                LiveCardDirection.ahead => '$g s clear of $next',
+                LiveCardDirection.behind => '$g s off $next',
+              },
+              direction: nDir,
+            );
+          }
           return LiveCard(
             rank: '#$rank OF $of',
             eyebrow: 'ON PACE FOR · ${_plural(label)}',
@@ -161,6 +180,19 @@ class LiveCard {
       : RegExp(r'\dK$').hasMatch(label)
       ? '${label}s'
       : '${label}S';
+
+  /// "2nd", "11th", "21st", as the voice says places.
+  static String _ordinal(int n) {
+    final suffix = n % 100 >= 11 && n % 100 <= 13
+        ? 'th'
+        : switch (n % 10) {
+            1 => 'st',
+            2 => 'nd',
+            3 => 'rd',
+            _ => 'th',
+          };
+    return '$n$suffix';
+  }
 
   static String _gap(int s, LiveCardDirection dir) => switch (dir) {
     LiveCardDirection.level => 'LEVEL',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/screens/progress_screen.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/state/settings.dart';
@@ -23,37 +24,34 @@ void main() {
     expect(find.text('FIND\nYOUR PACK'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-story')), findsNothing);
     expect(find.byKey(const ValueKey('home-ghost')), findsNothing);
-    expect(find.text('WEEK 1'), findsOneWidget);
+    expect(find.text('WEEK 1'), findsNothing);
+    expect(find.byKey(const ValueKey('pack-mascot')), findsOneWidget);
   });
 
-  testWidgets('story button opens the story, ghost shows both labels', (
-    tester,
-  ) async {
-    WeeklyStory? opened;
+  testWidgets('Progress holds the story and the ghost', (tester) async {
     await pumpApp(
       tester,
       fakeServices(),
-      home: HomeScreen(
-        now: now,
-        snapshot: ProgressSnapshot.sample('month3'),
-        onOpenStory: (s) => opened = s,
+      home: underLedger(
+        ProgressScreen(snapshot: ProgressSnapshot.sample('month3')),
       ),
     );
-    await pumpTimes(tester, 6);
-    await tester.ensureVisible(find.byKey(const ValueKey('home-story')));
-    await tester.tap(find.byKey(const ValueKey('home-story')));
-    expect(opened, isNotNull);
+    await useTallPhoneView(tester);
+    await pumpTimes(tester, 8);
+    expect(find.byKey(const ValueKey('home-story')), findsOneWidget);
     expect(find.textContaining(kGhostThenLabel), findsWidgets);
-    expect(find.textContaining('WK STREAK'), findsOneWidget);
   });
 
   testWidgets('story button shows miles when units are miles', (tester) async {
     await pumpApp(
       tester,
       fakeServices(settings: const AppSettings(units: Units.mi)),
-      home: HomeScreen(now: now, snapshot: ProgressSnapshot.sample('month3')),
+      home: underLedger(
+        ProgressScreen(snapshot: ProgressSnapshot.sample('month3')),
+      ),
     );
-    await pumpTimes(tester, 6);
+    await useTallPhoneView(tester);
+    await pumpTimes(tester, 8);
     expect(find.textContaining(' MI, '), findsOneWidget);
     expect(find.textContaining(' KM, '), findsNothing);
   });
@@ -127,14 +125,14 @@ void main() {
     expect(find.text('Add your birth year'), findsOneWidget);
   });
 
-  testWidgets('the How to get better card stays on Home', (tester) async {
+  testWidgets('the reason sits on the hero, with Change', (tester) async {
     await pumpApp(
       tester,
       fakeServices(runs: [shortRun]),
       home: HomeScreen(now: now),
     );
     await pumpTimes(tester, 8);
-    expect(find.text('HOW TO GET BETTER'), findsOneWidget);
+    expect(find.text('HOW TO GET BETTER'), findsNothing);
     expect(find.text('Change'), findsOneWidget);
   });
 }

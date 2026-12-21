@@ -340,14 +340,16 @@ class ChaseCoachTest {
     }
 
     @Test
-    fun `free run with chase - the compare is silent and the overlay steps aside - the chase line rides the km`() {
+    fun `free run with chase - the place line is the one line for the km - no second gap vs the best`() {
+        // 11-Dec: one line a km, naming the next place, never a second "best" figure.
         val coach = LiveCoach(ctx("chase", fiveK(best)), RunMode.free, null)
         assertNull(cross(coach, 1, 300_000)!!.chase, "km 1")
         val k = assertNotNull(cross(coach, 2, 570_000))
         assertEquals("2 k, 9 minutes 30, pace 4:30.", k.base)
-        assertEquals("10 seconds up on your best 5K.", k.chase!!.text)
-        assertFalse(k.fire!!.speak)
-        assertFalse(k.fire!!.overlay)
+        assertNull(k.chase, "the place line speaks for the km")
+        assertTrue(k.fire!!.speak)
+        assertTrue(k.fire!!.overlay)
+        assertTrue(k.fire!!.text.startsWith("10 seconds up on your best"), k.fire!!.text)
     }
 
     @Test
@@ -402,18 +404,46 @@ class ChaseCoachTest {
         )
         val coach = LiveCoach(ctx("chase", fiveK(best), tenK), RunMode.free, null)
         walk(coach, 5, 290_000) // level with the best 5K all the way: nothing to say
-        assertEquals("30 seconds off your best 10K.", cross(coach, 6, 1_830_000)!!.chase!!.text)
+        val k6 = cross(coach, 6, 1_830_000)!!
+        assertEquals("be:10000", k6.fire!!.key)
+        assertTrue(k6.fire!!.text.startsWith("30 seconds off your best"), k6.fire!!.text)
+        assertNull(k6.chase, "one line a km")
     }
 
     @Test
-    fun `goal run with chase - the goal km compare goes quiet and the chase line comes from the goal board`() {
+    fun `goal run with chase - the goal km place line speaks and the chase keeps only the distance to go`() {
         val spec = SessionSpec.goalDistance(5_000, "5K")
         val coach = LiveCoach(ctx("chase", fiveK(best)), RunMode.intervals, spec)
         val fire = assertNotNull(coach.atCue(CueKind.projection, 2, 1.0, Phase.work, 0, 570_000, null))
-        assertFalse(fire.speak)
-        assertFalse(fire.overlay)
-        assertEquals("10 seconds up on your best 5K.", coach.chaseAtCue(CueKind.projection, 2, 570_000)!!.text)
-        assertEquals("2 k to go, 20 seconds up on your best 5K.", coach.chaseAtCue(CueKind.projection, 3, 850_000)!!.text)
+        assertTrue(fire.speak)
+        assertTrue(fire.overlay)
+        assertNull(coach.chaseAtCue(CueKind.projection, 2, 570_000), "no gap vs the best on top of the place line")
+        val km3 = assertNotNull(coach.atCue(CueKind.projection, 3, 1.0, Phase.work, 0, 850_000, null))
+        val toGo = assertNotNull(coach.chaseAtCue(CueKind.projection, 3, 850_000))
+        assertTrue(toGo.text.startsWith("2 k to go. 20 seconds up on your best"), toGo.text)
+        assertEquals("2 k to go.", toGo.shortText)
+        // The whole cue fits the 16 words with the km, so the place line is not cut back to the bare line.
+        val fitted = ChaseFit.fit(km3.base, toGo)
+        assertEquals(toGo.text, fitted.chase)
+        assertTrue(CueComposer.words(fitted.base) + CueComposer.words(fitted.chase) <= CueComposer.MAX_WORDS)
+    }
+
+    @Test
+    fun `goal run with chase - a long place line is re-worded to fit beside 2 k to go`() {
+        val spec = SessionSpec.goalDistance(5_000, "5K")
+        // Seven past runs: the full place line (both neighbours and a pace) is too long beside "3 k. 2 k to go.".
+        val seven = LiveBoard(
+            key = "be:5000", label = "5K", kind = LiveBoardKind.distance, targetM = 5_000.0,
+            entries = (0 until 7).map { i -> List(5) { k -> (k + 1) * (280_000L + i * 4_000L) } }.mapIndexed { i, s -> LiveEntry("r$i", 0, fromStartSplitsMs = s, finalMetric = s.last().toDouble()) },
+        )
+        val coach = LiveCoach(ctx("chase", seven), RunMode.intervals, spec)
+        val km3 = assertNotNull(coach.atCue(CueKind.projection, 3, 1.0, Phase.work, 0, 870_000, null))
+        assertTrue(CueComposer.words(km3.text) > 10, km3.text)
+        val toGo = assertNotNull(coach.chaseAtCue(CueKind.projection, 3, 870_000))
+        val fitted = ChaseFit.fit(km3.base, toGo)
+        assertEquals(toGo.text, fitted.chase, "fits whole, never the bare line")
+        assertTrue(fitted.chase.startsWith("2 k to go. 4th."), fitted.chase)
+        assertTrue(CueComposer.words(fitted.base) + CueComposer.words(fitted.chase) <= CueComposer.MAX_WORDS)
     }
 
     @Test
@@ -440,8 +470,35 @@ class ChaseCoachTest {
     }
 
     @Test
+    fun `free run on a board with past runs - no place line at a jumped km or the km it spills into`() {
+        val coach = LiveCoach(ctx("chase", fiveK(best, slower)), RunMode.free, null)
+        walk(coach, 1, 290_000)
+        val k2 = cross(coach, 2, 350_000)
+        assertTrue(k2?.fire == null || !k2.fire!!.speak, "km 2 in 60 s: a jump")
+        assertNull(k2?.chase)
+        val k3 = cross(coach, 3, 640_000)
+        assertTrue(k3?.fire == null || !k3.fire!!.speak, "km 3 is read against a wrong km 2")
+        assertNull(k3?.chase)
+        val k4 = assertNotNull(cross(coach, 4, 930_000))
+        assertTrue(k4.fire!!.speak, "km 4 is clean again: the place line speaks")
+    }
+
+    @Test
+    fun `goal run on a board with past runs - no place line at a jumped km or the km it spills into`() {
+        val spec = SessionSpec.goalDistance(5_000, "5K")
+        val coach = LiveCoach(ctx("chase", fiveK(best, slower)), RunMode.intervals, spec)
+        fun km(k: Int, ms: Long) = coach.atCue(CueKind.projection, k, 1.0, Phase.work, 0, ms, null)
+        assertNotNull(km(1, 290_000))
+        assertNull(km(2, 350_000), "a jump")
+        assertNull(km(3, 640_000), "spill")
+        assertTrue(assertNotNull(km(4, 930_000)).speak)
+    }
+
+    @Test
     fun `free run - the km after a jump is skipped too - the jump spills into it`() {
-        val coach = LiveCoach(ctx("chase", fiveK(best)), RunMode.free, null)
+        // A board with the PB's splits but no runs to place against: the chase line itself speaks.
+        val pbOnly = LiveBoard("be:5000", "5K", LiveBoardKind.distance, 5_000.0, emptyList(), pbSplitsMs = even(290_000))
+        val coach = LiveCoach(ctx("chase", pbOnly), RunMode.free, null)
         walk(coach, 1, 290_000)
         assertNull(cross(coach, 2, 350_000)?.chase, "km 2 in 60 s: a jump")
         assertNull(cross(coach, 3, 640_000)?.chase, "km 3 at a normal 290 s is read against a wrong km 2")

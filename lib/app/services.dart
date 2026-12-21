@@ -18,7 +18,10 @@ import '../map/topo_maplibre.dart';
 import '../platform/fake_gateway.dart';
 import '../platform/gateway.dart';
 import '../platform/health_gateway.dart';
+import '../platform/session_strain.dart';
+import '../platform/session_synthesis.dart';
 import '../platform/pigeon_gateway.dart';
+import '../platform/sibling_signal.dart';
 import '../platform/transfer_gateway.dart';
 import '../state/block_plan.dart';
 import '../state/companion.dart';
@@ -44,8 +47,11 @@ import '../state/intervals_icu.dart';
 import '../state/load_guard.dart';
 import '../state/load_history.dart';
 import '../state/send_runs.dart';
+import '../state/sibling_run_signals.dart';
 import '../state/watch_export.dart';
 import '../state/sessions.dart';
+import '../state/session_strain_store.dart';
+import '../state/session_synthesis_store.dart';
 import '../state/settings.dart';
 import '../state/target_pace.dart';
 import '../state/weather.dart';
@@ -63,6 +69,12 @@ const String kTopoBaseUrl = String.fromEnvironment(
   'TOPO_BASE_URL',
   defaultValue: 'https://maps.taiaroa.xyz',
 );
+
+/// Start and end of a saved run (epoch ms), read without analysis use.
+List<int>? _runBounds(engine.RunFile run, engine.RunAnalysis analysis) => [
+  run.start.millisecondsSinceEpoch,
+  run.end.millisecondsSinceEpoch,
+];
 
 class AppServices {
   AppServices({
@@ -83,8 +95,11 @@ class AppServices {
     TargetPaceController? targetPaces,
     RouteLibrary? routes,
     RecordingController? recording,
+    SiblingSignal? siblingSignal,
     DateTime Function()? now,
     ZoneMementoStore? zoneMemento,
+    SessionStrainStore? sessionStrain,
+    SessionSynthesisStore? sessionSynthesis,
     this.weather,
     this.live,
     this.topo,
@@ -122,10 +137,17 @@ class AppServices {
        ),
        watch = WatchExporter(transfer: transfer, tempDir: tempDir, now: now),
        now = now ?? DateTime.now,
+       siblingSignal = siblingSignal ?? SiblingSignal(app: 'run', now: now),
        sessions = sessions ?? SessionsController(MemorySessionsStore()),
        courseNames =
            courseNames ?? CourseNamesController(MemoryCourseNamesStore()),
        seenMoments = seenMoments ?? MemorySeenMomentsStore(),
+       sessionStrain =
+           sessionStrain ??
+           SessionStrainStore(MemorySessionStrainPersistence(), now: now),
+       sessionSynthesis =
+           sessionSynthesis ??
+           SessionSynthesisStore(MemorySessionStrainPersistence(), now: now),
        quests = QuestsController(questStore ?? MemoryQuestStore()),
        plans = plans ?? BlockPlanController(MemoryBlockPlanStore()),
        targetPaces =
@@ -154,6 +176,7 @@ class AppServices {
         t.pbFacts ??= pbFor;
       }
     }
+    this.sessionStrain.linkSynthesis(this.sessionSynthesis);
   }
 
   /// A goal run's target time and its source for the companion summary: the
@@ -373,6 +396,44 @@ class AppServices {
   final LiveContextSource? live;
   String? _lastFinishedRunId;
 
+  /// Health Supreme sibling signals (start/end/edit/delete of a run). Quiet
+  /// no-op without Health Supreme; never needs Telegram, Health Connect or a
+  /// link to Health.
+  final SiblingSignal siblingSignal;
+  SiblingRunSignals? _runSignals;
+  SiblingRunSignals? get runSignals => _runSignals;
+
+  void startSiblingSignals() {
+    if (_runSignals != null) return;
+    _runSignals = SiblingRunSignals(
+      recording: recording,
+      signal: siblingSignal,
+      now: now,
+      runTimes: (id) async {
+        final ms = await history.readRun<List<int>>(id, _runBounds);
+        return ms == null
+            ? null
+            : (
+                start: DateTime.fromMillisecondsSinceEpoch(ms[0]),
+                end: DateTime.fromMillisecondsSinceEpoch(ms[1]),
+              );
+      },
+    )..attach();
+  }
+
+  /// Delete a saved run and tell Health Supreme, with the run's original times.
+  Future<void> deleteRun(RunSummary r) async {
+    await history.delete(r.id);
+    await forgetStrain(r.id);
+    final end = r.start.add(Duration(milliseconds: r.durationMs));
+    final signals = _runSignals;
+    unawaited(
+      signals != null
+          ? signals.runDeleted(r.id, r.start, end)
+          : siblingSignal.delete(r.id, r.start, end),
+    );
+  }
+
   /// Queues and drains weather: once on open (runs finished or imported
   /// while the app was closed) and whenever a recording finishes. Never
   /// during a run; failures only log.
@@ -461,6 +522,64 @@ class AppServices {
     }
   }
 
+  /// Loads the strain store, then drains what Health Supreme pushed while Run
+  /// was closed, and again on every resume and native poke. Failures only log.
+  void startSessionStrain({SessionStrainTransport? transport}) {
+    if (strainSync != null) return;
+    final sync = SessionStrainSync(
+      store: sessionStrain,
+      transport: transport ?? ChannelSessionStrainTransport(),
+      now: now,
+    );
+    strainSync = sync;
+    unawaited(() async {
+      try {
+        await sessionStrain.load();
+      } catch (e) {
+        debugPrint('session strain: load failed ($e)');
+      }
+      sync.attach();
+      WidgetsBinding.instance.addObserver(_ResumeDrain(sync.drain));
+      await sync.drain();
+    }());
+  }
+
+  /// Loads the synthesis store, then drains what Health Supreme pushed (the
+  /// post-run picture, `session_synthesis_v1`), like [startSessionStrain].
+  void startSessionSynthesis({SessionStrainTransport? transport}) {
+    if (synthesisSync != null) return;
+    final sync = SessionSynthesisSync(
+      store: sessionSynthesis,
+      transport: transport ?? ChannelSessionSynthesisTransport(),
+      now: now,
+    );
+    synthesisSync = sync;
+    unawaited(() async {
+      try {
+        await sessionSynthesis.load();
+      } catch (e) {
+        debugPrint('session synthesis: load failed ($e)');
+      }
+      sync.attach();
+      WidgetsBinding.instance.addObserver(_ResumeDrain(sync.drain));
+      await sync.drain();
+    }());
+  }
+
+  /// A deleted run drops its strain and synthesis. Never throws.
+  Future<void> forgetStrain(String runId) async {
+    try {
+      await sessionStrain.remove(runId);
+    } catch (e) {
+      debugPrint('session strain: could not drop $runId ($e)');
+    }
+    try {
+      await sessionSynthesis.remove(runId);
+    } catch (e) {
+      debugPrint('session synthesis: could not drop $runId ($e)');
+    }
+  }
+
   Future<void> _sendPass(Future<void> Function() pass) async {
     try {
       await pass();
@@ -502,6 +621,16 @@ class AppServices {
 
   /// Which full-screen moments were shown (`state/seen_moments.json`).
   final SeenMomentsStore seenMoments;
+
+  /// Health Supreme's strain per run (display only; see [startSessionStrain]).
+  final SessionStrainStore sessionStrain;
+  SessionStrainSync? strainSync;
+
+  /// Health Supreme's post-run synthesis per run (display only; see
+  /// [startSessionSynthesis]). Linked to [sessionStrain], whose `of` follows
+  /// whichever scored the run later.
+  final SessionSynthesisStore sessionSynthesis;
+  SessionSynthesisSync? synthesisSync;
 
   /// Quests and the runner's paused weeks (`state/quests.json`).
   final QuestsController quests;
@@ -574,6 +703,7 @@ class AppServices {
     CompanionController? companion,
     OverlayHost? overlay,
     TargetPaceController? targetPaces,
+    SiblingSignal? siblingSignal,
   }) {
     final rec = recorder ?? FakeRecorderGateway(autoTick: true, now: now);
     final settingsCtl = SettingsController(
@@ -601,6 +731,7 @@ class AppServices {
       maps: maps ?? const FakeMapSurfaceFactory(),
       transfer: xfer,
       health: fakeHealth,
+      siblingSignal: siblingSignal,
       storage: storage ?? FakeStorageGateway(),
       now: now,
       sessions: SessionsController(
@@ -718,6 +849,15 @@ class AppServices {
       storage: PigeonStorageGateway(),
       placeGateway: PigeonPlaceGateway(),
       zoneMemento: FileZoneMementoStore(Directory('${support.path}/state')),
+      sessionStrain: SessionStrainStore(
+        FileSessionStrainPersistence(Directory('${support.path}/state')),
+      ),
+      sessionSynthesis: SessionSynthesisStore(
+        FileSessionStrainPersistence(
+          Directory('${support.path}/state'),
+          fileName: 'session-synthesis.json',
+        ),
+      ),
       live: LiveContextSource(
         indexFile: history.indexFile,
         effortHr: () => effortHrOf(settings.settings, DateTime.now()),
@@ -742,9 +882,12 @@ class AppServices {
       routes: routes,
       mediaAudio: const ChannelMediaAudio(),
     );
+    services.startSessionStrain();
+    services.startSessionSynthesis();
     services.startWeather();
     services.startPlaces();
     services.startSends();
+    services.startSiblingSignals();
     return services;
   }
 
@@ -779,4 +922,15 @@ engine.EffortHr effortHrOf(AppSettings s, DateTime now) {
     m.maxHr.toDouble(),
     zone4Bpm: HrZoneChoice.resolve(s, now).lowerBound(4),
   );
+}
+
+/// Drains Health Supreme's strain queue whenever the app comes back.
+class _ResumeDrain with WidgetsBindingObserver {
+  _ResumeDrain(this._drain);
+  final Future<void> Function() _drain;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_drain());
+  }
 }

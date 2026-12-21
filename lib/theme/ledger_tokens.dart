@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 
+import 'supreme.dart';
 import 'tokens.dart';
+import 'typography.dart';
 
 /// "Ledger" tokens (docs/design/ledger-spec.md, shared by the fitness apps).
-/// Names match the spec's token table; add, don't rename.
+/// Names match the spec's token table; add, don't rename. Ground, ink,
+/// hairline and hero values are the Supreme system's warm paper.
 abstract final class Ledger {
-  static const Color bg = Color(0xFFF6F5F1);
+  static const Color bg = Color(0xFFF6F6F2);
   static const Color card = Color(0xFFFFFFFF);
-  static const Color card2 = Color(0xFFECEDF1);
-  static const Color divider = Color(0xFFE1E3E8);
-  static const Color text = Color(0xFF14161B);
+  static const Color card2 = Color(0xFFECEAE2);
+  static const Color divider = SupremePalette.line200;
+  static const Color text = Color(0xFF111317);
   static const Color text2 = Color(0xFF4A4F5C);
+
+  /// The quiet half of a two-tone line: readable grey, 4.9:1 on a card.
+  static const Color textQuiet = Color(0xFF6B7080);
   static const Color text3 = Color(0xFF626878);
   static const Color success = Color(0xFF1B7A44);
   static const Color warning = Color(0xFF8A6100);
   static const Color error = Color(0xFFC42B2B);
 
   /// Run Supreme's one pastel. Text on it uses the two inks, never [text].
-  static const Color hero = Color(0xFFD5E0FF);
+  static const Color hero = SupremePalette.runSoft;
   static const Color heroInk = Color(0xFF0D111A);
   static const Color heroInkMuted = Color(0xFF3A4663);
 
@@ -42,8 +48,8 @@ abstract final class Ledger {
   static const Duration standard = Duration(milliseconds: 270);
   static const Duration feedback = Duration(milliseconds: 150);
   static const Curve curve = Cubic(0.22, 1, 0.36, 1);
-  static const Duration heroAdvance = Duration(seconds: 3);
-  static const Duration heroResumeAfterTouch = Duration(seconds: 5);
+  static const Duration heroAdvance = Duration(seconds: 7);
+  static const Duration heroResumeAfterTouch = Duration(seconds: 12);
 
   static double side(BuildContext context) =>
       MediaQuery.sizeOf(context).width < narrowBelow
@@ -51,9 +57,9 @@ abstract final class Ledger {
       : screenSide;
 }
 
-/// The app theme with Ledger's surfaces and inks, for the screens already
-/// moved to Ledger (the tab shell). Everything else keeps its colours until
-/// its own sweep.
+/// The app theme: the light base with Supreme's paper, cards, sheets and
+/// buttons. The live record screen builds its own dark theme and never passes
+/// through here.
 ThemeData ledgerTheme(ThemeData base) {
   final t = base.extension<RunSoloTokens>()!;
   final ledger = t.copyWith(
@@ -68,6 +74,11 @@ ThemeData ledgerTheme(ThemeData base) {
     inkDisabled: Ledger.text3,
     semWarn: Ledger.warning,
   );
+  WidgetStateProperty<Color?> selected(Color on, Color off) =>
+      WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? on : off,
+      );
+  const accent = SupremePalette.run;
   return base.copyWith(
     scaffoldBackgroundColor: Ledger.bg,
     canvasColor: Ledger.bg,
@@ -86,20 +97,58 @@ ThemeData ledgerTheme(ThemeData base) {
       backgroundColor: Ledger.bg,
       foregroundColor: Ledger.text,
     ),
-    cardTheme: base.cardTheme.copyWith(color: Ledger.card),
+    cardTheme: base.cardTheme.copyWith(
+      color: Ledger.card,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: SupremePalette.line200),
+        borderRadius: BorderRadius.circular(SupremeShapes.rMd),
+      ),
+    ),
     // Pickers and dialogs match the Ledger sheets.
-    dialogTheme: base.dialogTheme.copyWith(backgroundColor: Ledger.card),
+    dialogTheme: base.dialogTheme.copyWith(
+      backgroundColor: Ledger.card,
+      titleTextStyle: RunSoloType.title28.copyWith(color: Ledger.text),
+      contentTextStyle: RunSoloType.body15.copyWith(color: Ledger.text2),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SupremeShapes.rLg),
+      ),
+    ),
     bottomSheetTheme: base.bottomSheetTheme.copyWith(
       backgroundColor: Ledger.card,
       modalBackgroundColor: Ledger.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SupremeShapes.rLg),
+        ),
+      ),
     ),
+    // Same shape and cobalt as Home's Start.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: SupremePalette.bgCard,
+        minimumSize: const Size.fromHeight(64),
+        shape: const StadiumBorder(),
+        textStyle: RunSoloType.title28,
+      ),
+    ),
+    switchTheme: base.switchTheme.copyWith(
+      thumbColor: selected(SupremePalette.bgCard, Ledger.text2),
+      trackColor: selected(accent, Ledger.card2),
+      trackOutlineColor: selected(accent, Ledger.text2),
+    ),
+    radioTheme: RadioThemeData(fillColor: selected(accent, Ledger.text2)),
+    progressIndicatorTheme: base.progressIndicatorTheme.copyWith(color: accent),
     textTheme: base.textTheme.apply(
       bodyColor: Ledger.text,
       displayColor: Ledger.text,
     ),
     extensions: [
-      ...base.extensions.values.where((e) => e is! RunSoloTokens),
+      ...base.extensions.values.where(
+        (e) => e is! RunSoloTokens && e is! SupremeTheme,
+      ),
       ledger,
+      SupremeTheme.run,
     ],
   );
 }
@@ -117,6 +166,28 @@ ButtonStyle? ledgerSecondary(RunSoloTokens t) => onLedger(t)
         foregroundColor: Ledger.text,
         side: BorderSide.none,
         minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: const StadiumBorder(),
       )
     : null;
+
+/// What a dialog button does: [primary] is the affirmative, [destructive]
+/// loses something.
+enum DialogAction { quiet, primary, destructive }
+
+/// A dialog's pill button. Per button, not a theme entry: a TextButton theme
+/// would repaint every text link in the app.
+ButtonStyle dialogButton([DialogAction action = DialogAction.quiet]) =>
+    TextButton.styleFrom(
+      backgroundColor: action == DialogAction.primary
+          ? SupremePalette.run
+          : Ledger.card2,
+      foregroundColor: switch (action) {
+        DialogAction.quiet => Ledger.text,
+        DialogAction.primary => SupremePalette.bgCard,
+        DialogAction.destructive => Ledger.error,
+      },
+      minimumSize: const Size(64, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      shape: const StadiumBorder(),
+      textStyle: RunSoloType.body15.copyWith(fontWeight: FontWeight.w700),
+    );

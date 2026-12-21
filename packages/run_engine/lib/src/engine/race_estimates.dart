@@ -81,15 +81,13 @@ class RaceEstimates {
 
   /// The effort gate left out every run that would have given a time.
   static const String easyShortWhyNot =
-      'Easy runs do not count. Needs a hard effort of 3 km or more in the '
-      'last 6 weeks.';
-  static const String easyLongWhyNot =
-      'Easy runs do not count. Needs a hard effort of 10 km or more.';
+      'Easy runs do not count. Needs a run of 3 km or more at a steady '
+      'effort in the last 6 weeks.';
+  static const String steadyLongWhyNot =
+      'Needs a run of 10 km or more at a steady effort.';
 
-  /// The same, when no left-out run can fairly be called easy.
-  static const String hardShortWhyNot =
-      'Needs a hard effort of 3 km or more in the last 6 weeks.';
-  static const String hardLongWhyNot = 'Needs a hard effort of 10 km or more.';
+  static const String easyLongWhyNot =
+      'Easy runs do not count. Needs a run of 10 km or more at a steady effort.';
 
   /// The method, shown in the detail view only (research-based wording).
   static const List<String> method = [
@@ -129,6 +127,14 @@ class RaceEstimates {
             !i.date.isAfter(now))
           i,
     ];
+    // Recent runs as run (jogs by HR out): used for a row only when no hard
+    // effort gives it a time (11-Dec: recent runs beat an old reading).
+    final realRecent = [
+      for (final i in StartTarget.realInputs(runs, now: now, hr: hr))
+        if (i.distanceM >= Predictor.minInputM &&
+            !DateTime(i.date.year, i.date.month, i.date.day).isBefore(since))
+          i,
+    ];
     final easyIds = FitnessHero.easyRunIds(runs, now: now, hr: hr);
     // Runs in the window that only the gate left out.
     bool gated(bool Function(PredictionInput) test) =>
@@ -145,13 +151,11 @@ class RaceEstimates {
         ) &&
         !recent.any(test);
     bool easy(PredictionInput i) => easyIds.contains(i.runId);
-    String shortWhy() => gated(easy)
-        ? easyShortWhyNot
-        : gated((_) => true)
-        ? hardShortWhyNot
-        : shortWhyNot;
+    String shortWhy() => gated(easy) ? easyShortWhyNot : shortWhyNot;
     RaceEstimateRow short(PredictionTarget t, String label) {
-      final p = predictor.predict(t, inputs, now: now);
+      final p =
+          predictor.predict(t, inputs, now: now) ??
+          predictor.predict(t, realRecent, now: now);
       if (p == null) {
         return RaceEstimateRow._(
           label: label,
@@ -172,21 +176,24 @@ class RaceEstimates {
     }
 
     RaceEstimateRow long(String label, double metres) {
-      final pool = [
-        for (final i in recent)
+      List<PredictionInput> longOf(List<PredictionInput> from) => [
+        for (final i in from)
           if (i.distanceM >= longInputM) i,
       ];
+      // One source per runner: hard efforts when there are any in the window
+      // (a long jog never mixes in), else the recent runs as run.
+      final pool = recent.isNotEmpty ? longOf(recent) : longOf(realRecent);
       if (pool.isEmpty) {
         bool far(PredictionInput i) => i.distanceM >= longInputM;
         return RaceEstimateRow._(
           label: label,
           metres: metres,
           whyNot: recent.isEmpty
-              ? shortWhy()
+              ? (realRecent.isEmpty ? shortWhy() : longWhyNot)
               : gated((i) => far(i) && easy(i))
               ? easyLongWhyNot
-              : gated(far)
-              ? hardLongWhyNot
+              : longOf(realRecent).isNotEmpty
+              ? steadyLongWhyNot
               : longWhyNot,
         );
       }
@@ -241,7 +248,7 @@ class RaceEstimates {
         return RaceEstimateRow._(
           label: row.label,
           metres: row.metres,
-          whyNot: row.whyNot == easyLongWhyNot || row.whyNot == hardLongWhyNot
+          whyNot: row.whyNot == easyLongWhyNot || row.whyNot == steadyLongWhyNot
               ? row.whyNot
               : longWhyNot,
         );

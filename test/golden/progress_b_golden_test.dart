@@ -26,7 +26,14 @@ void main() {
         expect(find.byKey(const ValueKey('pack-empty')), findsOneWidget);
       } else {
         expect(find.byKey(const ValueKey('pack-histogram')), findsOneWidget);
-        expect(find.byKey(const ValueKey('pack-table')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('progress-streak-tile')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('progress-distance-tile')),
+          findsOneWidget,
+        );
       }
       final name = 'progress_b_${stage}_360x800';
       expect(
@@ -34,6 +41,7 @@ void main() {
             autoUpdateGoldenFiles,
         isTrue,
       );
+      await precacheArt(tester);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/$name.png'),
@@ -41,40 +49,57 @@ void main() {
     });
   }
 
-  // The consistency (1) and distance (2) chips: value labels on every bar.
+  // The Cobalt Streak and Teal Distance tap-to-sheet charts, at text 1.0 and 1.3.
   for (final stage in ['week2', 'month3']) {
-    for (final (chip, label) in [(1, 'consistency'), (2, 'distance')]) {
-      testWidgets('progress B $stage $label chart 360x800', (tester) async {
-        await pumpApp(
+    for (final (tileKey, label) in [
+      (const ValueKey('progress-streak-tile'), 'consistency'),
+      (const ValueKey('progress-distance-tile'), 'distance'),
+    ]) {
+      for (final scale in [1.0, 1.3]) {
+        final suffix = scale == 1.0 ? '' : '_text13';
+        testWidgets('progress B $stage $label chart 360x800 x$scale', (
           tester,
-          fakeServices(),
-          home: underLedger(
-            ProgressScreen(snapshot: ProgressSnapshot.sample(stage)),
-          ),
-        );
-        tester.view.physicalSize = const Size(1080, 800 * 3);
-        await pumpTimes(tester, 8);
-        await tester.tap(find.byKey(ValueKey('pack-chip-$chip')));
-        await settleAnimations(tester);
-        expect(tester.takeException(), isNull);
-        expect(find.byKey(const ValueKey('pack-statement')), findsOneWidget);
-        if (chip == 1) {
-          expect(
-            find.byKey(const ValueKey('pack-week-labels')),
-            findsOneWidget,
+        ) async {
+          if (scale != 1.0) {
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+          }
+          await pumpApp(
+            tester,
+            fakeServices(),
+            home: underLedger(
+              ProgressScreen(snapshot: ProgressSnapshot.sample(stage)),
+            ),
           );
-        }
-        final name = 'progress_b_${stage}_${label}_360x800';
-        expect(
-          File('test/golden/goldens/$name.png').existsSync() ||
-              autoUpdateGoldenFiles,
-          isTrue,
-        );
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/$name.png'),
-        );
-      });
+          tester.view.physicalSize = const Size(1080, 800 * 3);
+          await pumpTimes(tester, 8);
+          await tester.ensureVisible(find.byKey(tileKey));
+          await tester.pump();
+          await tester.tap(find.byKey(tileKey));
+          await settleAnimations(tester);
+          expect(tester.takeException(), isNull);
+          expect(find.byKey(const ValueKey('pack-statement')), findsWidgets);
+          if (label == 'consistency') {
+            expect(
+              find.byKey(const ValueKey('pack-week-labels')),
+              findsOneWidget,
+            );
+          }
+          final name = 'progress_b_${stage}_${label}_360x800$suffix';
+          expect(
+            File('test/golden/goldens/$name.png').existsSync() ||
+                autoUpdateGoldenFiles,
+            isTrue,
+          );
+          await precacheArt(tester);
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/$name.png'),
+          );
+        });
+      }
     }
   }
 }

@@ -88,18 +88,76 @@ class EqualFigures extends StatelessWidget {
   }
 
   /// The shared size for a column [maxWidth] wide.
-  static double sizeFor(double maxWidth, double cap, {bool stacked = false}) {
+  ///
+  /// [time] is the time on show: hours are only reserved for once it has
+  /// them (Barlow's tabular digits are too wide to reserve them always).
+  /// With [pace] given (time and pace side by side), the row is then shared
+  /// by what each needs ([splitFor]) rather than halved, so the size holds
+  /// past one hour. [textScale] is allowed for in the time's fit, so a
+  /// large text size cannot run the time into the pace.
+  static double sizeFor(
+    double maxWidth,
+    double cap, {
+    required String time,
+    bool stacked = false,
+    String? pace,
+    double textScale = 1,
+  }) {
     const ref = 100.0;
-    final base = RunSoloType.display44.copyWith(
-      fontSize: ref,
-      fontWeight: FontWeight.w700,
-    );
+    final base = _refStyle(ref);
     final half = (maxWidth - _gap) / 2;
+    final split = pace == null ? null : _splitWidths(time, pace, base);
     final fit = [
-      (stacked ? maxWidth : half) / _width('8:88:88', base) * ref,
+      if (split != null)
+        (maxWidth - _gap) / (split.$1 + split.$2) * ref / textScale
+      else
+        (stacked ? maxWidth : half) /
+            _width(time.length > 5 ? '8:88:88' : '88:88', base) *
+            ref /
+            textScale,
       maxWidth / _width('88.88 mi', base) * ref,
     ].reduce((a, b) => a < b ? a : b);
-    return fit.clamp(floor, cap).floorToDouble();
+    return fit.clamp(floor / textScale, cap).floorToDouble();
+  }
+
+  static TextStyle _refStyle(double size) => RunSoloType.display44.copyWith(
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// The widths time and pace reserve once the time has hours; null before.
+  static (double, double)? _splitWidths(
+    String time,
+    String pace,
+    TextStyle style,
+  ) => time.length > 5
+      ? (
+          _width('8:88:88', style),
+          _width(pace.length > 4 ? '88:88' : '8:88', style),
+        )
+      : null;
+
+  /// Flex of the time and pace columns: halves, until the time has hours.
+  static (int, int) splitFor(String time, String pace) {
+    final w = _splitWidths(time, pace, _refStyle(100));
+    return w == null ? (1, 1) : (w.$1.round(), w.$2.round());
+  }
+
+  /// Past one hour at a large text size, halves are too narrow for the time:
+  /// time and pace then share the row by what each needs.
+  bool _roomForTime(TextScaler scaler) =>
+      !stacked && figures[1].value.length > 5 && scaler.scale(cap) > cap;
+
+  double _size(double width, TextScaler scaler) {
+    final hours = figures[1].value.length > 5;
+    return sizeFor(
+      width,
+      cap,
+      time: figures[1].value,
+      stacked: stacked,
+      pace: _roomForTime(scaler) ? figures[2].value : null,
+      textScale: hours ? scaler.scale(cap) / cap : 1,
+    );
   }
 
   /// The height these figures need at their own size in a column [width]
@@ -118,7 +176,7 @@ class EqualFigures extends StatelessWidget {
 
     final value = h(
       RunSoloType.display44.copyWith(
-        fontSize: sizeFor(width, cap, stacked: stacked),
+        fontSize: _size(width, scaler),
         fontWeight: FontWeight.w700,
       ),
     );
@@ -149,8 +207,12 @@ class EqualFigures extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final flex = _roomForTime(scaler)
+          ? splitFor(figures[1].value, figures[2].value)
+          : (1, 1);
       final style = RunSoloType.display44.copyWith(
-        fontSize: sizeFor(c.maxWidth, cap, stacked: stacked),
+        fontSize: _size(c.maxWidth, scaler),
         fontWeight: FontWeight.w700,
         color: valueColor,
       );
@@ -194,9 +256,9 @@ class EqualFigures extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(child: _one(context, 1, style)),
+              Expanded(flex: flex.$1, child: _one(context, 1, style)),
               const SizedBox(width: _gap),
-              Expanded(child: _one(context, 2, style)),
+              Expanded(flex: flex.$2, child: _one(context, 2, style)),
             ],
           ),
         ],

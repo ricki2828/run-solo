@@ -97,6 +97,9 @@ android {
             dimension = "dist"
             applicationId = "app.runsupreme"
             buildConfigField("boolean", "REPLAY_ENABLED", "false")
+            // Health Supreme's live HR bus is dogfood-only until HS's allowlist has the Play app-signing cert
+            // (Wave 2A plan §2.2): on Play, HS would refuse every call and the strap would start 5 s late.
+            buildConfigField("boolean", "HS_LIVE_HR", "false")
             // Upload key when RUN_SOLO_UPLOAD_KEYSTORE is set (release-aab job), debug key otherwise.
             // The debug build type keeps its own debug signing (build type wins over flavour).
             signingConfig = signingConfigs.getByName("upload")
@@ -108,6 +111,7 @@ android {
             applicationIdSuffix = ".dogfood"
             versionNameSuffix = "-dogfood"
             buildConfigField("boolean", "REPLAY_ENABLED", "true")
+            buildConfigField("boolean", "HS_LIVE_HR", "true")
             signingConfig = signingConfigs.getByName("dogfood")
         }
     }

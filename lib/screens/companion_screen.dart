@@ -662,15 +662,18 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
         context: context,
         builder: (ctx) => AlertDialog(
           key: const ValueKey('companion-overlay-off-dialog'),
+          actionsOverflowButtonSpacing: Space.x8,
           title: const Text(kOverlayOffTitle),
           content: const Text(kOverlayOffBody),
           actions: [
             TextButton(
+              style: dialogButton(),
               key: const ValueKey('companion-overlay-off-cancel'),
               onPressed: () => Navigator.of(ctx).pop(false),
               child: const Text('Keep it on'),
             ),
             TextButton(
+              style: dialogButton(DialogAction.destructive),
               key: const ValueKey('companion-overlay-off-confirm'),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Delete and switch off'),

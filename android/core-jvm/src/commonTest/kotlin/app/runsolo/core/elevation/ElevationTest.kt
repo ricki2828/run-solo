@@ -283,4 +283,73 @@ class ElevationTest {
         assertEquals(1000.0, j.hpaAt(1_400))
         assertNull(j.hpaAt(9_000))
     }
+
+    // --- DistanceMean: jitter averaged out before the dead band (twin of the Dart tests) ---
+
+    private class Lcg(var seed: Long) {
+        /** Uniform in -amp..amp. */
+        fun next(amp: Double): Double {
+            seed = (seed * 1103515245L + 12345L) and 0x7fffffffL
+            return (seed.toDouble() / 0x7fffffffL * 2 - 1) * amp
+        }
+    }
+
+    /** Climb booked by a tracker fed the distance mean of [elev] at 3 m/s (dist frozen when [still]). */
+    private fun booked(seconds: Int, window: Double, threshold: Double, still: Boolean = false, elev: (Int) -> Double): Pair<Double, Double> {
+        val mean = DistanceMean(window)
+        val t = ClimbTracker(threshold)
+        for (i in 1..seconds) t.offer(mean.offer(if (still) 100.0 else i * 3.0, elev(i)))
+        return t.ascentM to t.descentM
+    }
+
+    @Test
+    fun `jittery barometer on a flat 8 km books no phantom climb`() {
+        val r = Lcg(12345)
+        val (up, down) = booked(2_640, DistanceMean.BARO_WINDOW_M, ClimbTracker.BARO_THRESHOLD_M) { 50 + r.next(3.0) }
+        assertTrue(up < 40 && down < 40, "booked $up up $down down")
+    }
+
+    @Test
+    fun `a real hill still books through the jitter`() {
+        val r = Lcg(777)
+        val (up, _) = booked(600, DistanceMean.BARO_WINDOW_M, ClimbTracker.BARO_THRESHOLD_M) { 20 + 0.15 * it + r.next(3.0) }
+        assertTrue(up in 75.0..115.0, "booked $up")
+    }
+
+    @Test
+    fun `standing still with jitter books nothing and stairs still book`() {
+        val r = Lcg(5)
+        val (up, down) = booked(600, DistanceMean.BARO_WINDOW_M, ClimbTracker.BARO_THRESHOLD_M, still = true) { 50 + r.next(3.0) }
+        assertTrue(up < 10 && down < 10, "booked $up up $down down")
+        // Stair repeats after a long stand: 30 m in 60 s; the window holds ~30 s, not the whole stand.
+        val (stairs, _) = booked(600, DistanceMean.BARO_WINDOW_M, ClimbTracker.BARO_THRESHOLD_M, still = true) { if (it < 540) 20.0 else 20 + 0.5 * (it - 540) }
+        assertTrue(stairs > 15, "stairs booked $stairs")
+    }
+
+    @Test
+    fun `the gps window is 50 m and quiets gps jitter`() {
+        assertEquals(50.0, DistanceMean.windowFor(ElevSource.gps))
+        val r = Lcg(99)
+        val (up, down) = booked(2_640, DistanceMean.GPS_WINDOW_M, ClimbTracker.GPS_THRESHOLD_M) { 50 + r.next(8.0) }
+        assertTrue(up < 40 && down < 40, "booked $up up $down down")
+    }
+
+    @Test
+    fun `a 40 m bump at 15 percent still books`() {
+        val (up, _) = booked(60, DistanceMean.BARO_WINDOW_M, ClimbTracker.BARO_THRESHOLD_M) {
+            val d = it * 3.0
+            20 + 0.15 * (d - 90.0).coerceIn(0.0, 40.0)
+        }
+        assertTrue(up in 4.5..7.5, "booked $up")
+    }
+
+    @Test
+    fun `live pause resets the average and books nothing`() {
+        val live = LiveElevation()
+        // Flat at 100 m for 60 s moving, 60 s paused while 30 m of stairs are climbed, flat at 130 m after.
+        for (i in 0 until 60) live.offer(1_000L * i, hpaAt(100.0), 100.0, 5.0, i * 3.0, paused = false)
+        for (i in 60 until 120) live.offer(1_000L * i, hpaAt(100.0 + 0.5 * (i - 60)), 100.0 + 0.5 * (i - 60), 5.0, 180.0, paused = true)
+        for (i in 120 until 180) live.offer(1_000L * i, hpaAt(130.0), 130.0, 5.0, 180.0 + (i - 120) * 3.0, paused = false)
+        assertTrue((live.ascentM ?: 0.0) < 4.0, "booked ${live.ascentM}")
+    }
 }

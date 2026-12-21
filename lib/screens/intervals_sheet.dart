@@ -253,11 +253,7 @@ Future<String?> _askName(BuildContext context, String initial) {
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: t.bgRaised,
-      title: Text(
-        'RENAME',
-        style: RunSoloType.title28.copyWith(color: t.inkPrimary),
-      ),
+      title: const Text('RENAME'),
       content: TextField(
         key: const ValueKey('rename-field'),
         controller: ctl,
@@ -267,10 +263,12 @@ Future<String?> _askName(BuildContext context, String initial) {
       ),
       actions: [
         TextButton(
+          style: dialogButton(),
           onPressed: () => Navigator.pop(ctx),
           child: const Text('CANCEL'),
         ),
         TextButton(
+          style: dialogButton(DialogAction.primary),
           onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
           child: const Text('SAVE'),
         ),
@@ -453,7 +451,7 @@ class _BuildYourOwn extends StatelessWidget {
                   )
                 : null,
             constraints: const BoxConstraints(minHeight: 72),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: Space.x12),
             alignment: Alignment.centerLeft,
             child: Column(
               mainAxisSize: MainAxisSize.min,

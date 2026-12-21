@@ -3841,7 +3841,15 @@ data class VoiceCoachConfig (
   val briefingFallback: String? = null,
   val plannedDistanceM: Double? = null,
   val reps: Long? = null,
-  val sessionName: String? = null
+  val sessionName: String? = null,
+  /**
+   * Health Supreme's readiness brief (fresh at Start) says recovery is low or the illness watch is on, and the run
+   * is not already easy: the recorder may say ONE calm advisory line near the start. Null/false = none (and what a
+   * config from before this field reads as). Advisory only: it never changes the plan or the recording.
+   */
+  val recoveryGuardrail: Boolean? = null,
+  /** The brief's strain target ceiling (0..21), carried for later; v1 has no live strain, so nothing speaks it. */
+  val strainTargetHi: Double? = null
 )
  {
   companion object {
@@ -3860,7 +3868,9 @@ data class VoiceCoachConfig (
       val plannedDistanceM = pigeonVar_list[11] as Double?
       val reps = pigeonVar_list[12] as Long?
       val sessionName = pigeonVar_list[13] as String?
-      return VoiceCoachConfig(enabled, full, slowerIsFine, targetPaceSecPerKm, bandSecPerKm, zoneBottomsBpm, plannedMaxZone, plannedKind, plannedMinutes, briefingTemplate, briefingFallback, plannedDistanceM, reps, sessionName)
+      val recoveryGuardrail = pigeonVar_list[14] as Boolean?
+      val strainTargetHi = pigeonVar_list[15] as Double?
+      return VoiceCoachConfig(enabled, full, slowerIsFine, targetPaceSecPerKm, bandSecPerKm, zoneBottomsBpm, plannedMaxZone, plannedKind, plannedMinutes, briefingTemplate, briefingFallback, plannedDistanceM, reps, sessionName, recoveryGuardrail, strainTargetHi)
     }
   }
   fun toList(): List<Any?> {
@@ -3879,6 +3889,8 @@ data class VoiceCoachConfig (
       plannedDistanceM,
       reps,
       sessionName,
+      recoveryGuardrail,
+      strainTargetHi,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -3889,7 +3901,7 @@ data class VoiceCoachConfig (
       return true
     }
     val other = other as VoiceCoachConfig
-    return PlatformApiPigeonUtils.deepEquals(this.enabled, other.enabled) && PlatformApiPigeonUtils.deepEquals(this.full, other.full) && PlatformApiPigeonUtils.deepEquals(this.slowerIsFine, other.slowerIsFine) && PlatformApiPigeonUtils.deepEquals(this.targetPaceSecPerKm, other.targetPaceSecPerKm) && PlatformApiPigeonUtils.deepEquals(this.bandSecPerKm, other.bandSecPerKm) && PlatformApiPigeonUtils.deepEquals(this.zoneBottomsBpm, other.zoneBottomsBpm) && PlatformApiPigeonUtils.deepEquals(this.plannedMaxZone, other.plannedMaxZone) && PlatformApiPigeonUtils.deepEquals(this.plannedKind, other.plannedKind) && PlatformApiPigeonUtils.deepEquals(this.plannedMinutes, other.plannedMinutes) && PlatformApiPigeonUtils.deepEquals(this.briefingTemplate, other.briefingTemplate) && PlatformApiPigeonUtils.deepEquals(this.briefingFallback, other.briefingFallback) && PlatformApiPigeonUtils.deepEquals(this.plannedDistanceM, other.plannedDistanceM) && PlatformApiPigeonUtils.deepEquals(this.reps, other.reps) && PlatformApiPigeonUtils.deepEquals(this.sessionName, other.sessionName)
+    return PlatformApiPigeonUtils.deepEquals(this.enabled, other.enabled) && PlatformApiPigeonUtils.deepEquals(this.full, other.full) && PlatformApiPigeonUtils.deepEquals(this.slowerIsFine, other.slowerIsFine) && PlatformApiPigeonUtils.deepEquals(this.targetPaceSecPerKm, other.targetPaceSecPerKm) && PlatformApiPigeonUtils.deepEquals(this.bandSecPerKm, other.bandSecPerKm) && PlatformApiPigeonUtils.deepEquals(this.zoneBottomsBpm, other.zoneBottomsBpm) && PlatformApiPigeonUtils.deepEquals(this.plannedMaxZone, other.plannedMaxZone) && PlatformApiPigeonUtils.deepEquals(this.plannedKind, other.plannedKind) && PlatformApiPigeonUtils.deepEquals(this.plannedMinutes, other.plannedMinutes) && PlatformApiPigeonUtils.deepEquals(this.briefingTemplate, other.briefingTemplate) && PlatformApiPigeonUtils.deepEquals(this.briefingFallback, other.briefingFallback) && PlatformApiPigeonUtils.deepEquals(this.plannedDistanceM, other.plannedDistanceM) && PlatformApiPigeonUtils.deepEquals(this.reps, other.reps) && PlatformApiPigeonUtils.deepEquals(this.sessionName, other.sessionName) && PlatformApiPigeonUtils.deepEquals(this.recoveryGuardrail, other.recoveryGuardrail) && PlatformApiPigeonUtils.deepEquals(this.strainTargetHi, other.strainTargetHi)
   }
 
   override fun hashCode(): Int {
@@ -3908,6 +3920,8 @@ data class VoiceCoachConfig (
     result = 31 * result + PlatformApiPigeonUtils.deepHash(this.plannedDistanceM)
     result = 31 * result + PlatformApiPigeonUtils.deepHash(this.reps)
     result = 31 * result + PlatformApiPigeonUtils.deepHash(this.sessionName)
+    result = 31 * result + PlatformApiPigeonUtils.deepHash(this.recoveryGuardrail)
+    result = 31 * result + PlatformApiPigeonUtils.deepHash(this.strainTargetHi)
     return result
   }
 }

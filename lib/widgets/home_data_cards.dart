@@ -5,16 +5,20 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_visuals/supreme_visuals.dart'
+    show FirstVisible, Odometer;
 
 import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../screens/run_detail_screen.dart' show splitBarsOf, splitUnitsOf;
+import '../state/boards.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart';
 import '../theme/ledger_tokens.dart';
+import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import 'recent_activity.dart' show runTypeColor;
+import 'run_type_color.dart';
 import 'splits_bars.dart';
 
 class HomeDataCards extends StatefulWidget {
@@ -27,6 +31,9 @@ class HomeDataCards extends StatefulWidget {
     required this.onOpenRun,
     this.onOpenProgress,
     this.onTest,
+    this.vo2Notes = const [],
+    this.showSplits = true,
+    this.showBest5k = true,
   });
 
   /// A fitness figure older than this asks for a new test.
@@ -43,16 +50,25 @@ class HomeDataCards extends StatefulWidget {
   /// Opens the test picker.
   final VoidCallback? onTest;
 
+  /// Lines under the VO2 tile's source: the trend and the aerobic note.
+  final List<String> vo2Notes;
+
+  /// Progress Option A hides duplicate last-run splits and standalone 5K best.
+  final bool showSplits;
+  final bool showBest5k;
+
   @override
   State<HomeDataCards> createState() => _HomeDataCardsState();
 }
 
 /// What the cards show; a null part has no card.
 class _Figures {
-  const _Figures({this.last, this.vo2, this.best5k, this.paces});
+  const _Figures({this.last, this.vo2, this.boards, this.paces});
   final RunDetail? last;
   final engine.FitnessHero? vo2;
-  final engine.Leaderboard? best5k;
+
+  /// For the 5K tile, which follows the boards' switch.
+  final Boards? boards;
   final engine.TargetPaces? paces;
 }
 
@@ -122,10 +138,8 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       await live?.prepare();
       return services.currentTargetPaces();
     });
-    final best5k = await part(
-      () async => (await services.history.boards()).byKey['be:5000'],
-    );
-    return _Figures(last: last, vo2: vo2, best5k: best5k, paces: paces);
+    final boards = await part(() async => services.history.boards());
+    return _Figures(last: last, vo2: vo2, boards: boards, paces: paces);
   }
 
   @override
@@ -134,17 +148,23 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     builder: (context, snap) {
       final f = snap.data;
       if (f == null) return const SizedBox.shrink();
-      final cards = <Widget>[
-        ?_splits(context, f.last),
-        ?_tiles(context, f),
-        ?_paces(context, f.paces),
-      ];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        // Spacing goes after each card, so no cards means no gap at all.
-        children: [
-          for (final c in cards) ...[c, const SizedBox(height: Space.x16)],
-        ],
+      // The 5K tile follows the boards' switch, which sits below it.
+      return ListenableBuilder(
+        listenable: AppServices.of(context).settings,
+        builder: (context, _) {
+          final cards = <Widget>[
+            if (widget.showSplits) ?_splits(context, f.last),
+            ?_tiles(context, f),
+            ?_paces(context, f.paces),
+          ];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            // Spacing goes after each card, so no cards means no gap at all.
+            children: [
+              for (final c in cards) ...[c, const SizedBox(height: Space.x16)],
+            ],
+          );
+        },
       );
     },
   );
@@ -216,11 +236,12 @@ class _HomeDataCardsState extends State<HomeDataCards> {
           lines: [
             '${v.stale ? 'Rough, from' : 'From'} your '
                 '${v.carriedFrom(widget.now)}',
+            ...widget.vo2Notes,
           ],
           action: _wantsTest(v) ? _testNudge(context) : null,
           onTap: widget.onOpenProgress,
         ),
-      ?_best5k(f.best5k),
+      if (widget.showBest5k) ?_best5k(f.boards),
     ];
     if (tiles.isEmpty) return null;
     return IntrinsicHeight(
@@ -236,9 +257,16 @@ class _HomeDataCardsState extends State<HomeDataCards> {
     );
   }
 
-  /// The 5K board's best, as the board ranks it, and how far it beat the
-  /// best standing before it.
-  Widget? _best5k(engine.Leaderboard? board) {
+  /// The 5K board's best, as the boards' switch ranks it, and how far it beat
+  /// the best standing before it.
+  Widget? _best5k(Boards? boards) {
+    final settings = AppServices.of(context).settings.settings;
+    final offered = boards?.offers('be:5000', settings.units) ?? false;
+    final actual = offered && settings.boardsActual;
+    final board = boards?.ranked(
+      actual: actual,
+      units: settings.units,
+    )['be:5000'];
     final pb = board?.pb;
     if (board == null || pb == null) return null;
     final best = board.rankValue(pb);
@@ -256,7 +284,12 @@ class _HomeDataCardsState extends State<HomeDataCards> {
       kicker: '5K BEST',
       value: Fmt.clock((best * 1000).round()),
       lines: [
-        '${best == pb.metric ? '' : 'True time, '}${Fmt.dayMonth(day)}$year',
+        '${actual
+                ? 'Actual time, '
+                : best == pb.metric
+                ? ''
+                : 'True time, '}'
+            '${Fmt.dayMonth(day)}$year',
         if (gain > 0)
           '${gain < 60 ? '$gain s' : Fmt.clock(gain * 1000)} quicker than before',
       ],
@@ -275,48 +308,55 @@ class _HomeDataCardsState extends State<HomeDataCards> {
         : services.hrZones;
     return _Card(
       key: const ValueKey('home-paces'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'TRAINING PACES',
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
-          ),
-          for (final i in engine.PaceIntensity.values)
-            if (paces[i] case final p?) ...[
-              const SizedBox(height: Space.x12),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: Space.x8,
-                children: [
-                  Text(
-                    i.label,
-                    style: RunSoloType.body15.copyWith(
-                      color: t.inkPrimary,
-                      fontWeight: FontWeight.w600,
+      // The figures roll when the card first comes into view, not at launch.
+      child: FirstVisible(
+        builder: (context, seen) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'TRAINING PACES',
+              style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
+            ),
+            for (final i in engine.PaceIntensity.values)
+              if (paces[i] case final p?) ...[
+                const SizedBox(height: Space.x12),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: Space.x8,
+                  children: [
+                    Text(
+                      i.label,
+                      style: RunSoloType.body15.copyWith(
+                        color: t.inkPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  Text(
-                    Fmt.paceUnit(p.trueSecPerKm, widget.units),
-                    style: RunSoloType.body15.copyWith(
-                      color: t.inkPrimary,
-                      fontWeight: FontWeight.w700,
+                    // The figures roll up from 0 once, when the card first
+                    // shows, then rest as plain text.
+                    Odometer(
+                      Fmt.paceUnit(p.trueSecPerKm, widget.units),
+                      play: seen,
+                      style: RunSoloType.body15.copyWith(
+                        color: t.inkPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: RunSoloType.tabular,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              Text(
-                engine.TargetPaces.effortLine(i, zones),
-                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-              ),
-            ],
-          const SizedBox(height: Space.x12),
-          Text(
-            // Flat, cool-day figures; easy is a ceiling.
-            '${paces.sourceLine}. Flat, cool day; easy can be slower.',
-            style: RunSoloType.label13.copyWith(color: t.inkMuted),
-          ),
-        ],
+                  ],
+                ),
+                Text(
+                  engine.TargetPaces.effortLine(i, zones),
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                ),
+              ],
+            const SizedBox(height: Space.x12),
+            Text(
+              // Flat, cool-day figures; easy is a ceiling.
+              '${paces.sourceLine}. Flat, cool day; easy can be slower.',
+              style: RunSoloType.label13.copyWith(color: t.inkMuted),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -332,7 +372,12 @@ class _Card extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Material(
       color: t.bgRaised,
-      borderRadius: BorderRadius.circular(Ledger.radiusCard),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ledger.radiusCard),
+        side: SupremeTheme.maybeOf(context) == null
+            ? BorderSide.none
+            : const BorderSide(color: SupremePalette.line200),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -373,7 +418,7 @@ class _Tile extends StatelessWidget {
         children: [
           Text(
             kicker,
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+            style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
           ),
           const SizedBox(height: Space.x4),
           Text(value, style: RunSoloType.title28.copyWith(color: t.inkPrimary)),

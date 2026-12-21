@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
+import '../app/event_names.dart';
 import '../app/format.dart';
 import '../app/routes.dart';
 import '../app/services.dart';
@@ -8,30 +9,39 @@ import '../map/map_surface.dart';
 import '../map/route_builder.dart';
 import '../platform/gateway.dart';
 import '../platform/host_caps.dart';
+import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart' show MaxHrSource;
 import '../state/send_runs.dart';
 import '../state/zone_histogram.dart';
+import '../theme/hero_colour.dart';
+import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/activity_map.dart' show routeHasShape;
+import 'course_board_screen.dart' show showOfficialTimeSheet;
+import '../widgets/after_run_reveal.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
+import '../widgets/easy_drift_card.dart';
 import '../widgets/how_hard_card.dart';
 import '../widgets/elevation_profile.dart';
 import '../widgets/followed_route_line.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/rep_bars.dart';
+import '../widgets/strain_chip.dart';
+import '../widgets/synthesis_lines.dart';
 import '../widgets/splits_bars.dart';
 import '../widgets/time_in_zone.dart';
 import '../widgets/section_card.dart';
-import '../widgets/recent_activity.dart' show runTypeColor;
+import '../widgets/run_type_color.dart';
 import '../widgets/trail_runs_section.dart';
 import '../widgets/true_pace_breakdown.dart';
 import '../widgets/weather_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
+import '../widgets/supreme_icon.dart';
 import 'cooper_suggest_card.dart';
 import 'send_sheet.dart';
 import 'settings_screen.dart' show zonesSourceLine;
@@ -59,7 +69,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
 
   Future<void> _delete(RunDetail d) async {
     final services = AppServices.of(context);
-    await services.history.delete(d.run.id);
+    await services.deleteRun(d.summary);
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
@@ -118,6 +128,13 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
                       }
                     }
                   : null,
+              onEventChanged: () {
+                // The tap awaited disk work: the runner may have left.
+                if (!mounted) return;
+                setState(() {
+                  _load = AppServices.of(context).history.load(widget.runId);
+                });
+              },
               onDelete: () => _delete(d),
               onVerdict: d.summary.isFourByFour
                   ? () =>
@@ -141,7 +158,13 @@ class RunDetailBody extends StatelessWidget {
     this.onDelete,
     this.onVerdict,
     this.suggest,
+    this.onEventChanged,
   });
+
+  /// Called after the runner tags or untags the run as the event, or edits
+  /// its official time; the screen reloads. Null (the post-run summary):
+  /// no event rows.
+  final VoidCallback? onEventChanged;
 
   /// A question about this run, shown above its figures.
   final Widget? suggest;
@@ -323,9 +346,19 @@ class RunDetailBody extends StatelessWidget {
           },
         ),
         const SizedBox(height: Space.x16),
-        HowHardCard(detail: d),
-        SectionCard(
-          child: TimeInZone(
+        // One list child, not two: an extra (empty) child shifts the lazy
+        // list's scroll estimate and moves other runs' goldens.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HowHardCard(detail: d),
+            EasyDriftCard(detail: d, factors: truePaceFactorsOf(a)),
+          ],
+        ),
+        _revealZones(
+          context,
+          (fill) => TimeInZone(
+            fill: fill,
             seconds: zoneSecondsOf(d.run, services.hrZones),
             maxHrLine: defaultMaxHr
                 ? 'Max HR ${services.maxHr.maxHr} is a default. Set yours'
@@ -354,6 +387,39 @@ class RunDetailBody extends StatelessWidget {
                 : RouteBuilder.build(d.run).points,
           ),
         ),
+        if (onEventChanged != null && canTagAsEvent(d))
+          _Row(
+            key: const ValueKey('event-tag'),
+            label: 'Tag as ${kEventNames.parkrun}',
+            value: '',
+            onTap: () async {
+              await services.history.setEventTag(d.run.id, true);
+              onEventChanged!();
+            },
+          ),
+        if (onEventChanged != null && eventTagged(d)) ...[
+          _Row(
+            key: const ValueKey('event-official'),
+            label: 'Official time',
+            value: d.sidecar.parkrun?.officialTimeSeconds == null
+                ? ''
+                : Fmt.clock(d.sidecar.parkrun!.officialTimeSeconds! * 1000),
+            onTap: () async {
+              if (await showOfficialTimeSheet(context, detail: d)) {
+                onEventChanged!();
+              }
+            },
+          ),
+          _Row(
+            key: const ValueKey('event-untag'),
+            label: 'Remove ${kEventNames.parkrun} tag',
+            value: '',
+            onTap: () async {
+              await services.history.setEventTag(d.run.id, false);
+              onEventChanged!();
+            },
+          ),
+        ],
         if (onFixLaps != null)
           _Row(
             label: 'Fix laps',
@@ -376,6 +442,21 @@ class RunDetailBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The zone card; on a just-finished run its bars fill when first seen.
+Widget _revealZones(BuildContext context, Widget Function(double fill) zones) {
+  final reveal = AfterRunReveal.maybeOf(context);
+  if (reveal == null) return SectionCard(child: zones(1));
+  return WhenSeen(
+    onSeen: reveal.seeZones,
+    child: SectionCard(
+      child: AnimatedBuilder(
+        animation: reveal.zones,
+        builder: (context, _) => zones(reveal.zones.value),
+      ),
+    ),
+  );
 }
 
 /// "True pace 4:58/km = actual 5:21, hills -0:18, heat -0:05" for a run
@@ -479,6 +560,7 @@ class _HeaderState extends State<_Header> {
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        actionsOverflowButtonSpacing: Space.x8,
         title: const Text('Name this run'),
         content: TextField(
           key: const ValueKey('rename-field'),
@@ -490,15 +572,18 @@ class _HeaderState extends State<_Header> {
         ),
         actions: [
           TextButton(
+            style: dialogButton(),
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
           if (current != null)
             TextButton(
+              style: dialogButton(),
               onPressed: () => Navigator.pop(context, ''),
               child: const Text('Use automatic name'),
             ),
           TextButton(
+            style: dialogButton(DialogAction.primary),
             key: const ValueKey('rename-save'),
             onPressed: () => Navigator.pop(context, controller.text),
             child: const Text('Save'),
@@ -529,141 +614,263 @@ class _HeaderState extends State<_Header> {
     final avgHr = free.avgHr;
     // The test's figures, when this is one (C1 via the index row).
     final cooper = d.summary.cooper;
-    // The screen's one pastel (Ledger): the run, and its verdict when a
-    // session has one.
-    const ink = Ledger.heroInk;
+    // The run banked: a teal field with white type (direction A, 14-Dec-2026),
+    // its verdict when a session has one, a lime chip only for a real record.
+    const ink = HeroColour.onField;
     final verdict = summary.mode == RecordMode.intervals
         ? summary.verdict
         : null;
+    // The time tile's own value (a test's 12:00 window, not the whole run).
+    final timeValue = cooper == null
+        ? Fmt.clock(d.summary.durationMs)
+        : cooper.valid
+        ? '12:00'
+        : Fmt.clock(
+            d.summary.durationMs < engine.CooperProjection.testSeconds * 1000
+                ? d.summary.durationMs
+                : engine.CooperProjection.testSeconds * 1000,
+          );
+    // Its minutes, ghosted behind the corner: none for an hour or more.
+    final timeParts = timeValue.split(':');
+    final minutes = timeParts.length == 2 ? int.parse(timeParts.first) : 0;
+    final ghost = minutes > 0 ? '$minutes' : null;
     return Material(
       key: const ValueKey('detail-hero'),
-      color: Ledger.hero,
-      borderRadius: BorderRadius.circular(Ledger.radiusHero),
-      child: Padding(
-        padding: const EdgeInsets.all(Ledger.cardPad),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      color: HeroColour.teal,
+      clipBehavior: Clip.antiAlias,
+      shape: SupremeTheme.heroShape(context, Ledger.radiusHero),
+      child: Stack(
+        children: [
+          if (ghost != null)
+            Positioned(
+              right: -Space.x16,
+              bottom: -Space.x32,
+              child: ExcludeSemantics(
+                child: Text(
+                  ghost,
+                  key: const ValueKey('detail-ghost'),
+                  softWrap: false,
+                  // A decoration: it does not grow with the text size.
+                  textScaler: TextScaler.noScaling,
+                  style: RunSoloType.display96.copyWith(
+                    fontSize: 220,
+                    color: HeroColour.ghost,
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(Ledger.cardPad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            if (custom == null) TextSpan(text: '$timeWord '),
+                            TextSpan(text: custom ?? runSessionName(summary)),
+                          ],
+                        ),
+                        key: const ValueKey('detail-title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RunSoloType.heading26.copyWith(color: ink),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: IconButton(
+                        key: const ValueKey('rename-run'),
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Rename run',
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          size: 20,
+                          color: ink,
+                        ),
+                        onPressed: _rename,
+                      ),
+                    ),
+                  ],
+                ),
+                WhereWhenLine(
+                  key: const ValueKey('detail-where-when'),
+                  place: _place,
+                  street: _street,
+                  start: summary.start,
+                  utcOffsetMin: summary.utcOffsetMin,
+                  style: RunSoloType.label13.copyWith(color: ink),
+                ),
+                if (verdict != null)
+                  _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
+                const SizedBox(height: Space.x12),
+                // Labels share one bottom edge; the numbers scale down to fit.
+                _counting(
+                  context,
+                  (countUp) => ListenableBuilder(
+                    listenable: AppServices.of(context).sessionStrain,
+                    builder: (context, _) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        if (custom == null) TextSpan(text: '$timeWord '),
-                        TextSpan(text: custom ?? runSessionName(summary)),
+                        Expanded(
+                          child: StatTile(
+                            label: 'time',
+                            // A test's own window (27-Sep field test: total time
+                            // counted the cool-down).
+                            value: timeValue,
+                            size: 36,
+                            valueColor: ink,
+                            labelColor: ink,
+                          ),
+                        ),
+                        const SizedBox(width: Space.x16),
+                        Expanded(
+                          child: StatTile(
+                            label: 'distance',
+                            value: Fmt.distance(
+                              cooper?.testDistanceM ?? free.distanceM,
+                              units,
+                            ),
+                            countUp: countUp,
+                            size: 36,
+                            valueColor: ink,
+                            labelColor: ink,
+                          ),
+                        ),
+                        const SizedBox(width: Space.x16),
+                        Expanded(
+                          child: StatTile(
+                            label: cooper?.primeVo2 != null
+                                ? 'VO2 est.'
+                                : avgHr == null
+                                ? 'pace'
+                                : 'avg hr',
+                            value: cooper?.primeVo2 != null
+                                ? '${cooper!.primeVo2!.round()}'
+                                : avgHr == null
+                                ? Fmt.pace(free.avgPaceSecPerKm, units)
+                                : '${avgHr.round()}',
+                            countUp: countUp,
+                            size: 36,
+                            valueColor: ink,
+                            labelColor: ink,
+                          ),
+                        ),
+                        // Health Supreme's band-HR strain, only when it has one.
+                        if (AppServices.of(context).sessionStrain.of(d.run.id)
+                            case final strain?) ...[
+                          const SizedBox(width: Space.x16),
+                          Expanded(
+                            child: Semantics(
+                              label: strainSpoken(strain),
+                              child: ExcludeSemantics(
+                                child: StatTile(
+                                  label: 'strain',
+                                  value: strainText(strain),
+                                  size: 36,
+                                  valueColor: ink,
+                                  labelColor: ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
-                    key: const ValueKey('detail-title'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: RunSoloType.heading26.copyWith(color: ink),
                   ),
                 ),
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    key: const ValueKey('rename-run'),
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Rename run',
-                    icon: const Icon(Icons.edit_outlined, size: 20, color: ink),
-                    onPressed: _rename,
-                  ),
-                ),
-              ],
-            ),
-            WhereWhenLine(
-              key: const ValueKey('detail-where-when'),
-              place: _place,
-              street: _street,
-              start: summary.start,
-              utcOffsetMin: summary.utcOffsetMin,
-              style: RunSoloType.label13.copyWith(color: Ledger.heroInkMuted),
-            ),
-            if (verdict != null)
-              _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
-            const SizedBox(height: Space.x12),
-            // Labels share one bottom edge; the numbers scale down to fit.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: StatTile(
-                    label: 'time',
-                    // A test's own window (27-Sep field test: total time
-                    // counted the cool-down).
-                    value: cooper == null
-                        ? Fmt.clock(d.summary.durationMs)
-                        : cooper.valid
-                        ? '12:00'
-                        : Fmt.clock(
-                            d.summary.durationMs <
-                                    engine.CooperProjection.testSeconds * 1000
-                                ? d.summary.durationMs
-                                : engine.CooperProjection.testSeconds * 1000,
+                // No value yet, run under a day old, Health Supreme installed.
+                ListenableBuilder(
+                  listenable: AppServices.of(context).sessionStrain,
+                  builder: (context, _) =>
+                      AppServices.of(context).sessionStrain.of(d.run.id) == null
+                      ? StrainWaitingNote(
+                          runEnd: d.summary.start.add(
+                            Duration(milliseconds: d.summary.durationMs),
                           ),
-                    size: 36,
-                    valueColor: ink,
-                    labelColor: Ledger.heroInkMuted,
-                  ),
+                          now: AppServices.of(context).now(),
+                          ink: ink,
+                        )
+                      : const SizedBox.shrink(),
                 ),
-                const SizedBox(width: Space.x16),
-                Expanded(
-                  child: StatTile(
-                    label: 'distance',
-                    value: Fmt.distance(
-                      cooper?.testDistanceM ?? free.distanceM,
-                      units,
-                    ),
-                    size: 36,
-                    valueColor: ink,
-                    labelColor: Ledger.heroInkMuted,
+                // Health Supreme's post-run lines (the strain tile above is the strain).
+                SynthesisVerdictLines(runId: d.run.id, ink: ink),
+                if (d.summary.treadmillTag case final tag?) ...[
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    tag,
+                    key: const ValueKey('detail-treadmill-tag'),
+                    style: RunSoloType.body15.copyWith(color: ink),
                   ),
-                ),
-                const SizedBox(width: Space.x16),
-                Expanded(
-                  child: StatTile(
-                    label: cooper?.primeVo2 != null
-                        ? 'VO2 est.'
-                        : avgHr == null
-                        ? 'pace'
-                        : 'avg hr',
-                    value: cooper?.primeVo2 != null
-                        ? '${cooper!.primeVo2!.round()}'
-                        : avgHr == null
-                        ? Fmt.pace(free.avgPaceSecPerKm, units)
-                        : '${avgHr.round()}',
-                    size: 36,
-                    valueColor: ink,
-                    labelColor: Ledger.heroInkMuted,
+                ],
+                if (movingGapMs(
+                      free,
+                      d.summary.durationMs,
+                      isTest: cooper != null,
+                    )
+                    case final gapMs?) ...[
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
+                    'paused ${Fmt.clock(gapMs)}',
+                    key: const ValueKey('detail-moving'),
+                    style: RunSoloType.body15.copyWith(color: ink),
                   ),
-                ),
+                ],
+                if (verdict != null && verdict.bestIn365Days) ...[
+                  const SizedBox(height: Space.x12),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: _RecordChip(),
+                  ),
+                ],
               ],
             ),
-            if (d.summary.treadmillTag case final tag?) ...[
-              const SizedBox(height: Space.x8),
-              Text(
-                tag,
-                key: const ValueKey('detail-treadmill-tag'),
-                style: RunSoloType.body15.copyWith(color: ink),
-              ),
-            ],
-            if (movingGapMs(free, d.summary.durationMs, isTest: cooper != null)
-                case final gapMs?) ...[
-              const SizedBox(height: Space.x8),
-              Text(
-                'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
-                'paused ${Fmt.clock(gapMs)}',
-                key: const ValueKey('detail-moving'),
-                style: RunSoloType.body15.copyWith(color: ink),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// "NEW BEST": lime, ink type, only when the verdict says this run is the
+/// best of the year for its session.
+class _RecordChip extends StatelessWidget {
+  const _RecordChip();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('detail-record-chip'),
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.x12,
+      vertical: Space.x8,
+    ),
+    decoration: BoxDecoration(
+      color: HeroColour.lime,
+      borderRadius: BorderRadius.circular(Radii.pill),
+    ),
+    child: Text(
+      'NEW BEST',
+      style: RunSoloType.label13.copyWith(
+        color: HeroColour.onLime,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}
+
+/// [row] with its figures counting up while a just-finished reveal says so.
+Widget _counting(BuildContext context, Widget Function(bool) row) {
+  final reveal = AfterRunReveal.maybeOf(context);
+  if (reveal == null) return row(false);
+  return AnimatedBuilder(
+    animation: reveal.main,
+    builder: (context, _) => row(reveal.counting),
+  );
 }
 
 /// Elapsed minus moving time, ms, when the two differ enough to say so
@@ -703,6 +910,28 @@ class _MapSlotState extends State<_MapSlot> {
   bool _failed = false;
   int _attempt = 0;
 
+  /// The map, with the route drawing itself over it on a just-finished run.
+  Widget _revealed(Widget map) {
+    final reveal = AfterRunReveal.maybeOf(context);
+    if (reveal == null) return map;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        map,
+        AfterRunRouteDraw(
+          reveal: reveal,
+          route: widget.route,
+          plan: widget.plan,
+          // The line that is underneath: the real map draws it in the run
+          // colour, the stand-in shape only does so over a followed route.
+          color: AppServices.of(context).maps.available || widget.plan != null
+              ? widget.routeColor
+              : null,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
@@ -741,12 +970,14 @@ class _MapSlotState extends State<_MapSlot> {
       child: AspectRatio(
         key: ValueKey('map-card-$_attempt'),
         aspectRatio: 4 / 3,
-        child: _MapCard(
-          route: widget.route,
-          indoor: widget.indoor,
-          terrain: widget.terrain,
-          plan: widget.plan,
-          routeColor: widget.routeColor,
+        child: _revealed(
+          _MapCard(
+            route: widget.route,
+            indoor: widget.indoor,
+            terrain: widget.terrain,
+            plan: widget.plan,
+            routeColor: widget.routeColor,
+          ),
         ),
       ),
     );
@@ -1212,8 +1443,7 @@ class _LapsTable extends StatelessWidget {
             if (view.spreadSecPerKm != null)
               StatTile(
                 label: 'lap spread',
-                value:
-                    '${view.spreadSecPerKm!.round()} s/${units == Units.mi ? 'mi' : 'km'}',
+                value: Fmt.paceSpread(view.spreadSecPerKm!, units),
                 size: 28,
               ),
             if (view.avgHr != null)
@@ -1571,19 +1801,16 @@ class _RepVerdict extends StatelessWidget {
                       (v.headline == engine.VerdictHeadline.baselineSet
                               ? RunSoloType.heading19
                               : RunSoloType.display44)
-                          // No verdict reads quieter than a result.
-                          .copyWith(
-                            color: switch (v.headline) {
-                              engine.VerdictHeadline.noVerdict ||
-                              engine.VerdictHeadline.indoorRun =>
-                                Ledger.heroInkMuted,
-                              _ => Ledger.heroInk,
-                            },
-                          ),
+                          // White on teal (4.77:1) for every headline, the quiet
+                          // ones included: no 70% white on text.
+                          .copyWith(color: HeroColour.onField),
                 ),
               ),
               if (onVerdict != null)
-                const Icon(Icons.chevron_right, color: Ledger.heroInkMuted),
+                const SupremeIcon(
+                  SupremeGlyph.chevron,
+                  color: HeroColour.onField,
+                ),
             ],
           ),
         ),
@@ -2088,7 +2315,12 @@ class _SendRowState extends State<_SendRow> {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value, required this.onTap});
+  const _Row({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
   final String label;
   final String value;
   final VoidCallback onTap;
@@ -2122,7 +2354,11 @@ class _Row extends StatelessWidget {
                 style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(width: Space.x8),
-              Icon(Icons.chevron_right, size: 20, color: t.inkSecondary),
+              SupremeIcon(
+                SupremeGlyph.chevron,
+                size: 20,
+                color: t.inkSecondary,
+              ),
             ],
           ),
         ),

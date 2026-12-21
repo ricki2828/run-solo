@@ -14,18 +14,20 @@ import 'predictor.dart';
 /// board input and derived data, never its run file. The local date is the
 /// run's start where it was run ("from your 5K on Sat 12 Sep").
 List<PredictionInput> predictionInputsOf(Iterable<LiveCandidate> runs) => [
+  // An eased goal run is an easy run: it offers no reading.
   for (final c in runs)
-    ...PredictionInput.ofDerived(
-      runId: c.input.runId,
-      localDate: RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
-      mode: c.input.mode,
-      comparisonKey: c.input.comparisonKey,
-      efforts: c.derived.bestEfforts,
-      heatFraction: c.input.heatFraction,
-      gradeFactor: c.input.gradeFactor,
-      trailCounts: c.input.trailMovingMs != null,
-      kmHr: c.derived.live.kmHr,
-    ),
+    if (!c.input.goalEased)
+      ...PredictionInput.ofDerived(
+        runId: c.input.runId,
+        localDate: RunIdentity.localStart(c.input.date, c.input.utcOffsetMin),
+        mode: c.input.mode,
+        comparisonKey: c.input.comparisonKey,
+        efforts: c.derived.bestEfforts,
+        heatFraction: c.input.heatFraction,
+        gradeFactor: c.input.gradeFactor,
+        trailCounts: c.input.trailMovingMs != null,
+        kmHr: c.derived.live.kmHr,
+      ),
 ];
 
 /// The target a Start card shows and the live compare races (plan §3.4,
@@ -74,17 +76,135 @@ class StartTarget {
     String? courseKey,
   }) {
     if (spec == null) return null;
-    // Only hard efforts predict (the VO2 effort gate).
+    final t = _forSession(
+      spec,
+      runs: runs,
+      now: now,
+      names: names,
+      hr: hr,
+      courseKey: courseKey,
+    );
+    return t == null ? null : _guarded(t, runs, now: now, names: names, hr: hr);
+  }
+
+  /// A target may not be more than this share faster than the runner's best
+  /// real effort near its distance (11-Dec: "predictions are far too fast").
+  static const double guardMargin = 0.02;
+
+  /// "Near": an effort from half to twice the target distance.
+  static const double guardNearRatio = 2.0;
+
+  /// Every road effort the runner has run, as run, whether the gate could
+  /// judge it or not (no HR, no usable max HR, a high Cooper as reference):
+  /// what the fallback and the guard read. A run its own heart rate calls
+  /// easy is a jog, never a target, so it is left out.
+  static List<PredictionInput> _realInputs(
+    Iterable<LiveCandidate> runs,
+    DateTime now,
+    EffortHr hr,
+  ) => realInputs(runs, now: now, hr: hr);
+
+  /// The runner's own recent road efforts as run (jogs by heart rate left
+  /// out), for the Home and race-card estimates when no run counts as hard.
+  static List<PredictionInput> realInputs(
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    required EffortHr hr,
+  }) {
+    final jogs = FitnessHero.hrEasyRunIds(runs, hr: hr);
+    return [
+      for (final i in predictionInputsOf(runs.where(FitnessHero.setsVo2)))
+        if (!i.date.isAfter(now) && !jogs.contains(i.runId)) i,
+    ];
+  }
+
+  /// The fastest time over [metres] that the runner's own efforts near that
+  /// distance (any age, as run, Riegel) support, less [guardMargin]; null
+  /// with no such effort.
+  static ({double seconds, PredictionInput source})? _floor(
+    double metres,
+    Iterable<LiveCandidate> runs,
+    DateTime now,
+    EffortHr hr,
+  ) {
+    PredictionInput? best;
+    double? bestT;
+    for (final i in _realInputs(runs, now, hr)) {
+      if (i.distanceM < metres / guardNearRatio ||
+          i.distanceM > metres * guardNearRatio) {
+        continue;
+      }
+      final t = Predictor.riegel(
+        i.elapsedMs / 1000,
+        i.distanceM,
+        metres,
+        Predictor.exponent,
+      );
+      if (bestT == null || t < bestT) {
+        best = i;
+        bestT = t;
+      }
+    }
+    if (best == null) return null;
+    return (seconds: bestT! * (1 - guardMargin), source: best);
+  }
+
+  /// [t], or the floor when [t] is meaningfully faster than the runner's own
+  /// efforts near the distance (an old reading, a Cooper test). Time goals
+  /// have no time to cap, and a PB is a real result: both pass through.
+  static StartTarget _guarded(
+    StartTarget t,
+    Iterable<LiveCandidate> runs, {
+    required DateTime now,
+    required EventNames names,
+    required EffortHr hr,
+  }) {
+    final metres = t.liveDistanceM, ms = t.liveTargetMs;
+    // A course PB is a real result (its official time can beat any GPS
+    // effort): never capped.
+    if (metres == null || ms == null || !t.predicted) return t;
+    final floor = _floor(metres, runs, now, hr);
+    if (floor == null || ms / 1000 >= floor.seconds) return t;
+    final i = floor.source;
+    final from =
+        '${Prediction.sourceNameOf(i, names, Units.km)} on '
+        '${Prediction.dateOf(i.date)}';
+    return StartTarget(
+      line:
+          'Target ${Prediction.clock(floor.seconds)} (predicted), '
+          'from your $from',
+      sourceText: from,
+      liveDistanceM: metres,
+      liveTargetMs: (floor.seconds * 1000).round(),
+      // The other choice (a course PB) is still a tap away.
+      alternativeLine: t.alternativeLine,
+      alternative: t.alternative,
+    );
+  }
+
+  static StartTarget? _forSession(
+    SessionSpec spec, {
+    required Iterable<LiveCandidate> runs,
+    required DateTime now,
+    required EventNames names,
+    required EffortHr hr,
+    String? courseKey,
+  }) {
+    // Hard efforts first (the VO2 effort gate). With none in the window,
+    // the fastest recent road effort as run (11-Dec): a real recent run
+    // beats an old reading, which is used only with no recent run at all.
     final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
+    final real = _realInputs(runs, now, hr);
     final predictor = Predictor(names: names);
     if (spec.templateId == SessionSpec.parkrunId) {
-      final prediction = predictor.predict(
+      Prediction? predictFrom(List<PredictionInput> from) => predictor.predict(
         PredictionTarget.parkrun,
-        inputs,
+        from,
         now: now,
         // Raced on the day, in the day's conditions (as the goal target).
         asRun: true,
       );
+      final prediction = predictFrom(inputs) ?? predictFrom(real);
       BoardRun? pb;
       if (courseKey != null) {
         // The target is a time on the clock: the fastest actual finish, not
@@ -103,7 +223,7 @@ class StartTarget {
         now: now,
       );
       if (chosen == null) {
-        return _carried(spec, runs, inputs, now: now, names: names, hr: hr);
+        return _carried(spec, runs, real, now: now, names: names, hr: hr);
       }
       StartTarget of(double seconds, bool fromPb) => StartTarget(
         line: fromPb
@@ -128,9 +248,11 @@ class StartTarget {
       );
     }
     if (spec.isGoal) {
-      final t = predictor.goalTarget(spec, inputs, now: now);
+      final t =
+          predictor.goalTarget(spec, inputs, now: now) ??
+          predictor.goalTarget(spec, real, now: now);
       if (t == null) {
-        return _carried(spec, runs, inputs, now: now, names: names, hr: hr);
+        return _carried(spec, runs, real, now: now, names: names, hr: hr);
       }
       return StartTarget(
         line: t.line,
@@ -148,9 +270,10 @@ class StartTarget {
     return null;
   }
 
-  /// Nothing in the window to predict from: the latest reading that ever
-  /// qualified, labelled with its age. Beyond 10 km still needs a run that
-  /// long at some point.
+  /// No road run in the window at all: the latest reading that ever
+  /// qualified, on the VDOT scale ([FitnessHero.raceSeconds]), labelled with
+  /// its age. Beyond 10 km still needs a run that long at some point
+  /// ([inputs]: every real effort, any age).
   static StartTarget? _carried(
     SessionSpec spec,
     Iterable<LiveCandidate> runs,
@@ -165,6 +288,8 @@ class StartTarget {
         metres <= GoalTarget.longFromM ||
         inputs.any((i) => i.distanceM >= GoalTarget.minLongInputM);
     final from = hero.carriedFrom(now);
+    // What the server keeps: no comma, so no age.
+    final source = hero.carriedSource;
     final double metres;
     if (spec.templateId == SessionSpec.parkrunId) {
       metres = 5000;
@@ -189,7 +314,7 @@ class StartTarget {
           line:
               'Target ${(lo / 1000).toStringAsFixed(2)} km (predicted), '
               'from your $from',
-          sourceText: from,
+          sourceText: source,
         );
       }
       metres = w.value.toDouble();
@@ -199,7 +324,7 @@ class StartTarget {
     if (seconds == null) return null;
     return StartTarget(
       line: 'Target ${Prediction.clock(seconds)} (predicted), from your $from',
-      sourceText: from,
+      sourceText: source,
       liveDistanceM: metres,
       liveTargetMs: (seconds * 1000).round(),
     );
@@ -255,18 +380,18 @@ class HomeEstimates {
         : days < 14
         ? '1 week ago'
         : FitnessHero.ageText(asOf, now);
-    return 'Easy runs do not count. Run 3 km or more at a hard effort to '
+    return 'Easy runs do not count. Run 3 km or more at a steady effort to '
         'refresh your estimated times. The last one was $age.';
   }
 
   /// Nothing counted, and no run can fairly be called easy (no HR, or a
   /// pause or gap the note explains).
   static const String hardEmptyLine =
-      'Run 3 km or more at a hard effort to see your estimated times.';
+      'Run 3 km or more in the last 6 weeks to see your estimated times.';
 
   /// Every run so far was an easy effort (the VO2 effort gate).
   static const String easyEmptyLine =
-      'Easy runs do not count. Run 3 km or more at a hard effort to see '
+      'Easy runs do not count. Run 3 km or more at a steady effort to see '
       'your estimated times.';
 
   final List<HomeEstimateRow> rows;
@@ -289,11 +414,23 @@ class HomeEstimates {
     final note = EffortNote.latest(runs, now: now, units: units);
     final inputs = FitnessHero.qualifyingInputs(runs, hr: hr);
     final predictor = Predictor(names: names);
-    final all = predictor.predictAll(
+    var all = predictor.predictAll(
       inputs,
       now: now,
       includeParkrun: includeEvent,
     );
+    // No hard effort in the window: the runner's own recent runs, as run
+    // (11-Dec: estimates come from recent runs, not an old reading). An
+    // easy-by-HR jog never counts; the reading is the last resort.
+    var basis = HomeEstimateBasis.hardEffort;
+    if (all.isEmpty) {
+      basis = HomeEstimateBasis.asRun;
+      all = predictor.predictAll(
+        StartTarget.realInputs(runs, now: now, hr: hr),
+        now: now,
+        includeParkrun: includeEvent,
+      );
+    }
     if (all.isEmpty) {
       // Never blank once there has been a result: the latest reading, with
       // its age.
@@ -315,6 +452,7 @@ class HomeEstimates {
                   : t.labelFor(names),
               time: time,
               semantics: 'Estimated ${t.labelFor(names)} $time',
+              basis: HomeEstimateBasis.carried,
             ),
           );
         }
@@ -361,7 +499,7 @@ class HomeEstimates {
     ];
     final rows = [
       for (final t in order)
-        if (all[t] case final p?) HomeEstimateRow.of(p, names),
+        if (all[t] case final p?) HomeEstimateRow.of(p, names, basis: basis),
     ];
     final sources = <String>[];
     for (final t in order) {
@@ -395,6 +533,23 @@ class HomeEstimates {
   }
 }
 
+/// Where a Home estimate came from: two estimates are only comparable (a
+/// change in fitness) when both have the same basis and different source
+/// runs.
+enum HomeEstimateBasis {
+  /// The predictor, from a run in the window the effort gate counted hard.
+  hardEffort,
+
+  /// The predictor, from the runner's own recent runs as run (no hard run in
+  /// the window). Times are still True Pace (the predictor's flat, cool
+  /// time), as for [hardEffort].
+  asRun,
+
+  /// The latest fitness reading carried forward (nothing to predict from);
+  /// never a change in fitness.
+  carried,
+}
+
 /// One ESTIMATED TIMES row: "5K   24:30", read as "Estimated 5K 24:30",
 /// with the band on tap.
 class HomeEstimateRow {
@@ -403,9 +558,15 @@ class HomeEstimateRow {
     required this.time,
     required this.semantics,
     this.band,
+    this.basis,
+    this.sourceRunId,
   });
 
-  factory HomeEstimateRow.of(Prediction p, EventNames names) => HomeEstimateRow(
+  factory HomeEstimateRow.of(
+    Prediction p,
+    EventNames names, {
+    HomeEstimateBasis? basis,
+  }) => HomeEstimateRow(
     label: p.target == PredictionTarget.parkrun
         ? 'Your ${names.parkrun}'
         : p.target.labelFor(names),
@@ -415,6 +576,8 @@ class HomeEstimateRow {
     band: Prediction.clock(p.lowSeconds) == Prediction.clock(p.highSeconds)
         ? null
         : p.band,
+    basis: basis,
+    sourceRunId: p.source.runId,
   );
 
   final String label;
@@ -426,4 +589,10 @@ class HomeEstimateRow {
   /// "24:10 to 24:55", or null when it rounds to one time (a 5K from a
   /// 5K).
   final String? band;
+
+  /// How the time was found; null when the caller did not say.
+  final HomeEstimateBasis? basis;
+
+  /// The run the time was predicted from; null for a carried reading.
+  final String? sourceRunId;
 }

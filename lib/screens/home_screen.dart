@@ -2,50 +2,68 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_visuals/supreme_visuals.dart'
+    show
+        DeltaChip,
+        DuelBar,
+        EffortBelt,
+        LaneMark,
+        PackLaneStrip,
+        SkylineBlock,
+        TraceStamp,
+        UsualLineColumns,
+        VisualLook,
+        deltaTone,
+        signed;
 
 import '../app/format.dart';
 import '../app/routes.dart';
 import '../app/quest_sync.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../platform/hs_brief.dart';
 import '../state/block_plan.dart';
+import '../state/boards.dart';
 import '../state/companion.dart';
 import '../state/history_store.dart';
 import '../state/history_weeks.dart' show groupByWeek;
-import '../state/live_context.dart';
 import '../state/load_guard.dart';
 import '../state/max_hr.dart';
 import '../state/sessions.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
-import '../theme/ledger_tokens.dart';
-import '../widgets/home_data_cards.dart';
+import '../theme/hero_colour.dart';
+import '../theme/supreme.dart';
+import '../theme/visual_look.dart';
 import '../widgets/home_hero.dart';
-import '../widgets/home_scores.dart' show laneUnlockApply;
 import '../widgets/scroll_compress.dart';
 import 'start_screen.dart' show StartArgs;
+import '../widgets/two_tone_line.dart';
 import '../widgets/week_strip.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../state/home_progress.dart';
 import '../theme/theme.dart';
+import '../theme/lanes.dart';
+import '../theme/zones.dart';
 import '../state/progress_snapshot.dart';
+import '../widgets/home_motion/last_run_card.dart';
 import '../widgets/home_b/home_b.dart';
 import '../widgets/pace_nudge_line.dart';
 import '../widgets/readiness_line.dart';
 import '../widgets/load_warning.dart';
-import '../widgets/recent_activity.dart';
 import '../widgets/section_card.dart';
 import 'companion_screen.dart';
 import 'progress_screen.dart';
 import 'cooper_suggest_card.dart';
+import 'home_hero_data.dart';
+import 'home_last_run.dart';
+import 'milestone_screen.dart';
 
-/// Direction B Home: the pack hero first, then the next session, the weekly
-/// streak, the four scores as lane blocks, the last-month ghost and the weekly
-/// story. The reusable pieces live in `widgets/home_b/home_b.dart`.
+/// Home answers one thing: what to run next. The hero, the pack and the week;
+/// the figures live on Progress. The reusable pieces live in `widgets/home_b/home_b.dart`.
 ///
-/// Scores-first Home. Start opens setup with the saved session unchanged;
-/// results and recent activity remain history-backed, never synthetic.
+/// Start opens setup with the saved session unchanged.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -53,21 +71,20 @@ class HomeScreen extends StatefulWidget {
     this.onShowHistory,
     this.onShowProgress,
     this.snapshot,
-    this.onOpenStory,
+    this.hsBrief,
   });
+
+  /// Injected for tests; defaults to reading Health Supreme's cached brief.
+  final Future<HsBrief?> Function()? hsBrief;
 
   /// Injected for tests and goldens; defaults to [buildProgressSnapshot] over
   /// the runs Home loaded.
   final ProgressSnapshot? snapshot;
 
-  /// Opens the weekly story screen. Until that screen lands Home shows the
-  /// week's headline in a sheet.
-  final void Function(WeeklyStory story)? onOpenStory;
-
   /// Injected for tests; defaults to the wall clock.
   final DateTime Function()? now;
 
-  /// "All activity" switches the shell to the History tab.
+  /// The week page switches the shell to the History tab.
   final VoidCallback? onShowHistory;
 
   /// Switches the shell to Progress. Standalone Home pushes Progress.
@@ -79,27 +96,43 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<List<RunSummary>>? _runs;
-  Future<engine.HomeEstimates?>? _estimates;
-  Future<String?>? _raceLine;
-  Future<String?>? _trendLine;
 
-  /// The trend line has landed once: later re-reads keep the old one shown.
-  bool _trendSeen = false;
+  /// Health Supreme's fresh readiness brief, or null (absent, stale, bad).
+  Future<HsBrief?>? _brief;
+  Future<engine.HomeEstimates?>? _estimates;
+
+  /// The estimates as Home gave them [raceLookback] ago (the race duel).
+  Future<engine.HomeEstimates?>? _estimatesThen;
   Future<String?>? _midNote;
   Future<Map<engine.IdentityLane, engine.IdentityScore>?>? _scores;
   Future<_HomeData>? _data;
   PermissionSnapshot? _perms;
   HistoryStore? _history;
+  Listenable? _settings;
   BlockPlanController? _plans;
 
   /// Scroll offset for the compressing title and the hero parallax (U5).
   final ScrollCompress _scroll = ScrollCompress();
   late final ScrollController _list = _scroll.follow();
 
-  /// The event row shows only once a course exists (A10.4, K1).
-  static bool _hasEventCourse(LiveContextSource live) => live.hasEventCourse;
+  /// The boards (the last run's best), re-folded with every refresh.
+  Future<Boards?>? _boards;
+
+  /// The last run card: its picture, read off the UI isolate once per run
+  /// file version ([_pictureKey]: id, file stamp, zones), and its story,
+  /// built when an input lands, never in build.
+  String? _pictureKey;
+  LastRunVisual? _picture;
+
+  /// The run whose picture has been read (or found to have none).
+  String? _pictureReadFor;
+  LastRunStory? _story;
+  int _lastRunGen = 0;
 
   DateTime get _now => (widget.now ?? DateTime.now)();
+
+  Future<HsBrief?> _readBrief() =>
+      (widget.hsBrief ?? HsBriefReader(now: () => _now).read)();
 
   @override
   void initState() {
@@ -112,6 +145,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Back in the app: send what the overlay queued and fetch (cheap, and
     // nothing at all while the overlay is off).
     if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {
+        _brief = _readBrief();
+      });
       unawaited(_syncOverlay(AppServices.of(context), force: true));
     }
   }
@@ -123,6 +159,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_history != history) {
       _history?.derivedChanged.removeListener(_onDerivedChanged);
       _history = history..derivedChanged.addListener(_onDerivedChanged);
+    }
+    // Units or heart-rate zones changed: the last run card says it again.
+    final settings = AppServices.of(context).settings;
+    if (_settings != settings) {
+      _settings?.removeListener(_onSettingsChanged);
+      _settings = settings..addListener(_onSettingsChanged);
     }
     // A changed plan goes to the overlay's week strip (when it is on).
     final plans = AppServices.of(context).plans;
@@ -140,14 +182,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _history?.derivedChanged.removeListener(_onDerivedChanged);
     _plans?.removeListener(_onPlansChanged);
+    _settings?.removeListener(_onSettingsChanged);
     super.dispose();
   }
 
   void _refresh() {
     final services = AppServices.of(context);
     _runs = services.history.list();
+    _brief = _readBrief();
+    // A failed fold only means no best on the last run card.
+    _boards = services.history.boards().then<Boards?>(
+      (b) => b,
+      onError: (_) => null,
+    );
     _loadEstimates();
+    unawaited(_loadLastRun(services));
     final runs = _runs!, scores = _scores;
+    // Cached map cards of deleted runs go.
+    unawaited(
+      runs.then(
+        (r) => services.maps.pruneCards({
+          for (final run in r)
+            if (!run.missing) run.id,
+        }),
+      ),
+    );
     final settings = services.settings.settings;
     _data = _load(
       runs,
@@ -157,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       sex: settings.profileSex,
       birthYear: settings.birthYear,
       hr: services.effortHr,
+      units: settings.units,
       quests: runs.then((r) => syncQuests(services, r)),
     );
     services.permissions.status().then((p) {
@@ -184,6 +244,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required ProfileSex sex,
     required int? birthYear,
     required engine.EffortHr hr,
+    required Units units,
     required Future<QuestSync> quests,
   }) async {
     final r = await runs;
@@ -199,6 +260,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       birthYear: birthYear,
       hr: hr,
       pausedWeeks: q.pausedWeeks,
+      units: units,
     );
     return sc == null
         ? _HomeData(r, const {}, snap, failed: true, localPaused: q.localPaused)
@@ -215,30 +277,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final units = AppServices.of(context).settings.settings.units == Units.mi
           ? engine.Units.mi
           : engine.Units.km;
-      _estimates = live.prepare().then(
-        (_) => live.homeEstimates(
-          includeEvent: _hasEventCourse(live),
-          units: units,
-        ),
-      );
+      // The hero shows the first time only (5K, else 10K); the event row
+      // went with the old ESTIMATED TIMES card.
+      _estimates = live.prepare().then((_) => live.homeEstimates(units: units));
       // A failed read just means the generic hint stays.
       _midNote = live
           .prepare()
           .then<String?>((_) => live.effortNote(units: units)?.line)
           .catchError((_) => null);
-      _raceLine = live
+      // A failed read only means the race page has no Then.
+      _estimatesThen = live
           .prepare()
-          .then<String?>((_) => live.raceEstimates()?.homeLine)
+          .then<engine.HomeEstimates?>(
+            // The same clock as Now (the index's own), one window back.
+            (_) => live.homeEstimatesAsOf(
+              live.now().subtract(raceLookback),
+              units: units,
+            ),
+          )
           .catchError((_) => null);
-      _trendLine = live
-          .prepare()
-          .then<String?>((_) => live.vo2TrendLine())
-          .catchError((_) => null)
-          // Runs before any builder sees the result.
-          .then<String?>((line) {
-            _trendSeen = true;
-            return line;
-          });
       // A failed read becomes null here, so no error is left unhandled.
       _scores = live
           .prepare()
@@ -307,6 +364,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) setState(_refresh);
   }
 
+  /// An empty week is one line, not a card of grey ticks.
+  Widget _week(BuildContext context, _HomeData data, AppServices services) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final ran = groupByWeek([
+      for (final r in data.runs)
+        if (!r.missing) r,
+    ], _now).first.runs.isNotEmpty;
+    if (ran) {
+      return WeekStrip(runs: data.runs, zones: services.hrZones, now: _now);
+    }
+    return Row(
+      key: const ValueKey('week-empty'),
+      children: [
+        Text(
+          'YOUR WEEK',
+          style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
+        ),
+        const SizedBox(width: Space.x8),
+        Expanded(
+          child: Text(
+            'No runs this week',
+            textAlign: TextAlign.end,
+            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+
   static String _capitalised(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
@@ -327,12 +413,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       RecordMode.cooper => '12-minute test',
       RecordMode.intervals => picked.name,
     };
-  }
-
-  void _openStory(WeeklyStory story) {
-    final open = widget.onOpenStory;
-    if (open != null) return open(story);
-    Navigator.of(context).pushNamed(Routes.weeklyStory, arguments: story);
   }
 
   void _openProgress() {
@@ -394,6 +474,110 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _onSettingsChanged() {
+    if (mounted) unawaited(_loadLastRun(AppServices.of(context)));
+  }
+
+  /// Works out the last run card off the build: the runs and boards of this
+  /// refresh, then (when the run, its file or the zones changed) its picture
+  /// from [RunStore.readRun]. A read that gives nothing is not kept, so the
+  /// next refresh tries again.
+  Future<void> _loadLastRun(AppServices services) async {
+    final gen = ++_lastRunGen;
+    final List<RunSummary> runs;
+    try {
+      runs = await _runs!;
+    } catch (_) {
+      return;
+    }
+    if (!mounted || gen != _lastRunGen) return;
+    Boards? boards;
+    final settings = services.settings.settings;
+    // Zones from a made-up max heart rate are not the runner's.
+    final zones = services.maxHr.source == MaxHrSource.fallback
+        ? null
+        : services.hrZones;
+    final last = lastRunOf(runs);
+    LastRunStory? story() => last == null
+        ? null
+        : buildLastRunStory(
+            run: last,
+            runs: runs,
+            // Never another run's picture.
+            visual: _pictureReadFor == last.id ? _picture : null,
+            loading: _pictureReadFor != last.id,
+            boards: boards,
+            zones: zones,
+            units: settings.units,
+            actual: settings.boardsActual,
+          );
+    // The figures first; the best lands with the boards (a fold can take a
+    // moment on a long history).
+    setState(() => _story = story());
+    boards = await _boards;
+    if (!mounted || gen != _lastRunGen) return;
+    if (last == null || !pictureSlotOf(last)) {
+      _pictureKey = null;
+      _picture = null;
+      _pictureReadFor = last?.id;
+      setState(() => _story = story());
+      return;
+    }
+    final history = services.history;
+    String? stamp;
+    try {
+      stamp = await history.changeKey(last.id);
+    } catch (_) {
+      stamp = null;
+    }
+    if (!mounted || gen != _lastRunGen) return;
+    final key = '${last.id}@$stamp@$zones';
+    if (key == _pictureKey) {
+      setState(() => _story = story());
+      return;
+    }
+    _pictureKey = key;
+    setState(() => _story = story());
+    final intervals = last.mode == RecordMode.intervals;
+    // Sent to an isolate on a phone: built from plain values, never here.
+    final picture = await history.readRun(
+      last.id,
+      lastRunWorker(intervals, zones),
+    );
+    // A newer read owns the card now.
+    if (!mounted || _pictureKey != key) return;
+    if (picture == null) _pictureKey = null;
+    _picture = picture;
+    _pictureReadFor = last.id;
+    if (gen == _lastRunGen) {
+      setState(() => _story = story());
+    } else {
+      // A refresh came in while this read was out: it built its card
+      // before the picture landed, so build again with it.
+      unawaited(_loadLastRun(services));
+    }
+  }
+
+  /// The last run card; nothing before the first run.
+  Widget _lastRun() {
+    final story = _story;
+    if (story == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.x12),
+      child: LastRunCard(
+        story: story,
+        onTap: () => _openRun(story.run),
+        onMilestone: story.milestone == null
+            ? null
+            : () => showMilestone(
+                context,
+                story.milestone!,
+                story.run.localStart,
+              ),
+      ),
+    );
+  }
+
   void _openRun(RunSummary r) {
     Navigator.of(context).pushNamed(
       r.isFourByFour ? Routes.verdict : Routes.runDetail,
@@ -401,180 +585,291 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// As the lane blocks below spell it.
+  /// As Progress's lane blocks spell it.
   static String _laneName(engine.IdentityLane l) => l.name.toUpperCase();
 
-  /// The hero's pages, each only when it has something real: the next
-  /// session (always) and the last run, then up to three of: the last 7
-  /// days, the VO2 trend, this week's zone 2, with the lanes summary and the
-  /// race estimates filling spare slots ([heroSlots]).
+  /// 38 as "38 seconds", 65 as "1 minute 5 seconds".
+  static String _spokenGap(int seconds) {
+    final m = seconds ~/ 60, s = seconds % 60;
+    String unit(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+    return [
+      if (m > 0) unit(m, 'minute'),
+      if (s > 0 || m == 0) unit(s, 'second'),
+    ].join(' ');
+  }
+
+  /// The hero's pages, each only when it has something real, in a fixed
+  /// order: the next session (always), the last 7 days, the lanes, the race
+  /// estimate, this week's zone 2 (heart-rate runs only). One picture each
+  /// from the shared kit, one figure, at most two short lines; the rest is on
+  /// Progress and History.
   List<HeroPage> _heroPages({
     required String nextTitle,
     required bool planned,
     required engine.SessionSpec? nextSpec,
     required _HomeData? data,
     required engine.HomeEstimates? estimates,
+    required engine.HomeEstimates? estimatesThen,
     required AppSettings settings,
     required int? age,
     engine.IdentityLane? better,
     required engine.LoadCheck? load,
     required bool warned,
-    required String? trendLine,
+    required String? reason,
+    required String? target,
   }) {
-    RunSummary? last;
-    for (final r in data?.runs ?? const <RunSummary>[]) {
-      if (r.missing) continue;
-      if (last == null || r.start.isAfter(last.start)) last = r;
-    }
-    final lanes = data == null || data.failed
-        ? null
-        : _lanePage(data.scores, settings.profileSex, age, better);
-    final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
-    final ready = data != null && !data.failed;
-    // The VO2 line lands after the first frame: hold its slot until then.
-    final trendPending = _trendLine != null && !_trendSeen;
-    final lead = [
-      HeroPage(
-        id: 'next',
-        kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
-        title: _capitalised(nextTitle),
-        chip: _voiceChip(settings),
-        lines: _sessionLines(_capitalised(nextTitle), nextSpec),
+    final look = RunVisualLook.onCobalt;
+    final title = _capitalised(nextTitle);
+    final shape = _sessionLine(title, nextSpec);
+    final next = HeroPage(
+      id: 'next',
+      kicker: planned ? 'NEXT SESSION · PLAN' : 'NEXT SESSION',
+      title: title,
+      counts: false,
+      // The first figure of the title ("8" of "8 × 400 m"), ghosted behind.
+      ghost: RegExp(r'^\d+').firstMatch(title)?.group(0),
+      // Why this session, said once, on the card that starts it. Under the
+      // shape there is room for one more line: the plan's pace, else the
+      // reason. A run with no shape (an easy day) has room for both, and an
+      // eased plan session says why it is easy.
+      lines: shape == null ? [?reason, ?target] : [shape, ?(target ?? reason)],
+      // A short phone keeps the last run card on the first screen: the
+      // skyline is the shape there, so only the plan's pace stays (a planned
+      // session's why is also on setup's Today card); an easy day keeps its
+      // one line.
+      shortLines: shape == null ? [?(target ?? reason)] : [?target],
+      visual: (play, compact) => TraceStamp.skyline(
+        blocks: _skyline(nextSpec, look),
+        height: compact ? 32 : 52,
+        play: play,
+        look: look,
       ),
-      if (last case final run?)
-        HeroPage(
-          id: 'last',
-          kicker: 'LAST RUN · ${Fmt.dayDate(run.localStart).toUpperCase()}',
-          // A run with no distance (some treadmill runs) leads with time.
-          title: run.distanceM > 0
-              ? Fmt.distance(run.distanceM, settings.units)
-              : Fmt.clock(run.durationMs),
-          lines: [if (run.distanceM > 0) Fmt.clock(run.durationMs)],
-          onTap: () => _openRun(run),
-        ),
-    ];
-    final race = times.isEmpty
-        ? null
-        : HeroPage(
-            id: 'race',
-            kicker: 'RACE ESTIMATE',
-            title: '${times.first.label} ${times.first.time}',
-            lines: [
-              for (final r in times.skip(1).take(2)) '${r.label} ${r.time}',
-              ...?estimates?.sourceLines.take(1),
-            ],
-            onTap: _openProgress,
-          );
-    // Until the runs are read nobody knows which slots are spare.
-    if (data == null) return lead;
-    return heroSlots(
-      lead: lead,
-      insights: [
-        // The warning card already says it, and louder.
-        if (ready && !warned) _weekPage(load, settings.units),
-        _trendPage(trendLine),
-        if (ready) _zonePage(data),
-      ],
-      fill: [lanes, race],
-      held: trendPending ? 1 : 0,
     );
+    // Until the runs are read nobody knows what else there is.
+    if (data == null) return [next];
+    final ready = !data.failed;
+    return [
+      next,
+      // The warning card already says it, and louder.
+      if (ready && !warned) ?_weekPage(load, settings.units, data.runs, look),
+      if (ready)
+        ?_lanePage(data.scores, settings.profileSex, age, better, look),
+      ?_racePage(estimates, estimatesThen, look),
+      if (ready) ?_zonePage(data, look),
+    ];
   }
 
-  /// What the voice will do on the next run, from Settings → Voice.
-  static String _voiceChip(AppSettings s) => !s.cues
-      ? 'VOICE: OFF'
-      : s.voiceCoaching
-      ? 'VOICE: COACH'
-      : 'VOICE: CUES';
-
-  /// The next session's shape and rough length, for a session with work reps
-  /// only: a free or goal run has neither. The picker's own words and
-  /// estimate, so the two never disagree.
-  static List<String> _sessionLines(String title, engine.SessionSpec? spec) {
+  /// The next session's blocks: reps full height in ink, recoveries low and
+  /// quiet, warm-up and cool-down lowest. A run with no reps (free, easy, a
+  /// goal) has none: the stamp's dotted rail.
+  static List<SkylineBlock> _skyline(
+    engine.SessionSpec? spec,
+    VisualLook look,
+  ) {
     if (spec == null || spec.workSteps.isEmpty) return const [];
+    return [
+      for (final (kind, seconds) in Glyph.durations(spec))
+        SkylineBlock(
+          width: seconds,
+          level: switch (kind) {
+            GlyphBar.rep => 1,
+            GlyphBar.recovery => 0.34,
+            GlyphBar.open => 0.22,
+          },
+          color: switch (kind) {
+            GlyphBar.rep => look.ink,
+            GlyphBar.recovery => look.ghost,
+            GlyphBar.open => look.rail,
+          },
+        ),
+    ];
+  }
+
+  /// The next session's shape and rough length in one line ("200 m jog ·
+  /// about 40 min"), for a session with work reps only: a free or goal run
+  /// has neither. The picker's own words and estimate, so the two never
+  /// disagree.
+  static String? _sessionLine(String title, engine.SessionSpec? spec) {
+    if (spec == null || spec.workSteps.isEmpty) return null;
     var shape = SessionText.structure(spec);
     // The title often is the first half already ("8 × 400 m").
     if (shape.startsWith('$title · ')) {
       shape = shape.substring(title.length + 3);
     }
-    return [
-      if (shape != title) shape,
-      'About ${SessionText.estimateMinutes(spec)} min in total',
-    ];
+    final length = 'about ${SessionText.estimateMinutes(spec)} min';
+    return shape == title ? _capitalised(length) : '$shape · $length';
   }
 
   /// Distance in the last 7 days against the usual week: the load check's own
-  /// figures, so it needs the same history.
-  HeroPage? _weekPage(engine.LoadCheck? load, Units units) {
+  /// figures, so it needs the same history. Day bars, today outlined, a line
+  /// at the usual week's daily share.
+  HeroPage? _weekPage(
+    engine.LoadCheck? load,
+    Units units,
+    List<RunSummary> runs,
+    VisualLook look,
+  ) {
     final km = load?.acuteKm;
     final ratio = load?.distanceRatio;
-    if (km == null || ratio == null || km <= 0) return null;
+    if (km == null || ratio == null || km <= 0 || ratio <= 0) return null;
+    final usual = km / ratio;
+    final (days, letters) = lastSevenDays(runs, _now);
+    final percent = ((ratio - 1) * 100).round();
     return HeroPage(
       id: 'week',
       kicker: 'LAST 7 DAYS',
       title: Fmt.distance1(km * 1000, units),
-      lines: [_vsUsual(ratio)],
+      // More is not better or worse here: the load warning judges that.
+      chip: DeltaChip(
+        text: percent == 0
+            ? 'About usual'
+            : '${signed('${percent.abs()}%', percent.toDouble())} vs usual',
+        look: look,
+      ),
+      lines: ['Your usual week: ${Fmt.distance1(usual * 1000, units)}.'],
       onTap: widget.onShowHistory,
-    );
-  }
-
-  static String _vsUsual(double ratio) {
-    final percent = ((ratio - 1) * 100).round();
-    if (percent == 0) return 'About your usual week.';
-    if (percent < 0) return '${-percent}% less than your usual week.';
-    final more = engine.loadVsUsualPhrase(
-      ratio,
-      'your usual week',
-      'your usual week',
-    );
-    return '${_capitalised(more)}.';
-  }
-
-  HeroPage? _trendPage(String? line) {
-    final hero = AppServices.of(context).live?.vo2Hero();
-    if (line == null || hero == null) return null;
-    return HeroPage(
-      id: 'vo2',
-      kicker: 'VO2 TREND',
-      title: 'VO2 ${hero.vo2.toStringAsFixed(1)}',
-      // The figure may be months old: say where it came from.
-      lines: [line, 'From your ${hero.carriedFrom(_now)}.'],
-      onTap: _openProgress,
+      visual: (play, compact) => UsualLineColumns(
+        values: days,
+        usual: usual / 7,
+        usualLabel: 'DAILY USUAL',
+        highlight: days.length - 1,
+        colors: [
+          for (var i = 0; i < days.length; i++)
+            i == days.length - 1 ? look.accent : look.ghost,
+        ],
+        labels: compact ? null : letters,
+        height: compact ? 40 : 52,
+        // The values, not the key and seven letters.
+        semanticLabel: weekColumnsLabel(
+          days,
+          _now,
+          usual / 7,
+          (m) => Fmt.distance1(m, units),
+        ),
+        play: play,
+        look: look,
+      ),
     );
   }
 
   /// This calendar week's heart-rate samples, as the week strip counts them.
-  /// Zones from a made-up max HR are not the runner's, so no page then.
-  HeroPage? _zonePage(_HomeData data) {
+  /// Only runs with heart rate have any, so no strap, no page; zones from a
+  /// made-up max HR are not the runner's, so no page then either.
+  HeroPage? _zonePage(_HomeData data, VisualLook look) {
     final services = AppServices.of(context);
     if (services.maxHr.source == MaxHrSource.fallback) return null;
     final days = WeekStrip.daysOf(data.runs, services.hrZones, _now);
     var zone2 = 0.0, all = 0.0;
+    final byZone = List<double>.filled(5, 0);
     for (final day in days) {
       zone2 += day[2];
       for (var z = 1; z <= 5; z++) {
         all += day[z];
+        byZone[z - 1] += day[z];
       }
     }
-    // "0 min" is no insight: the slot goes to a page that says something.
+    // "0 min" is no insight: no page.
     if (all <= 0 || (zone2 / 60).round() == 0) return null;
+    final brightness = Theme.of(context).brightness;
     return HeroPage(
       id: 'zone2',
       kicker: 'THIS WEEK',
       title: '${(zone2 / 60).round()} min',
-      // The streak is on the chip above the hero.
+      // The streak is in the week card below.
       lines: const ['In heart-rate zone 2.'],
       onTap: _openProgress,
+      // On white: every zone colour is under 1.6:1 against cobalt, so the
+      // belt gets a backing, as on the last run card.
+      visual: (play, compact) => Container(
+        padding: const EdgeInsets.all(Space.x4),
+        decoration: BoxDecoration(
+          color: HeroColour.onField,
+          borderRadius: BorderRadius.circular(Space.x8),
+        ),
+        child: EffortBelt(
+          weights: byZone,
+          colors: [
+            for (var z = 1; z <= 5; z++) HrZones.distribution(z, brightness),
+          ],
+          thickness: compact ? 12 : 16,
+          play: play,
+          look: RunVisualLook.card,
+        ),
+      ),
     );
   }
 
-  /// Strongest, weakest and what unlocks next; the four blocks stay below.
+  /// The first estimate now against the same distance as Home gave it
+  /// [raceLookback] ago; Now alone when there was none then. The source
+  /// line stays: it says what the time comes from (and how old it is).
+  HeroPage? _racePage(
+    engine.HomeEstimates? estimates,
+    engine.HomeEstimates? then,
+    VisualLook look,
+  ) {
+    final times = estimates?.rows ?? const <engine.HomeEstimateRow>[];
+    if (times.isEmpty) return null;
+    final duel = raceDuel(times, then?.rows ?? const []);
+    final change = duel?.changeSeconds;
+    final weeks = raceLookback.inDays ~/ 7;
+    final gap = change == null ? null : clockGap(change);
+    return HeroPage(
+      id: 'race',
+      kicker: 'RACE ESTIMATE',
+      title: '${times.first.label} ${times.first.time}',
+      rises: true,
+      chip: change == null
+          ? null
+          : DeltaChip(
+              text: change == 0
+                  ? 'Same as $weeks wk ago'
+                  : signed(gap!, change.toDouble()),
+              tone: deltaTone(change.toDouble(), lowerIsBetter: true),
+              semanticLabel: change == 0
+                  ? 'The same as $weeks weeks ago'
+                  : '${_spokenGap(change.abs())} '
+                        '${change < 0 ? 'faster' : 'slower'} than $weeks '
+                        'weeks ago',
+              look: look,
+            ),
+      lines: [...?estimates?.sourceLines.take(1)],
+      onTap: _openProgress,
+      visual: duel == null
+          ? null
+          : (play, compact) => DuelBar(
+              now: duel.nowSeconds.toDouble(),
+              nowLabel: 'NOW',
+              nowText: duel.nowText,
+              then: duel.thenSeconds?.toDouble(),
+              thenLabel: raceLookbackLabel,
+              thenText: duel.thenText,
+              lowerIsBetter: true,
+              // Only when Home really had no time then: not while Then is
+              // loading or failed, and not when Then was found another way
+              // (no fair comparison, so nothing to say).
+              baselineLabel: compact || then == null || then.rows.isNotEmpty
+                  ? null
+                  : 'NO ESTIMATE $raceLookbackLabel',
+              semanticLabel: duel.thenText == null
+                  ? '${duel.label} now ${duel.nowText}'
+                  : '${duel.label} now ${duel.nowText}, $weeks weeks ago '
+                        '${duel.thenText}',
+              play: play,
+              look: look,
+            ),
+    );
+  }
+
+  /// Strongest lane as the figure, every placed lane on one 0-100 rail, and
+  /// one sentence: an old score's age first (honesty), else what unlocks
+  /// next, else the weakest. The four blocks are on Progress.
   /// Without an age band there is nothing to rank, so no page.
   HeroPage? _lanePage(
     Map<engine.IdentityLane, engine.IdentityScore> scores,
     ProfileSex sex,
     int? age,
     engine.IdentityLane? better,
+    VisualLook look,
   ) {
     final ranked = <(engine.IdentityLane, int)>[];
     // The lane "How to get better" is about, when it is still locked: the
@@ -599,24 +894,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (ranked.isEmpty) return null;
     ranked.sort((a, b) => b.$2.compareTo(a.$2));
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final best = ranked.first;
     final worst = ranked.last;
+    final stale = [
+      for (final lane in {best.$1, worst.$1})
+        if (scores[lane]!.stale) lane,
+    ];
+    String old(engine.IdentityLane lane) {
+      final s = scores[lane]!;
+      return '${_laneName(lane)} is ±${s.uncertaintyPct}% '
+          'as of ${Fmt.dayMonth(s.date)}';
+    }
+
+    final String line;
+    if (stale.isNotEmpty) {
+      // Best and worst both old: both named, in one sentence.
+      line = stale.map(old).join('; ');
+    } else if (locked != null) {
+      line = 'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}';
+    } else if (ranked.length > 1) {
+      line = 'Weakest: ${_laneName(worst.$1)} ${worst.$2}';
+    } else {
+      line = 'Against your age band.';
+    }
     return HeroPage(
       id: 'lanes',
-      kicker: 'YOUR STRONGEST LANE',
+      // The unit (every figure is an age-band percentile); the title is
+      // the strongest. Short enough for one line at 1.3.
+      kicker: 'LANE PERCENTILES',
       title: '${_laneName(best.$1)} ${best.$2}',
-      lines: [
-        'Percentile of your age band.',
-        if (ranked.length > 1) 'Weakest: ${_laneName(worst.$1)} ${worst.$2}',
-        // As on the blocks below: an old score says so.
-        for (final lane in {best.$1, worst.$1})
-          if (scores[lane]!.stale)
-            '${_laneName(lane)} is ±${scores[lane]!.uncertaintyPct}% '
-                'as of ${Fmt.dayMonth(scores[lane]!.date)}',
-        if (locked != null)
-          'Unlock ${_laneName(locked)}: ${HomeLaneBlocks.setBy[locked]}',
-      ],
+      lines: [line],
       onTap: _openProgress,
+      visual: (play, compact) => PackLaneStrip.lanes(
+        marks: [
+          for (final (l, p) in ranked)
+            LaneMark(
+              value: p.toDouble(),
+              color: t.laneFill(l),
+              label: '${_laneName(l)} $p',
+            ),
+        ],
+        // A short phone: dots only; the title and the sentence name the
+        // lanes that matter.
+        showLabels: !compact,
+        semanticLabel: [for (final (l, p) in ranked) '${_laneName(l)} $p']
+            .join(', '),
+        play: play,
+        look: look,
+      ),
     );
   }
 
@@ -625,447 +951,390 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final text = Theme.of(context).textTheme;
     final services = AppServices.of(context);
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        services.settings,
-        services.plans,
-        services.targetPaces,
-      ]),
-      builder: (context, _) {
-        final settings = services.settings.settings;
-        final perms = _perms;
-        return Scaffold(
-          appBar: RunAppBar(
-            title: 'RUN SUPREME',
-            showBack: false,
-            compress: _scroll,
-            trailing: FutureBuilder<_HomeData>(
-              future: _data,
-              builder: (context, snap) {
-                final data = snap.data;
-                final view = data == null || data.failed
-                    ? null
-                    : PlanContext(
-                        runs: data.runs,
-                        scores: data.scores,
-                        now: _now,
-                        maxHr: services.maxHr.maxHr,
-                      ).view(
-                        services.plans.plan,
-                        loadDismissed: LoadDismissal.dismissed(settings, _now),
-                      );
-                return Text(
-                  view == null ? Fmt.dayDate(_now) : PlanText.barLine(view),
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                );
-              },
-            ),
-          ),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              controller: _list,
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.screenGutter,
+    return SupremeSurface(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          services.settings,
+          services.plans,
+          services.targetPaces,
+        ]),
+        builder: (context, _) {
+          final settings = services.settings.settings;
+          final perms = _perms;
+          return Scaffold(
+            appBar: RunAppBar(
+              title: 'RUN SUPREME',
+              showBack: false,
+              compress: _scroll,
+              trailing: FutureBuilder<_HomeData>(
+                future: _data,
+                builder: (context, snap) {
+                  final data = snap.data;
+                  final view = data == null || data.failed
+                      ? null
+                      : PlanContext(
+                          runs: data.runs,
+                          scores: data.scores,
+                          now: _now,
+                          maxHr: services.maxHr.maxHr,
+                        ).view(
+                          services.plans.plan,
+                          loadDismissed: LoadDismissal.dismissed(
+                            settings,
+                            _now,
+                          ),
+                        );
+                  return Text(
+                    view == null ? Fmt.dayDate(_now) : PlanText.barLine(view),
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  );
+                },
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: Space.x16),
-                  FutureBuilder<_HomeData>(
-                    future: _data,
-                    builder: (context, snap) {
-                      final data = snap.data;
-                      final age = settings.birthYear == null
-                          ? null
-                          : _now.year - settings.birthYear!;
-                      final rec = data == null || data.failed
-                          ? null
-                          : Recommendation.of(
-                              data.scores,
-                              data.runs,
-                              now: _now,
-                              sex: settings.profileSex,
-                              age: age,
-                              presetEdits: settings.allPresetEdits,
-                              midNote: data.midNote,
-                            );
-                      // The running plan, if any: judged from History's index
-                      // rows and the same scores as the hero.
-                      final planCtx = data == null
-                          ? null
-                          : PlanContext(
-                              runs: data.runs,
-                              scores: data.scores,
-                              now: _now,
-                              maxHr: services.maxHr.maxHr,
-                            );
-                      final planView = planCtx?.view(
-                        services.plans.plan,
-                        loadDismissed: LoadDismissal.dismissed(settings, _now),
-                      );
-                      final next = planView?.finished == false
-                          ? planView!.next
-                          : null;
-                      final warned =
-                          planCtx?.loadCheck.flag != null &&
-                          !LoadDismissal.dismissed(settings, _now);
-                      // While the warning says an easy run is the safer
-                      // choice, Start is the easy run; the planned hard
-                      // session stays one tap away. A plan already eases its
-                      // own next session, and a free run is already easy.
-                      final hardPick =
-                          next == null &&
-                          warned &&
-                          (rec == null
-                              ? settings.lastMode != RecordMode.free &&
-                                    settings.lastMode != RecordMode.trail
-                              : rec.lane != engine.IdentityLane.long);
-                      final plannedApply = next == null
-                          ? rec?.apply
-                          : PlanStart.apply(next.session);
-                      final plannedName =
-                          rec?.sessionName ??
-                          _lastUsedName(settings, services.pickedSession);
-                      // What Start would set up, for the hero's description.
-                      // Start and Change never wait on the scores: until they
-                      // load (or if they fail) it is the last run type.
-                      final startApply = hardPick
-                          ? PlanStart.easyRun
-                          : plannedApply;
-                      final startSettings =
-                          startApply?.call(settings) ?? settings;
-                      final nextSpec =
-                          startSettings.recordMode == RecordMode.intervals &&
-                              !startSettings.goalRun
-                          ? startSettings.session(services.sessions.sessions)
-                          : null;
-                      // What the next session is called.
-                      final nextName = hardPick
-                          ? 'Easy run'
-                          : next?.session.name ?? plannedName;
-                      final snap0 =
-                          widget.snapshot ??
-                          data?.snapshot ??
-                          ProgressSnapshot.empty;
-                      final firstRun = data == null || data.runs.isEmpty
-                          ? null
-                          : data.runs
-                                .map((r) => r.start)
-                                .reduce((a, b) => a.isBefore(b) ? a : b);
-                      final weekN = firstRun == null
-                          ? 1
-                          : _now.difference(firstRun).inDays ~/ 7 + 1;
-                      // No name is held in the app, so no greeting: the chip
-                      // sits alone on the right.
-                      return Column(
-                        children: [
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: BlockChip(
-                              key: const ValueKey('home-week-chip'),
-                              label: snap0.streak.weeks >= 2
-                                  ? '${snap0.streak.weeks} WK STREAK'
-                                  : 'WEEK $weekN',
-                              fill: t.inkPrimary,
-                              ink: t.bgBase,
-                            ),
-                          ),
-                          const SizedBox(height: Space.x8),
-                          FutureBuilder<engine.HomeEstimates?>(
-                            future: _estimates,
-                            builder: (context, estimates) =>
-                                FutureBuilder<String?>(
-                                  future: _trendLine,
-                                  builder: (context, trend) => HomeHero(
-                                    scroll: _scroll,
-                                    pages: _heroPages(
-                                      load: planCtx?.loadCheck,
-                                      warned: warned,
-                                      trendLine: trend.data,
-                                      nextTitle: nextName,
-                                      planned: next != null,
-                                      nextSpec: nextSpec,
-                                      data: data,
-                                      estimates: estimates.data,
-                                      settings: settings,
-                                      age: age,
-                                      better: rec?.lane,
-                                    ),
-                                    footer: (page) => _HeroFooter(
-                                      // Why the next session is an easy run,
-                                      // beside Start; the full warning is in
-                                      // the card below.
-                                      why: hardPick
-                                          ? 'Easy today: this week is well above '
-                                                'your usual.'
-                                          : null,
-                                      // The next page's title names the
-                                      // session; elsewhere only Start can.
-                                      startLabel: page.id == 'next'
-                                          ? 'Start ›'
-                                          : '${_capitalised(nextName)} ›',
-                                      onStart: () =>
-                                          _start(startApply, ready: true),
-                                      onChange: () => _start(null),
-                                    ),
-                                  ),
-                                ),
-                          ),
-                          // The daily check-in (about yesterday) and the week
-                          // strip sit above the coach's card; nothing at all
-                          // unless the overlay is on (opt-in, owner-only).
-                          if (services.overlay != null) ...[
-                            OverlayHomeSlot(
-                              host: services.overlay!,
-                              part: OverlayPart.checkin,
-                            ),
-                            OverlayHomeSlot(
-                              host: services.overlay!,
-                              part: OverlayPart.week,
-                            ),
-                          ],
-                          // Coach "next session" sits right under the hero
-                          // (UI review finding 11); empty when there is none.
-                          if (services.companion != null)
-                            ListenableBuilder(
-                              listenable: services.companion!,
-                              builder: (context, _) => _CoachSlot(
-                                controller: services.companion!,
+            ),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                controller: _list,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.screenGutter,
+                ),
+                child: Column(
+                  children: [
+                    const SizedBox(height: Space.x16),
+                    FutureBuilder<_HomeData>(
+                      future: _data,
+                      builder: (context, snap) {
+                        final data = snap.data;
+                        final age = settings.birthYear == null
+                            ? null
+                            : _now.year - settings.birthYear!;
+                        final rec = data == null || data.failed
+                            ? null
+                            : Recommendation.of(
+                                data.scores,
+                                data.runs,
                                 now: _now,
-                              ),
-                            ),
-                          if (services.overlay != null)
-                            OverlayHomeSlot(
-                              host: services.overlay!,
-                              part: OverlayPart.health,
-                            ),
-                          const SizedBox(height: Space.x16),
-                          _GetBetter(
-                            warning: warned
-                                ? LoadWarning(
-                                    flag: planCtx!.loadCheck.flag!,
-                                    now: _now,
-                                  )
-                                : null,
-                            summary: next == null || planView == null
-                                ? null
-                                : PlanText.homeLine(planView, _now),
-                            reason: next?.session.reason ?? rec?.reason,
-                            target: next == null
-                                ? null
-                                : PlanText.targetLine(
-                                    next.session,
-                                    planCtx?.vdot,
-                                    settings.units,
-                                    paces: services.currentTargetPaces(),
+                                sex: settings.profileSex,
+                                age: age,
+                                presetEdits: settings.allPresetEdits,
+                                midNote: data.midNote,
+                              );
+                        // The running plan, if any: judged from History's index
+                        // rows and the same scores as the hero.
+                        final planCtx = data == null
+                            ? null
+                            : PlanContext(
+                                runs: data.runs,
+                                scores: data.scores,
+                                now: _now,
+                                maxHr: services.maxHr.maxHr,
+                              );
+                        final planView = planCtx?.view(
+                          services.plans.plan,
+                          loadDismissed: LoadDismissal.dismissed(
+                            settings,
+                            _now,
+                          ),
+                        );
+                        final next = planView?.finished == false
+                            ? planView!.next
+                            : null;
+                        final warned =
+                            planCtx?.loadCheck.flag != null &&
+                            !LoadDismissal.dismissed(settings, _now);
+                        // While the warning says an easy run is the safer
+                        // choice, Start is the easy run; the planned hard
+                        // session stays one tap away. A plan already eases its
+                        // own next session, and a free run is already easy.
+                        final hardPick =
+                            next == null &&
+                            warned &&
+                            (rec == null
+                                ? settings.lastMode != RecordMode.free &&
+                                      settings.lastMode != RecordMode.trail
+                                : rec.lane != engine.IdentityLane.long);
+                        final plannedApply = next == null
+                            ? rec?.apply
+                            : PlanStart.apply(next.session);
+                        final plannedName =
+                            rec?.sessionName ??
+                            _lastUsedName(settings, services.pickedSession);
+                        // What Start would set up, for the hero's description.
+                        // Start and Change never wait on the scores: until they
+                        // load (or if they fail) it is the last run type.
+                        final startApply = hardPick
+                            ? PlanStart.easyRun
+                            : plannedApply;
+                        final startSettings =
+                            startApply?.call(settings) ?? settings;
+                        final nextSpec =
+                            startSettings.recordMode == RecordMode.intervals &&
+                                !startSettings.goalRun
+                            ? startSettings.session(services.sessions.sessions)
+                            : null;
+                        // What the next session is called.
+                        final nextName = hardPick
+                            ? 'Easy run'
+                            : next?.session.name ?? plannedName;
+                        final snap0 =
+                            widget.snapshot ??
+                            data?.snapshot ??
+                            ProgressSnapshot.empty;
+                        return Column(
+                          children: [
+                            FutureBuilder<engine.HomeEstimates?>(
+                              future: _estimates,
+                              builder: (context, estimates) =>
+                                  FutureBuilder<engine.HomeEstimates?>(
+                                    future: _estimatesThen,
+                                    builder: (context, then) => HomeHero(
+                                      scroll: _scroll,
+                                      pages: _heroPages(
+                                        load: planCtx?.loadCheck,
+                                        warned: warned,
+                                        estimatesThen: then.data,
+                                        nextTitle: nextName,
+                                        planned: next != null,
+                                        nextSpec: nextSpec,
+                                        // An easy day gives its own reason
+                                        // beside Start, not the hard one's.
+                                        reason: hardPick
+                                            ? null
+                                            : next?.session.reason ??
+                                                  rec?.reason,
+                                        target: next == null
+                                            ? null
+                                            : PlanText.targetLine(
+                                                next.session,
+                                                planCtx?.vdot,
+                                                settings.units,
+                                                paces: services
+                                                    .currentTargetPaces(),
+                                              ),
+                                        data: data,
+                                        estimates: estimates.data,
+                                        settings: settings,
+                                        age: age,
+                                        better: rec?.lane,
+                                      ),
+                                      footer: (page) => _HeroFooter(
+                                        // Why the next session is an easy run,
+                                        // beside Start; the full warning is in
+                                        // the card below.
+                                        why: hardPick
+                                            ? 'Easy today: this week is well above '
+                                                  'your usual.'
+                                            : null,
+                                        // The next page's title names the
+                                        // session; elsewhere only Start can.
+                                        startLabel: page.id == 'next'
+                                            ? 'Start ›'
+                                            : '${_capitalised(nextName)} ›',
+                                        onStart: () =>
+                                            _start(startApply, ready: true),
+                                        onChange: () => _start(null),
+                                      ),
+                                    ),
                                   ),
-                            anywayLabel: hardPick
-                                ? 'Do the $plannedName anyway'
-                                : null,
-                            onAnyway: () => _start(plannedApply, ready: true),
-                            planLabel: planView == null
-                                ? (data == null || data.failed
-                                      ? null
-                                      : 'Build a 4-week plan around your scores')
-                                : planView.finished
-                                ? 'Plan done: ${planView.doneCount} of '
-                                      '${planView.totalCount}. Build the next 4 weeks'
-                                : 'See the plan',
-                            onPlan: _openPlan,
-                          ),
-                          const SizedBox(height: Space.x16),
-                          // Where you sit in your age band: a card now, the
-                          // screen's one pastel is the hero above.
-                          PackHero(
-                            compact: MediaQuery.sizeOf(context).height < 720,
-                            level: snap0.level,
-                            pack: snap0.pack,
-                            runCount: snap0.runCount,
-                            noNorms:
-                                settings.profileSex == ProfileSex.preferNot,
-                            needsBirthYear: settings.birthYear == null,
-                            needsProfile:
-                                settings.profileSex == ProfileSex.notSet ||
-                                settings.birthYear == null,
-                            onAddProfile: () =>
-                                Navigator.of(context)
-                                    .pushNamed(Routes.settings),
-                          ),
-                          const SizedBox(height: Space.x16),
-                          StreakCard(
-                            streak: snap0.streak,
-                            firstsDone: snap0.firstsDone,
-                            firstsTotal: kFirstsTotal,
-                            now: _now,
-                            undoable: {
-                              for (final b in const [0, 1])
-                                if (data?.localPaused.contains(
-                                      engine.ProgressMath.weekIndex(_now) - b,
-                                    ) ??
-                                    false)
-                                  b,
-                            },
-                            onPause: (back) => _setPause(back, paused: true),
-                            onUndoPause: (back) =>
-                                _setPause(back, paused: false),
-                          ),
-                          const SizedBox(height: Space.x16),
-                          if (data == null || data.failed) ...[
-                            Text(
-                              data == null
-                                  ? ProgressHeadline.loading.line
-                                  : ProgressHeadline.failed.line,
-                              style: RunSoloType.body15.copyWith(
-                                color: t.inkSecondary,
-                              ),
                             ),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (data != null && !data.failed) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: Space.x8),
-                              child: Text(
-                                data.scores.isEmpty
-                                    ? 'SET YOUR SCORES'
-                                    : 'YOUR FOUR SCORES',
-                                style: RunSoloType.micro11.copyWith(
-                                  color: t.inkSecondary,
-                                  fontWeight: FontWeight.w700,
+                            // The last run, on the first screen: what was
+                            // just done, under what to do next.
+                            if (data != null) _lastRun(),
+                            // The daily check-in (about yesterday) and the week
+                            // strip sit above the coach's card; nothing at all
+                            // unless the overlay is on (opt-in, owner-only).
+                            if (services.overlay != null) ...[
+                              HealthScoreChip(
+                                host: services.overlay!,
+                                now: widget.now ?? DateTime.now,
+                              ),
+                              OverlayHomeSlot(
+                                host: services.overlay!,
+                                part: OverlayPart.checkin,
+                              ),
+                              OverlayHomeSlot(
+                                host: services.overlay!,
+                                part: OverlayPart.week,
+                              ),
+                            ],
+                            // Coach "next session" sits right under the hero
+                            // (UI review finding 11); empty when there is none.
+                            if (services.companion != null)
+                              ListenableBuilder(
+                                listenable: services.companion!,
+                                builder: (context, _) => _CoachSlot(
+                                  controller: services.companion!,
+                                  now: _now,
                                 ),
                               ),
-                            ),
-                            HomeLaneBlocks(
-                              scores: data.scores,
-                              profileSex: settings.profileSex,
-                              age: age,
-                              onOpen: _openProgress,
-                              onUnlock: _start,
-                            ),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (snap0.ghost != null) ...[
-                            GhostCard(ghost: snap0.ghost!),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (snap0.story != null) ...[
-                            StoryButton(
-                              story: snap0.story!,
-                              units: settings.units,
-                              onTap: () => _openStory(snap0.story!),
-                            ),
-                            const SizedBox(height: Space.x16),
-                          ],
-                          if (data != null) ...[
-                            // An empty week is one line, not a card of grey
-                            // ticks (UI review 24-Oct #6).
-                            SectionCard(
-                              child:
-                                  groupByWeek([
-                                    for (final r in data.runs)
-                                      if (!r.missing) r,
-                                  ], _now).first.runs.isNotEmpty
-                                  ? WeekStrip(
-                                      runs: data.runs,
-                                      zones: services.hrZones,
+                            if (services.overlay != null)
+                              OverlayHomeSlot(
+                                host: services.overlay!,
+                                part: OverlayPart.health,
+                              ),
+                            _PlanBlock(
+                              warning: warned
+                                  ? LoadWarning(
+                                      flag: planCtx!.loadCheck.flag!,
                                       now: _now,
                                     )
-                                  : Row(
-                                      key: const ValueKey('week-empty'),
-                                      children: [
-                                        Text(
-                                          'YOUR WEEK',
-                                          style: RunSoloType.micro11.copyWith(
-                                            color: t.inkSecondary,
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                        Text(
-                                          'No runs yet this week',
-                                          style: RunSoloType.label13.copyWith(
-                                            color: t.inkSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  : null,
+                              summary: next == null || planView == null
+                                  ? null
+                                  : PlanText.homeLine(planView, _now),
+                              anywayLabel: hardPick
+                                  ? 'Do the $plannedName anyway'
+                                  : null,
+                              onAnyway: () => _start(plannedApply, ready: true),
+                              planLabel: planView == null
+                                  ? (data == null || data.failed
+                                        ? null
+                                        : 'Build a plan ›')
+                                  : planView.finished
+                                  ? 'Plan done: ${planView.doneCount} of '
+                                        '${planView.totalCount}. Build the next 4 weeks'
+                                  : 'See the plan',
+                              onPlan: _openPlan,
                             ),
-                            const SizedBox(height: Space.x16),
+                            const SizedBox(height: Space.x12),
+                            // Where you sit in your age band.
+                            PackHero(
+                              compact: true,
+                              loaded: widget.snapshot != null || data != null,
+                              level: snap0.level,
+                              pack: snap0.pack,
+                              runCount: snap0.runCount,
+                              noNorms:
+                                  settings.profileSex == ProfileSex.preferNot,
+                              needsBirthYear: settings.birthYear == null,
+                              needsProfile:
+                                  settings.profileSex == ProfileSex.notSet ||
+                                  settings.birthYear == null,
+                              onAddProfile: () =>
+                                  Navigator.of(context)
+                                      .pushNamed(Routes.settings),
+                            ),
+                            const SizedBox(height: Space.x12),
+                            if (data == null || data.failed) ...[
+                              Text(
+                                data == null
+                                    ? ProgressHeadline.loading.line
+                                    : ProgressHeadline.failed.line,
+                                style: RunSoloType.body15.copyWith(
+                                  color: t.inkSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: Space.x12),
+                            ],
+                            // The week and the streak, one card.
+                            SectionCard(
+                              key: const ValueKey('home-week'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (data != null) ...[
+                                    // One week card: the overlay's, when it shows one.
+                                    ListenableBuilder(
+                                      listenable: Listenable.merge([
+                                        services.overlay,
+                                        services.overlay?.overlay,
+                                      ]),
+                                      builder: (context, _) =>
+                                          OverlayHomeSlot.hasWeek(
+                                            services.overlay,
+                                          )
+                                          ? const SizedBox.shrink()
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: Space.x12,
+                                              ),
+                                              child: _week(
+                                                context,
+                                                data,
+                                                services,
+                                              ),
+                                            ),
+                                    ),
+                                  ],
+                                  StreakCard(
+                                    bare: true,
+                                    streak: snap0.streak,
+                                    firstsDone: snap0.firstsDone,
+                                    firstsTotal: kFirstsTotal,
+                                    now: _now,
+                                    undoable: {
+                                      for (final b in const [0, 1])
+                                        if (data?.localPaused.contains(
+                                              engine.ProgressMath.weekIndex(
+                                                    _now,
+                                                  ) -
+                                                  b,
+                                            ) ??
+                                            false)
+                                          b,
+                                    },
+                                    onPause: (back) =>
+                                        _setPause(back, paused: true),
+                                    onUndoPause: (back) =>
+                                        _setPause(back, paused: false),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: Space.x12),
                           ],
-                        ],
-                      );
-                    },
-                  ),
-                  if (settings.recordMode != RecordMode.treadmill &&
-                      perms != null &&
-                      !perms.canRecord)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Space.x16),
-                      child: InkWell(
-                        onTap: () => _start(null),
-                        child: Text(
-                          perms.coarseOnly
-                              ? 'Location is approximate. Precise is needed for pace.'
-                              : 'Location permission needed before you can record.',
-                          style: text.labelLarge?.copyWith(color: t.semDanger),
+                        );
+                      },
+                    ),
+                    if (settings.recordMode != RecordMode.treadmill &&
+                        perms != null &&
+                        !perms.canRecord)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Space.x16),
+                        child: InkWell(
+                          onTap: () => _start(null),
+                          child: Text(
+                            perms.coarseOnly
+                                ? 'Location is approximate. Precise is needed for pace.'
+                                : 'Location permission needed before you can record.',
+                            style: text.labelLarge?.copyWith(
+                              color: t.semDanger,
+                            ),
+                          ),
                         ),
                       ),
+                    FutureBuilder<List<RunSummary>>(
+                      future: _runs,
+                      builder: (context, snap) {
+                        final runs =
+                            (snap.data ?? const <RunSummary>[])
+                                .where((r) => !r.missing)
+                                .toList()
+                              ..sort((a, b) => b.start.compareTo(a.start));
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            PaceNudgeLine(runs: runs, now: _now),
+                            FutureBuilder<HsBrief?>(
+                              future: _brief,
+                              builder: (context, brief) => ReadinessLine(
+                                runs: runs,
+                                now: _now,
+                                brief: brief.data,
+                              ),
+                            ),
+                            CooperHomeLine(runs: runs, onOpen: _openRun),
+                          ],
+                        );
+                      },
                     ),
-                  // The last run by km, the VO2 and 5K figures, and the
-                  // training paces: each only when it has something real.
-                  if ((_data, _runs) case (final load?, final runs?))
-                    HomeDataCards(
-                      // Keyed: a line appearing above must not drop its cache.
-                      key: const ValueKey('home-data-cards'),
-                      onTest: () =>
-                          _start(laneUnlockApply(engine.IdentityLane.aerobic)),
-                      load: load,
-                      runs: runs,
-                      units: settings.units,
-                      now: _now,
-                      onOpenRun: _openRun,
-                      onOpenProgress: _openProgress,
-                    ),
-                  FutureBuilder<List<RunSummary>>(
-                    future: _runs,
-                    builder: (context, snap) {
-                      final runs =
-                          (snap.data ?? const <RunSummary>[])
-                              .where((r) => !r.missing)
-                              .toList()
-                            ..sort((a, b) => b.start.compareTo(a.start));
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          PaceNudgeLine(runs: runs, now: _now),
-                          ReadinessLine(runs: runs, now: _now),
-                          CooperHomeLine(runs: runs, onOpen: _openRun),
-                          FutureBuilder<engine.HomeEstimates?>(
-                            future: _estimates,
-                            builder: (context, estimateSnap) =>
-                                FutureBuilder<String?>(
-                                  future: _raceLine,
-                                  builder: (context, raceSnap) =>
-                                      RecentActivity(
-                                        runs: runs,
-                                        units: settings.units,
-                                        now: _now,
-                                        onOpen: _openRun,
-                                        onShowAll: widget.onShowHistory,
-                                        estimates: estimateSnap.data,
-                                        moreLine: raceSnap.data,
-                                        onMore: _openProgress,
-                                      ),
-                                ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: Space.x8),
-                ],
+                    const SizedBox(height: Space.x8),
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1116,7 +1385,7 @@ class _CoachSlot extends StatelessWidget {
             children: [
               Text(
                 'YOUR COACH HAS NEW CHECK-INS',
-                style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+                style: RunSoloType.kicker.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(height: Space.x4),
               Text(
@@ -1164,17 +1433,15 @@ class _HeroFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(Ledger.radiusButton),
-    );
+    const shape = StadiumBorder();
     final buttons = Row(
       children: [
         Expanded(
           child: FilledButton(
             key: const ValueKey('home-start'),
             style: FilledButton.styleFrom(
-              backgroundColor: Ledger.heroInk,
-              foregroundColor: Ledger.hero,
+              backgroundColor: HeroColour.onField,
+              foregroundColor: HeroColour.cobalt,
               minimumSize: const Size(48, 56),
               shape: shape,
             ),
@@ -1188,8 +1455,8 @@ class _HeroFooter extends StatelessWidget {
         const SizedBox(width: Space.x8),
         OutlinedButton(
           style: OutlinedButton.styleFrom(
-            foregroundColor: Ledger.heroInk,
-            side: const BorderSide(color: Ledger.heroInkMuted),
+            foregroundColor: HeroColour.onField,
+            side: BorderSide(color: HeroColour.mark),
             minimumSize: const Size(48, 56),
             shape: shape,
           ),
@@ -1206,7 +1473,7 @@ class _HeroFooter extends StatelessWidget {
           why!,
           key: const ValueKey('home-hero-why'),
           style: RunSoloType.body15.copyWith(
-            color: Ledger.heroInk,
+            color: HeroColour.onField,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1217,24 +1484,20 @@ class _HeroFooter extends StatelessWidget {
   }
 }
 
-class _GetBetter extends StatelessWidget {
-  const _GetBetter({
-    required this.reason,
+/// What sits right under the hero when there is something to act on: the
+/// plan, the "don't overdo it" notice and the way past it.
+class _PlanBlock extends StatelessWidget {
+  const _PlanBlock({
     this.summary,
-    this.target,
     this.planLabel,
     this.onPlan,
     this.warning,
     this.anywayLabel,
     this.onAnyway,
   });
-  final String? reason;
 
   /// The plan's "This week: 2 of 3 done · Next: ..." line, when one runs.
   final String? summary;
-
-  /// The pace the session aims at, when there is an estimate.
-  final String? target;
 
   /// The link to the Plan screen (or to build a plan).
   final String? planLabel;
@@ -1248,85 +1511,38 @@ class _GetBetter extends StatelessWidget {
   final VoidCallback? onAnyway;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    // Nothing to say (still loading): no empty card.
-    if (reason == null &&
-        summary == null &&
-        target == null &&
-        warning == null &&
-        anywayLabel == null &&
-        planLabel == null) {
-      return const SizedBox.shrink();
-    }
-    // A plain Ledger card: the hero is the screen's one block of colour.
-    return Container(
-      key: const ValueKey('home-get-better'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(Ledger.cardPad),
-      decoration: BoxDecoration(
-        color: t.bgRaised,
-        borderRadius: BorderRadius.circular(Ledger.radiusCard),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (reason != null)
-            Text(
-              'HOW TO GET BETTER',
-              style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('home-plan-block'),
+    padding: const EdgeInsets.only(top: Space.x8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (warning != null) ...[const SizedBox(height: Space.x4), warning!],
+        if (anywayLabel != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('home-do-anyway'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onAnyway,
+              child: Text(anywayLabel!),
             ),
-          if (summary != null) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              summary!,
-              key: const ValueKey('home-plan-line'),
-              style: RunSoloType.body15.copyWith(color: t.inkPrimary),
-            ),
-          ],
-          if (reason != null) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              reason!,
-              key: const ValueKey('home-recommendation'),
-              style: RunSoloType.body15.copyWith(
-                color: summary == null ? t.inkPrimary : t.inkSecondary,
-              ),
-            ),
-          ],
-          if (target != null) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              target!,
-              key: const ValueKey('home-plan-target'),
-              style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-            ),
-          ],
-          if (warning != null) ...[const SizedBox(height: Space.x12), warning!],
-          if (anywayLabel != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const ValueKey('home-do-anyway'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: onAnyway,
-                child: Text(anywayLabel!),
-              ),
-            ),
-          if (planLabel != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const ValueKey('home-plan-link'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: Space.x12),
-                ),
-                onPressed: onPlan,
-                child: Text(planLabel!),
-              ),
-            ),
+          ),
+        if (summary != null) ...[
+          const SizedBox(height: Space.x4),
+          TwoToneLine(summary!, key: const ValueKey('home-plan-line')),
         ],
-      ),
-    );
-  }
+        if (planLabel != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('home-plan-link'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onPlan,
+              child: Text(planLabel!),
+            ),
+          ),
+      ],
+    ),
+  );
 }

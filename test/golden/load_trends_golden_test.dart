@@ -171,6 +171,8 @@ void main() {
           await tester.tap(find.byKey(ValueKey(e.value.$2!)));
           await tester.pump();
         }
+        // The empty state carries bundled art: decode it before the shot.
+        await precacheArt(tester);
         await shot(tester, '${e.key}_360x$h', h);
       });
     }

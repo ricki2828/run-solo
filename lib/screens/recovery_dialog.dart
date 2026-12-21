@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/format.dart';
@@ -41,6 +43,8 @@ class RecoveryDialog extends StatelessWidget {
   static Future<bool> checkAndShow(BuildContext context) async {
     final services = AppServices.of(context);
     final orphans = await services.recorder.recover();
+    // Journal ages are relative to this moment, not to when the runner answers.
+    final recoveredAt = services.now();
     if (orphans.isEmpty || !context.mounted) return false;
     orphans.sort((a, b) => a.lastLineAgeMs.compareTo(b.lastLineAgeMs));
     final orphan = orphans.first;
@@ -56,10 +60,24 @@ class RecoveryDialog extends StatelessWidget {
     if (choice == null || !context.mounted) return false;
     switch (choice) {
       case RecoveryChoice.discard:
+        // The journal's own times, before it goes: last line = end, and the
+        // elapsed time before it = start.
+        final end = recoveredAt.subtract(
+          Duration(milliseconds: orphan.lastLineAgeMs),
+        );
+        final start = end.subtract(Duration(milliseconds: orphan.elapsedMs));
         await services.recorder.discardJournal(orphan.runId);
+        // An unreadable journal has no times: elapsed is 0, so these are the
+        // last write time (the contract clamps equal seconds).
+        unawaited(
+          services.runSignals?.recoveredDiscarded(orphan.runId, start, end),
+        );
         return false;
       case RecoveryChoice.finish:
         await services.recorder.finalise(orphan.runId);
+        if (orphan.readable) {
+          unawaited(services.runSignals?.recoveredFinished(orphan.runId));
+        }
         return false;
       case RecoveryChoice.resume:
         final result = await services.recorder.resumeRecovered(orphan.runId);
@@ -126,18 +144,13 @@ class RecoveryDialog extends StatelessWidget {
     }
     Widget textButton(String label, RecoveryChoice choice) => SizedBox(
       height: 56,
-      // The Ledger tertiary look: a filled step in the display face.
       child: TextButton(
+        // The receiver wins in ButtonStyle.merge: the size and display face
+        // here, the shared pill for the rest.
         style: TextButton.styleFrom(
           minimumSize: const Size(96, 56),
-          padding: const EdgeInsets.symmetric(horizontal: Space.x16),
-          backgroundColor: Ledger.card2,
-          foregroundColor: t.inkPrimary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.button),
-          ),
           textStyle: RunSoloType.heading19,
-        ),
+        ).merge(dialogButton()),
         onPressed: () => Navigator.of(context).pop(choice),
         child: Text(label),
       ),
@@ -154,10 +167,6 @@ class RecoveryDialog extends StatelessWidget {
       ),
     );
     return AlertDialog(
-      backgroundColor: t.bgRaised,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.sheet),
-      ),
       title: Text(
         '${orphan.readable ? 'RECOVERED YOUR RUN' : 'UNREADABLE RUN'}$counter',
         style: RunSoloType.title28.copyWith(color: t.inkPrimary),
