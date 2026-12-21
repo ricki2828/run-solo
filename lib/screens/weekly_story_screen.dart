@@ -6,6 +6,7 @@ import '../state/load_source.dart';
 import '../state/progress_snapshot.dart';
 import '../theme/lanes.dart';
 import '../theme/theme.dart';
+import '../widgets/rolling_number.dart';
 import 'weekly_load_page.dart';
 
 const _months = [
@@ -223,7 +224,6 @@ class _Body extends StatelessWidget {
           parent: c,
           curve: Interval(a, b, curve: k),
         );
-    final figure = beat(0.05, 0.5, Curves.easeOutBack);
     final bars = beat(0.35, 0.9, Curves.easeOutCubic);
     final rest = beat(0.5, 0.9);
     final lane = story.laneOfWeek;
@@ -234,7 +234,7 @@ class _Body extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: box.maxHeight),
           child: IntrinsicHeight(
-            child: _column(context, lane, beat, figure, bars, rest),
+            child: _column(context, lane, beat, bars, rest),
           ),
         ),
       ),
@@ -245,7 +245,6 @@ class _Body extends StatelessWidget {
     BuildContext context,
     engine.IdentityLane? lane,
     Animation<double> Function(double, double, [Curve]) beat,
-    Animation<double> figure,
     Animation<double> bars,
     Animation<double> rest,
   ) {
@@ -275,23 +274,17 @@ class _Body extends StatelessWidget {
           ],
         ),
         const Spacer(flex: 2),
+        // The week's distance rolls up from zero once (reduced motion: as is).
         FadeTransition(
           opacity: beat(0.05, 0.3),
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.7, end: 1).animate(figure),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                story.km.toStringAsFixed(1),
-                key: const ValueKey('story-km'),
-                maxLines: 1,
-                style: RunSoloType.display96.copyWith(
-                  fontSize: 200,
-                  color: ink,
-                ),
-              ),
+            child: RollingText(
+              story.km.toStringAsFixed(1),
+              textKey: const ValueKey('story-km'),
+              fromZero: true,
+              style: RunSoloType.display96.copyWith(fontSize: 200, color: ink),
             ),
           ),
         ),
@@ -324,26 +317,21 @@ class _Body extends StatelessWidget {
               children: [
                 SizedBox(
                   height: 132,
-                  child: AnimatedBuilder(
-                    animation: bars,
-                    builder: (_, _) => Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < 7; i++)
-                          Expanded(
-                            child: _Bar(
-                              key: ValueKey('story-bar-$i'),
-                              km: i < story.dailyKm.length
-                                  ? story.dailyKm[i]
-                                  : 0,
-                              maxKm: _max(story.dailyKm),
-                              colour: _colourFor(i),
-                              empty: t.lineHair,
-                              grow: bars.value,
-                            ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < 7; i++)
+                        Expanded(
+                          child: _Bar(
+                            key: ValueKey('story-bar-$i'),
+                            km: i < story.dailyKm.length ? story.dailyKm[i] : 0,
+                            maxKm: _max(story.dailyKm),
+                            colour: _colourFor(i),
+                            empty: t.lineHair,
+                            grow: bars,
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: Space.x8),
@@ -426,6 +414,8 @@ class _Body extends StatelessWidget {
       v.fold<double>(1, (a, b) => b > a ? b : a);
 }
 
+/// One day's bar at its full height; it grows by a scale from the baseline
+/// (compositor only: the row is laid out once, not per frame).
 class _Bar extends StatelessWidget {
   const _Bar({
     super.key,
@@ -439,7 +429,7 @@ class _Bar extends StatelessWidget {
   final double maxKm;
   final Color colour;
   final Color empty;
-  final double grow;
+  final Animation<double> grow;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -447,12 +437,26 @@ class _Bar extends StatelessWidget {
       final h = km <= 0 ? 4.0 : 10 + (box.maxHeight - 10) * (km / maxKm);
       return Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
-          width: 26,
-          height: h * grow.clamp(0.0, 1.0),
-          decoration: BoxDecoration(
-            color: km <= 0 ? empty : colour,
-            borderRadius: BorderRadius.circular(5),
+        child: RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: grow,
+            builder: (_, child) => Transform(
+              alignment: Alignment.bottomCenter,
+              transform: Matrix4.diagonal3Values(
+                1,
+                grow.value.clamp(0.0, 1.0),
+                1,
+              ),
+              child: child,
+            ),
+            child: Container(
+              width: 26,
+              height: h,
+              decoration: BoxDecoration(
+                color: km <= 0 ? empty : colour,
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
           ),
         ),
       );

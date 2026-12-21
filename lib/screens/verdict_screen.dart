@@ -21,6 +21,7 @@ import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
 import '../widgets/delta_glyph.dart';
+import '../widgets/rolling_number.dart';
 import '../widgets/feel_row.dart';
 import '../widgets/rep_bars.dart';
 import '../widgets/result_b/result_b.dart';
@@ -571,7 +572,12 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                       offset: Offset(0, 12 * (1 - _lines.value)),
                       child: FadeTransition(opacity: _linesFade, child: child),
                     ),
-                    child: _Lines(detail: d, units: units, flagged: flagged),
+                    child: _Lines(
+                      detail: d,
+                      units: units,
+                      flagged: flagged,
+                      reveal: _lines,
+                    ),
                   ),
                 ),
                 const SizedBox(height: Space.x16),
@@ -911,10 +917,15 @@ class _Lines extends StatelessWidget {
     required this.detail,
     required this.units,
     required this.flagged,
+    this.reveal,
   });
   final RunDetail detail;
   final Units units;
   final bool flagged;
+
+  /// The verdict's reveal beat: the subline's delta (the headline numbers,
+  /// "12 s/km quicker") rolls up from zero as it fades in.
+  final Animation<double>? reveal;
 
   @override
   Widget build(BuildContext context) {
@@ -947,13 +958,19 @@ class _Lines extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final l in lines)
+        for (final (i, l) in lines.indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.x4),
-            child: Text(
-              l,
-              style: RunSoloType.body17.copyWith(color: t.inkPrimary),
-            ),
+            child: i == 0 && reveal != null && v != null
+                ? _RollOnReveal(
+                    text: l,
+                    reveal: reveal!,
+                    style: RunSoloType.body17.copyWith(color: t.inkPrimary),
+                  )
+                : Text(
+                    l,
+                    style: RunSoloType.body17.copyWith(color: t.inkPrimary),
+                  ),
           ),
       ],
     );
@@ -962,6 +979,30 @@ class _Lines extends StatelessWidget {
 
 /// Static 2 % noise (design brief §2.2 texture): a deterministic dot field,
 /// no animation, no image asset.
+/// A line whose digits sit at zero until [reveal] starts, then roll to their
+/// values (the same-shape change [RollingText] rolls). Reduced motion starts
+/// [reveal] settled, so the line is plain from the first frame.
+class _RollOnReveal extends StatelessWidget {
+  const _RollOnReveal({
+    required this.text,
+    required this.reveal,
+    required this.style,
+  });
+  final String text;
+  final Animation<double> reveal;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: reveal,
+    builder: (context, _) => RollingText(
+      reveal.value > 0 ? text : text.replaceAll(RegExp(r'\d'), '0'),
+      style: style,
+      textKey: const ValueKey('verdict-subline'),
+    ),
+  );
+}
+
 class VerdictGrain extends StatelessWidget {
   const VerdictGrain({super.key});
 

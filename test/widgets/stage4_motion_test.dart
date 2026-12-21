@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/app/routes.dart';
+import 'package:run_solo/screens/home_screen.dart';
+import 'package:run_solo/screens/progress_screen.dart';
+import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/theme/theme.dart';
+import 'package:run_solo/widgets/board_figure_hero.dart';
+import 'package:run_solo/widgets/board_spark.dart';
+import 'package:run_solo/widgets/scroll_compress.dart';
 import 'package:run_solo/widgets/chrome.dart';
 import 'package:run_solo/widgets/glide.dart';
 import 'package:run_solo/widgets/odometer_distance.dart';
 import 'package:run_solo/widgets/pressable.dart';
 import 'package:run_solo/widgets/rolling_number.dart';
+
+import '../helpers.dart';
+import '../run_fixtures.dart';
 
 Widget _app(Widget child, {bool reduced = false}) => MaterialApp(
   theme: runSoloTheme(),
@@ -335,6 +345,298 @@ void main() {
     expect(cur, AppTab.trend);
     expect(tester.hasRunningAnimations, isTrue);
     await tester.pumpAndSettle();
+  });
+
+  group('Design-10x P2: scroll compress + parallax', () {
+    Widget list(ScrollCompress sc, {bool reduced = false}) => MaterialApp(
+      theme: runSoloTheme(),
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: Scaffold(
+          appBar: RunAppBar(title: 'RUN SUPREME', compress: sc),
+          body: ScrollCompressListener(
+            controller: sc,
+            child: Column(
+              children: [
+                ScrollParallax(scroll: sc, child: const SizedBox(height: 40)),
+                Expanded(
+                  child: ListView(children: const [SizedBox(height: 2000)]),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    double titleScale(WidgetTester tester) => tester
+        .widget<Transform>(find.byKey(const ValueKey('compress-title')))
+        .transform
+        .storage[0]; // x scale
+    double parallaxDy(WidgetTester tester) => tester
+        .widget<Transform>(find.byKey(const ValueKey('scroll-parallax')))
+        .transform
+        .getTranslation()
+        .y;
+
+    test('the maths: 64 dp compresses fully, parallax 0.15x capped at 12', () {
+      expect(ScrollCompress.progressOf(0), 0);
+      expect(ScrollCompress.progressOf(32), 0.5);
+      expect(ScrollCompress.progressOf(500), 1);
+      expect(ScrollCompress.titleScaleOf(0), 1);
+      expect(ScrollCompress.titleScaleOf(64), closeTo(0.72, 1e-9));
+      expect(ScrollCompress.parallaxOf(40), closeTo(6, 1e-9));
+      expect(ScrollCompress.parallaxOf(400), 12);
+      expect(ScrollCompress.parallaxOf(-30), 0, reason: 'overscroll');
+    });
+
+    testWidgets('scrolling shrinks the title and shifts the hero', (
+      tester,
+    ) async {
+      final sc = ScrollCompress();
+      await tester.pumpWidget(list(sc));
+      expect(titleScale(tester), 1);
+      expect(parallaxDy(tester), 0);
+      final h = tester.getSize(find.byType(RunAppBar)).height;
+      await tester.drag(find.byType(ListView), const Offset(0, -32));
+      await tester.pump();
+      await tester.pump(); // the end notification lands in the first
+      expect(sc.value, closeTo(32, 0.5));
+      expect(titleScale(tester), closeTo(0.86, 0.01));
+      expect(parallaxDy(tester), closeTo(4.8, 0.1));
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pump();
+      await tester.pump();
+      expect(titleScale(tester), closeTo(0.72, 1e-9));
+      expect(parallaxDy(tester), 12);
+      expect(tester.getSize(find.byType(RunAppBar)).height, h, reason: 'slot');
+      // Back at the top: settled again.
+      await tester.drag(find.byType(ListView), const Offset(0, 1500));
+      await tester.pumpAndSettle();
+      expect(titleScale(tester), 1);
+      expect(parallaxDy(tester), 0);
+    });
+
+    testWidgets('reduced motion: no transform at all, any offset', (
+      tester,
+    ) async {
+      final sc = ScrollCompress();
+      await tester.pumpWidget(list(sc, reduced: true));
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('compress-title')), findsNothing);
+      expect(find.byKey(const ValueKey('scroll-parallax')), findsNothing);
+      expect(find.text('RUN SUPREME'), findsOneWidget);
+    });
+  });
+
+  group('Design-10x P2: Home header + hero parallax', () {
+    testWidgets('Home scroll compresses the title, trails the hero text', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        fakeServices(),
+        home: HomeScreen(now: () => DateTime.utc(2026, 9, 24, 8)),
+      );
+      await pumpTimes(tester, 6);
+      Transform t(String k) =>
+          tester.widget<Transform>(find.byKey(ValueKey(k)).first);
+      expect(t('compress-title').transform.storage[0], 1);
+      expect(t('scroll-parallax').transform.getTranslation().y, 0);
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -150),
+      );
+      await tester.pump();
+      await tester.pump();
+      final s = t('compress-title').transform.storage[0];
+      expect(s, lessThan(1));
+      expect(s, greaterThanOrEqualTo(ScrollCompress.minTitleScale));
+      expect(
+        t('scroll-parallax').transform.getTranslation().y,
+        inInclusiveRange(1, ScrollCompress.maxParallax),
+      );
+    });
+  });
+
+  group('Design-10x P2: BoardSpark draw-in', () {
+    setUp(() => kRollingNumbers = true);
+    tearDown(() => kRollingNumbers = false);
+
+    Widget spark({bool reduced = false}) => _app(
+      SizedBox(
+        width: 200,
+        child: BoardSpark(
+          values: const [5, 4, 6, 3, 7, 2, 8, 1],
+          lowerBetter: true,
+          best: 1,
+          bestColor: Colors.cyan,
+          newestColor: Colors.black,
+          barColor: Colors.grey,
+        ),
+      ),
+      reduced: reduced,
+    );
+
+    double draw(WidgetTester tester) =>
+        (tester
+                    .widgetList<CustomPaint>(
+                      find.descendant(
+                        of: find.byType(BoardSpark),
+                        matching: find.byType(CustomPaint),
+                      ),
+                    )
+                    .map((c) => c.painter)
+                    .whereType<BoardSparkPainter>()
+                    .single
+                    .draw ??
+                const AlwaysStoppedAnimation<double>(1))
+            .value;
+
+    testWidgets('bars draw in once, then rest at full height', (tester) async {
+      await tester.pumpWidget(spark());
+      await tester.pump(); // ticker starts
+      await tester.pump(const Duration(milliseconds: 150));
+      final mid = draw(tester);
+      expect(mid, inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(draw(tester), 1);
+    });
+
+    testWidgets('reduced motion: settled on the first frame', (tester) async {
+      await tester.pumpWidget(spark(reduced: true));
+      expect(draw(tester), 1);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('variant flag off (tests, goldens): settled', (tester) async {
+      kRollingNumbers = false;
+      await tester.pumpWidget(spark());
+      expect(draw(tester), 1);
+    });
+  });
+
+  group('Design-10x P2: weekly story payoff', () {
+    setUp(() => kRollingNumbers = true);
+    tearDown(() => kRollingNumbers = false);
+
+    Future<void> open(WidgetTester tester, {bool reduced = false}) async {
+      await pumpApp(
+        tester,
+        fakeServices(),
+        home: reduced
+            ? MediaQuery(
+                data: const MediaQueryData(disableAnimations: true),
+                child: const SizedBox(),
+              )
+            : null,
+        pushRoute: Routes.weeklyStory,
+        pushArguments: ProgressSnapshot.sample('month3').story!,
+      );
+    }
+
+    double barScaleY(WidgetTester tester, int i) => tester
+        .widget<Transform>(
+          find.descendant(
+            of: find.byKey(ValueKey('story-bar-$i')),
+            matching: find.byType(Transform),
+          ),
+        )
+        .transform
+        .storage[5];
+
+    testWidgets('km rolls up and bars grow by scale, then rest', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(RollingCell), findsWidgets, reason: 'km rolling');
+      expect(barScaleY(tester, 0), 0, reason: 'bars start flat');
+      await tester.pump(const Duration(milliseconds: 600));
+      final mid = barScaleY(tester, 0);
+      expect(mid, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 1600));
+      expect(find.text('42.6'), findsOneWidget);
+      expect(barScaleY(tester, 0), 1);
+      expect(find.byType(RollingCell), findsNothing);
+    });
+  });
+
+  group('Design-10x P2: Boards hero flight', () {
+    final base = DateTime.utc(2026, 9, 5, 6);
+    List<dynamic> files() => [
+      eventRunFile(n: 1, start: base, eventName: 'parkrun', mps: 3.2),
+      eventRunFile(
+        n: 2,
+        start: base.add(const Duration(days: 7)),
+        eventName: 'parkrun',
+        mps: 3.6,
+      ),
+    ];
+
+    Future<String> openFirstBoard(WidgetTester tester) async {
+      await pumpApp(
+        tester,
+        fakeServices(files: [...files()]),
+        home: const ProgressScreen(),
+      );
+      await pumpTimes(tester, 6);
+      await useTallPhoneView(tester);
+      final hero = find.byType(BoardFigureHero).first;
+      final key = tester.widget<BoardFigureHero>(hero).boardKey;
+      await tester.ensureVisible(hero);
+      await tester.tap(hero, warnIfMissed: false);
+      return key;
+    }
+
+    testWidgets('the PB figure flies card to detail on one tag', (
+      tester,
+    ) async {
+      final key = await openFirstBoard(tester);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final tag = boardFigureTag(key);
+      expect(
+        find.byWidgetPredicate((w) => w is Hero && w.tag == tag),
+        findsNWidgets(2),
+        reason: 'card side and detail side share the tag',
+      );
+      expect(
+        tester.hasRunningAnimations,
+        isTrue,
+        reason: 'the fade-through is mid-flight',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const ValueKey('board-hero')), findsOneWidget);
+    });
+
+    testWidgets('reduced motion: the board is just there, no transition', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        fakeServices(files: [...files()]),
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: const ProgressScreen(),
+        ),
+      );
+      await pumpTimes(tester, 6);
+      await useTallPhoneView(tester);
+      final hero = find.byType(BoardFigureHero).first;
+      await tester.ensureVisible(hero);
+      await tester.tap(hero, warnIfMissed: false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('board-hero')), findsOneWidget);
+      expect(
+        ModalRoute.of(tester.element(find.byKey(const ValueKey('board-hero'))))!
+            .transitionDuration,
+        Duration.zero,
+      );
+    });
   });
 }
 

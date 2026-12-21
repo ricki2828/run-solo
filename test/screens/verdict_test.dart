@@ -6,6 +6,7 @@ import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/rep_bars.dart';
+import 'package:run_solo/widgets/rolling_number.dart';
 import 'package:run_solo/widgets/section_card.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 
@@ -44,6 +45,47 @@ void main() {
 
   String word(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const ValueKey('verdict-word'))).data!;
+
+  group('subline delta rolls up on the reveal beat', () {
+    setUp(() => kRollingNumbers = true);
+    tearDown(() => kRollingNumbers = false);
+
+    String? sub(WidgetTester tester) => tester
+        .widgetList<Text>(find.byKey(const ValueKey('verdict-subline')))
+        .firstOrNull
+        ?.data;
+
+    testWidgets('zeros before 600 ms, rolls, settles on the real line', (
+      tester,
+    ) async {
+      final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
+      final r2 = fourByFourFile(n: 2, start: d2, workSecPerKm: 260);
+      await openVerdict(tester, [r1, r2], r2.id);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(sub(tester), isNot(contains('4x4')), reason: 'held at zero');
+      await tester.pump(const Duration(milliseconds: 500)); // 816 ms: rolling
+      expect(find.byType(RollingCell), findsWidgets);
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(sub(tester), contains('faster than your first 4x4'));
+      expect(find.byType(RollingCell), findsNothing);
+    });
+
+    testWidgets('reduced motion: the real line from the first frame', (
+      tester,
+    ) async {
+      final r1 = fourByFourFile(n: 1, start: d1, workSecPerKm: 284);
+      final r2 = fourByFourFile(n: 2, start: d2, workSecPerKm: 260);
+      await openVerdict(
+        tester,
+        [r1, r2],
+        r2.id,
+        settings: const AppSettings(onboardingDone: true, reducedMotion: true),
+      );
+      expect(sub(tester), contains('faster than your first 4x4'));
+      expect(find.byType(RollingCell), findsNothing);
+    });
+  });
 
   testWidgets('run 1: BASELINE SET, bars in Bone, no bloom', (tester) async {
     final r1 = fourByFourFile(n: 1, start: d1);

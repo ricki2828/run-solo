@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'fade_in.dart';
+import 'scroll_compress.dart';
 
 /// One page of the hero. [lines] sit under the title.
 class HeroPage {
@@ -58,7 +59,15 @@ List<HeroPage> heroSlots({
 const int heroExtraPages = 3;
 
 class HomeHero extends StatefulWidget {
-  const HomeHero({super.key, required this.pages, required this.footer});
+  const HomeHero({
+    super.key,
+    required this.pages,
+    required this.footer,
+    this.scroll,
+  });
+
+  /// The screen's scroll: the page text trails it (0.15x, 12 dp at most).
+  final ScrollCompress? scroll;
 
   /// Only pages with something real to show; never empty.
   final List<HeroPage> pages;
@@ -216,7 +225,9 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
                     },
               child: KeyedSubtree(
                 key: ValueKey('hero-page-${page.id}'),
-                child: body,
+                child: widget.scroll == null
+                    ? body
+                    : ScrollParallax(scroll: widget.scroll!, child: body),
               ),
             ),
             const SizedBox(height: Space.x16),

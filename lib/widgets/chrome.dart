@@ -8,6 +8,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'glide.dart';
 import 'pressable.dart';
+import 'scroll_compress.dart';
 
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
 /// raised pill.
@@ -437,6 +438,7 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.titleWidget,
     this.trailing,
     this.showBack,
+    this.compress,
   }) : assert(title != null || titleWidget != null);
 
   final String? title;
@@ -448,6 +450,10 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// null = a back arrow when the route can pop.
   final bool? showBack;
 
+  /// When given, the title shrinks as the screen scrolls (transform only: the
+  /// bar keeps its height).
+  final ScrollCompress? compress;
+
   static const double height = 64;
   static const double minTarget = 48;
 
@@ -458,6 +464,14 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final back = showBack ?? (ModalRoute.canPopOf(context) ?? false);
+    final Widget titleText =
+        titleWidget ??
+        Text(
+          title!.toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: RunSoloType.appBarTitle.copyWith(color: t.inkPrimary),
+        );
     // Light bar: ground fill, ink title in the display face, hairline under it.
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -483,14 +497,9 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
             : null,
         titleSpacing: back ? 0 : Space.screenGutter,
         centerTitle: false,
-        title:
-            titleWidget ??
-            Text(
-              title!.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: RunSoloType.appBarTitle.copyWith(color: t.inkPrimary),
-            ),
+        title: compress == null
+            ? titleText
+            : CompressedTitle(scroll: compress!, child: titleText),
         actions: [
           if (trailing != null)
             Padding(

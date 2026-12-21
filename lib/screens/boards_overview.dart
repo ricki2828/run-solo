@@ -12,7 +12,9 @@ import '../state/settings.dart';
 import '../state/trails.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/board_figure_hero.dart';
 import '../widgets/board_spark.dart';
+import '../widgets/rolling_number.dart';
 import '../widgets/run_card.dart';
 import 'board_detail_screen.dart';
 import 'trail_board_screen.dart';
@@ -61,9 +63,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
   }
 
   void _openBoard(String key) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => BoardDetailScreen(boardKey: key)));
+    Navigator.of(context).push(boardDetailRoute(context, key));
   }
 
   @override
@@ -341,9 +341,11 @@ class _LatestBestStrip extends StatelessWidget {
             style: RunSoloType.micro11.copyWith(color: t.accentArc),
           ),
           const SizedBox(height: Space.x4),
-          Text(
+          // The earned moment of the screen: the new best rolls up once.
+          RollingText(
             _value(board, board.rankValue(pb), units),
             style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+            fromZero: true,
           ),
           Text(
             '${Fmt.dayDate(pb.date)} · $how than ${Fmt.dayDate(spot.previous.date)}',
@@ -428,9 +430,13 @@ class _BoardCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.x4),
-          Text(
-            _value(board, board.rankValue(pb), units),
-            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+          // Flies into the detail's hero; rolls only when the best changes.
+          BoardFigureHero(
+            boardKey: card.key,
+            child: RollingText(
+              _value(board, board.rankValue(pb), units),
+              style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+            ),
           ),
           if (board.kind == engine.BoardKind.cooper)
             Text(

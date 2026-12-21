@@ -11,6 +11,7 @@ import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
+import '../widgets/board_figure_hero.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/recent_bars_chart.dart';
@@ -28,6 +29,31 @@ import 'run_detail_screen.dart';
 void openBoardDetail(BuildContext context, String boardKey) {
   Navigator.of(context).push(
     MaterialPageRoute(builder: (_) => BoardDetailScreen(boardKey: boardKey)),
+  );
+}
+
+/// The Boards tab's way in: a short fade-through (the old page dips, the
+/// board fades up) so the PB figure can fly between them. Other entry points
+/// keep the app's stock push ([openBoardDetail]). Reduced motion: no
+/// transition, so no flight either.
+Route<void> boardDetailRoute(BuildContext context, String boardKey) {
+  final reduced = MediaQuery.disableAnimationsOf(context);
+  return PageRouteBuilder<void>(
+    settings: RouteSettings(name: 'board-detail-$boardKey'),
+    transitionDuration: reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 320),
+    reverseTransitionDuration: reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 240),
+    pageBuilder: (_, _, _) => BoardDetailScreen(boardKey: boardKey),
+    transitionsBuilder: (_, animation, _, child) => FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.25, 1, curve: MotionCurves.standard),
+      ),
+      child: child,
+    ),
   );
 }
 
@@ -558,13 +584,16 @@ class _Hero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text(
-                    view.fmt(shown, units),
-                    key: const ValueKey('board-hero'),
-                    style: RunSoloType.display96.copyWith(
-                      fontWeight: FontWeight.w600,
-                      height: 0.9,
-                      color: t.inkPrimary,
+                  BoardFigureHero(
+                    boardKey: view.key,
+                    child: Text(
+                      view.fmt(shown, units),
+                      key: const ValueKey('board-hero'),
+                      style: RunSoloType.display96.copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 0.9,
+                        color: t.inkPrimary,
+                      ),
                     ),
                   ),
                   if (board.kind == engine.BoardKind.cooper) ...[

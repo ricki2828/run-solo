@@ -2,12 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/motion.dart';
+import 'rolling_number.dart' show kRollingNumbers;
+
 /// The boards card spark-bars (LB3c, mockup frame 1): the board's last 8
 /// results, one bar each, oldest to newest. The best bar is Arc, the newest
 /// is ink, the rest are muted. Height is the result's standing: the best
 /// nearly reaches the top, the worst sits on a cropped baseline (10% of the
 /// height), so small differences stay visible on a long-running board.
-class BoardSpark extends StatelessWidget {
+class BoardSpark extends StatefulWidget {
   const BoardSpark({
     super.key,
     required this.values,
@@ -32,19 +35,62 @@ class BoardSpark extends StatelessWidget {
   final Color barColor;
   final double height;
 
+  /// One bar's rise, and the gap between neighbours (left to right).
+  static const Duration rise = Duration(milliseconds: 320);
+  static const Duration stagger = Duration(milliseconds: 40);
+
+  @override
+  State<BoardSpark> createState() => _BoardSparkState();
+}
+
+/// The bars draw in once, left to right, the first time the spark is shown:
+/// each bar grows from the baseline (a paint-time scale on one repaint layer,
+/// no layout). Reduced motion, or [kRollingNumbers] off (tests): the settled
+/// bars at once.
+class _BoardSparkState extends State<BoardSpark>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!kRollingNumbers ||
+        MediaQuery.disableAnimationsOf(context) ||
+        widget.values.length < 2) {
+      _c.value = 1;
+      return;
+    }
+    _c.duration =
+        BoardSpark.rise + BoardSpark.stagger * (widget.values.length - 1);
+    _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final w = widget;
     return SizedBox(
-      height: height,
+      height: w.height,
       width: double.infinity,
-      child: CustomPaint(
-        painter: BoardSparkPainter(
-          values: values,
-          lowerBetter: lowerBetter,
-          best: best,
-          bestColor: bestColor,
-          newestColor: newestColor,
-          barColor: barColor,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: BoardSparkPainter(
+            values: w.values,
+            lowerBetter: w.lowerBetter,
+            best: w.best,
+            bestColor: w.bestColor,
+            newestColor: w.newestColor,
+            barColor: w.barColor,
+            draw: _c,
+          ),
         ),
       ),
     );
@@ -59,7 +105,11 @@ class BoardSparkPainter extends CustomPainter {
     required this.bestColor,
     required this.newestColor,
     required this.barColor,
-  });
+    this.draw,
+  }) : super(repaint: draw);
+
+  /// 0..1 across the whole draw-in; null or 1: every bar is full height.
+  final Animation<double>? draw;
 
   final List<double> values;
   final bool lowerBetter;
@@ -84,11 +134,21 @@ class BoardSparkPainter extends CustomPainter {
     final bestHeld = values.where((v) => v == best).length <= 2;
     // With a best bar in view the rest are muted so it pops.
     final muted = bestHeld ? barColor.withValues(alpha: 0.55) : barColor;
+    final t = draw?.value ?? 1;
+    final total = BoardSpark.rise + BoardSpark.stagger * (n - 1);
+    final elapsedMs = t * total.inMilliseconds;
     for (var i = 0; i < n; i++) {
+      // Each bar's own 0..1, staggered left to right.
+      final local =
+          ((elapsedMs - i * BoardSpark.stagger.inMilliseconds) /
+                  BoardSpark.rise.inMilliseconds)
+              .clamp(0.0, 1.0);
+      final grow = t >= 1 ? 1.0 : MotionCurves.standard.transform(local);
+      if (grow <= 0) continue;
       // Cropped baseline: the worst entry keeps 10% of the height, the best
       // stops 6% short of the top. All-equal results sit mid-height.
       final frac = span == 0 ? 0.55 : 0.10 + 0.84 * (good[i] - gWorst) / span;
-      final h = math.max(2.0, size.height * frac);
+      final h = math.max(2.0, size.height * frac) * grow;
       final x = slot * i + (slot - barW) / 2;
       final rect = Rect.fromLTWH(x, size.height - h, barW, h);
       paint.color = bestHeld && values[i] == best
