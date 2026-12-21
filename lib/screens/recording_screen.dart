@@ -65,6 +65,8 @@ class _RecordingScreenState extends State<RecordingScreen>
   RecordingController? _ctl;
   AppServices? _services;
   Timer? _clock;
+  final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  Listenable? _repaint;
   bool _stopping = false;
   String? _stopError;
   bool _wakelock = false;
@@ -122,6 +124,7 @@ class _RecordingScreenState extends State<RecordingScreen>
     if (_ctl != null) return;
     _services = AppServices.of(context);
     _ctl = _services!.recording;
+    _repaint ??= Listenable.merge([_ctl!, _tick]);
     _ctl!.repCompletePulse.addListener(_onRepComplete);
     _ctl!.repStartPulse.addListener(_onRepStart);
     _ctl!.addListener(_onSnapshot);
@@ -131,8 +134,10 @@ class _RecordingScreenState extends State<RecordingScreen>
     // choice) fills the route from native once; events keep it current.
     if (_services!.maps.available) unawaited(_ctl!.syncRoute());
     _applyKeepScreenOn();
+    // The clock ticks a notifier, not this State: the screen's builder
+    // listens to it, so the State and its PopScope are not rebuilt 4x/s.
     _clock = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (mounted && _ctl!.snapshot.recording) setState(() {});
+      if (mounted && _ctl!.snapshot.recording) _tick.value++;
     });
   }
 
@@ -588,6 +593,7 @@ class _RecordingScreenState extends State<RecordingScreen>
     _ctl?.removeListener(_onSnapshot);
     _ctl?.moment.removeListener(_onMoment);
     _clock?.cancel();
+    _tick.dispose();
     _ctl?.repCompletePulse.removeListener(_onRepComplete);
     _ctl?.repStartPulse.removeListener(_onRepStart);
     _invert.dispose();
@@ -614,7 +620,7 @@ class _RecordingScreenState extends State<RecordingScreen>
         if (!didPop && _page == 1 && _pageCtl != null) _goPage(0);
       },
       child: ListenableBuilder(
-        listenable: ctl,
+        listenable: _repaint!,
         builder: (context, _) {
           final s = ctl.snapshot;
           // What the screen is flooded with and the foreground that reads on
@@ -1309,9 +1315,12 @@ class _RecordingScreenState extends State<RecordingScreen>
                       56 +
                       Space.x12,
                   width: ZoneLadder.width + ZoneLadder.pointer,
-                  child: ZoneLadder(
-                    zone: s.hr == null ? 0 : s.zone,
-                    position: s.zonePosition,
+                  // Its own layer: the clock repaints beside it 4x/s.
+                  child: RepaintBoundary(
+                    child: ZoneLadder(
+                      zone: s.hr == null ? 0 : s.zone,
+                      position: s.zonePosition,
+                    ),
                   ),
                 ),
                 CompareCardLayer(

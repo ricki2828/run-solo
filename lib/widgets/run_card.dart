@@ -7,6 +7,7 @@ import '../theme/supreme.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
 import 'home_b/block_chip.dart';
+import 'pressable.dart';
 
 /// Direction B run card: the run type's colour as a light wash with a 6 dp
 /// accent down the left edge, on the light page, like Home's lane cards.
@@ -58,31 +59,34 @@ class RunCard extends StatelessWidget {
         : t.bgRaised;
     return Padding(
       padding: margin,
-      child: Material(
-        color: ledger
-            ? plain
-            : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(
-            ledger ? Ledger.radiusCard : Radii.card,
+      child: Pressable(
+        enabled: onTap != null || onLongPress != null,
+        child: Material(
+          color: ledger
+              ? plain
+              : Color.alphaBlend(accent.withValues(alpha: wash), t.bgRaised),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              ledger ? Ledger.radiusCard : Radii.card,
+            ),
+            side: SupremeTheme.maybeOf(context) == null
+                ? BorderSide.none
+                : const BorderSide(color: SupremePalette.line200),
           ),
-          side: SupremeTheme.maybeOf(context) == null
-              ? BorderSide.none
-              : const BorderSide(color: SupremePalette.line200),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (bar) Container(width: 6, color: accent),
-                Expanded(
-                  child: Padding(padding: padding, child: child),
-                ),
-              ],
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (bar) Container(width: 6, color: accent),
+                  Expanded(
+                    child: Padding(padding: padding, child: child),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

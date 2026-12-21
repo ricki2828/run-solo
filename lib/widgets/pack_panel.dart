@@ -13,6 +13,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
+import 'rolling_number.dart';
 
 /// Progress top hero cluster (Option A redesign):
 /// - Violet Age-Band Standing card (no "5K PACE" top tab bar)
@@ -309,10 +310,11 @@ class _Pace extends StatelessWidget {
           tag: lvl.calibrating ? 'CALIBRATING' : 'LEVEL ${lvl.level}',
         ),
         const SizedBox(height: Space.x8),
-        Text(
+        RollingText(
           _statement(pack.percentile),
-          key: const ValueKey('pack-statement'),
+          textKey: const ValueKey('pack-statement'),
           style: _bigStyle(t),
+          fromZero: true,
         ),
         const SizedBox(height: Space.x12),
         _Histogram(histogram: pack.histogram, youBin: pack.youBin),
@@ -889,12 +891,13 @@ class _Consistency extends StatelessWidget {
       children: [
         const _Eyebrow('CONSISTENCY · LAST 8 WEEKS'),
         const SizedBox(height: Space.x8),
-        Text(
+        RollingText(
           weeks == 0
               ? 'ONE RUN STARTS YOUR STREAK'
               : '$weeks ${weeks == 1 ? 'WEEK' : 'WEEKS'} IN A ROW',
-          key: const ValueKey('pack-statement'),
+          textKey: const ValueKey('pack-statement'),
           style: _bigStyle(t),
+          fromZero: true,
         ),
         const SizedBox(height: Space.x16),
         SizedBox(
@@ -1086,11 +1089,12 @@ class _Distance extends StatelessWidget {
       children: [
         const _Eyebrow('DISTANCE · LAST WEEK'),
         const SizedBox(height: Space.x8),
-        Text(
+        RollingText(
           '${Fmt.distance1(s.km * 1000, units).toUpperCase()} IN ${s.runs} '
           '${s.runs == 1 ? 'RUN' : 'RUNS'}',
-          key: const ValueKey('pack-statement'),
+          textKey: const ValueKey('pack-statement'),
           style: _bigStyle(t),
+          fromZero: true,
         ),
         const SizedBox(height: Space.x16),
         SizedBox(

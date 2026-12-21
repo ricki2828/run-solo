@@ -9,6 +9,8 @@ import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import 'supreme_icon.dart';
 import 'count_up_text.dart';
+import 'pressable.dart';
+import 'scroll_compress.dart';
 
 /// [done] is the filled green "all set" pill (setup rows); [ok] is the quiet
 /// raised pill.
@@ -241,6 +243,18 @@ class BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
+    // The pill's slide; the tab colours fade over the same beat, so a label
+    // lights as the pill lands. Reduced motion: both at once.
+    final slide = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    Widget fade(Color to, Widget Function(Color) builder) =>
+        TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: to),
+          duration: slide,
+          curve: Curves.easeOutCubic,
+          builder: (context, c, _) => builder(c ?? to),
+        );
     Widget tab(AppTab tab, String label, SupremeGlyph glyph) {
       final on = tab == current;
       return Expanded(
@@ -248,38 +262,42 @@ class BottomNav extends StatelessWidget {
           button: true,
           selected: on,
           label: label,
-          child: InkWell(
-            onTap: () => onSelect(tab),
-            child: SizedBox(
-              height: 64,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SupremeIcon(
-                    glyph,
-                    size: 24,
-                    color: on ? SupremePalette.run : t.inkMuted,
-                  ),
-                  const SizedBox(height: Space.x4),
-                  // Kept inside the pill: large text grows to 1.15 only, and
-                  // the narrowest phones shrink it back towards 11 sp.
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        textScaler: MediaQuery.textScalerOf(context)
-                            .clamp(maxScaleFactor: 1.15),
-                        style: RunSoloType.micro11.copyWith(
-                          color: on ? t.inkPrimary : t.inkMuted,
+          child: Pressable(
+            haptic: !on,
+            scale: 0.94,
+            child: InkWell(
+              onTap: () => onSelect(tab),
+              child: SizedBox(
+                height: 64,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    fade(
+                      on ? SupremePalette.run : t.inkMuted,
+                      (c) => SupremeIcon(glyph, size: 24, color: c),
+                    ),
+                    const SizedBox(height: Space.x4),
+                    // Kept inside the pill: large text grows to 1.15 only, and
+                    // the narrowest phones shrink it back towards 11 sp.
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: fade(
+                          on ? t.inkPrimary : t.inkMuted,
+                          (c) => Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            textScaler: MediaQuery.textScalerOf(context)
+                                .clamp(maxScaleFactor: 1.15),
+                            style: RunSoloType.micro11.copyWith(color: c),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -306,9 +324,7 @@ class BottomNav extends StatelessWidget {
                     -1 + 2 * current.index / (AppTab.values.length - 1),
                     0,
                   ),
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
+                  duration: slide,
                   curve: Curves.easeOutCubic,
                   child: FractionallySizedBox(
                     widthFactor: 1 / AppTab.values.length,
@@ -450,6 +466,7 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.titleWidget,
     this.trailing,
     this.showBack,
+    this.compress,
   }) : assert(title != null || titleWidget != null);
 
   final String? title;
@@ -461,6 +478,10 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// null = a back arrow when the route can pop.
   final bool? showBack;
 
+  /// When given, the title shrinks as the screen scrolls (transform only: the
+  /// bar keeps its height).
+  final ScrollCompress? compress;
+
   static const double height = 64;
   static const double minTarget = 48;
 
@@ -471,6 +492,14 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final back = showBack ?? (ModalRoute.canPopOf(context) ?? false);
+    final Widget titleText =
+        titleWidget ??
+        Text(
+          title!.toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: RunSoloType.appBarTitle.copyWith(color: t.inkPrimary),
+        );
     // Light bar: ground fill, ink title in the display face, hairline under it.
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -496,14 +525,9 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
             : null,
         titleSpacing: back ? 0 : Space.screenGutter,
         centerTitle: false,
-        title:
-            titleWidget ??
-            Text(
-              title!.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: RunSoloType.appBarTitle.copyWith(color: t.inkPrimary),
-            ),
+        title: compress == null
+            ? titleText
+            : CompressedTitle(scroll: compress!, child: titleText),
         actions: [
           if (trailing != null)
             Padding(

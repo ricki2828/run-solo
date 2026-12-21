@@ -14,8 +14,10 @@ import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
+import '../widgets/board_figure_hero.dart';
 import '../widgets/board_pace_switch.dart';
 import '../widgets/board_spark.dart';
+import '../widgets/rolling_number.dart';
 import '../widgets/run_card.dart';
 import 'board_detail_screen.dart';
 import 'trail_board_screen.dart';
@@ -289,10 +291,8 @@ class _BoardsOverviewState extends State<BoardsOverview> {
     super.dispose();
   }
 
-  void _openBoard(String key) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => BoardDetailScreen(boardKey: key)));
+  void _openBoard(String key, ({Boards boards, List<RunSummary> runs}) data) {
+    Navigator.of(context).push(boardDetailRoute(context, key, initial: data));
   }
 
   void _openTrail(String trailKey) {
@@ -412,7 +412,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                 units: units,
                 // Say so where the cards below are on the clock.
                 labelTrue: actual && boards.offers(strip.key, units),
-                onTap: () => _openBoard(strip.key),
+                onTap: () => _openBoard(strip.key, data),
               ),
               const SizedBox(height: Space.x16),
             ],
@@ -432,7 +432,7 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                   actual: actual && canSwitch,
                   now: now,
                   fresh: item.isFresh(now) && unseen(item),
-                  onTap: () => _openBoard(item.key),
+                  onTap: () => _openBoard(item.key, data),
                 ),
               const SizedBox(height: Space.x12),
             ],
@@ -693,9 +693,11 @@ class _LatestBestStrip extends StatelessWidget {
             style: RunSoloType.kicker.copyWith(color: t.accentArc),
           ),
           const SizedBox(height: Space.x4),
-          Text(
+          // The earned moment of the screen: the new best rolls up once.
+          RollingText(
             _value(board, board.rankValue(pb), units),
             style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+            fromZero: true,
           ),
           Text(
             '${Fmt.dayDate(pb.date)} · $how than ${Fmt.dayDate(spot.previous.date)}',
@@ -803,15 +805,19 @@ class _BoardCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Flies into the detail's hero; rolls only when the best
+                    // changes. The box keeps it on one line.
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        _value(board, board.rankValue(pb), units),
-                        maxLines: 1,
-                        softWrap: false,
-                        style: RunSoloType.display44.copyWith(
-                          color: t.inkPrimary,
+                      child: BoardFigureHero(
+                        boardKey: item.key,
+                        child: RollingText(
+                          _value(board, board.rankValue(pb), units),
+                          maxLines: 1,
+                          style: RunSoloType.display44.copyWith(
+                            color: t.inkPrimary,
+                          ),
                         ),
                       ),
                     ),

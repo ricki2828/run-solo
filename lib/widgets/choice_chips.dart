@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import 'pressable.dart';
 
 /// The one filter control for History and Trends: chips in a wrap. Selected
 /// = filled ink, the app's one selection grammar (the builder's segments, the
@@ -32,32 +33,39 @@ class ChoiceChips extends StatelessWidget {
           Semantics(
             button: true,
             selected: i == selected,
-            child: GestureDetector(
-              key: keys?[i],
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onSelect(i),
-              child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: Space.x16),
-                decoration: BoxDecoration(
-                  color: i == selected ? t.inkPrimary : t.bgRaised,
-                  borderRadius: SupremeTheme.pill(context, Radii.chip),
-                  border: Border.all(
-                    // Ledger: no outlines (the width stays, so no reflow).
-                    color: i == selected
-                        ? t.inkPrimary
-                        : onLedger(t)
-                        ? t.bgRaised
-                        : t.lineHair,
-                    width: 2,
+            child: Pressable(
+              haptic: i != selected,
+              child: GestureDetector(
+                key: keys?[i],
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(i),
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : MotionDurations.quick,
+                  curve: MotionCurves.standard,
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: Space.x16),
+                  decoration: BoxDecoration(
+                    color: i == selected ? t.inkPrimary : t.bgRaised,
+                    borderRadius: SupremeTheme.pill(context, Radii.chip),
+                    border: Border.all(
+                      // Ledger: no outlines (the width stays, so no reflow).
+                      color: i == selected
+                          ? t.inkPrimary
+                          : onLedger(t)
+                          ? t.bgRaised
+                          : t.lineHair,
+                      width: 2,
+                    ),
                   ),
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(
-                    labels[i],
-                    style: RunSoloType.label13.copyWith(
-                      color: i == selected ? t.bgRaised : t.inkSecondary,
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      labels[i],
+                      style: RunSoloType.label13.copyWith(
+                        color: i == selected ? t.bgRaised : t.inkSecondary,
+                      ),
                     ),
                   ),
                 ),

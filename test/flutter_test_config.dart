@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/widgets/odometer_distance.dart';
+import 'package:run_solo/widgets/rolling_number.dart';
 import 'package:supreme_visuals/supreme_visuals.dart' show kMotionKitPlays;
 
 /// Runs before every test file. Phase 4 derived data (LB2) is built by a
@@ -15,6 +16,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // distance as text and the older goldens keep plain digits. The run-page
   // goldens turn it on explicitly.
   kOdometerDistance = false;
+  // Rolling statement digits: plain text in every test but their own.
+  kRollingNumbers = false;
   // The motion kit (odometer, pager dots, pack bars) shows final states in
   // tests, so goldens and text finders see the real figures; the kit's own
   // tests and test/golden/motion_kit_golden_test.dart turn it on.

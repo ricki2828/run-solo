@@ -17,12 +17,14 @@ import '../state/zone_histogram.dart';
 import '../theme/hero_colour.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
+import '../widgets/fade_in.dart';
 import '../widgets/synthesis_lines.dart';
 import '../widgets/after_run_reveal.dart';
 import '../widgets/board_chips.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
 import '../widgets/delta_glyph.dart';
+import '../widgets/rolling_number.dart';
 import '../widgets/feel_row.dart';
 import '../widgets/rep_bars.dart';
 import '../widgets/result_b/result_b.dart';
@@ -428,6 +430,9 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
   late final Animation<double> _word = _beat(600, 900, MotionCurves.emphasized);
   late final Animation<double> _bloom = _beat(600, 900);
   late final Animation<double> _lines = _beat(600, 900);
+  // Cached: a new drive() per frame would re-subscribe the fade every tick.
+  late final Animation<double> _wordFade = _word.drive(const Clamp01());
+  late final Animation<double> _linesFade = _lines.drive(const Clamp01());
   bool _hapticsFired = false;
 
   Animation<double> _beat(int from, int to, [Curve curve = Curves.linear]) =>
@@ -522,18 +527,16 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                 final p = _bloom.value;
                 if (p == 0) return const SizedBox.shrink();
                 return IgnorePointer(
-                  child: Opacity(
-                    opacity: 0.4 - 0.28 * p,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0, 0.15),
-                          radius: 0.2 + 1.2 * p,
-                          colors: [
-                            t.semImproving,
-                            t.semImproving.withValues(alpha: 0),
-                          ],
-                        ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      // The fade is in the colour's alpha: no Opacity layer.
+                      gradient: RadialGradient(
+                        center: const Alignment(0, 0.15),
+                        radius: 0.2 + 1.2 * p,
+                        colors: [
+                          t.semImproving.withValues(alpha: 0.4 - 0.28 * p),
+                          t.semImproving.withValues(alpha: 0),
+                        ],
                       ),
                     ),
                   ),
@@ -572,8 +575,8 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                           animation: _word,
                           builder: (context, child) => Transform.translate(
                             offset: Offset(0, 96 * (1 - _word.value)),
-                            child: Opacity(
-                              opacity: _word.value.clamp(0, 1),
+                            child: FadeTransition(
+                              opacity: _wordFade,
                               child: child,
                             ),
                           ),
@@ -614,10 +617,7 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                     animation: _lines,
                     builder: (context, child) => Transform.translate(
                       offset: Offset(0, 12 * (1 - _lines.value)),
-                      child: Opacity(
-                        opacity: _lines.value.clamp(0, 1),
-                        child: child,
-                      ),
+                      child: FadeTransition(opacity: _linesFade, child: child),
                     ),
                     // Health Supreme's strain sits in this card, not as a list
                     // child of its own: absent, the list's extents (and the
@@ -626,7 +626,12 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _Lines(detail: d, units: units, flagged: flagged),
+                        _Lines(
+                          detail: d,
+                          units: units,
+                          flagged: flagged,
+                          reveal: _lines,
+                        ),
                         HsPostRunLines(runId: d.run.id),
                       ],
                     ),
@@ -1032,10 +1037,15 @@ class _Lines extends StatelessWidget {
     required this.detail,
     required this.units,
     required this.flagged,
+    this.reveal,
   });
   final RunDetail detail;
   final Units units;
   final bool flagged;
+
+  /// The verdict's reveal beat: the subline's delta (the headline numbers,
+  /// "12 s/km quicker") rolls up from zero as it fades in.
+  final Animation<double>? reveal;
 
   @override
   Widget build(BuildContext context) {
@@ -1068,17 +1078,71 @@ class _Lines extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final l in lines)
+        for (final (i, l) in lines.indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.x4),
-            child: Text(
-              l,
-              style: RunSoloType.body17.copyWith(color: t.inkPrimary),
-            ),
+            child: i == 0 && reveal != null && v != null
+                ? _RollOnReveal(
+                    text: l,
+                    reveal: reveal!,
+                    style: RunSoloType.body17.copyWith(color: t.inkPrimary),
+                  )
+                : Text(
+                    l,
+                    style: RunSoloType.body17.copyWith(color: t.inkPrimary),
+                  ),
           ),
       ],
     );
   }
+}
+
+/// A line whose digits sit at zero until [reveal] starts, then roll to their
+/// values (the same-shape change [RollingText] rolls). Reduced motion starts
+/// [reveal] settled, so the line is plain from the first frame.
+class _RollOnReveal extends StatefulWidget {
+  const _RollOnReveal({
+    required this.text,
+    required this.reveal,
+    required this.style,
+  });
+  final String text;
+  final Animation<double> reveal;
+  final TextStyle style;
+
+  @override
+  State<_RollOnReveal> createState() => _RollOnRevealState();
+}
+
+class _RollOnRevealState extends State<_RollOnReveal> {
+  late bool _on = widget.reveal.value > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_on) widget.reveal.addListener(_tick);
+  }
+
+  // Latches once: the subline rebuilds on the one transition, not per frame.
+  void _tick() {
+    if (widget.reveal.value > 0 && mounted) {
+      widget.reveal.removeListener(_tick);
+      setState(() => _on = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.reveal.removeListener(_tick);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RollingText(
+    _on ? widget.text : widget.text.replaceAll(RegExp(r'\d'), '0'),
+    style: widget.style,
+    textKey: const ValueKey('verdict-subline'),
+  );
 }
 
 /// Static 2 % noise (design brief §2.2 texture): a deterministic dot field,

@@ -36,6 +36,7 @@ import '../theme/hero_colour.dart';
 import '../theme/supreme.dart';
 import '../theme/visual_look.dart';
 import '../widgets/home_hero.dart';
+import '../widgets/scroll_compress.dart';
 import 'start_screen.dart' show StartArgs;
 import '../widgets/two_tone_line.dart';
 import '../widgets/week_strip.dart';
@@ -110,6 +111,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Listenable? _settings;
   BlockPlanController? _plans;
 
+  /// Scroll offset for the compressing title and the hero parallax (U5).
+  final ScrollCompress _scroll = ScrollCompress();
+  late final ScrollController _list = _scroll.follow();
+
   /// The boards (the last run's best), re-folded with every refresh.
   Future<Boards?>? _boards;
 
@@ -172,6 +177,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _list.dispose();
+    _scroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _history?.derivedChanged.removeListener(_onDerivedChanged);
     _plans?.removeListener(_onPlansChanged);
@@ -958,6 +965,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             appBar: RunAppBar(
               title: 'RUN SUPREME',
               showBack: false,
+              compress: _scroll,
               trailing: FutureBuilder<_HomeData>(
                 future: _data,
                 builder: (context, snap) {
@@ -985,6 +993,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             body: SafeArea(
               child: SingleChildScrollView(
+                controller: _list,
                 padding: const EdgeInsets.symmetric(
                   horizontal: Space.screenGutter,
                 ),
@@ -1078,6 +1087,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   FutureBuilder<engine.HomeEstimates?>(
                                     future: _estimatesThen,
                                     builder: (context, then) => HomeHero(
+                                      scroll: _scroll,
                                       pages: _heroPages(
                                         load: planCtx?.loadCheck,
                                         warned: warned,

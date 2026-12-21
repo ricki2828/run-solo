@@ -361,14 +361,18 @@ class _LiveMapViewState extends State<LiveMapView> with WidgetsBindingObserver {
     if (fg != _foreground) setState(() => _foreground = fg);
   }
 
+  // A repaint boundary: the numbers around the map tick 4x/s and must not
+  // repaint the map layer with them.
   Widget _map(BuildContext context) => _foreground
-      ? widget.maps.buildLive(
-          context,
-          track: widget.track,
-          color: widget.typeColor,
-          plan: widget.plan,
-          terrain: widget.terrain,
-          retrace: widget.retrace,
+      ? RepaintBoundary(
+          child: widget.maps.buildLive(
+            context,
+            track: widget.track,
+            color: widget.typeColor,
+            plan: widget.plan,
+            terrain: widget.terrain,
+            retrace: widget.retrace,
+          ),
         )
       : const SizedBox.shrink(key: ValueKey('map-off'));
 

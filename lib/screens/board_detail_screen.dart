@@ -11,6 +11,7 @@ import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/pack_look.dart';
 import '../theme/theme.dart';
+import '../widgets/board_figure_hero.dart';
 import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
@@ -32,8 +33,47 @@ void openBoardDetail(BuildContext context, String boardKey) {
   );
 }
 
+/// The Boards tab's way in: a short fade-up of the board over the old page,
+/// so the PB figure can fly between them. [initial] is what the overview has
+/// already read: the detail then has its hero on its first frame, which a
+/// flight needs. Other entry points keep the app's stock push
+/// ([openBoardDetail]). Reduced motion: no transition, so no flight either.
+Route<void> boardDetailRoute(
+  BuildContext context,
+  String boardKey, {
+  ({Boards boards, List<RunSummary> runs})? initial,
+}) {
+  final reduced = MediaQuery.disableAnimationsOf(context);
+  return PageRouteBuilder<void>(
+    settings: RouteSettings(name: 'board-detail-$boardKey'),
+    transitionDuration: reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 320),
+    reverseTransitionDuration: reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 240),
+    pageBuilder: (_, _, _) =>
+        BoardDetailScreen(boardKey: boardKey, initialData: initial),
+    transitionsBuilder: (_, animation, _, child) => FadeTransition(
+      opacity: animation.drive(
+        CurveTween(
+          curve: const Interval(0.25, 1, curve: MotionCurves.standard),
+        ),
+      ),
+      child: child,
+    ),
+  );
+}
+
 class BoardDetailScreen extends StatefulWidget {
-  const BoardDetailScreen({super.key, required this.boardKey});
+  const BoardDetailScreen({
+    super.key,
+    required this.boardKey,
+    this.initialData,
+  });
+
+  /// Boards and runs the opener already holds: shown on the first frame.
+  final ({Boards boards, List<RunSummary> runs})? initialData;
 
   final String boardKey;
 
@@ -159,6 +199,7 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
       body: SafeArea(
         child: FutureBuilder<({Boards boards, List<RunSummary> runs})>(
           future: _load,
+          initialData: widget.initialData,
           builder: (context, snap) {
             final data = snap.data;
             if (data == null) {
@@ -656,13 +697,16 @@ class _Hero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text(
-                    view.fmt(shown, units),
-                    key: const ValueKey('board-hero'),
-                    style: RunSoloType.display96.copyWith(
-                      fontWeight: FontWeight.w600,
-                      height: 0.9,
-                      color: t.inkPrimary,
+                  BoardFigureHero(
+                    boardKey: view.key,
+                    child: Text(
+                      view.fmt(shown, units),
+                      key: const ValueKey('board-hero'),
+                      style: RunSoloType.display96.copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 0.9,
+                        color: t.inkPrimary,
+                      ),
                     ),
                   ),
                   if (board.kind == engine.BoardKind.cooper) ...[
