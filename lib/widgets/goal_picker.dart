@@ -297,7 +297,9 @@ class _Choice extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: AnimatedContainer(
-            duration: MotionDurations.quick,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : MotionDurations.quick,
             curve: MotionCurves.standard,
             constraints: const BoxConstraints(minHeight: 56, minWidth: 72),
             padding: const EdgeInsets.symmetric(horizontal: Space.x16),

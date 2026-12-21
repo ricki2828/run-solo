@@ -61,6 +61,7 @@ class _GlideSelectorState extends State<GlideSelector>
         _pos.value,
         target,
         _pos.velocity,
+        snapToEnd: true,
       ),
     );
   }

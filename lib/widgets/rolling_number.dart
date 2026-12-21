@@ -98,11 +98,13 @@ class _RollingTextState extends State<RollingText>
   // Per character of the whole string: where the digit started (null: static).
   List<int?> _from = const [];
   bool _rolling = false;
+  bool _first = true;
 
   static bool _isDigit(String ch) =>
       ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57;
 
-  bool get _reduced => MediaQuery.disableAnimationsOf(context);
+  bool get _still =>
+      !kRollingNumbers || MediaQuery.disableAnimationsOf(context);
 
   @override
   void initState() {
@@ -117,20 +119,23 @@ class _RollingTextState extends State<RollingText>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Reduced motion (or the flag) turned on while a roll is pending, e.g. in
+    // a hidden tab whose ticker is muted: it must not play when shown.
+    if (_still && _rolling) _snap();
     if (_first && widget.fromZero) {
       _start([for (final ch in widget.text.split('')) _isDigit(ch) ? 0 : null]);
     }
     _first = false;
   }
 
-  bool _first = true;
-
   void _start(List<int?> from) {
-    if (!kRollingNumbers || _reduced || from.every((f) => f == null)) return;
+    if (_still || from.every((f) => f == null)) {
+      _snap();
+      return;
+    }
     _from = from;
     final digits = widget.text.split('').where(_isDigit).length;
-    final total = _digit + _stagger * math.max(0, digits - 1);
-    _c.duration = total;
+    _c.duration = _digit + _stagger * math.max(0, digits - 1);
     _rolling = true;
     _c.forward(from: 0);
   }
@@ -161,7 +166,6 @@ class _RollingTextState extends State<RollingText>
       }
     }
     _start(from);
-    if (!_rolling) _snap();
   }
 
   void _snap() {
@@ -179,34 +183,59 @@ class _RollingTextState extends State<RollingText>
   Widget build(BuildContext context) {
     final style = widget.style;
     if (!_rolling) return Text(widget.text, key: widget.textKey, style: style);
+    final scaler = MediaQuery.textScalerOf(context);
     final size = style.fontSize ?? 14;
-    final h = size * (style.height ?? 1.2);
-    final cellW = _digitWidth(style);
-    final lines = widget.text.split('\n');
-    final totalMs = _c.duration!.inMilliseconds.toDouble();
+    final h = scaler.scale(size) * (style.height ?? 1.2);
+    final cellW = _digitWidth(style, scaler);
+    final total = _c.duration!.inMilliseconds.toDouble();
     return Semantics(
       label: widget.text.replaceAll('\n', ' '),
       excludeSemantics: true,
       child: AnimatedBuilder(
         animation: _c,
         builder: (context, _) {
-          var idx = 0; // character index in the whole string
+          // One Text.rich, so wrapping and kerning are the settled Text's;
+          // only the digits are wheels (inline widgets of one digit's width).
           var digitN = 0;
-          final column = <Widget>[];
-          for (final line in lines) {
+          final spans = <InlineSpan>[];
+          final chars = widget.text.split('');
+          // A run of digits and their '.' ':' ',' is one unbreakable inline
+          // widget, so a number never splits across lines (the settled Text
+          // keeps it whole); every other character stays plain text.
+          bool inNumber(String ch) => _isDigit(ch) || '.:,'.contains(ch);
+          var i = 0;
+          while (i < chars.length) {
+            if (!(_isDigit(chars[i]) ||
+                (inNumber(chars[i]) &&
+                    i + 1 < chars.length &&
+                    _isDigit(chars[i + 1]) &&
+                    i > 0 &&
+                    _isDigit(chars[i - 1])))) {
+              spans.add(TextSpan(text: chars[i]));
+              i++;
+              continue;
+            }
+            var j = i;
+            while (j < chars.length &&
+                (_isDigit(chars[j]) ||
+                    (inNumber(chars[j]) &&
+                        j + 1 < chars.length &&
+                        _isDigit(chars[j + 1])))) {
+              j++;
+            }
             final row = <Widget>[];
-            for (final ch in line.split('')) {
-              final from = idx < _from.length ? _from[idx] : null;
-              idx++;
+            for (var k = i; k < j; k++) {
+              final ch = chars[k];
               if (!_isDigit(ch)) {
                 row.add(Text(ch, softWrap: false, style: style));
                 continue;
               }
+              final from = k < _from.length ? _from[k] : null;
               final to = int.parse(ch);
-              double pos = to.toDouble();
+              var pos = to.toDouble();
               if (from != null) {
                 final local =
-                    ((_c.value * totalMs - digitN * _stagger.inMilliseconds) /
+                    ((_c.value * total - digitN * _stagger.inMilliseconds) /
                             _digit.inMilliseconds)
                         .clamp(0.0, 1.0);
                 pos =
@@ -222,24 +251,31 @@ class _RollingTextState extends State<RollingText>
                 ),
               );
             }
-            idx++; // the '\n'
-            column.add(Row(mainAxisSize: MainAxisSize.min, children: row));
+            spans.add(
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: FittedBox(
+                  // A token wider than the line (a huge text scale) shrinks
+                  // instead of overflowing.
+                  fit: BoxFit.scaleDown,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: row),
+                ),
+              ),
+            );
+            i = j;
           }
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: column,
-          );
+          return Text.rich(TextSpan(style: style, children: spans));
         },
       ),
     );
   }
 
-  /// The width of a digit in [style] (tabular, so one width fits all).
-  static double _digitWidth(TextStyle style) {
+  /// The width of a digit in [style] at [scaler] (tabular: one width fits all).
+  static double _digitWidth(TextStyle style, TextScaler scaler) {
     final p = TextPainter(
       text: TextSpan(text: '0', style: style),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
     )..layout();
     final w = p.width;
     p.dispose();

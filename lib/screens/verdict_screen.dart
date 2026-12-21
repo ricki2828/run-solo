@@ -382,6 +382,9 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
   late final Animation<double> _word = _beat(600, 900, MotionCurves.emphasized);
   late final Animation<double> _bloom = _beat(600, 900);
   late final Animation<double> _lines = _beat(600, 900);
+  // Cached: a new drive() per frame would re-subscribe the fade every tick.
+  late final Animation<double> _wordFade = _word.drive(const Clamp01());
+  late final Animation<double> _linesFade = _lines.drive(const Clamp01());
   bool _hapticsFired = false;
 
   Animation<double> _beat(int from, int to, [Curve curve = Curves.linear]) =>
@@ -525,7 +528,7 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                           builder: (context, child) => Transform.translate(
                             offset: Offset(0, 96 * (1 - _word.value)),
                             child: FadeTransition(
-                              opacity: _word.drive(const Clamp01()),
+                              opacity: _wordFade,
                               child: child,
                             ),
                           ),
@@ -566,10 +569,7 @@ class _FourByFourVerdictState extends State<_FourByFourVerdict>
                     animation: _lines,
                     builder: (context, child) => Transform.translate(
                       offset: Offset(0, 12 * (1 - _lines.value)),
-                      child: FadeTransition(
-                        opacity: _lines.drive(const Clamp01()),
-                        child: child,
-                      ),
+                      child: FadeTransition(opacity: _linesFade, child: child),
                     ),
                     child: _Lines(detail: d, units: units, flagged: flagged),
                   ),

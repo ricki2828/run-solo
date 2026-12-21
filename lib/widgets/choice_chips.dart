@@ -39,7 +39,9 @@ class ChoiceChips extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onSelect(i),
                 child: AnimatedContainer(
-                  duration: MotionDurations.quick,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : MotionDurations.quick,
                   curve: MotionCurves.standard,
                   height: 48,
                   padding: const EdgeInsets.symmetric(horizontal: Space.x16),

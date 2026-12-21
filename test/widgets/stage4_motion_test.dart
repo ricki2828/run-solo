@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/chrome.dart';
@@ -52,6 +53,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      expect(_scaleOf(tester), closeTo(0.97, 0.015), reason: 'pressed first');
       await g.moveBy(const Offset(0, 40));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
@@ -86,6 +88,54 @@ void main() {
     });
   });
 
+  group('Pressable haptics and disable', () {
+    final clicks = <String>[];
+    setUp(() {
+      clicks.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'HapticFeedback.vibrate') {
+              clicks.add('${call.arguments}');
+            }
+            return null;
+          });
+    });
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    testWidgets('clicks on a tap, not on a scroll-drift', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const Pressable(haptic: true, child: SizedBox(width: 80, height: 80)),
+        ),
+      );
+      final c = tester.getCenter(find.byType(Pressable));
+      final tap = await tester.startGesture(c);
+      expect(clicks, isEmpty, reason: 'nothing on the down');
+      await tap.up();
+      expect(clicks, hasLength(1));
+      final drag = await tester.startGesture(c);
+      await drag.moveBy(const Offset(0, 40));
+      await drag.up();
+      expect(clicks, hasLength(1), reason: 'a drift is a scroll');
+    });
+
+    testWidgets('disabled mid-press rests at 1', (tester) async {
+      Widget w(bool on) => _app(
+        Pressable(enabled: on, child: const SizedBox(width: 80, height: 80)),
+      );
+      await tester.pumpWidget(w(true));
+      await tester.startGesture(tester.getCenter(find.byType(Pressable)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpWidget(w(false));
+      await tester.pumpWidget(w(true));
+      expect(_scaleOf(tester), 1);
+    });
+  });
+
   group('GlideSelector', () {
     Widget sel(int index) => _app(
       SizedBox(
@@ -112,6 +162,11 @@ void main() {
       expect(p, lessThan(2));
       await tester.pumpAndSettle();
       expect(find.text('pos 2.00'), findsOneWidget);
+      expect(
+        tester.hasRunningAnimations,
+        isFalse,
+        reason: 'the spring snaps to its end',
+      );
     });
 
     testWidgets('reduced motion jumps', (tester) async {
@@ -178,6 +233,42 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey('t'))).data,
         '10 WEEKS',
       );
+    });
+
+    testWidgets('narrow and scaled text: wraps like the settled text', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: runSoloTheme(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: Scaffold(
+              body: SizedBox(
+                width: 296,
+                child: RollingText(
+                  '42.6 KM IN 14 RUNS THIS WEEK',
+                  style: RunSoloType.display44,
+                  textKey: const ValueKey('t'),
+                  fromZero: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(RollingCell), findsWidgets);
+      final rolling = tester.getSize(find.byType(RollingText)).height;
+      await tester.pumpAndSettle();
+      final settled = tester.getSize(find.byType(RollingText)).height;
+      expect(tester.takeException(), isNull);
+      // Test fonts are Ahem (every glyph full width), which breaks lines
+      // harder than Saira; within a line is the bar here.
+      expect(rolling, closeTo(settled, 60), reason: 'no big jump on settle');
     });
 
     testWidgets('reduced motion never rolls', (tester) async {

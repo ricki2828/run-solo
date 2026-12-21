@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import '../app/services.dart';
 import '../theme/motion.dart';
 
 /// Press feedback for anything tappable (the theme has no ink splash): the
@@ -27,7 +28,8 @@ class Pressable extends StatefulWidget {
   final bool enabled;
   final double scale;
 
-  /// A light selection click when the finger lands.
+  /// A light selection click when a press lifts inside the touch slop (a
+  /// tap, not a scroll), unless Haptics is off in Settings.
   final bool haptic;
 
   @override
@@ -43,11 +45,15 @@ class _PressableState extends State<Pressable>
     value: 1,
   );
   Offset? _down;
+  int? _pointer;
 
   bool get _reduced => MediaQuery.disableAnimationsOf(context);
 
   void _springTo(double target) {
-    if (_reduced) return;
+    if (_reduced) {
+      _scale.value = 1;
+      return;
+    }
     final s = MotionSprings.tap;
     _scale.animateWith(
       SpringSimulation(
@@ -59,25 +65,64 @@ class _PressableState extends State<Pressable>
         _scale.value,
         target,
         0,
+        snapToEnd: true,
       ),
     );
   }
 
   void _press(PointerDownEvent e) {
+    if (_pointer != null) return; // one finger at a time
+    _pointer = e.pointer;
     _down = e.position;
-    if (widget.haptic) HapticFeedback.selectionClick();
     _springTo(widget.scale);
   }
 
   void _move(PointerMoveEvent e) {
     final d = _down;
-    if (d != null && (e.position - d).distance > _slop) _release();
+    if (e.pointer == _pointer &&
+        d != null &&
+        (e.position - d).distance > _slop) {
+      _let(go: false);
+    }
   }
 
-  void _release([PointerEvent? _]) {
-    if (_down == null) return;
+  void _up(PointerUpEvent e) {
+    if (e.pointer == _pointer) _let(go: true);
+  }
+
+  void _cancel(PointerCancelEvent e) {
+    if (e.pointer == _pointer) _let(go: false);
+  }
+
+  /// Back to rest; [go]: the press was a tap, so click.
+  void _let({required bool go}) {
+    if (_pointer == null) return;
+    _pointer = null;
     _down = null;
     _springTo(1);
+    if (go && widget.haptic) {
+      final on =
+          context
+              .getInheritedWidgetOfExactType<AppServicesScope>()
+              ?.services
+              .settings
+              .settings
+              .haptics ??
+          true;
+      if (on) HapticFeedback.selectionClick();
+    }
+  }
+
+  @override
+  void didUpdateWidget(Pressable old) {
+    super.didUpdateWidget(old);
+    if (!widget.enabled && old.enabled) {
+      // The listener is gone with no up/cancel: rest at once.
+      _pointer = null;
+      _down = null;
+      _scale.stop();
+      _scale.value = 1;
+    }
   }
 
   @override
@@ -93,8 +138,8 @@ class _PressableState extends State<Pressable>
       behavior: HitTestBehavior.translucent,
       onPointerDown: _press,
       onPointerMove: _move,
-      onPointerUp: _release,
-      onPointerCancel: _release,
+      onPointerUp: _up,
+      onPointerCancel: _cancel,
       child: ScaleTransition(scale: _scale, child: widget.child),
     );
   }

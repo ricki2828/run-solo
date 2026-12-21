@@ -53,7 +53,11 @@ class _ShellScreenState extends State<ShellScreen>
   void _selectTab(AppTab tab) {
     if (tab == _tab) return;
     setState(() => _tab = tab);
-    if (!MediaQuery.disableAnimationsOf(context)) _fade.forward(from: 0.35);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _fade.value = 1;
+    } else {
+      _fade.forward(from: 0.35);
+    }
   }
 
   @override

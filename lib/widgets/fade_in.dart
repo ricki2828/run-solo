@@ -35,13 +35,28 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: widget.duration,
-    value: widget.animate ? 0 : 1,
   );
+  late Animation<double> _opacity = _c.drive(CurveTween(curve: widget.curve));
+  bool _started = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _c.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (widget.animate && !MediaQuery.disableAnimationsOf(context)) {
+      _c.forward(from: 0);
+    } else {
+      _c.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(FadeIn old) {
+    super.didUpdateWidget(old);
+    if (old.curve != widget.curve) {
+      _opacity = _c.drive(CurveTween(curve: widget.curve));
+    }
   }
 
   @override
@@ -51,8 +66,6 @@ class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: CurvedAnimation(parent: _c, curve: widget.curve),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
 }

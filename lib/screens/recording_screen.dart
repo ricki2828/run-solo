@@ -63,6 +63,7 @@ class _RecordingScreenState extends State<RecordingScreen>
   AppServices? _services;
   Timer? _clock;
   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  Listenable? _repaint;
   bool _stopping = false;
   String? _stopError;
   bool _wakelock = false;
@@ -120,6 +121,7 @@ class _RecordingScreenState extends State<RecordingScreen>
     if (_ctl != null) return;
     _services = AppServices.of(context);
     _ctl = _services!.recording;
+    _repaint ??= Listenable.merge([_ctl!, _tick]);
     _ctl!.repCompletePulse.addListener(_onRepComplete);
     _ctl!.repStartPulse.addListener(_onRepStart);
     _ctl!.addListener(_onSnapshot);
@@ -581,8 +583,7 @@ class _RecordingScreenState extends State<RecordingScreen>
     _ctl?.removeListener(_onSnapshot);
     _ctl?.moment.removeListener(_onMoment);
     _clock?.cancel();
-    // _tick is not disposed: the builder below removes its listener as the
-    // tree unmounts, after this State, and a disposed notifier throws there.
+    _tick.dispose();
     _ctl?.repCompletePulse.removeListener(_onRepComplete);
     _ctl?.repStartPulse.removeListener(_onRepStart);
     _invert.dispose();
@@ -609,7 +610,7 @@ class _RecordingScreenState extends State<RecordingScreen>
         if (!didPop && _page == 1 && _pageCtl != null) _goPage(0);
       },
       child: ListenableBuilder(
-        listenable: Listenable.merge([ctl, _tick]),
+        listenable: _repaint!,
         builder: (context, _) {
           final s = ctl.snapshot;
           // What the screen is flooded with and the foreground that reads on
