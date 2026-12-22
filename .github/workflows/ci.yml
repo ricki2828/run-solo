@@ -194,6 +194,74 @@ jobs:
           diff -r "$kotlin" "$dart"
           echo "event-trace fixtures: $count Kotlin files identical to run_engine copies (both ways)"
 
+  supreme_kit:
+    # The shared icon + interaction package (packages/supreme_kit). The app does not depend on it
+    # yet, so it is resolved, checked and tested on its own.
+    name: supreme_kit (icons, pieces, gallery frames)
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full-ci') && github.event_name != 'schedule' }}
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/supreme_kit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Deps
+        id: deps
+        run: flutter pub get
+      - name: Icon codegen is current; the approved icons are unchanged
+        run: |
+          python3 tool/gen_icons.py --check
+          python3 tool/test_gen_icons.py
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze
+        run: flutter analyze
+      - name: Tests
+        id: tests
+        run: flutter test
+      - name: Render goldens (this runner is the reference, as for the app's)
+        if: ${{ failure() && steps.tests.outcome == 'failure' }}
+        continue-on-error: true
+        run: flutter test --update-goldens test/goldens_test.dart
+      - name: Publish changed goldens to a release
+        if: ${{ failure() && steps.tests.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p build/golden-changed
+          git ls-files --modified --others --exclude-standard -- test/goldens | while read -r f; do
+            cp "$f" build/golden-changed/
+          done
+          if [ -z "$(ls -A build/golden-changed)" ]; then echo "no changed goldens"; exit 0; fi
+          python3 -c "import shutil; shutil.make_archive('build/kit-goldens', 'zip', 'build/golden-changed')"
+          if [ -n "$PR" ]; then tag="kit-goldens-pr-$PR"; else tag="kit-goldens-${{ github.run_id }}"; fi
+          ../../tools/ci_release.sh put "$tag" "kit goldens $tag" "Changed or new supreme_kit goldens from CI run ${{ github.run_id }}, sha ${{ github.sha }}. Unzip into packages/supreme_kit/test/goldens." --replace-assets build/kit-goldens.zip
+      - name: Gallery frames
+        # Also when a test failed: the first run of a new golden always does.
+        id: frames
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' && github.event_name == 'pull_request' }}
+        env:
+          KIT_FRAMES: '1'
+        run: flutter test test/frames_test.dart
+      - name: Publish the frames to a release
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python3 -c "import shutil; shutil.make_archive('build/kit-frames', 'zip', 'build/kit_frames')"
+          tag="kit-frames-pr-$PR"
+          ../../tools/ci_release.sh put "$tag" "kit frames $tag" "supreme_kit gallery frames (33 ms steps, 400 x 860 at 2x) from CI run ${{ github.run_id }}, sha ${{ github.sha }}." --replace-assets build/kit-frames.zip
+
   app-tests:
     # App tests split over 3 runners (card b_bad4f93748a0): golden tests own shard `golden` so
     # failure-time golden regeneration/publishing never races across runners; all remaining
