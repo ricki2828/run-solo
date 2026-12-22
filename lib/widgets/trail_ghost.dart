@@ -242,7 +242,7 @@ class TrailTurnCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            LaneIcon(LaneIcons.undo, size: size, color: ink),
+            LaneIcon(LaneIcons.uTurn, size: size, color: ink),
             const SizedBox(width: Space.x12),
             Expanded(
               child: FittedBox(

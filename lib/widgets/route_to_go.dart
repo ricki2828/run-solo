@@ -244,7 +244,7 @@ class RouteEndCard extends StatelessWidget {
               _off
                   ? LaneIcons.offRoute
                   : _turn
-                  ? LaneIcons.undo
+                  ? LaneIcons.uTurn
                   : LaneIcons.check,
               size: size,
               color: ink,
