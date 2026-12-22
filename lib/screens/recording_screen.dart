@@ -2217,7 +2217,7 @@ class _Vitals extends StatelessWidget {
                     ),
                 ],
               ),
-              icon: LaneIcons.heart,
+              icon: LaneIcons.heartSolid,
             ),
           ),
         ),
@@ -3314,7 +3314,7 @@ class _PauseButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             LaneIcon(
-              paused ? LaneIcons.play : LaneIcons.pause,
+              paused ? LaneIcons.playSolid : LaneIcons.pauseSolid,
               size: 24,
               color: t.inkPrimary,
             ),
@@ -3381,7 +3381,7 @@ class _StopButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            LaneIcon(LaneIcons.stop, size: 24, color: t.inkPrimary),
+            LaneIcon(LaneIcons.stopSolid, size: 24, color: t.inkPrimary),
             const SizedBox(width: Space.x8),
             Text(
               'STOP',
@@ -3750,7 +3750,7 @@ class _PausedPanel extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        LaneIcon(LaneIcons.play, size: 48),
+                        LaneIcon(LaneIcons.playSolid, size: 48),
                         SizedBox(width: Space.x8),
                         Text('RESUME'),
                       ],

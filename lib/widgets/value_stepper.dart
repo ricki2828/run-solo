@@ -52,6 +52,7 @@ class ValueStepper extends StatelessWidget {
               child: LaneIcon(
                 icon,
                 size: 24,
+                stroke: LaneIcon.bold,
                 color: cb == null ? t.inkDisabled : t.inkPrimary,
               ),
             ),

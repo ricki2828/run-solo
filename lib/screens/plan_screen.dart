@@ -197,7 +197,7 @@ class _CreateFormState extends State<_CreateForm> {
                 onPressed: _perWeek > engine.BlockPlanner.minPerWeek
                     ? () => setState(() => _perWeek--)
                     : null,
-                icon: const LaneIcon(LaneIcons.minus),
+                icon: const LaneIcon(LaneIcons.minus, stroke: LaneIcon.bold),
               ),
               Text(
                 '$_perWeek',
@@ -211,7 +211,7 @@ class _CreateFormState extends State<_CreateForm> {
                 onPressed: _perWeek < engine.BlockPlanner.maxPerWeek
                     ? () => setState(() => _perWeek++)
                     : null,
-                icon: const LaneIcon(LaneIcons.plus),
+                icon: const LaneIcon(LaneIcons.plus, stroke: LaneIcon.bold),
               ),
             ],
           ),
@@ -446,6 +446,7 @@ class _SessionRow extends StatelessWidget {
     final st = state.status;
     final open =
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
+    final swaps = open && !s.isTest;
     final (icon, tag, tagColor) = switch (st) {
       engine.BlockStatus.done => (
         LaneIcons.checkCircle,
@@ -501,16 +502,16 @@ class _SessionRow extends StatelessWidget {
             ),
           ),
           if (tag.isNotEmpty) ...[
-            const SizedBox(width: Space.x8),
+            // 8 in all beside the tag, shared when the swap icon follows it.
+            SizedBox(width: swaps ? Space.x4 : Space.x8),
             Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
-            if (open && !s.isTest) const SizedBox(width: Space.x4),
+            if (swaps) const SizedBox(width: Space.x4),
           ],
-          if (open && !s.isTest)
-            LaneIcon(LaneIcons.swap, size: 20, color: t.inkMuted),
+          if (swaps) LaneIcon(LaneIcons.swap, size: 20, color: t.inkMuted),
         ],
       ),
     );
-    if (!open || s.isTest) return body;
+    if (!swaps) return body;
     // Its own Material, or the press highlight paints under the week card.
     return Material(
       type: MaterialType.transparency,
