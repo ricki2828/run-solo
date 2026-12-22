@@ -412,6 +412,15 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData fallingLine = LaneIconData(
+    'fallingLine',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 2.8, 8.2, 1, 8.034, 13.434, 2, 0.8, 0, 0, 9.166, 13.434, 1, 11.834, 10.766, 2, 0.8, 0, 1, 12.966, 10.766, 1, 20.8, 18.6]),
+      IconPart(IconPartKind.lane2, [0, 5.2, 6.36, 1, 8.034, 9.194, 2, 0.8, 0, 0, 9.166, 9.194, 1, 11.834, 6.526, 2, 0.8, 0, 1, 12.966, 6.526, 1, 16.4, 9.96]),
+      IconPart(IconPartKind.lane1, [0, 15, 18.6, 1, 20.8, 18.6, 1, 20.8, 12.8]),
+    ],
+  );
+
   static const LaneIconData fileWarning = LaneIconData(
     'fileWarning',
     parts: [
@@ -948,6 +957,15 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData risingLine = LaneIconData(
+    'risingLine',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 2.8, 15.8, 1, 8.034, 10.566, 2, 0.8, 0, 1, 9.166, 10.566, 1, 11.834, 13.234, 2, 0.8, 0, 0, 12.966, 13.234, 1, 20.8, 5.4]),
+      IconPart(IconPartKind.lane2, [0, 5.2, 17.64, 1, 8.034, 14.806, 2, 0.8, 0, 1, 9.166, 14.806, 1, 11.834, 17.474, 2, 0.8, 0, 0, 12.966, 17.474, 1, 16.4, 14.04]),
+      IconPart(IconPartKind.lane1, [0, 15, 5.4, 1, 20.8, 5.4, 1, 20.8, 11.2]),
+    ],
+  );
+
   static const LaneIconData route = LaneIconData(
     'route',
     parts: [
@@ -1289,6 +1307,15 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData uTurn = LaneIconData(
+    'uTurn',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 4, 21.4, 1, 4, 9.5, 2, 6.5, 0, 1, 10.5, 3, 2, 6.5, 0, 1, 17, 9.5, 1, 17, 20.4]),
+      IconPart(IconPartKind.lane2, [0, 7, 18.4, 1, 7, 9.5, 2, 3.5, 0, 1, 10.5, 6, 2, 3.5, 0, 1, 14, 9.5, 1, 14, 13.6]),
+      IconPart(IconPartKind.lane1, [0, 12.7, 16.1, 1, 17, 20.4, 1, 21.3, 16.1]),
+    ],
+  );
+
   static const LaneIconData undo = LaneIconData(
     'undo',
     parts: [
@@ -1418,6 +1445,7 @@ abstract final class LaneIcons {
     drag,
     edit,
     error,
+    fallingLine,
     fileWarning,
     finish,
     flask,
@@ -1466,6 +1494,7 @@ abstract final class LaneIcons {
     rest,
     ring,
     ringDashed,
+    risingLine,
     route,
     run,
     scale,
@@ -1498,6 +1527,7 @@ abstract final class LaneIcons {
     trendDown,
     trendUp,
     trophy,
+    uTurn,
     undo,
     up,
     upload,
