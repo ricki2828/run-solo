@@ -4,6 +4,7 @@ import app.runsolo.core.journal.JournalCodec
 import app.runsolo.core.journal.JournalLine
 import app.runsolo.core.journal.JournalReplay
 import app.runsolo.core.journal.RunEvent
+import app.runsolo.core.model.CueKind
 import app.runsolo.core.model.FastStartRule
 import app.runsolo.core.model.HrDriftRule
 import app.runsolo.core.model.LapSource
@@ -82,7 +83,7 @@ class LiveCoachLifecycleTest {
             val d = ticker.distanceM
             val out = core.tick(t, d)
             handle(out, t)
-            coach.onTick(prevT, prevD, t, d, hr) { core.status(it).activeMs }?.let { k -> speak(t, k.base, k.fire, k.nudge) }
+            coach.onTick(prevT, prevD, t, d, hr) { core.status(it).activeMs }?.let { k -> speak(t, null, k.base, k.fire, k.nudge, k.slot) }
             prevT = t
             prevD = d
             // As RecordingSession.tick: a due follow-up nudge is said, then journaled and done.
@@ -124,20 +125,20 @@ class LiveCoachLifecycleTest {
                     }
                     val base = CueWords.text(o.kind, o.value, spec, core.phase, core.repIndex, core.stepIndex, o.index)
                     val fire = coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, 0L, null)
-                    if (base != null || fire != null) speak(t, base, fire, coach.nudgeAtCue(o.kind, core.phase))
+                    if (base != null || fire != null) speak(t, o.kind, base, fire, coach.nudgeAtCue(o.kind, core.phase))
                 }
                 else -> Unit
             }
         }
 
         /** As CuePlayer.play: any cue drops a follow-up still waiting; a [nudge] waits to follow this one. */
-        private fun speak(t: Long, base: String?, fire: LiveCoach.Fire?, nudge: LiveCoach.Nudge? = null) {
+        private fun speak(t: Long, kind: CueKind?, base: String?, fire: LiveCoach.Fire?, nudge: LiveCoach.Nudge? = null, slot: CueSlot = CueSlot.structure) {
             followUp.cancel()
             val composed = CueComposer.compose(base, fire?.takeIf { it.speak }?.text)
             fire?.let { lines.add(JournalLine.CueFired(t, t, JournalLine.FiredKind.compare, it.key, it.index, core.status(t).elapsedMs)) }
             composed.text?.let {
                 said.add(Said(t, it, fire, ticker.distanceM))
-                speech.queued(t, CueComposer.words(it))
+                speech.queued(t, CueComposer.beats(composed, kind, slot))
                 nudge?.let { n -> followUp.offer(n, speech.busyUntil) }
             }
         }
@@ -230,8 +231,8 @@ class LiveCoachLifecycleTest {
         assertTrue(cue.fire != null && cue.text.contains(cue.fire!!.text), "the rank rides the split: ${cue.text}")
         assertTrue(!cue.text.contains(fastStart.text))
         val nudge = sh.said.single { it.text == fastStart.text }
-        // Said once the cue is done (its words at the TTS rate) plus the 2 s pause, at the next tick.
-        val cueDone = cue.t + CueComposer.words(cue.text) * SpeechClock.MS_PER_WORD
+        // Said once the cue is done (its words at the TTS rate and the silence before its rank) plus the pause, at the next tick.
+        val cueDone = cue.t + CueComposer.words(cue.text) * SpeechClock.MS_PER_WORD + CueComposer.BEAT_GAP_MS
         assertTrue(nudge.t in cueDone + NudgeFollowUp.PAUSE_MS..cueDone + NudgeFollowUp.PAUSE_MS + 1_000, "cue at ${cue.t}, nudge at ${nudge.t}")
         assertEquals(sh.said.indexOf(cue) + 1, sh.said.indexOf(nudge), "nothing in between")
         assertEquals(listOf(NudgePlan.FAST_START to 1), nudgesJournaled(sh))
