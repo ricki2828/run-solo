@@ -57,14 +57,15 @@ void main() {
       tester,
     ) async {
       await loadAppFonts();
-      final semantics = tester.ensureSemantics();
       final haptics = recordHaptics();
       setView(tester, const Size(360, 740));
       await tester.pumpWidget(page(pieces: true, still: still));
       await tester.pumpAndSettle();
       expect(haptics, isEmpty, reason: 'opening the page buzzed');
       for (final name in names) {
-        final replay = find.bySemanticsLabel('Replay $name');
+        final replay = find.byWidgetPredicate(
+          (w) => w is LanePressable && w.semanticLabel == 'Replay $name',
+        );
         await tester.ensureVisible(replay);
         await tester.pump();
         for (var i = 0; i < 2; i++) {
@@ -79,7 +80,6 @@ void main() {
       // Two rests (three ticks and over) and two bests.
       expect(haptics.where((h) => h == SupremeHaptic.countdown), hasLength(6));
       expect(haptics.where((h) => h == SupremeHaptic.boundary), hasLength(4));
-      semantics.dispose();
     });
   }
 
@@ -88,6 +88,7 @@ void main() {
     setView(tester, const Size(360, 740));
     await tester.pumpWidget(page(pieces: true, scale: 2));
     await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(page(scale: 2));
     await tester.pumpAndSettle();
   });

@@ -98,20 +98,22 @@ class _LaneKitGalleryState extends State<LaneKitGallery> {
 
   Widget _choice(KitLook look, String label, bool pieces) {
     final on = _pieces == pieces;
-    return Semantics(
-      selected: on,
-      child: LanePressable(
-        onTap: () => setState(() => _pieces = pieces),
-        color: on ? look.ink : look.surface,
-        minHeight: 48,
-        haptic: null,
-        child: Text(
-          label,
-          style: look.bodyAt(
-            16,
-            22,
-            color: on ? look.onInk : look.ink,
-            weight: FontWeight.w600,
+    return MergeSemantics(
+      child: Semantics(
+        selected: on,
+        child: LanePressable(
+          onTap: () => setState(() => _pieces = pieces),
+          color: on ? look.ink : look.surface,
+          minHeight: 48,
+          haptic: null,
+          child: Text(
+            label,
+            style: look.bodyAt(
+              16,
+              22,
+              color: on ? look.onInk : look.ink,
+              weight: FontWeight.w600,
+            ),
           ),
         ),
       ),
