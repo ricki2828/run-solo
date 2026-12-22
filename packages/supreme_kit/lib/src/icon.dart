@@ -1,0 +1,299 @@
+import 'package:flutter/material.dart';
+
+import 'icon_data.dart';
+import 'lane_line.dart';
+import 'one_shot.dart';
+import 'tokens.dart';
+
+/// When one part of a drawing starts and how long it takes, in milliseconds.
+@immutable
+class LaneStep {
+  const LaneStep(this.delay, this.draw);
+  final int delay;
+  final int draw;
+}
+
+/// How a drawing draws on: every part starts [gap] after the one before it
+/// and takes [draw]. A drawing with a rhythm of its own gives [steps].
+@immutable
+class LaneDraw {
+  const LaneDraw({
+    this.draw = SupremeMotion.drawOn,
+    this.gap = SupremeMotion.laneGap,
+  }) : steps = const [];
+
+  const LaneDraw.steps(this.steps) : draw = Duration.zero, gap = Duration.zero;
+
+  final Duration draw;
+  final Duration gap;
+  final List<LaneStep> steps;
+
+  LaneStep _step(int i) => i < steps.length
+      ? steps[i]
+      : LaneStep(gap.inMilliseconds * i, draw.inMilliseconds);
+
+  /// How long a drawing of [parts] parts takes from first to last.
+  Duration total(int parts) {
+    var end = 0;
+    for (var i = 0; i < parts; i++) {
+      final s = _step(i);
+      if (s.delay + s.draw > end) end = s.delay + s.draw;
+    }
+    return Duration(milliseconds: end);
+  }
+
+  /// How much of part [i] of [parts] is drawn when the whole drawing is at
+  /// [progress] (0 to 1, linear in time; each lane has its own ease).
+  double part(int i, int parts, double progress) {
+    if (progress >= 1) return 1;
+    final s = _step(i);
+    if (s.draw <= 0) return progress > 0 ? 1 : 0;
+    return phase(
+      progress * total(parts).inMilliseconds,
+      s.delay.toDouble(),
+      s.draw.toDouble(),
+    );
+  }
+}
+
+/// The lap a select runs, in milliseconds: a short segment goes round the
+/// inner lane, and the colour follows [_trailDelay] behind it and stays.
+const double _lapRun = 420;
+const double _trailDelay = 200;
+const double _segment = 0.2;
+const Duration lapDuration = Duration(milliseconds: 620);
+
+/// A Lanes icon. [size] is its height (an icon is square; a spot drawing is
+/// as wide as its view box says). [on] paints the inner lane in [accent].
+///
+/// [progress] draws it on from 0 to 1 and [lap] runs the select lap from 0
+/// to 1; both are for a caller with a clock. [SupremeIconDraw] and
+/// [SupremeIconLap] have their own.
+class SupremeIcon extends StatelessWidget {
+  const SupremeIcon(
+    this.icon, {
+    super.key,
+    this.size,
+    this.color,
+    this.accent,
+    this.on = false,
+    this.progress = 1,
+    this.lap = 1,
+    this.timing = const LaneDraw(),
+    this.zoneColors = const [],
+    this.semanticLabel,
+  });
+
+  final SupremeIconData icon;
+
+  /// Null: the icon theme's size and colour.
+  final double? size;
+  final Color? color;
+
+  /// Null: the colour scheme's primary.
+  final Color? accent;
+  final bool on;
+  final double progress;
+  final double lap;
+  final LaneDraw timing;
+
+  /// Zones 1 to 5, for a spot drawing's zone lanes; empty draws them in
+  /// [color].
+  final List<Color> zoneColors;
+
+  /// Null keeps the icon silent: the words beside it say it.
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    final height = size ?? theme.size ?? 24;
+    final art = CustomPaint(
+      size: Size(height * icon.width / icon.height, height),
+      painter: SupremeIconPainter(
+        icon: icon,
+        color: color ?? theme.color ?? const Color(0xFF000000),
+        accent: accent ?? Theme.of(context).colorScheme.primary,
+        on: on,
+        progress: progress,
+        lap: lap,
+        timing: timing,
+        zoneColors: zoneColors,
+      ),
+    );
+    final label = semanticLabel;
+    return label == null
+        ? ExcludeSemantics(child: art)
+        : Semantics(container: true, image: true, label: label, child: art);
+  }
+}
+
+class SupremeIconPainter extends CustomPainter {
+  const SupremeIconPainter({
+    required this.icon,
+    required this.color,
+    required this.accent,
+    required this.on,
+    required this.progress,
+    required this.lap,
+    required this.timing,
+    required this.zoneColors,
+  });
+
+  final SupremeIconData icon;
+  final Color color;
+  final Color accent;
+  final bool on;
+  final double progress;
+  final double lap;
+  final LaneDraw timing;
+  final List<Color> zoneColors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.height / icon.height;
+    canvas.save();
+    canvas.scale(scale);
+    canvas.translate(-icon.left, -icon.top);
+    final lines = icon.lines;
+    for (var i = 0; i < lines.length; i++) {
+      final part = icon.parts[i];
+      final drawn = timing.part(i, lines.length, progress);
+      if (drawn <= 0) continue;
+      final live = on && part.kind == IconPartKind.lane2;
+      final base = part.zone > 0 && part.zone <= zoneColors.length
+          ? zoneColors[part.zone - 1]
+          : live && lap >= 1
+          ? accent
+          : color;
+      canvas.drawPath(lines[i].cut(0, drawn), lanePaint(base, icon.stroke));
+      if (live && lap < 1) _paintLap(canvas, lines[i]);
+    }
+    canvas.restore();
+  }
+
+  void _paintLap(Canvas canvas, LaneLine line) {
+    final ms = lap * lapDuration.inMilliseconds;
+    final paint = lanePaint(accent, icon.stroke);
+    final head = phase(ms, 0, _lapRun, SupremeMotion.standard);
+    final start = head * (1 + _segment) - _segment;
+    canvas.drawPath(line.cut(start, start + _segment), paint);
+    final trail = phase(ms, _trailDelay, _lapRun, SupremeMotion.standard);
+    canvas.drawPath(line.cut(0, trail), paint);
+  }
+
+  @override
+  bool shouldRepaint(SupremeIconPainter old) =>
+      old.icon != icon ||
+      old.color != color ||
+      old.accent != accent ||
+      old.on != on ||
+      old.progress != progress ||
+      old.lap != lap ||
+      old.timing != timing ||
+      !_same(old.zoneColors, zoneColors);
+
+  static bool _same(List<Color> a, List<Color> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// An icon that draws on once, when first built.
+class SupremeIconDraw extends StatelessWidget {
+  const SupremeIconDraw(
+    this.icon, {
+    super.key,
+    this.size,
+    this.color,
+    this.accent,
+    this.on = false,
+    this.delay = Duration.zero,
+    this.timing = const LaneDraw(),
+    this.zoneColors = const [],
+    this.semanticLabel,
+  });
+
+  final SupremeIconData icon;
+  final double? size;
+  final Color? color;
+  final Color? accent;
+  final bool on;
+  final Duration delay;
+  final LaneDraw timing;
+  final List<Color> zoneColors;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final draw = timing.total(icon.parts.length).inMilliseconds;
+    final wait = delay.inMilliseconds;
+    return RepaintBoundary(
+      child: OneShot(
+        total: Duration(milliseconds: wait + draw),
+        onMount: true,
+        builder: (context, ms) => AnimatedBuilder(
+          animation: ms,
+          builder: (context, _) => SupremeIcon(
+            icon,
+            size: size,
+            color: color,
+            accent: accent,
+            on: on,
+            progress: ((ms.value - wait) / draw).clamp(0.0, 1.0),
+            timing: timing,
+            zoneColors: zoneColors,
+            semanticLabel: semanticLabel,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An icon whose inner lane runs one lap when [on] turns true, and stays in
+/// the accent. [lapOnMount] runs it when first built.
+class SupremeIconLap extends StatelessWidget {
+  const SupremeIconLap(
+    this.icon, {
+    super.key,
+    required this.on,
+    this.size,
+    this.color,
+    this.accent,
+    this.lapOnMount = false,
+    this.semanticLabel,
+  });
+
+  final SupremeIconData icon;
+  final bool on;
+  final double? size;
+  final Color? color;
+  final Color? accent;
+  final bool lapOnMount;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: OneShot(
+      total: lapDuration,
+      trigger: on ? icon : null,
+      onMount: lapOnMount && on,
+      builder: (context, ms) => AnimatedBuilder(
+        animation: ms,
+        builder: (context, _) => SupremeIcon(
+          icon,
+          size: size,
+          color: color,
+          accent: accent,
+          on: on,
+          lap: ms.value / lapDuration.inMilliseconds,
+          semanticLabel: semanticLabel,
+        ),
+      ),
+    ),
+  );
+}
