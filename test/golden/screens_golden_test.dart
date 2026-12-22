@@ -242,6 +242,8 @@ void main() {
     await golden(tester, 'record_laps_text13_lapped_360x640');
     await fake.pause();
     await pumpTimes(tester, 5);
+    // A pulse that changed on the last tick rolls for 200 ms.
+    await tester.pump(const Duration(milliseconds: 300));
     await golden(tester, 'record_laps_text13_paused_360x640');
   });
 

@@ -503,6 +503,7 @@ class _SessionRow extends StatelessWidget {
           if (tag.isNotEmpty) ...[
             const SizedBox(width: Space.x8),
             Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
+            if (open && !s.isTest) const SizedBox(width: Space.x4),
           ],
           if (open && !s.isTest)
             LaneIcon(LaneIcons.swap, size: 20, color: t.inkMuted),
