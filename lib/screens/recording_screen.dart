@@ -4257,7 +4257,7 @@ class MuteTipsButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(SupremeShapes.rPill),
               border: Border.all(color: t.lineHair),
             ),
-            child: LaneIcon(LaneIcons.soundOff, size: 24, color: t.inkPrimary),
+            child: LaneIcon(LaneIcons.muteSolid, size: 24, color: t.inkPrimary),
           ),
         ),
       ),
