@@ -58,6 +58,16 @@ void main() {
     }
 
     test('every arc of every drawing bends the way its master says', () {
+      // The error grows with the radius, so the limit is a share of it. Skia
+      // finds an arc's centre in 32-bit floats, scaled to radius 1, as
+      // sqrt(1/d - 1/4) times the chord, with d its length squared. On a half
+      // circle d is 4 and the root should be 0: d wrong in its last bit or
+      // two moves the centre sqrt(2^-23) to 2 * sqrt(2^-23) of the radius,
+      // 0.00035 to 0.0007. (Radius 31 in noWorkouts: 0.0107 units.) The
+      // limit is about three times that. The mistake this test is for, a
+      // wrong flag, moves the middle by 0.022 of the radius on the flattest
+      // arc of the set, eleven times the limit, and by far more on most.
+      const slack = 1 / 500;
       var arcs = 0;
       for (final icon in [...LaneIcons.values, ...LaneIcons.spots]) {
         for (final part in icon.parts) {
@@ -71,7 +81,7 @@ void main() {
               middle(path),
               _arcMiddle(from, Offset(x, y), r, large == 1, sweep == 1),
               '${icon.name}: arc from $from',
-              0.01,
+              r * slack,
             );
           }
         }
