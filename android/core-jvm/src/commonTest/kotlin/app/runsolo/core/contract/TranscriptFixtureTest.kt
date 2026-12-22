@@ -2,6 +2,8 @@ package app.runsolo.core.contract
 
 import app.runsolo.core.journal.JournalLine
 import app.runsolo.core.live.CueComposer
+import app.runsolo.core.live.NudgeFollowUp
+import app.runsolo.core.live.SpeechClock
 import app.runsolo.core.replay.ReplayScenarios
 import app.runsolo.core.testio.File
 import kotlin.test.Test
@@ -89,6 +91,18 @@ class TranscriptFixtureTest {
             assertEquals(1, said.count { it == line }, "$kind: each rule speaks once per run (#92)")
         }
         assertTrue(texts("t4-free-5k-fast")[texts("t4-free-5k-fast").indexOf(ReplayScenarios.T4.FAST_START_5K) - 1].startsWith("1 k,"), "after the km 1 split and rank")
+    }
+
+    /** The km line is said in two beats, so its nudge waits for the words, the silence between them, and the pause after. */
+    @Test
+    fun `a nudge after a km line counts the silence inside the line`() {
+        for (kind in listOf("t4-free-5k-fast", "t4-free-10k-fade")) {
+            val s = run(kind)
+            val at = s.spokenExtras.single { it.key.startsWith("nudge:") }.t
+            val km = s.said[s.said.indexOfFirst { it.t == at } - 1]
+            val due = km.t + CueComposer.words(km.text) * SpeechClock.MS_PER_WORD + CueComposer.BEAT_GAP_MS + NudgeFollowUp.PAUSE_MS
+            assertTrue(at >= due && at < due + 1_000, "$kind: due $due, said $at")
+        }
     }
 
     /** #82: the last rep's compare rides the cool-down cue. */
