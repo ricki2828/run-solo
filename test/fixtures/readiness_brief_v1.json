@@ -21,6 +21,7 @@
     "illness_watch:boolean (optional; absent = unknown, never false-by-default)",
     "max_hr_used:int 100..230 (optional)",
     "resting_hr:int 25..120 (optional)",
+    "readiness_day:string yyyy-mm-dd, the local day whose morning recovery, HRV, sleep, sleep debt, strain range and illness watch are about (optional)",
     "score_day:string yyyy-mm-dd, the local day the Progress score belongs to (optional)",
     "score:int 0..100 (optional; needs score_day)",
     "score_delta:int -100..100 vs the score exactly 7 days earlier (optional; needs score)",
@@ -31,6 +32,7 @@
     "Receiver treats the brief as stale when now - as_of > 64800 s (18 h) or as_of > now + 300 s; stale means show nothing from it.",
     "Unknown v (!= 1) is refused whole. Unknown extra keys are ignored.",
     "resting_hr < max_hr_used when both present, else the pair is refused.",
+    "A receiver uses recovery_pct, hrv_ms, hrv_delta_pct, sleep_min, sleep_debt_min, strain_lo, strain_hi and illness_watch only when readiness_day is the phone's own local date. Absent (an older sender) = the local date of as_of.",
     "score_day without score = that day has no score (a dash). A receiver shows score only when score_day is the phone's own local date; otherwise a dash, never an older number.",
     "A score, score_delta, score_parts or score_of that breaks its rule refuses the brief whole."
   ],
@@ -59,6 +61,9 @@
     {"name": "score_out_of_range", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 101}, "valid": false},
     {"name": "score_delta_without_score", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score_delta": 3}, "valid": false},
     {"name": "score_parts_without_of", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 71, "score_parts": 3}, "valid": false},
-    {"name": "score_parts_above_of", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 71, "score_parts": 4, "score_of": 3}, "valid": false}
+    {"name": "score_parts_above_of", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 71, "score_parts": 4, "score_of": 3}, "valid": false},
+    {"name": "readiness_day_full", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 31, "sleep_min": 312, "illness_watch": false, "readiness_day": "2025-12-18"}, "valid": true, "stale": false},
+    {"name": "readiness_day_yesterday_is_valid", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 31, "readiness_day": "2025-12-17"}, "valid": true, "stale": false},
+    {"name": "readiness_day_bad", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "recovery_pct": 31, "readiness_day": "2025-02-30"}, "valid": false}
   ]
 }

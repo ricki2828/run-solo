@@ -1,7 +1,6 @@
 package app.runsolo
 
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,7 +27,7 @@ object ReadinessBrief {
         "ok", "reason", "v", "as_of", "derive_version", "recovery_pct", "hrv_ms",
         "hrv_delta_pct", "sleep_min", "sleep_debt_min", "strain_today", "strain_lo",
         "strain_hi", "illness_watch", "max_hr_used", "resting_hr",
-        "score_day", "score", "score_delta", "score_parts", "score_of",
+        "readiness_day", "score_day", "score", "score_delta", "score_parts", "score_of",
     )
 
     private val io = Executors.newSingleThreadExecutor()
@@ -60,7 +59,10 @@ object ReadinessBrief {
                 // The authority must belong to Health Supreme (package + signing cert).
                 val trusted = HsProviderTrust.isTrusted(pm)
                 if (!trusted) null
-                else toMap(resolver.call(Uri.parse("content://$AUTHORITY"), METHOD, null, null))
+                // UNSTABLE client: with a stable one Android kills this process (a run being
+                // recorded too) when Health dies during the call; this way the call only throws.
+                else resolver.acquireUnstableContentProviderClient(AUTHORITY)
+                    ?.use { toMap(it.call(METHOD, null, null)) }
             } catch (_: Throwable) {
                 // Not installed, killed mid-call, or refused.
                 null

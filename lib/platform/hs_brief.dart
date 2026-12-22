@@ -34,6 +34,7 @@ class HsBrief {
     this.illnessWatch,
     this.maxHrUsed,
     this.restingHr,
+    this.readinessDay,
     this.scoreDay,
     this.score,
     this.scoreDelta,
@@ -55,6 +56,10 @@ class HsBrief {
   final bool? illnessWatch;
   final int? maxHrUsed;
   final int? restingHr;
+
+  /// The local day (yyyy-mm-dd) whose morning recovery, HRV, sleep, sleep debt,
+  /// strain range and illness watch are about. Null: an older Health Supreme.
+  final String? readinessDay;
 
   /// The local day (yyyy-mm-dd) the Progress score belongs to. Null: this
   /// Health Supreme sends no score at all. Set with [score] null: none that day.
@@ -121,6 +126,7 @@ HsBrief? parseHsBrief(Map<Object?, Object?> reply) {
     if (maxHr != null && rest != null && rest >= maxHr) return null;
     final ill = reply['illness_watch'];
     if (ill != null && ill is! bool) return null;
+    final morning = _day(reply['readiness_day']);
     final day = _day(reply['score_day']);
     final score = _int(reply['score'], 0, 100);
     final delta = _int(reply['score_delta'], -100, 100);
@@ -144,6 +150,7 @@ HsBrief? parseHsBrief(Map<Object?, Object?> reply) {
       illnessWatch: ill as bool?,
       maxHrUsed: maxHr,
       restingHr: rest,
+      readinessDay: morning,
       scoreDay: day,
       score: score,
       scoreDelta: delta,
@@ -158,6 +165,41 @@ bool hsBriefStale(HsBrief b, DateTime now) {
   final n = now.millisecondsSinceEpoch ~/ 1000;
   return n - b.asOf > kHsBriefStaleSeconds ||
       b.asOf > n + kHsBriefFutureSlackSeconds;
+}
+
+String _localDay(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}-'
+    '${t.month.toString().padLeft(2, '0')}-'
+    '${t.day.toString().padLeft(2, '0')}';
+
+/// [b] with only what is about [now]'s own day: Health Supreme sends
+/// yesterday's morning figures until last night has settled, and a brief can
+/// be read after midnight. The score keeps its own day beside it.
+HsBrief hsBriefForToday(HsBrief b, DateTime now) {
+  final today = _localDay(now.toLocal());
+  final written = _localDay(DateTime.fromMillisecondsSinceEpoch(b.asOf * 1000));
+  final morning = (b.readinessDay ?? written) == today;
+  final strain = written == today;
+  if (morning && strain) return b;
+  return HsBrief(
+    asOf: b.asOf,
+    deriveVersion: b.deriveVersion,
+    recoveryPct: morning ? b.recoveryPct : null,
+    hrvMs: morning ? b.hrvMs : null,
+    hrvDeltaPct: morning ? b.hrvDeltaPct : null,
+    sleepMin: morning ? b.sleepMin : null,
+    sleepDebtMin: morning ? b.sleepDebtMin : null,
+    strainToday: strain ? b.strainToday : null,
+    strainLo: morning ? b.strainLo : null,
+    strainHi: morning ? b.strainHi : null,
+    illnessWatch: morning ? b.illnessWatch : null,
+    maxHrUsed: b.maxHrUsed,
+    restingHr: b.restingHr,
+    readinessDay: b.readinessDay,
+    scoreDay: b.scoreDay,
+    score: b.score,
+    scoreDelta: b.scoreDelta,
+  );
 }
 
 /// Where the raw reply comes from (the platform channel, or a fake).
@@ -200,7 +242,7 @@ class HsBriefReader {
       if (reply == null) return null;
       final b = parseHsBrief(reply);
       if (b == null || hsBriefStale(b, _now())) return null;
-      return b;
+      return hsBriefForToday(b, _now());
     } catch (_) {
       return null;
     }

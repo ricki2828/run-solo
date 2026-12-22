@@ -71,6 +71,58 @@ void main() {
     expect((b.scoreDay, b.score, b.scoreDelta), ('2025-12-18', 71, -4));
   });
 
+  group("only today's morning figures", () {
+    final noon = DateTime(2025, 12, 18, 12);
+    int at(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
+    Future<HsBrief?> read(DateTime asOf, String? day, DateTime now) =>
+        HsBriefReader(
+          transport: _Fake({
+            'ok': true,
+            'v': 1,
+            'as_of': at(asOf),
+            'derive_version': 142,
+            'recovery_pct': 31,
+            'sleep_min': 312,
+            'strain_today': 4.0,
+            'strain_lo': 5.0,
+            'strain_hi': 8.0,
+            'illness_watch': true,
+            'max_hr_used': 188,
+            if (day != null) 'readiness_day': day,
+            'score_day': '2025-12-18',
+            'score': 71,
+          }),
+          now: () => now,
+        ).read();
+
+    test('sent for today: all of it', () async {
+      final b = (await read(noon, '2025-12-18', noon))!;
+      expect((b.recoveryPct, b.strainHi, b.strainToday), (31, 8.0, 4.0));
+      expect(hsBriefTakeItEasy(b), isTrue);
+    });
+    test("last night not settled: yesterday's advice is not given", () async {
+      final b = (await read(noon, '2025-12-17', noon))!;
+      expect(hsReadinessLine(b), isNull);
+      expect(hsBriefTakeItEasy(b), isFalse);
+      expect((b.sleepMin, b.strainLo, b.strainHi), (null, null, null));
+      // What is not about that morning stays.
+      expect((b.strainToday, b.maxHrUsed, b.score), (4.0, 188, 71));
+    });
+    test('after midnight neither the morning nor the day strain', () async {
+      final late = DateTime(2025, 12, 18, 23);
+      final next = DateTime(2025, 12, 19, 1);
+      final b = (await read(late, '2025-12-18', next))!;
+      expect((b.recoveryPct, b.strainToday), (null, null));
+      expect(b.scoreDay, '2025-12-18');
+    });
+    test('an older Health Supreme: the day it was written', () async {
+      expect((await read(noon, null, noon))!.recoveryPct, 31);
+      final next = DateTime(2025, 12, 19, 1);
+      final late = DateTime(2025, 12, 18, 23);
+      expect((await read(late, null, next))!.recoveryPct, isNull);
+    });
+  });
+
   test('absent stays absent: never 0 or false', () {
     final b = parseHsBrief({
       'ok': true,
