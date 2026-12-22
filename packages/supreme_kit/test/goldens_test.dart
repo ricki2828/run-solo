@@ -183,6 +183,7 @@ void main() {
         SetPip(number: 3, state: SetPipState.now, look: gymLook),
         '3',
       ),
+      'set_pip_slim': (gymPink, slimPips(), 'just logged'),
       'rest_clock': (gymPink, rest(), '1:00'),
       'rest_clock_over': (gymPink, rest(over: true), 'NEXT SET'),
       'click_number': (
