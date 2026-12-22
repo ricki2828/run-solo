@@ -85,8 +85,13 @@ class ZoneWipePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final edge = size.width * front(ms);
-    canvas.drawRect(Offset.zero & size, Paint()..color = from);
+    final across = front(ms);
+    // At rest only the new colour: under it the old one would show through
+    // the smoothed corners.
+    if (across < 1) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = from);
+    }
+    final edge = size.width * across;
     canvas.drawRect(
       Rect.fromLTWH(0, 0, edge, size.height),
       Paint()..color = to,
