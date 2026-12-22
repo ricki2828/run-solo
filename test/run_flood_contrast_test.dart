@@ -177,6 +177,23 @@ void main() {
             reason: why,
           );
         }
+        // The ladder's unlit numbers, where the old colour had to be shaded.
+        if (leaving != from.value.background) {
+          final alpha = to.value.ink
+              ? ZoneLadder.inactiveAlphaOnInk
+              : ZoneLadder.inactiveAlpha;
+          for (var z = 1; z <= HrZones.count; z++) {
+            final rung = over(
+              HrZones.distributionLight[z].withValues(alpha: alpha),
+              leaving,
+            );
+            expect(
+              _ratio(to.value.primary, rung),
+              greaterThanOrEqualTo(RunFlood.minContrast),
+              reason: '$why, ladder $z',
+            );
+          }
+        }
         if (from.key != to.key) {
           expect(leaving, isNot(to.value.background), reason: '$why: no edge');
         }

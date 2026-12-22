@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
@@ -10,9 +12,10 @@ import '../theme/zones.dart';
 /// outlined tick across it; the tick's height shows where
 /// HR sits within the zone ([position], 0 = bottom, 1 = top). The numbers
 /// stand at the foot of their rungs and the tick travels above them, so it
-/// never crosses one and a number never moves (Ricki, 22-Dec-2026). [zone] is the engine tracker's zone (hysteresis applied), so
-/// the ladder never flickers; 0 (no HR) hides it. Colour is never the only
-/// cue: every rung carries its number.
+/// never crosses one and a number never moves (Ricki, 22-Dec-2026). [zone] is
+/// the engine tracker's zone (hysteresis applied), so the ladder never
+/// flickers; 0 (no HR) hides it. Colour is never the only cue: every rung
+/// carries its number.
 class ZoneLadder extends StatelessWidget {
   const ZoneLadder({super.key, required this.zone, this.position = 0.5});
   final int zone;
@@ -43,7 +46,7 @@ class ZoneLadder extends StatelessWidget {
 
   /// The tick's centre on a rung [height] dp tall.
   static double tickY(double position, double height, double numeral) {
-    final low = height - tickFloor(numeral);
+    final low = math.max(tickMargin, height - tickFloor(numeral));
     return low - position * (low - tickMargin);
   }
 
@@ -54,11 +57,11 @@ class ZoneLadder extends StatelessWidget {
   /// Rung numerals: 16 sp, bold (the review floor was 14).
   static const double numeralSize = 16;
 
-  static const double _inactiveAlpha = 0.30;
+  static const double inactiveAlpha = HrZones.rungAlpha;
 
   /// On the bright Z3 / Z4 floods the unlit rungs carry only a whisper of
   /// their hue so their ink numbers stay >= 7:1 on the rung (D1, 11-Oct).
-  static const double inactiveAlphaOnInk = 0.06;
+  static const double inactiveAlphaOnInk = HrZones.rungAlphaOnInk;
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +134,7 @@ class _Rung extends StatelessWidget {
                   : fill.withValues(
                       alpha: onInk
                           ? ZoneLadder.inactiveAlphaOnInk
-                          : ZoneLadder._inactiveAlpha,
+                          : ZoneLadder.inactiveAlpha,
                     ),
               borderRadius: BorderRadius.circular(4),
               border: lit

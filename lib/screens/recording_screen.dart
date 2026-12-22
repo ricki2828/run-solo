@@ -107,11 +107,6 @@ class _RecordingScreenState extends State<RecordingScreen>
   /// the two pages never share one while a swipe has both built.
   final LayerLink _mapCardLink = LayerLink();
 
-  /// Whether the last flood carried ink (true) or Bone (false) foreground.
-  /// A change between the two switches the flood at once: the foreground
-  /// flips instantly, and during a wipe it would sit on lanes of the other
-  /// flood, where it does not read.
-
   /// M3: 120 ms Bone flash when a work rep ends.
   late final AnimationController _invert = AnimationController(
     vsync: this,
