@@ -22,6 +22,10 @@ dependencies:
   # lib/theme/visual_look.dart.
   supreme_visuals:
     path: packages/supreme_visuals
+  # The Lanes icons and moves the three apps share. Colours and type come
+  # from lib/theme/kit_look.dart.
+  supreme_kit:
+    path: packages/supreme_kit
   # App files dir (settings sidecar, run files).
   path_provider: ^2.1.5
   # sha256 of downloaded offline map packs (pure Dart, already in the lock).

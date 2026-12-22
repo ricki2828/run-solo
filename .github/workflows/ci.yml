@@ -198,8 +198,8 @@ jobs:
           echo "event-trace fixtures: $count Kotlin files identical to run_engine copies (both ways)"
 
   supreme_kit:
-    # The shared icon + interaction package (packages/supreme_kit). The app does not depend on it
-    # yet, so it is resolved, checked and tested on its own.
+    # The shared icon + interaction package (packages/supreme_kit). Its tests, goldens and
+    # gallery frames are its own; the app's goldens are in app-tests.
     name: supreme_kit (icons, pieces, gallery frames)
     if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full-ci') && github.event_name != 'schedule' }}
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}

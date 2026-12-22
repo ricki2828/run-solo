@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../brand/track_bend.dart';
 import '../brand/track_bend_paths.dart';
@@ -7,7 +8,6 @@ import '../theme/lanes.dart' show readableOn;
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import 'supreme_icon.dart';
 import 'count_up_text.dart';
 import 'pressable.dart';
 import 'scroll_compress.dart';
@@ -234,7 +234,8 @@ class _LapLinePainter extends CustomPainter {
 
 enum AppTab { home, history, trend, settings }
 
-/// 4 tabs, filled icon on active, 64 dp (design brief §5).
+/// 4 tabs, 64 dp (design brief §5). The tab just chosen has its icon's inner
+/// lane run one lap in the accent and stay lit.
 class BottomNav extends StatelessWidget {
   const BottomNav({super.key, required this.current, required this.onSelect});
   final AppTab current;
@@ -255,7 +256,7 @@ class BottomNav extends StatelessWidget {
           curve: Curves.easeOutCubic,
           builder: (context, c, _) => builder(c ?? to),
         );
-    Widget tab(AppTab tab, String label, SupremeGlyph glyph) {
+    Widget tab(AppTab tab, String label, LaneIconData icon) {
       final on = tab == current;
       return Expanded(
         child: Semantics(
@@ -272,9 +273,12 @@ class BottomNav extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    fade(
-                      on ? SupremePalette.run : t.inkMuted,
-                      (c) => SupremeIcon(glyph, size: 24, color: c),
+                    LaneIconLap(
+                      icon,
+                      on: on,
+                      size: 24,
+                      color: on ? t.inkPrimary : t.inkMuted,
+                      accent: SupremePalette.run,
                     ),
                     const SizedBox(height: Space.x4),
                     // Kept inside the pill: large text grows to 1.15 only, and
@@ -354,10 +358,10 @@ class BottomNav extends StatelessWidget {
             ),
             Row(
               children: [
-                tab(AppTab.home, 'HOME', SupremeGlyph.home),
-                tab(AppTab.history, 'HISTORY', SupremeGlyph.history),
-                tab(AppTab.trend, 'PROGRESS', SupremeGlyph.progress),
-                tab(AppTab.settings, 'SETTINGS', SupremeGlyph.settings),
+                tab(AppTab.home, 'HOME', LaneIcons.home),
+                tab(AppTab.history, 'HISTORY', LaneIcons.history),
+                tab(AppTab.trend, 'PROGRESS', LaneIcons.progress),
+                tab(AppTab.settings, 'SETTINGS', LaneIcons.settings),
               ],
             ),
           ],
