@@ -8,7 +8,7 @@ export 'src/best_moment.dart' show BestMoment;
 export 'src/click_number.dart';
 export 'src/empty_state.dart';
 export 'src/haptics.dart';
-export 'src/icon.dart' hide SupremeIconPainter;
+export 'src/icon.dart' hide LaneIconPainter;
 export 'src/icon_data.dart';
 export 'src/icons.g.dart';
 export 'src/lane_pair.dart';

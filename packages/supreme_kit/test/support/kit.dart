@@ -55,18 +55,18 @@ final gymLook = runLook.copyWith(
 
 /// The twelve Ricki approved, in the prototype's order, with their names.
 const approved = [
-  (SupremeIcons.run, 'Run'),
-  (SupremeIcons.strength, 'Strength'),
-  (SupremeIcons.rest, 'Rest'),
-  (SupremeIcons.pace, 'Pace'),
-  (SupremeIcons.heart, 'Heart'),
-  (SupremeIcons.pr, 'Best'),
-  (SupremeIcons.streak, 'Streak'),
-  (SupremeIcons.check, 'Done'),
-  (SupremeIcons.home, 'Home'),
-  (SupremeIcons.history, 'History'),
-  (SupremeIcons.progress, 'Progress'),
-  (SupremeIcons.settings, 'Settings'),
+  (LaneIcons.run, 'Run'),
+  (LaneIcons.strength, 'Strength'),
+  (LaneIcons.rest, 'Rest'),
+  (LaneIcons.pace, 'Pace'),
+  (LaneIcons.heart, 'Heart'),
+  (LaneIcons.pr, 'Best'),
+  (LaneIcons.streak, 'Streak'),
+  (LaneIcons.check, 'Done'),
+  (LaneIcons.home, 'Home'),
+  (LaneIcons.history, 'History'),
+  (LaneIcons.progress, 'Progress'),
+  (LaneIcons.settings, 'Settings'),
 ];
 
 Widget host(

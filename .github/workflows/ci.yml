@@ -141,6 +141,9 @@ jobs:
       - name: supreme_visuals deps (the shared visual kit has its own tests)
         working-directory: packages/supreme_visuals
         run: flutter pub get
+      - name: supreme_kit deps (flutter analyze from the root also analyzes the package)
+        working-directory: packages/supreme_kit
+        run: flutter pub get
       - name: Pigeon output is committed and current
         run: |
           dart run pigeon --input pigeons/platform_api.dart

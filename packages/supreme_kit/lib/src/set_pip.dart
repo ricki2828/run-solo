@@ -85,8 +85,8 @@ class _SetPipState extends State<SetPip> {
           child: Center(
             heightFactor: 1,
             child: checked
-                ? SupremeIconLap(
-                    SupremeIcons.check,
+                ? LaneIconLap(
+                    LaneIcons.check,
                     key: ValueKey(logged),
                     on: logged,
                     lapOnMount: _fresh,

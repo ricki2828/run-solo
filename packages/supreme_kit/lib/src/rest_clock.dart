@@ -28,7 +28,7 @@ class RestClock extends StatefulWidget {
     this.title = 'REST',
     this.overTitle = 'GO',
     this.overText = 'NEXT SET',
-    this.overIcon = SupremeIcons.strength,
+    this.overIcon = LaneIcons.strength,
     this.look,
     this.semanticLabel,
   });
@@ -42,7 +42,7 @@ class RestClock extends StatefulWidget {
   final String title;
   final String overTitle;
   final String overText;
-  final SupremeIconData overIcon;
+  final LaneIconData overIcon;
   final KitLook? look;
 
   /// Null reads the title and the time, or the two go lines.
@@ -134,8 +134,8 @@ class _RestClockState extends State<RestClock>
       RunIn(
         child: Row(
           children: [
-            SupremeIconDraw(
-              SupremeIcons.rest,
+            LaneIconDraw(
+              LaneIcons.rest,
               size: 44,
               color: look.ink,
               timing: const LaneDraw(draw: Duration(milliseconds: 420)),
@@ -194,7 +194,7 @@ class _RestClockState extends State<RestClock>
               ),
             ),
           ),
-          SupremeIconDraw(
+          LaneIconDraw(
             widget.overIcon,
             size: w * 0.42,
             color: look.ink,

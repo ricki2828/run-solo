@@ -4,8 +4,8 @@ import 'icon_data.dart';
 
 /// The Lanes icons. [values] are on the 24-unit grid; [spots] are the larger
 /// drawings, each with a view box of its own.
-abstract final class SupremeIcons {
-  static const SupremeIconData check = SupremeIconData(
+abstract final class LaneIcons {
+  static const LaneIconData check = LaneIconData(
     'check',
     parts: [
       IconPart(IconPartKind.lane1, [0, 2.539, 12.961, 1, 6.701, 17.122, 2, 4.1, 0, 0, 12.499, 17.122, 1, 21.361, 8.261]),
@@ -13,7 +13,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData heart = SupremeIconData(
+  static const LaneIconData heart = LaneIconData(
     'heart',
     parts: [
       IconPart(IconPartKind.lane1, [0, 12.512, 4.272, 2, 6, 0, 0, 4.575, 13.243, 1, 9.242, 17.91, 2, 3.9, 0, 0, 14.758, 17.91, 1, 19.425, 13.243, 2, 6, 0, 0, 13.73, 3.178]),
@@ -21,7 +21,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData history = SupremeIconData(
+  static const LaneIconData history = LaneIconData(
     'history',
     parts: [
       IconPart(IconPartKind.lane1, [0, 5.495, 5.495, 2, 9.2, 1, 0, 12, 2.8]),
@@ -29,7 +29,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData home = SupremeIconData(
+  static const LaneIconData home = LaneIconData(
     'home',
     parts: [
       IconPart(IconPartKind.lane1, [0, 2.8, 21.8, 1, 2.8, 11.532, 2, 4.1, 0, 1, 4.304, 8.359, 1, 9.404, 4.186, 2, 4.1, 0, 1, 14.596, 4.186, 1, 19.696, 8.359, 2, 4.1, 0, 1, 21.2, 11.532, 1, 21.2, 16.9, 2, 4.1, 0, 1, 17.1, 21, 1, 11.2, 21]),
@@ -37,7 +37,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData pace = SupremeIconData(
+  static const LaneIconData pace = LaneIconData(
     'pace',
     parts: [
       IconPart(IconPartKind.lane1, [0, 4.464, 18.877, 2, 9.2, 1, 1, 19.536, 18.877]),
@@ -45,7 +45,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData pr = SupremeIconData(
+  static const LaneIconData pr = LaneIconData(
     'pr',
     parts: [
       IconPart(IconPartKind.lane1, [0, 4.128, 4.821, 1, 9.849, 8.907, 2, 3.7, 0, 0, 14.151, 8.907, 1, 19.872, 4.821]),
@@ -55,7 +55,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData progress = SupremeIconData(
+  static const LaneIconData progress = LaneIconData(
     'progress',
     parts: [
       IconPart(IconPartKind.lane1, [0, 2.8, 21.8, 1, 2.8, 15.5, 2, 1.5, 0, 1, 5.8, 15.5, 1, 5.8, 21.8]),
@@ -64,7 +64,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData rest = SupremeIconData(
+  static const LaneIconData rest = LaneIconData(
     'rest',
     parts: [
       IconPart(IconPartKind.lane1, [0, 6, 2.8, 1, 6, 5.506, 2, 2.6, 0, 0, 6.782, 7.365, 1, 10.019, 10.529, 2, 1.6, 0, 1, 10.5, 11.673, 1, 10.5, 12.327, 2, 1.6, 0, 1, 10.019, 13.471, 1, 6.782, 16.635, 2, 2.6, 0, 0, 6, 18.494, 1, 6, 21.2]),
@@ -74,7 +74,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData run = SupremeIconData(
+  static const LaneIconData run = LaneIconData(
     'run',
     parts: [
       IconPart(IconPartKind.lane1, [0, 21.8, 8.7, 1, 19.3, 10.628, 2, 1.2, 0, 1, 17.581, 10.361, 1, 16.437, 8.71, 2, 1.3, 0, 0, 14.181, 8.922, 1, 10.931, 16.226, 2, 4, 0, 1, 7.276, 18.6, 1, 2.4, 18.6]),
@@ -84,7 +84,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData settings = SupremeIconData(
+  static const LaneIconData settings = LaneIconData(
     'settings',
     parts: [
       IconPart(IconPartKind.lane1, [0, 2, 4.9, 1, 12.127, 4.9, 0, 18.673, 4.9, 1, 22, 4.9]),
@@ -96,7 +96,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData spot = SupremeIconData(
+  static const LaneIconData spot = LaneIconData(
     'spot',
     left: -18, top: 0, width: 172, height: 104, stroke: 3,
     parts: [
@@ -113,7 +113,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData streak = SupremeIconData(
+  static const LaneIconData streak = LaneIconData(
     'streak',
     parts: [
       IconPart(IconPartKind.lane1, [0, 8.9, 13, 1, 8.9, 9.269, 2, 2.4, 0, 1, 9.456, 7.732, 1, 12.651, 3.899, 2, 0.5, 0, 1, 13.532, 4.162, 1, 13.804, 6.554, 2, 2.4, 0, 0, 14.508, 7.996, 1, 18.001, 11.424, 2, 4, 0, 1, 19.2, 14.279, 1, 19.2, 14.3, 2, 6.9, 0, 1, 12.3, 21.2, 1, 11.7, 21.2, 2, 6.9, 0, 1, 4.8, 14.3, 1, 4.8, 9.704, 2, 0.5, 0, 1, 5.63, 9.329, 1, 8.9, 12.2]),
@@ -121,7 +121,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const SupremeIconData strength = SupremeIconData(
+  static const LaneIconData strength = LaneIconData(
     'strength',
     parts: [
       IconPart(IconPartKind.lane1, [0, 2.8, 11.3, 1, 2.8, 6.6, 2, 1.8, 0, 1, 4.6, 4.8, 1, 5.1, 4.8, 2, 1.8, 0, 1, 6.9, 6.6, 1, 6.9, 9, 2, 1.5, 0, 0, 8.4, 10.5, 1, 15.6, 10.5, 2, 1.5, 0, 0, 17.1, 9, 1, 17.1, 6.6, 2, 1.8, 0, 1, 18.9, 4.8, 1, 19.4, 4.8, 2, 1.8, 0, 1, 21.2, 6.6, 1, 21.2, 11.3]),
@@ -129,7 +129,7 @@ abstract final class SupremeIcons {
     ],
   );
 
-  static const List<SupremeIconData> values = [
+  static const List<LaneIconData> values = [
     check,
     heart,
     history,
@@ -144,7 +144,7 @@ abstract final class SupremeIcons {
     strength,
   ];
 
-  static const List<SupremeIconData> spots = [
+  static const List<LaneIconData> spots = [
     spot,
   ];
 }

@@ -8,7 +8,7 @@ import 'look.dart';
 @immutable
 class LaneTab {
   const LaneTab(this.icon, this.label);
-  final SupremeIconData icon;
+  final LaneIconData icon;
   final String label;
 }
 
@@ -74,7 +74,7 @@ class LaneTabBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SupremeIconLap(
+              LaneIconLap(
                 tabs[i].icon,
                 on: on,
                 size: 28,

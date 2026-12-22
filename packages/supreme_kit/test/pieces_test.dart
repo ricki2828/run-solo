@@ -227,10 +227,10 @@ void main() {
       still: still,
     );
 
-    SupremeIconPainter check(WidgetTester tester) => tester
+    LaneIconPainter check(WidgetTester tester) => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((p) => p.painter)
-        .whereType<SupremeIconPainter>()
+        .whereType<LaneIconPainter>()
         .single;
 
     testWidgets('number to check in one frame, then one lap', (tester) async {
@@ -361,10 +361,10 @@ void main() {
 
   group('LaneTabBar', () {
     const tabs = [
-      LaneTab(SupremeIcons.home, 'Home'),
-      LaneTab(SupremeIcons.history, 'History'),
-      LaneTab(SupremeIcons.progress, 'Progress'),
-      LaneTab(SupremeIcons.settings, 'Settings'),
+      LaneTab(LaneIcons.home, 'Home'),
+      LaneTab(LaneIcons.history, 'History'),
+      LaneTab(LaneIcons.progress, 'Progress'),
+      LaneTab(LaneIcons.settings, 'Settings'),
     ];
     Widget bar(ValueChanged<int> onSelect, {bool still = false}) {
       var index = 0;
@@ -384,8 +384,8 @@ void main() {
       );
     }
 
-    List<SupremeIcon> icons(WidgetTester tester) =>
-        tester.widgetList<SupremeIcon>(find.byType(SupremeIcon)).toList();
+    List<LaneIcon> icons(WidgetTester tester) =>
+        tester.widgetList<LaneIcon>(find.byType(LaneIcon)).toList();
 
     testWidgets('a select laps the new tab only', (tester) async {
       final handle = tester.ensureSemantics();
@@ -622,14 +622,14 @@ void main() {
         title: 'No runs yet',
         body: 'Your first run shows up here.',
         button: 'Start a run',
-        buttonIcon: SupremeIcons.run,
+        buttonIcon: LaneIcons.run,
         onPressed: () => starts++,
         look: runLook,
       ),
       still: still,
     );
     double spot() =>
-        tester.widgetList<SupremeIcon>(find.byType(SupremeIcon)).first.progress;
+        tester.widgetList<LaneIcon>(find.byType(LaneIcon)).first.progress;
     await tester.pumpWidget(empty(false));
     expect(spot(), 0);
     expect(find.text('No runs yet'), findsOneWidget);

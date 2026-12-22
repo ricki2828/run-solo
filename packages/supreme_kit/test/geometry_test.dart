@@ -49,7 +49,7 @@ void main() {
 
     test('every arc of every drawing bends the way its master says', () {
       var arcs = 0;
-      for (final icon in [...SupremeIcons.values, ...SupremeIcons.spots]) {
+      for (final icon in [...LaneIcons.values, ...LaneIcons.spots]) {
         for (final part in icon.parts) {
           for (final (from, arc) in _arcs(part.ops)) {
             arcs++;
@@ -71,7 +71,7 @@ void main() {
   });
 
   test('icons stay inside the 2-unit padding', () {
-    for (final icon in SupremeIcons.values) {
+    for (final icon in LaneIcons.values) {
       expect((icon.width, icon.height, icon.stroke), (24, 24, 1.6));
       for (final line in icon.lines) {
         for (final m in line.path.computeMetrics()) {
@@ -102,7 +102,7 @@ void main() {
       expect(gaps, isNotEmpty, reason: icon.name);
       expect(gaps.reduce(math.min), closeTo(3, 0.01), reason: icon.name);
     }
-    for (final icon in [SupremeIcons.pace, SupremeIcons.history]) {
+    for (final icon in [LaneIcons.pace, LaneIcons.history]) {
       final outer = _arcs(icon.parts[0].ops).first.$2[1];
       final inner = _arcs(icon.parts[1].ops).first.$2[1];
       expect(outer - inner, closeTo(3, 0.001), reason: icon.name);
@@ -110,17 +110,17 @@ void main() {
   });
 
   test('names are unique and every icon has the approved set', () {
-    final names = [for (final i in SupremeIcons.values) i.name];
+    final names = [for (final i in LaneIcons.values) i.name];
     expect(names.toSet(), hasLength(names.length));
     for (final (icon, _) in approved) {
       expect(names, contains(icon.name));
     }
-    expect(SupremeIcons.spots, contains(SupremeIcons.spot));
+    expect(LaneIcons.spots, contains(LaneIcons.spot));
   });
 
   test('a cut measures broken lanes end to end', () {
     // The top track of settings: two pieces either side of its knob.
-    final line = LaneLine(SupremeIcons.settings.parts.first.toPath());
+    final line = LaneLine(LaneIcons.settings.parts.first.toPath());
     double length(Path p) =>
         p.computeMetrics().fold<double>(0, (sum, m) => sum + m.length);
     expect(line.path.computeMetrics().length, 2);

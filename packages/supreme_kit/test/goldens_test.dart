@@ -31,7 +31,7 @@ void main() {
     const across = 4;
     for (final (name, color, line) in surfaces) {
       testWidgets(name, (tester) async {
-        final rows = (SupremeIcons.values.length / across).ceil();
+        final rows = (LaneIcons.values.length / across).ceil();
         final size = Size(cell.width * across, cell.height * rows);
         setView(tester, size);
         await tester.pumpWidget(
@@ -42,7 +42,7 @@ void main() {
                 color: color,
                 child: Wrap(
                   children: [
-                    for (final icon in SupremeIcons.values)
+                    for (final icon in LaneIcons.values)
                       SizedBox.fromSize(
                         size: cell,
                         child: Row(
@@ -51,7 +51,7 @@ void main() {
                             for (final px in const [16.0, 24.0, 32.0, 96.0])
                               Padding(
                                 padding: const EdgeInsets.all(4),
-                                child: SupremeIcon(icon, size: px, color: line),
+                                child: LaneIcon(icon, size: px, color: line),
                               ),
                           ],
                         ),
@@ -63,9 +63,9 @@ void main() {
             width: size.width,
           ),
         );
-        for (final icon in SupremeIcons.values) {
+        for (final icon in LaneIcons.values) {
           expect(
-            find.byWidgetPredicate((w) => w is SupremeIcon && w.icon == icon),
+            find.byWidgetPredicate((w) => w is LaneIcon && w.icon == icon),
             findsNWidgets(4),
             reason: icon.name,
           );
@@ -90,7 +90,7 @@ void main() {
                       for (final (icon, _) in approved)
                         Padding(
                           padding: const EdgeInsets.all(12),
-                          child: SupremeIcon(
+                          child: LaneIcon(
                             icon,
                             size: 40,
                             color: ink,
@@ -100,8 +100,8 @@ void main() {
                         ),
                     ],
                   ),
-                  SupremeIcon(
-                    SupremeIcons.spot,
+                  LaneIcon(
+                    LaneIcons.spot,
                     size: 120,
                     color: ink,
                     zoneColors: runLook.zones,
@@ -112,7 +112,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(SupremeIcon), findsNWidgets(approved.length + 1));
+      expect(find.byType(LaneIcon), findsNWidgets(approved.length + 1));
       await golden(tester, 'icon_sheet_on');
     });
   });

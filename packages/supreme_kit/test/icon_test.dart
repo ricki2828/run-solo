@@ -7,22 +7,22 @@ import 'support/kit.dart';
 
 /// The icon widgets with a pumped clock: start, middle, end, and still.
 void main() {
-  SupremeIconPainter painter(WidgetTester tester) => tester
+  LaneIconPainter painter(WidgetTester tester) => tester
       .widgetList<CustomPaint>(
         find.descendant(
-          of: find.byType(SupremeIcon),
+          of: find.byType(LaneIcon),
           matching: find.byType(CustomPaint),
         ),
       )
       .map((p) => p.painter)
-      .whereType<SupremeIconPainter>()
+      .whereType<LaneIconPainter>()
       .single;
 
   const ms = Duration(milliseconds: 1);
 
   testWidgets('draw-on plays once and is then idle', (tester) async {
     Widget icon(Color color) =>
-        host(SupremeIconDraw(SupremeIcons.check, color: color));
+        host(LaneIconDraw(LaneIcons.check, color: color));
     await tester.pumpWidget(icon(ink));
     expect(painter(tester).progress, 0);
     await tester.pump(ms * 190);
@@ -40,10 +40,7 @@ void main() {
   testWidgets('a delayed draw-on waits, then draws', (tester) async {
     await tester.pumpWidget(
       host(
-        const SupremeIconDraw(
-          SupremeIcons.check,
-          delay: Duration(milliseconds: 200),
-        ),
+        const LaneIconDraw(LaneIcons.check, delay: Duration(milliseconds: 200)),
       ),
     );
     await tester.pump(ms * 200);
@@ -56,14 +53,14 @@ void main() {
 
   testWidgets('reduced motion shows the last frame first', (tester) async {
     await tester.pumpWidget(
-      host(const SupremeIconDraw(SupremeIcons.check), still: true),
+      host(const LaneIconDraw(LaneIcons.check), still: true),
     );
     expect(painter(tester).progress, 1);
     expect(tester.hasRunningAnimations, isFalse);
   });
 
   Widget lap(bool on, {bool still = false}) => host(
-    SupremeIconLap(SupremeIcons.home, on: on, color: ink, accent: runBlue),
+    LaneIconLap(LaneIcons.home, on: on, color: ink, accent: runBlue),
     still: still,
   );
 
@@ -101,8 +98,8 @@ void main() {
       host(
         const Column(
           children: [
-            SupremeIcon(SupremeIcons.rest),
-            SupremeIcon(SupremeIcons.pr, semanticLabel: 'Best'),
+            LaneIcon(LaneIcons.rest),
+            LaneIcon(LaneIcons.pr, semanticLabel: 'Best'),
           ],
         ),
       ),
@@ -124,24 +121,21 @@ void main() {
           alignment: Alignment.topLeft,
           child: Column(
             children: [
-              SupremeIcon(SupremeIcons.run, size: 32),
-              SupremeIcon(SupremeIcons.spot, size: 104),
+              LaneIcon(LaneIcons.run, size: 32),
+              LaneIcon(LaneIcons.spot, size: 104),
             ],
           ),
         ),
       ),
     );
-    expect(
-      tester.getSize(find.byType(SupremeIcon).first),
-      const Size.square(32),
-    );
-    expect(tester.getSize(find.byType(SupremeIcon).last), const Size(172, 104));
+    expect(tester.getSize(find.byType(LaneIcon).first), const Size.square(32));
+    expect(tester.getSize(find.byType(LaneIcon).last), const Size(172, 104));
   });
 
   test('shouldRepaint: only when the drawing differs', () {
-    SupremeIconPainter p({Color color = ink, double progress = 1}) =>
-        SupremeIconPainter(
-          icon: SupremeIcons.run,
+    LaneIconPainter p({Color color = ink, double progress = 1}) =>
+        LaneIconPainter(
+          icon: LaneIcons.run,
           color: color,
           accent: runBlue,
           on: false,

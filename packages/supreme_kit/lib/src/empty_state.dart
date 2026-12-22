@@ -16,7 +16,7 @@ class EmptyState extends StatelessWidget {
     required this.body,
     required this.button,
     required this.onPressed,
-    this.spot = SupremeIcons.spot,
+    this.spot = LaneIcons.spot,
     this.timing,
     this.buttonIcon,
     this.look,
@@ -26,11 +26,11 @@ class EmptyState extends StatelessWidget {
   final String body;
   final String button;
   final VoidCallback? onPressed;
-  final SupremeIconData spot;
+  final LaneIconData spot;
 
   /// Null: [runSpot] for the running spot, else the kit's draw-on.
   final LaneDraw? timing;
-  final SupremeIconData? buttonIcon;
+  final LaneIconData? buttonIcon;
   final KitLook? look;
 
   /// The bend runs first, outside lane in; then the shoe lands on it.
@@ -58,14 +58,14 @@ class EmptyState extends StatelessWidget {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: SupremeIconDraw(
+            child: LaneIconDraw(
               spot,
               size: 120,
               color: look.ink,
               zoneColors: look.zones,
               timing:
                   timing ??
-                  (spot == SupremeIcons.spot ? runSpot : const LaneDraw()),
+                  (spot == LaneIcons.spot ? runSpot : const LaneDraw()),
             ),
           ),
           const SizedBox(height: 16),
@@ -93,7 +93,7 @@ class EmptyState extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[
-                    SupremeIcon(icon, size: 24, color: look.onAccent),
+                    LaneIcon(icon, size: 24, color: look.onAccent),
                     const SizedBox(width: 10),
                   ],
                   Flexible(

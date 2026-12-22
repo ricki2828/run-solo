@@ -102,8 +102,8 @@ Widget _iconSheet(int beat) {
     draw: Duration(milliseconds: 700),
     gap: Duration(milliseconds: 140),
   );
-  Widget small(double size, int i) => SupremeIconDraw(
-    SupremeIcons.run,
+  Widget small(double size, int i) => LaneIconDraw(
+    LaneIcons.run,
     size: size,
     color: ink,
     delay: Duration(milliseconds: 1300 + i * 60),
@@ -112,8 +112,8 @@ Widget _iconSheet(int beat) {
     child: _card(
       Column(
         children: [
-          SupremeIconDraw(
-            SupremeIcons.run,
+          LaneIconDraw(
+            LaneIcons.run,
             size: 32,
             color: on,
             delay: Duration(milliseconds: 1450 + i * 60),
@@ -139,7 +139,7 @@ Widget _iconSheet(int beat) {
                 child: _card(
                   Column(
                     children: [
-                      SupremeIconDraw(
+                      LaneIconDraw(
                         approved[i].$1,
                         size: 32,
                         color: ink,
@@ -168,16 +168,16 @@ Widget _iconSheet(int beat) {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           if (beat == 0)
-            const SupremeIconDraw(
-              SupremeIcons.run,
+            const LaneIconDraw(
+              LaneIcons.run,
               size: 96,
               color: ink,
               delay: Duration(milliseconds: 950),
               timing: plan,
             )
           else
-            const SupremeIconLap(
-              SupremeIcons.run,
+            const LaneIconLap(
+              LaneIcons.run,
               on: true,
               lapOnMount: true,
               size: 96,
@@ -312,11 +312,7 @@ Widget _zoneWipe(int beat) {
                     children: [
                       Row(
                         children: [
-                          const SupremeIcon(
-                            SupremeIcons.heart,
-                            size: 44,
-                            color: ink,
-                          ),
+                          const LaneIcon(LaneIcons.heart, size: 44, color: ink),
                           const SizedBox(width: 12),
                           ClickNumber(hr, style: runLook.displayAt(64)),
                         ],
@@ -333,11 +329,7 @@ Widget _zoneWipe(int beat) {
                     children: [
                       Row(
                         children: [
-                          const SupremeIcon(
-                            SupremeIcons.pace,
-                            size: 32,
-                            color: ink,
-                          ),
+                          const LaneIcon(LaneIcons.pace, size: 32, color: ink),
                           const SizedBox(width: 8),
                           Text('Pace', style: body(18)),
                         ],
@@ -362,7 +354,7 @@ Widget _zoneWipe(int beat) {
                   ),
                   Row(
                     children: [
-                      const SupremeIcon(SupremeIcons.run, size: 32, color: ink),
+                      const LaneIcon(LaneIcons.run, size: 32, color: ink),
                       const SizedBox(width: 10),
                       Text('3.20 km', style: runLook.displayAt(40)),
                     ],
@@ -471,8 +463,8 @@ Widget _best(int beat) => _screen([
           if (beat == 0)
             const SizedBox.square(dimension: 32)
           else
-            const SupremeIconDraw(
-              SupremeIcons.check,
+            const LaneIconDraw(
+              LaneIcons.check,
               size: 32,
               color: ink,
               delay: SupremeMotion.quick,
@@ -525,8 +517,8 @@ Widget _streak(int beat) => _screen([
     Row(
       children: [
         if (beat < 3)
-          const SupremeIconDraw(
-            SupremeIcons.streak,
+          const LaneIconDraw(
+            LaneIcons.streak,
             size: 80,
             color: ink,
             delay: Duration(milliseconds: 150),
@@ -536,8 +528,8 @@ Widget _streak(int beat) => _screen([
             ),
           )
         else
-          const SupremeIconLap(
-            SupremeIcons.streak,
+          const LaneIconLap(
+            LaneIcons.streak,
             on: true,
             lapOnMount: true,
             size: 80,
@@ -581,7 +573,7 @@ Widget emptyRuns() => EmptyState(
   title: 'No runs yet',
   body: 'Your first run shows up here.',
   button: 'Start a run',
-  buttonIcon: SupremeIcons.run,
+  buttonIcon: LaneIcons.run,
   onPressed: () {},
   look: runLook,
 );
@@ -592,10 +584,10 @@ Widget _empty(int beat) =>
 // 6. Everyday touches.
 
 const demoTabs = [
-  LaneTab(SupremeIcons.home, 'Home'),
-  LaneTab(SupremeIcons.history, 'History'),
-  LaneTab(SupremeIcons.progress, 'Progress'),
-  LaneTab(SupremeIcons.settings, 'Settings'),
+  LaneTab(LaneIcons.home, 'Home'),
+  LaneTab(LaneIcons.history, 'History'),
+  LaneTab(LaneIcons.progress, 'Progress'),
+  LaneTab(LaneIcons.settings, 'Settings'),
 ];
 
 Widget _tabs(int beat) => _screen([

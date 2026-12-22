@@ -67,10 +67,10 @@ const Duration lapDuration = Duration(milliseconds: 620);
 /// as wide as its view box says). [on] paints the inner lane in [accent].
 ///
 /// [progress] draws it on from 0 to 1 and [lap] runs the select lap from 0
-/// to 1; both are for a caller with a clock. [SupremeIconDraw] and
-/// [SupremeIconLap] have their own.
-class SupremeIcon extends StatelessWidget {
-  const SupremeIcon(
+/// to 1; both are for a caller with a clock. [LaneIconDraw] and
+/// [LaneIconLap] have their own.
+class LaneIcon extends StatelessWidget {
+  const LaneIcon(
     this.icon, {
     super.key,
     this.size,
@@ -84,7 +84,7 @@ class SupremeIcon extends StatelessWidget {
     this.semanticLabel,
   });
 
-  final SupremeIconData icon;
+  final LaneIconData icon;
 
   /// Null: the icon theme's size and colour.
   final double? size;
@@ -110,7 +110,7 @@ class SupremeIcon extends StatelessWidget {
     final height = size ?? theme.size ?? 24;
     final art = CustomPaint(
       size: Size(height * icon.width / icon.height, height),
-      painter: SupremeIconPainter(
+      painter: LaneIconPainter(
         icon: icon,
         color: color ?? theme.color ?? const Color(0xFF000000),
         accent: accent ?? Theme.of(context).colorScheme.primary,
@@ -128,8 +128,8 @@ class SupremeIcon extends StatelessWidget {
   }
 }
 
-class SupremeIconPainter extends CustomPainter {
-  const SupremeIconPainter({
+class LaneIconPainter extends CustomPainter {
+  const LaneIconPainter({
     required this.icon,
     required this.color,
     required this.accent,
@@ -140,7 +140,7 @@ class SupremeIconPainter extends CustomPainter {
     required this.zoneColors,
   });
 
-  final SupremeIconData icon;
+  final LaneIconData icon;
   final Color color;
   final Color accent;
   final bool on;
@@ -183,7 +183,7 @@ class SupremeIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SupremeIconPainter old) =>
+  bool shouldRepaint(LaneIconPainter old) =>
       old.icon != icon ||
       old.color != color ||
       old.accent != accent ||
@@ -203,8 +203,8 @@ class SupremeIconPainter extends CustomPainter {
 }
 
 /// An icon that draws on once, when first built.
-class SupremeIconDraw extends StatelessWidget {
-  const SupremeIconDraw(
+class LaneIconDraw extends StatelessWidget {
+  const LaneIconDraw(
     this.icon, {
     super.key,
     this.size,
@@ -217,7 +217,7 @@ class SupremeIconDraw extends StatelessWidget {
     this.semanticLabel,
   });
 
-  final SupremeIconData icon;
+  final LaneIconData icon;
   final double? size;
   final Color? color;
   final Color? accent;
@@ -237,7 +237,7 @@ class SupremeIconDraw extends StatelessWidget {
         onMount: true,
         builder: (context, ms) => AnimatedBuilder(
           animation: ms,
-          builder: (context, _) => SupremeIcon(
+          builder: (context, _) => LaneIcon(
             icon,
             size: size,
             color: color,
@@ -256,8 +256,8 @@ class SupremeIconDraw extends StatelessWidget {
 
 /// An icon whose inner lane runs one lap when [on] turns true, and stays in
 /// the accent. [lapOnMount] runs it when first built.
-class SupremeIconLap extends StatelessWidget {
-  const SupremeIconLap(
+class LaneIconLap extends StatelessWidget {
+  const LaneIconLap(
     this.icon, {
     super.key,
     required this.on,
@@ -268,7 +268,7 @@ class SupremeIconLap extends StatelessWidget {
     this.semanticLabel,
   });
 
-  final SupremeIconData icon;
+  final LaneIconData icon;
   final bool on;
   final double? size;
   final Color? color;
@@ -284,7 +284,7 @@ class SupremeIconLap extends StatelessWidget {
       onMount: lapOnMount && on,
       builder: (context, ms) => AnimatedBuilder(
         animation: ms,
-        builder: (context, _) => SupremeIcon(
+        builder: (context, _) => LaneIcon(
           icon,
           size: size,
           color: color,

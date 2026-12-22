@@ -10,7 +10,7 @@ classed lane1 (outer lane), lane2 (inner lane, takes the accent) or mark (ring,
 dot, tick), in the order the parts draw on; a spot drawing may add z1..z5 (that
 zone's colour). Path data is absolute M, L and circular A only. An icon has
 viewBox 0 0 24 24; any other viewBox is a spot drawing. A sign's two-lane form for
-32 px and up, NAME.lg.svg, becomes SupremeIcons.NAMELarge. Pure stdlib.
+32 px and up, NAME.lg.svg, becomes LaneIcons.NAMELarge. Pure stdlib.
 """
 import argparse
 import math
@@ -204,11 +204,11 @@ def dart(icons):
         "",
         "/// The Lanes icons. [values] are on the 24-unit grid; [spots] are the larger",
         "/// drawings, each with a view box of its own.",
-        "abstract final class SupremeIcons {",
+        "abstract final class LaneIcons {",
     ]
     for ic in icons:
         x, y, w, h = (num(v) for v in ic["box"])
-        out.append(f"  static const SupremeIconData {ic['name']} = SupremeIconData(")
+        out.append(f"  static const LaneIconData {ic['name']} = LaneIconData(")
         out.append(f"    '{ic['name']}',")
         if not ic["icon"]:
             out.append(f"    left: {x}, top: {y}, width: {w}, height: {h}, stroke: {num(ic['stroke'])},")
@@ -219,7 +219,7 @@ def dart(icons):
             out.append(f"      IconPart(IconPartKind.{kind}, [{code}]{z}),")
         out += ["    ],", "  );", ""]
     for field, want in (("values", True), ("spots", False)):
-        out.append(f"  static const List<SupremeIconData> {field} = [")
+        out.append(f"  static const List<LaneIconData> {field} = [")
         out += [f"    {ic['name']}," for ic in icons if ic["icon"] is want]
         out += ["  ];"] + ([""] if want else [])
     out.append("}")

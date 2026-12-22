@@ -51,8 +51,8 @@ class IconPart {
 
 /// A drawing: its parts in the order they draw on, and its view box.
 @immutable
-class SupremeIconData {
-  const SupremeIconData(
+class LaneIconData {
+  const LaneIconData(
     this.name, {
     required this.parts,
     this.left = 0,
@@ -70,7 +70,7 @@ class SupremeIconData {
   final double height;
   final double stroke;
 
-  static final Map<SupremeIconData, List<LaneLine>> _lines = {};
+  static final Map<LaneIconData, List<LaneLine>> _lines = {};
 
   /// The parts as measured lines, built once per drawing.
   List<LaneLine> get lines => _lines.putIfAbsent(

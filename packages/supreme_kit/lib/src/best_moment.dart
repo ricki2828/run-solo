@@ -26,7 +26,7 @@ class BestMoment extends StatelessWidget {
     required this.value,
     required this.rest,
     required this.was,
-    this.icon = SupremeIcons.pr,
+    this.icon = LaneIcons.pr,
     this.look,
     this.semanticLabel,
   });
@@ -46,7 +46,7 @@ class BestMoment extends StatelessWidget {
 
   /// "was 22 kg x 10 on 8 Dec".
   final String was;
-  final SupremeIconData icon;
+  final LaneIconData icon;
   final KitLook? look;
 
   /// Null reads the words on the card, the new value only.
@@ -105,7 +105,7 @@ class BestMoment extends StatelessWidget {
                 animation: ms,
                 builder: (context, _) {
                   final draw = _medal.total(icon.parts.length).inMilliseconds;
-                  return SupremeIcon(
+                  return LaneIcon(
                     icon,
                     size: 64,
                     color: look.ink,
