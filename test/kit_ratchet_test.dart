@@ -13,13 +13,12 @@ const _left = {
   'raw HapticFeedback.': (r'\bHapticFeedback\.', _buzzes),
 };
 const _icons = 8;
-const _glyphs = 6;
+const _glyphs = 0;
 const _times = 76;
 const _buzzes = 19;
 
-/// The named durations, and the old glyphs' own file.
-bool _exempt(String path) =>
-    path.startsWith('lib/theme/') || path == 'lib/widgets/supreme_icon.dart';
+/// The named durations.
+bool _exempt(String path) => path.startsWith('lib/theme/');
 
 /// [source] without its comment lines.
 String _code(String source) =>

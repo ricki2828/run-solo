@@ -12,7 +12,6 @@ import '../theme/supreme.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
-import '../widgets/supreme_icon.dart';
 import '../widgets/chrome.dart';
 import '../widgets/section_card.dart';
 
@@ -449,17 +448,13 @@ class _SessionRow extends StatelessWidget {
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
     final (icon, tag, tagColor) = switch (st) {
       engine.BlockStatus.done => (
-        SupremeGlyph.checkDone,
+        LaneIcons.checkCircle,
         'DONE',
         t.semImproving,
       ),
-      engine.BlockStatus.next => (SupremeGlyph.playRing, 'NEXT', t.inkPrimary),
-      engine.BlockStatus.missed => (
-        SupremeGlyph.minusRing,
-        'MISSED',
-        t.semWarn,
-      ),
-      engine.BlockStatus.planned => (SupremeGlyph.ring, '', t.inkMuted),
+      engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),
+      engine.BlockStatus.missed => (LaneIcons.minusRing, 'MISSED', t.semWarn),
+      engine.BlockStatus.planned => (LaneIcons.ring, '', t.inkMuted),
     };
     final target = open
         ? PlanText.targetLine(
@@ -474,7 +469,7 @@ class _SessionRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SupremeIcon(icon, size: 20, color: tagColor),
+          LaneIcon(icon, size: 20, color: tagColor),
           const SizedBox(width: Space.x12),
           Expanded(
             child: Column(
