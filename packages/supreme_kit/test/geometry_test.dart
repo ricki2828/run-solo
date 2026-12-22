@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supreme_kit/src/lane_line.dart';
 import 'package:supreme_kit/supreme_kit.dart';
@@ -43,7 +44,14 @@ void main() {
         );
         near(middle(path), mid, 'middle');
         final turn = large == 1 ? 1.5 * math.pi : 0.5 * math.pi;
-        expect(m.length, closeTo(4 * turn, 0.05));
+        // Skia measures a curve in straight pieces up to half a unit off it,
+        // which reads 2.5% short at radius 4. Measured large, it is true.
+        const big = 100.0;
+        final enlarged = path.transform(
+          Matrix4.diagonal3Values(big, big, 1).storage,
+        );
+        final length = enlarged.computeMetrics().single.length / big;
+        expect(length, closeTo(4 * turn, 0.05));
       });
     }
 
