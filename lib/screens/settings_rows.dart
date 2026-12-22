@@ -3,13 +3,13 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../platform/gateway.dart' show Units;
 import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
-import '../widgets/supreme_icon.dart';
 
 /// A scrolling bottom sheet in the app's sheet style.
 Future<void> showSettingsSheet(BuildContext context, Widget child) {
@@ -182,8 +182,8 @@ class SettingsRow extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: Space.x8),
-              SupremeIcon(
-                SupremeGlyph.chevron,
+              LaneIcon(
+                LaneIcons.chevronRight,
                 size: 20,
                 color: onTap == null ? t.inkDisabled : t.inkSecondary,
               ),
@@ -347,7 +347,7 @@ class SettingsToggle extends StatelessWidget {
                     ),
                     if (about != null) ...[
                       const SizedBox(width: Space.x8),
-                      Icon(Icons.info_outline, size: 18, color: t.inkSecondary),
+                      LaneIcon(LaneIcons.info, size: 18, color: t.inkSecondary),
                     ],
                   ],
                 ),

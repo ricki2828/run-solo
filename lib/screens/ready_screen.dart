@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../app/routes.dart';
 import '../app/services.dart';
@@ -475,7 +476,17 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
                 // Already 96 sp: growing it with the text setting would only
                 // take room from what is above.
                 child: MediaQuery.withNoTextScaling(
-                  child: const CapsText('START'),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        LaneIcon(LaneIcons.play, size: 48),
+                        SizedBox(width: Space.x8),
+                        CapsText('START'),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -635,7 +646,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
             tooltip: 'Back',
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            icon: const Icon(Icons.arrow_back, color: _ink),
+            icon: const LaneIcon(LaneIcons.back, size: 24, color: _ink),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const Spacer(),

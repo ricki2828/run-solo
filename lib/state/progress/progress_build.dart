@@ -352,6 +352,26 @@ String _storyDist(double km, Units units) => units == Units.mi
     ? '${_fmtKm(km * 1000 / engine.PaceFormat.metresPerMile)} mi'
     : '${_fmtKm(km)} km';
 
+/// What [pb] beat, in times actually run. A board ranks on True Pace, so the
+/// run it passed may have been quicker on the clock: then there is no old
+/// figure to show, and null.
+BestFigures? _beaten(engine.Leaderboard board, engine.BoardRun pb) {
+  for (final r in board.ranked) {
+    if (r.runId == pb.runId || !r.date.isBefore(pb.date)) continue;
+    final was = (r.metric * 1000).round();
+    final now = (pb.metric * 1000).round();
+    final previous = fmtDuration(was);
+    final value = fmtDuration(now);
+    if (was <= now || previous == value) return null;
+    return BestFigures(
+      previous: previous,
+      value: value,
+      was: 'was $previous on ${_dayLabel(r.date.toLocal())}',
+    );
+  }
+  return null;
+}
+
 String _dayLabel(DateTime d) =>
     '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
@@ -696,6 +716,7 @@ List<Moment> buildMoments({
             'Your fastest ${_boardName(dist)} yet, '
             '${fmtDuration((pb.metric * 1000).round())}.',
         lane: _boardLane(dist),
+        best: _beaten(board, pb),
       ),
     );
   }

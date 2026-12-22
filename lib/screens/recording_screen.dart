@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../app/event_names.dart';
 import '../app/format.dart';
@@ -46,10 +47,10 @@ import 'live_map_view.dart';
 /// Record screen (design brief §4.4, addendum A1/A2): three layouts on one
 /// screen. 4x4 = countdown + LAP; Laps run = count-up + LAP; Free run = no
 /// LAP, the 200 dp go to time / distance / pace / HR. The background follows
-/// the HR zone from the engine tracker (600 ms crossfade, instant reduced;
+/// the HR zone from the engine tracker (five lanes wipe across, instant reduced;
 /// never a black frame after a wake because the controller seeds the last
 /// zone). Timer counts down in a timed phase, up otherwise. No animation
-/// runs except M2 (LAP ring), M3 (rep-complete invert) and the zone fade.
+/// runs except M2 (LAP ring), M3 (rep-complete invert) and the zone wipe.
 /// HR loss keeps its last zone for the tracker's five-second dwell while the
 /// header says RECONNECTING, then returns to the neutral background.
 /// Buttons only, no gestures.
@@ -108,8 +109,8 @@ class _RecordingScreenState extends State<RecordingScreen>
 
   /// Whether the last flood carried ink (true) or Bone (false) foreground.
   /// A change between the two switches the flood at once: the foreground
-  /// flips instantly, and a fade between a Bone and an ink flood passes
-  /// through colours neither reads on (about 3:1 at the midpoint).
+  /// flips instantly, and during a wipe it would sit on lanes of the other
+  /// flood, where it does not read.
   bool? _lastFloodInk;
 
   /// M3: 120 ms Bone flash when a work rep ends.
@@ -627,8 +628,8 @@ class _RecordingScreenState extends State<RecordingScreen>
           // it: the zone's fill, or the run type's colour with no HR (D3).
           final flood = RunFlood.of(s.zone, liveRunTypeColor(liveRunType(s)));
           final zoneBg = flood.background;
-          // Same-family fades (white to white, ink to ink) stay readable at every
-          // frame; crossing families is instant so no frame is unreadable.
+          // Same-family wipes (white to white, ink to ink) stay readable on both
+          // colours; crossing families is instant so no frame is unreadable.
           final crossesFamily =
               _lastFloodInk != null && _lastFloodInk != flood.ink;
           _lastFloodInk = flood.ink;
@@ -1089,16 +1090,17 @@ class _RecordingScreenState extends State<RecordingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                // Aurora: 600 ms zone crossfade, final state directly when
-                // motion is reduced. HR loss stays in its zone for five seconds with
-                // RECONNECTING, then the engine sends zone 0 (neutral).
-                AnimatedContainer(
-                  key: const ValueKey('zone-background'),
-                  duration: reduced || crossesFamily
-                      ? Duration.zero
-                      : MotionDurations.zoneCrossfade,
-                  curve: MotionCurves.standard,
-                  color: zoneBg,
+                // Five lanes of the new zone run across and close up, final
+                // state directly when motion is reduced. HR loss stays in its
+                // zone for five seconds with RECONNECTING, then the engine sends zone 0 (neutral).
+                MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(disableAnimations: reduced || crossesFamily),
+                  child: ZoneWipe(
+                    key: const ValueKey('zone-background'),
+                    color: zoneBg,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
                 SafeArea(
                   child: Padding(
@@ -2116,7 +2118,7 @@ class _Vitals extends StatelessWidget {
     Widget cell(
       String title,
       Widget value, {
-      IconData? icon,
+      LaneIconData? icon,
       bool end = false,
     }) => Column(
       crossAxisAlignment: end
@@ -2128,7 +2130,7 @@ class _Vitals extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 12, color: t.hrZone),
+              LaneIcon(icon, size: 16, color: t.hrZone),
               const SizedBox(width: Space.x4),
             ],
             Flexible(
@@ -2215,7 +2217,7 @@ class _Vitals extends StatelessWidget {
                     ),
                 ],
               ),
-              icon: Icons.favorite,
+              icon: LaneIcons.heart,
             ),
           ),
         ),
@@ -2771,8 +2773,8 @@ class PageSwitchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final arrow = Icon(
-      forward ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
+    final arrow = LaneIcon(
+      forward ? LaneIcons.forward : LaneIcons.back,
       size: 28,
       color: t.inkPrimary,
     );
@@ -3294,40 +3296,40 @@ class _PauseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Semantics(
-      button: true,
-      label: paused ? 'Resume' : 'Pause',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-        child: Container(
-          height: 56,
-          decoration: BoxDecoration(
-            color: t.bgRaised,
-            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-            border: Border.all(color: t.lineHair),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                paused ? Icons.play_arrow : Icons.pause,
-                size: 20,
-                color: t.inkPrimary,
-              ),
-              const SizedBox(width: Space.x8),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    paused ? 'RESUME' : 'PAUSE',
-                    softWrap: false,
-                    style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
-                  ),
+    return LanePressable(
+      semanticLabel: paused ? 'Resume' : 'Pause',
+      onTap: onTap,
+      // The face below draws its own fill and hairline.
+      color: Colors.transparent,
+      minHeight: 56,
+      haptic: null,
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          color: t.bgRaised,
+          borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+          border: Border.all(color: t.lineHair),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            LaneIcon(
+              paused ? LaneIcons.play : LaneIcons.pause,
+              size: 24,
+              color: t.inkPrimary,
+            ),
+            const SizedBox(width: Space.x8),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  paused ? 'RESUME' : 'PAUSE',
+                  softWrap: false,
+                  style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -3362,32 +3364,30 @@ class _StopButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    return Semantics(
-      button: true,
-      label: 'Stop',
-      excludeSemantics: true,
-      child: InkWell(
-        key: const ValueKey('stop'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-        child: Container(
-          height: 56,
-          decoration: BoxDecoration(
-            color: t.bgRaised,
-            borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-            border: Border.all(color: t.lineHair),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.stop, size: 20, color: t.inkPrimary),
-              const SizedBox(width: Space.x8),
-              Text(
-                'STOP',
-                style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
-              ),
-            ],
-          ),
+    return LanePressable(
+      key: const ValueKey('stop'),
+      semanticLabel: 'Stop',
+      onTap: onTap,
+      color: Colors.transparent,
+      minHeight: 56,
+      haptic: null,
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          color: t.bgRaised,
+          borderRadius: BorderRadius.circular(SupremeShapes.rPill),
+          border: Border.all(color: t.lineHair),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            LaneIcon(LaneIcons.stop, size: 24, color: t.inkPrimary),
+            const SizedBox(width: Space.x8),
+            Text(
+              'STOP',
+              style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+            ),
+          ],
         ),
       ),
     );
@@ -3745,7 +3745,17 @@ class _PausedPanel extends StatelessWidget {
                     textStyle: RunSoloType.display44,
                   ),
                   onPressed: onResume,
-                  child: const Text('RESUME'),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        LaneIcon(LaneIcons.play, size: 48),
+                        SizedBox(width: Space.x8),
+                        Text('RESUME'),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -4247,7 +4257,7 @@ class MuteTipsButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(SupremeShapes.rPill),
               border: Border.all(color: t.lineHair),
             ),
-            child: Icon(Icons.volume_off, size: 22, color: t.inkPrimary),
+            child: LaneIcon(LaneIcons.soundOff, size: 24, color: t.inkPrimary),
           ),
         ),
       ),

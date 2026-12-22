@@ -180,6 +180,7 @@ class Moment {
     required this.big,
     required this.detail,
     this.lane,
+    this.best,
   });
 
   /// Stable, so a seen moment never shows twice.
@@ -193,6 +194,23 @@ class Moment {
   final String big;
   final String detail;
   final engine.IdentityLane? lane;
+
+  /// The figure a PB beat, when the old one is known and really was slower.
+  final BestFigures? best;
+}
+
+/// A best before and after: "27:30" becomes "26:30".
+class BestFigures {
+  const BestFigures({
+    required this.previous,
+    required this.value,
+    required this.was,
+  });
+  final String previous;
+  final String value;
+
+  /// "was 27:30 on Thu 1 Oct".
+  final String was;
 }
 
 class ProgressSnapshot {
