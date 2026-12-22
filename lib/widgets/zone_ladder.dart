@@ -39,7 +39,7 @@ class ZoneLadder extends StatelessWidget {
   /// How far the tick's centre stays above the rung's bottom for a numeral
   /// [numeral] dp tall.
   static double tickFloor(double numeral) =>
-      numeralFoot + numeral + numeralGap + tickThickness / 2 + tickOutline;
+      tickMargin;
 
   /// The tick's centre on a rung [height] dp tall.
   static double tickY(double position, double height, double numeral) {

@@ -93,7 +93,7 @@ class ZoneWipePainter extends CustomPainter {
     }
     final edge = size.width * across;
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, edge, size.height),
+      Rect.fromLTWH(0, 0, edge, size.height * 0.8),
       Paint()..color = to,
     );
   }

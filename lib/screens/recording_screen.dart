@@ -1092,7 +1092,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                 // zone for five seconds with RECONNECTING, then the engine sends zone 0 (neutral).
                 MediaQuery(
                   data: MediaQuery.of(context)
-                      .copyWith(disableAnimations: reduced),
+                      .copyWith(disableAnimations: reduced || !flood.ink),
                   child: ZoneWipe(
                     key: const ValueKey('zone-background'),
                     color: zoneBg,

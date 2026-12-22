@@ -213,6 +213,7 @@ class RunFlood {
   /// white, lighter under ink) just until that foreground reads on it. Same
   /// foreground: [old] itself.
   Color leaving(Color old) {
+    if (old != background) return old;
     final towards = ink ? _white : HrZones.floodInk;
     for (var a = 0.0; a < 1.0; a += 0.02) {
       final c = Color.alphaBlend(towards.withValues(alpha: a), old);
