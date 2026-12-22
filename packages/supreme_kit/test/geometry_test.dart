@@ -101,6 +101,8 @@ void main() {
       (LaneIcons.stopSolid, [Offset(6, 12), Offset(18, 18)], Offset(4, 12)),
       (LaneIcons.playSolid, [Offset(7, 6), Offset(18, 12)], Offset(18, 6)),
       (LaneIcons.heartSolid, [Offset(5, 8), Offset(12, 18)], Offset(12, 4)),
+      (LaneIcons.muteSolid, [Offset(8, 12), Offset(18.6, 12)], Offset(14, 12)),
+      (LaneIcons.skipSolid, [Offset(6, 12), Offset(19, 6)], Offset(16.5, 12)),
     ];
     for (final (icon, filled, empty) in solids) {
       bool holds(Offset p) =>
