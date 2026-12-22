@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/platform/health_app.dart';
 import 'package:run_solo/state/session_strain_store.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/strain_chip.dart';
@@ -35,6 +36,40 @@ void main() {
       expect(strainText(rec(strain: 11.449)), '11.4');
       expect(strainText(rec(strain: 21)), '21.0');
     });
+  });
+
+  testWidgets('a tap opens that run in Health Supreme', (tester) async {
+    final handle = tester.ensureSemantics();
+    final links = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(HealthApp.channel, (call) async {
+      if (call.method == 'openLink') links.add(call.arguments);
+      return true;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(HealthApp.channel, null),
+    );
+    await tester.pumpWidget(
+      host(
+        OpenRunInHealth(
+          runId: 'run-0001-abcd',
+          record: rec(),
+          child: StrainChip(record: rec()),
+        ),
+      ),
+    );
+    expect(
+      find.bySemanticsLabel('Strain 11.4. Opens Health Supreme'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSize(find.byType(OpenRunInHealth)).height,
+      greaterThanOrEqualTo(48),
+    );
+    await tester.tap(find.byType(OpenRunInHealth));
+    await tester.pump();
+    expect(links, ['healthsupreme://session/run-0001-abcd']);
+    handle.dispose();
   });
 
   group('StrainChip', () {

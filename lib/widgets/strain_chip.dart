@@ -4,9 +4,12 @@
 /// 95 % band cover reads `~11.4`. Run never works a strain out itself.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/services.dart';
+import '../platform/deep_links.dart';
 import '../platform/health_app.dart';
 import '../state/session_strain_store.dart';
 import '../theme/theme.dart';
@@ -67,6 +70,45 @@ class StrainChip extends StatelessWidget {
               style: RunSoloType.label13.copyWith(color: ink ?? t.inkSecondary),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] (a run's strain) opens that run in Health Supreme, where the number
+/// came from. At least 48 dp tall; reads as a button.
+class OpenRunInHealth extends StatelessWidget {
+  const OpenRunInHealth({
+    super.key,
+    required this.runId,
+    required this.record,
+    required this.child,
+  });
+  final String runId;
+  final StrainRecord record;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => unawaited(HealthApp.openLink(healthSessionLink(runId)));
+    return Semantics(
+      button: true,
+      container: true,
+      excludeSemantics: true,
+      onTap: open,
+      label: '${strainSpoken(record)}. Opens Health Supreme',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: open,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: child,
+          ),
         ),
       ),
     );
@@ -163,7 +205,14 @@ class StrainVerdictLine extends StatelessWidget {
           padding: const EdgeInsets.only(top: Space.x8),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: StrainChip(key: const ValueKey('verdict-strain'), record: r),
+            child: OpenRunInHealth(
+              runId: runId,
+              record: r,
+              child: StrainChip(
+                key: const ValueKey('verdict-strain'),
+                record: r,
+              ),
+            ),
           ),
         );
       },

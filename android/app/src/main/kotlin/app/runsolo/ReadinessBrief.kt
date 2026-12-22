@@ -28,6 +28,7 @@ object ReadinessBrief {
         "ok", "reason", "v", "as_of", "derive_version", "recovery_pct", "hrv_ms",
         "hrv_delta_pct", "sleep_min", "sleep_debt_min", "strain_today", "strain_lo",
         "strain_hi", "illness_watch", "max_hr_used", "resting_hr",
+        "score_day", "score", "score_delta", "score_parts", "score_of",
     )
 
     private val io = Executors.newSingleThreadExecutor()

@@ -65,6 +65,12 @@ void main() {
     expect(b.restingHr, 52);
   });
 
+  test('the score case keeps its day, number and change', () {
+    final c = cases.firstWhere((c) => c['name'] == 'score_full');
+    final b = parseHsBrief((c['reply'] as Map).cast<Object?, Object?>())!;
+    expect((b.scoreDay, b.score, b.scoreDelta), ('2025-12-18', 71, -4));
+  });
+
   test('absent stays absent: never 0 or false', () {
     final b = parseHsBrief({
       'ok': true,

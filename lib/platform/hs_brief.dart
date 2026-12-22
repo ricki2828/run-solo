@@ -34,6 +34,9 @@ class HsBrief {
     this.illnessWatch,
     this.maxHrUsed,
     this.restingHr,
+    this.scoreDay,
+    this.score,
+    this.scoreDelta,
   });
 
   /// Epoch seconds when Health Supreme wrote its cache.
@@ -52,6 +55,14 @@ class HsBrief {
   final bool? illnessWatch;
   final int? maxHrUsed;
   final int? restingHr;
+
+  /// The local day (yyyy-mm-dd) the Progress score belongs to. Null: this
+  /// Health Supreme sends no score at all. Set with [score] null: none that day.
+  final String? scoreDay;
+  final int? score;
+
+  /// [score] against the one seven days before.
+  final int? scoreDelta;
 }
 
 class _Bad implements Exception {
@@ -80,6 +91,17 @@ double? _num(Object? v, double lo, double hi, {bool loOpen = false}) {
   return d;
 }
 
+final RegExp _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// A real calendar day written yyyy-mm-dd, else [_Bad]. Absent is null.
+String? _day(Object? v) {
+  if (v == null) return null;
+  if (v is! String || !_dayPattern.hasMatch(v)) throw const _Bad();
+  final d = DateTime.tryParse('${v}T00:00:00Z');
+  if (d == null || !d.toIso8601String().startsWith(v)) throw const _Bad();
+  return v;
+}
+
 /// The brief in [reply], or null when it is refused whole: not `ok`, an
 /// unknown version, a missing required field, a wrong type, a value out of
 /// range, or a broken pair. Unknown extra keys are ignored.
@@ -99,6 +121,15 @@ HsBrief? parseHsBrief(Map<Object?, Object?> reply) {
     if (maxHr != null && rest != null && rest >= maxHr) return null;
     final ill = reply['illness_watch'];
     if (ill != null && ill is! bool) return null;
+    final day = _day(reply['score_day']);
+    final score = _int(reply['score'], 0, 100);
+    final delta = _int(reply['score_delta'], -100, 100);
+    final parts = _int(reply['score_parts'], 0, 10);
+    final of = _int(reply['score_of'], 1, 10);
+    if (score != null && day == null) return null;
+    if (delta != null && score == null) return null;
+    if ((parts == null) != (of == null)) return null;
+    if (parts != null && (day == null || parts > of!)) return null;
     return HsBrief(
       asOf: asOf,
       deriveVersion: derive,
@@ -113,6 +144,9 @@ HsBrief? parseHsBrief(Map<Object?, Object?> reply) {
       illnessWatch: ill as bool?,
       maxHrUsed: maxHr,
       restingHr: rest,
+      scoreDay: day,
+      score: score,
+      scoreDelta: delta,
     );
   } on _Bad {
     return null;

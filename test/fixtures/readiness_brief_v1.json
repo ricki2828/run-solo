@@ -20,13 +20,19 @@
     "strain_lo:double 0..21 and strain_hi:double 0..21, both or neither, lo<=hi (optional)",
     "illness_watch:boolean (optional; absent = unknown, never false-by-default)",
     "max_hr_used:int 100..230 (optional)",
-    "resting_hr:int 25..120 (optional)"
+    "resting_hr:int 25..120 (optional)",
+    "score_day:string yyyy-mm-dd, the local day the Progress score belongs to (optional)",
+    "score:int 0..100 (optional; needs score_day)",
+    "score_delta:int -100..100 vs the score exactly 7 days earlier (optional; needs score)",
+    "score_parts:int 0..10 and score_of:int 1..10, both or neither, parts<=of (optional; need score_day)"
   ],
   "rules": [
     "Absent field = unknown. A receiver never turns absent into 0 or false.",
     "Receiver treats the brief as stale when now - as_of > 64800 s (18 h) or as_of > now + 300 s; stale means show nothing from it.",
     "Unknown v (!= 1) is refused whole. Unknown extra keys are ignored.",
-    "resting_hr < max_hr_used when both present, else the pair is refused."
+    "resting_hr < max_hr_used when both present, else the pair is refused.",
+    "score_day without score = that day has no score (a dash). A receiver shows score only when score_day is the phone's own local date; otherwise a dash, never an older number.",
+    "A score, score_delta, score_parts or score_of that breaks its rule refuses the brief whole."
   ],
   "now": 1766100000,
   "cases": [
@@ -45,6 +51,14 @@
     {"name": "strain_lo_without_hi", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "strain_lo": 13.0}, "valid": false},
     {"name": "strain_lo_above_hi", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "strain_lo": 15.5, "strain_hi": 13.0}, "valid": false},
     {"name": "resting_above_max", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "max_hr_used": 150, "resting_hr": 160}, "valid": false},
-    {"name": "nan_hrv", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "hrv_ms": "NaN"}, "valid": false}
+    {"name": "nan_hrv", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "hrv_ms": "NaN"}, "valid": false},
+    {"name": "score_full", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 71, "score_delta": -4, "score_parts": 3, "score_of": 3}, "valid": true, "stale": false},
+    {"name": "score_day_without_score_is_a_dash", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score_parts": 1, "score_of": 3}, "valid": true, "stale": false},
+    {"name": "score_without_day", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score": 71}, "valid": false},
+    {"name": "score_bad_day", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-13-40", "score": 71}, "valid": false},
+    {"name": "score_out_of_range", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 101}, "valid": false},
+    {"name": "score_delta_without_score", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score_delta": 3}, "valid": false},
+    {"name": "score_parts_without_of", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 71, "score_parts": 3}, "valid": false},
+    {"name": "score_parts_above_of", "reply": {"ok": true, "v": 1, "as_of": 1766096400, "derive_version": 142, "score_day": "2025-12-18", "score": 71, "score_parts": 4, "score_of": 3}, "valid": false}
   ]
 }

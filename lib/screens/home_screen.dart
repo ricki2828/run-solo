@@ -1142,11 +1142,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             // The daily check-in (about yesterday) and the week
                             // strip sit above the coach's card; nothing at all
                             // unless the overlay is on (opt-in, owner-only).
-                            if (services.overlay != null) ...[
-                              HealthScoreChip(
-                                host: services.overlay!,
+                            FutureBuilder<HsBrief?>(
+                              future: _brief,
+                              builder: (context, brief) => HealthScoreChip(
+                                host: services.overlay,
                                 now: widget.now ?? DateTime.now,
+                                brief: brief.data,
                               ),
+                            ),
+                            if (services.overlay != null) ...[
                               OverlayHomeSlot(
                                 host: services.overlay!,
                                 part: OverlayPart.checkin,
