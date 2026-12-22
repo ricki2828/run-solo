@@ -121,12 +121,20 @@ class _OneShotState extends State<OneShot> with SingleTickerProviderStateMixin {
 /// Words that run the last few pixels to their mark as a new state appears.
 /// They are whole from the first frame.
 class RunIn extends StatelessWidget {
-  const RunIn({super.key, required this.child, this.delay = 0});
+  const RunIn({
+    super.key,
+    required this.child,
+    this.delay = 0,
+    this.play = true,
+  });
 
   final Widget child;
 
   /// Milliseconds.
   final int delay;
+
+  /// False when it was already there: it is at its mark from the start.
+  final bool play;
 
   static const double _length = 320;
   static const double _from = -14;
@@ -134,7 +142,7 @@ class RunIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OneShot(
     total: Duration(milliseconds: delay + _length.toInt()),
-    onMount: true,
+    onMount: play,
     builder: (context, ms) => AnimatedBuilder(
       animation: ms,
       child: child,

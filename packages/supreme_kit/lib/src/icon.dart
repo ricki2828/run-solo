@@ -70,7 +70,7 @@ double _sizeOf(BuildContext context, double? size) =>
 /// A Lanes icon, a drop-in for `Icon`: size and colour default to the icon
 /// theme's. [size] is its height (an icon is square; a spot drawing is
 /// as wide as its view box says). [on] paints the inner lane in [accent], or
-/// all of a one-lane sign. At 32 and up a sign uses its large form if it has
+/// all of a one-lane sign. At 48 and up a sign uses its large form if it has
 /// one; [form] overrides that.
 ///
 /// [progress] draws it on from 0 to 1 and [lap] runs the select lap from 0
@@ -221,7 +221,8 @@ class LaneIconPainter extends CustomPainter {
   }
 }
 
-/// An icon that draws on once, when first built.
+/// An icon that draws on once, when first built. With [play] false it was
+/// already there: it is whole from the first frame.
 class LaneIconDraw extends StatelessWidget {
   const LaneIconDraw(
     this.icon, {
@@ -231,6 +232,7 @@ class LaneIconDraw extends StatelessWidget {
     this.accent,
     this.form = LaneIconForm.auto,
     this.on = false,
+    this.play = true,
     this.delay = Duration.zero,
     this.timing = const LaneDraw(),
     this.zoneColors = const [],
@@ -243,6 +245,7 @@ class LaneIconDraw extends StatelessWidget {
   final Color? accent;
   final LaneIconForm form;
   final bool on;
+  final bool play;
   final Duration delay;
   final LaneDraw timing;
   final List<Color> zoneColors;
@@ -256,7 +259,7 @@ class LaneIconDraw extends StatelessWidget {
     return RepaintBoundary(
       child: OneShot(
         total: Duration(milliseconds: wait + draw),
-        onMount: true,
+        onMount: play,
         builder: (context, ms) => AnimatedBuilder(
           animation: ms,
           builder: (context, _) => LaneIcon(

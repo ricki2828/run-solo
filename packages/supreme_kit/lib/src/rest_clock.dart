@@ -17,6 +17,10 @@ import 'tokens.dart';
 /// frame, with one heavy buzz. It keeps no timer, and nothing loops: with no
 /// new second it is still.
 ///
+/// It arrives (words run in, icon draws on) only as a rest starts or ends.
+/// Built part-way through, as when a screen is opened again, it is whole from
+/// the first frame.
+///
 /// Given one exact height it fills it; else it is as tall as it needs.
 class RestClock extends StatefulWidget {
   const RestClock({
@@ -59,6 +63,11 @@ class _RestClockState extends State<RestClock>
     value: _target(widget),
   );
 
+  /// Whether the state now shown began while this was on screen.
+  late bool _arrives =
+      !widget.over &&
+      widget.total - widget.remaining < const Duration(seconds: 1);
+
   static double _target(RestClock w) => w.total <= Duration.zero
       ? 0
       : (w.remaining.inMilliseconds / w.total.inMilliseconds).clamp(0.0, 1.0);
@@ -68,6 +77,7 @@ class _RestClockState extends State<RestClock>
   @override
   void didUpdateWidget(RestClock old) {
     super.didUpdateWidget(old);
+    if (widget.over != old.over) _arrives = true;
     final was = _second(old);
     final now = _second(widget);
     if (!widget.over && now < was && now >= 1 && now <= 3) {
@@ -132,11 +142,13 @@ class _RestClockState extends State<RestClock>
     mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
     children: [
       RunIn(
+        play: _arrives,
         child: Row(
           children: [
             LaneIconDraw(
               LaneIcons.rest,
               size: 44,
+              play: _arrives,
               color: look.ink,
               timing: const LaneDraw(draw: Duration(milliseconds: 420)),
             ),
@@ -154,6 +166,7 @@ class _RestClockState extends State<RestClock>
       ),
       if (fill) const Spacer() else const SizedBox(height: 24),
       RunIn(
+        play: _arrives,
         delay: 40,
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -187,6 +200,7 @@ class _RestClockState extends State<RestClock>
         children: [
           Expanded(
             child: RunIn(
+              play: _arrives,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -197,6 +211,7 @@ class _RestClockState extends State<RestClock>
           LaneIconDraw(
             widget.overIcon,
             size: w * 0.42,
+            play: _arrives,
             color: look.ink,
             timing: const LaneDraw(draw: Duration(milliseconds: 380)),
           ),
@@ -204,6 +219,7 @@ class _RestClockState extends State<RestClock>
       ),
       if (fill) const Spacer() else const SizedBox(height: 24),
       RunIn(
+        play: _arrives,
         delay: 40,
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -215,7 +231,7 @@ class _RestClockState extends State<RestClock>
       RepaintBoundary(
         child: OneShot(
           total: const Duration(milliseconds: 440),
-          onMount: true,
+          onMount: _arrives,
           builder: (context, ms) => AnimatedBuilder(
             animation: ms,
             builder: (context, _) => LanePair(

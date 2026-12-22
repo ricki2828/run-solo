@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supreme_kit/src/best_moment.dart';
 import 'package:supreme_kit/src/icon.dart';
@@ -325,6 +326,39 @@ void main() {
       idle(tester);
     });
 
+    testWidgets('its icon draws on at the start and is never blank again', (
+      tester,
+    ) async {
+      recordHaptics();
+      double drawn() => tester.widget<LaneIcon>(find.byType(LaneIcon)).progress;
+      await tester.pumpWidget(clock(90));
+      expect(drawn(), 0);
+      await tester.pumpAndSettle();
+      expect(drawn(), 1);
+      await tester.pumpWidget(clock(89));
+      expect(drawn(), 1);
+
+      // Opened again part-way: whole at once, and through every tick.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(clock(4));
+      expect(drawn(), 1);
+      idle(tester);
+      for (final s in [3, 2, 1]) {
+        await tester.pumpWidget(clock(s));
+        for (var i = 0; i < 10; i++) {
+          expect(drawn(), 1, reason: '$s');
+          await tester.pump(ms * 100);
+        }
+      }
+      await tester.pumpWidget(clock(0, over: true));
+      expect(drawn(), 0);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(clock(0, over: true));
+      expect((drawn(), level(tester)), (1, 1));
+      idle(tester);
+    });
+
     testWidgets('time added back does not count down', (tester) async {
       final haptics = recordHaptics();
       await tester.pumpWidget(clock(1));
@@ -503,6 +537,56 @@ void main() {
       expect(painter(tester).ms, 720);
       await tester.pump(ms);
       idle(tester);
+    });
+
+    testWidgets('no lane ever paints over the content', (tester) async {
+      const shot = ValueKey('shot');
+      const block = ValueKey('block');
+      Widget scene(Color color) => host(
+        RepaintBoundary(
+          key: shot,
+          child: SizedBox(
+            height: 300,
+            child: ZoneWipe(
+              color: color,
+              child: const Center(
+                child: SizedBox(
+                  key: block,
+                  width: 100,
+                  height: 260,
+                  child: ColoredBox(color: ink),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(scene(green));
+      await tester.pumpWidget(scene(orange));
+      final area = tester
+          .getRect(find.byKey(block))
+          .shift(-tester.getTopLeft(find.byKey(shot)));
+      for (var t = 0; t <= 720; t += 48) {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(shot),
+        );
+        final wrong = await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final bytes = (await image.toByteData())!;
+          var count = 0;
+          for (var y = area.top.ceil() + 1; y < area.bottom - 1; y++) {
+            for (var x = area.left.ceil() + 1; x < area.right - 1; x++) {
+              final rgba = bytes.getUint32((y * image.width + x) * 4);
+              if (rgba != 0x111317FF) count++;
+            }
+          }
+          image.dispose();
+          return count;
+        });
+        expect(wrong, 0, reason: 'at $t ms');
+        await tester.pump(ms * 48);
+      }
+      await tester.pumpAndSettle();
     });
 
     testWidgets('reduced motion: the flood', (tester) async {

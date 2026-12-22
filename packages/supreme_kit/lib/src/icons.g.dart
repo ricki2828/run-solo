@@ -567,14 +567,6 @@ abstract final class LaneIcons {
       IconPart(IconPartKind.lane1, [0, 8, 4, 1, 8, 20]),
       IconPart(IconPartKind.lane1, [0, 16, 4, 1, 16, 20]),
     ],
-    large: LaneIconData('pause.lg',
-      parts: [
-        IconPart(IconPartKind.lane1, [0, 5, 3, 1, 5, 21]),
-        IconPart(IconPartKind.lane2, [0, 8, 6, 1, 8, 21]),
-        IconPart(IconPartKind.lane1, [0, 16, 3, 1, 16, 21]),
-        IconPart(IconPartKind.lane2, [0, 19, 6, 1, 19, 21]),
-      ],
-    ),
   );
 
   static const LaneIconData phone = LaneIconData(

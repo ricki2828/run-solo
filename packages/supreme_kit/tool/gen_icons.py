@@ -10,7 +10,7 @@ classed lane1 (outer lane), lane2 (inner lane, takes the accent) or mark (ring,
 dot, tick), in the order the parts draw on; a spot drawing may add z1..z5 (that
 zone's colour). Path data is absolute M, L and circular A only. An icon has
 viewBox 0 0 24 24; any other viewBox is a spot drawing. NAME.lg.svg is
-a sign's two-lane form for 32 px and up: it goes inside LaneIcons.NAME. Pure stdlib.
+a sign's two-lane form for 48 px and up: it goes inside LaneIcons.NAME. Pure stdlib.
 """
 import argparse
 import math
@@ -167,8 +167,13 @@ def read_icon(path):
     return {"name": name, "box": box, "stroke": stroke, "parts": parts, "icon": icon, "large": large}
 
 
+# Signs drawn in one lane at every size: two-lane pause bars read as four bars.
+ONE_LANE = {"pause"}
+
+
 def read_dir(src):
-    files = sorted(f for f in os.listdir(src) if f.endswith(".svg"))
+    skip = {f"{name}.lg.svg" for name in ONE_LANE}
+    files = sorted(f for f in os.listdir(src) if f.endswith(".svg") and f not in skip)
     if not files:
         raise IconError(f"no .svg files in {src}")
     icons, errors = [], []

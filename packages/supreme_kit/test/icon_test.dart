@@ -158,7 +158,7 @@ void main() {
     expect(tester.getSize(art), const Size.square(20));
   });
 
-  testWidgets('a sign takes its large form at 32, unless told', (tester) async {
+  testWidgets('a sign takes its large form at 48, unless told', (tester) async {
     Future<LaneIconData> drawn(double size, LaneIconForm form) async {
       await tester.pumpWidget(
         host(LaneIcon(LaneIcons.close, size: size, form: form)),
@@ -168,11 +168,12 @@ void main() {
 
     const close = LaneIcons.close;
     expect(close.large, isNotNull);
-    expect(await drawn(31, LaneIconForm.auto), same(close));
-    expect(await drawn(32, LaneIconForm.auto), same(close.large));
-    expect(await drawn(32, LaneIconForm.plain), same(close));
+    expect(await drawn(47, LaneIconForm.auto), same(close));
+    expect(await drawn(48, LaneIconForm.auto), same(close.large));
+    expect(await drawn(48, LaneIconForm.plain), same(close));
     expect(await drawn(16, LaneIconForm.large), same(close.large));
     expect(LaneIcons.run.at(96), same(LaneIcons.run));
+    expect(LaneIcons.pause.at(96), same(LaneIcons.pause));
   });
 
   test('on: the inner lane, or all of a one-lane sign', () {

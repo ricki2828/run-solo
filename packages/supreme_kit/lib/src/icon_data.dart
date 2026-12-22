@@ -77,7 +77,8 @@ class LaneIconData {
   /// A sign's two-lane form for [largeFrom] and up, if it has one.
   final LaneIconData? large;
 
-  static const double largeFrom = 32;
+  /// Smaller, two lanes in a sign crowd each other and it stops reading.
+  static const double largeFrom = 48;
 
   /// The drawing to use at [size].
   LaneIconData at(double size, [LaneIconForm form = LaneIconForm.auto]) =>

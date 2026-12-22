@@ -145,6 +145,13 @@ class Codegen(unittest.TestCase):
             self.assertEqual(text.count("static const LaneIconData "), 1)
             self.assertIn("large: LaneIconData('close.lg',", text)
 
+    def test_pause_stays_one_lane(self):
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("pause.svg", "pause.lg.svg"):
+                with open(os.path.join(d, f), "w", encoding="utf-8") as out:
+                    out.write(HEAD + OK + "</svg>")
+            self.assertEqual([i["large"] for i in g.read_dir(d)], [False])
+
     def test_one_lane_sign_and_marks(self):
         sign = self.one('<path class="lane1" d="M4 12L20 12"/>')
         self.assertEqual(len(sign["parts"]), 1)
