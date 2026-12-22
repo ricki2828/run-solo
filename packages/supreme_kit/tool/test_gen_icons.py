@@ -135,6 +135,14 @@ class Codegen(unittest.TestCase):
             self.assertTrue(gaps, name)
             self.assertAlmostEqual(min(gaps), 3.0, delta=0.01, msg=name)
 
+    def test_large_form(self):
+        self.bad(OK, "without its plain one", name="close.lg")
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("close.svg", "close.lg.svg"):
+                with open(os.path.join(d, f), "w", encoding="utf-8") as out:
+                    out.write(HEAD + OK + "</svg>")
+            self.assertEqual({i["name"] for i in g.read_dir(d)}, {"close", "closeLarge"})
+
     def test_check_mode(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()):

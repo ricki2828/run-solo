@@ -9,7 +9,8 @@ A master is one <svg> with a viewBox and flat <path> elements. Each path is
 classed lane1 (outer lane), lane2 (inner lane, takes the accent) or mark (ring,
 dot, tick), in the order the parts draw on; a spot drawing may add z1..z5 (that
 zone's colour). Path data is absolute M, L and circular A only. An icon has
-viewBox 0 0 24 24; any other viewBox is a spot drawing. Pure stdlib.
+viewBox 0 0 24 24; any other viewBox is a spot drawing. A sign's two-lane form for
+32 px and up, NAME.lg.svg, becomes SupremeIcons.NAMELarge. Pure stdlib.
 """
 import argparse
 import math
@@ -117,6 +118,10 @@ def bounds(ops):
 
 def read_icon(path):
     name = os.path.splitext(os.path.basename(path))[0]
+    if name.endswith(".lg"):
+        if not os.path.exists(path[: -len(".lg.svg")] + ".svg"):
+            raise IconError("a large form without its plain one")
+        name = name[: -len(".lg")] + "Large"
     if not re.fullmatch(r"[a-z][A-Za-z0-9]*", name) or name in TAKEN:
         raise IconError(f"file name {name!r} is not usable as a Dart name (lowerCamelCase)")
     svg = ET.parse(path).getroot()
@@ -168,7 +173,10 @@ def read_dir(src):
     icons, errors = [], []
     for f in files:
         try:
-            icons.append(read_icon(os.path.join(src, f)))
+            icon = read_icon(os.path.join(src, f))
+            if any(i["name"] == icon["name"] for i in icons):
+                raise IconError(f"{icon['name']} is there twice")
+            icons.append(icon)
         except (IconError, ET.ParseError, ValueError) as e:
             errors.append(f"{f}: {e}")
     if errors:
