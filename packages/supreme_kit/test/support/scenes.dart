@@ -441,7 +441,8 @@ class _Ladder extends StatelessWidget {
 
 // 4. A real best, and a normal set beside it.
 
-Widget bestCard() => BestMoment(
+Widget bestCard({bool compact = false}) => BestMoment(
+  compact: compact,
   title: 'NEW BEST',
   subject: 'DUMBBELL BENCH PRESS',
   previous: '22',

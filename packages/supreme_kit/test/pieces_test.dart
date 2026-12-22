@@ -612,19 +612,23 @@ void main() {
   });
 
   group('BestMoment', () {
-    Widget best({bool still = false, String was = 'was 22 kg x 10 on 8 Dec'}) =>
-        host(
-          BestMoment(
-            title: 'NEW BEST',
-            subject: 'DUMBBELL BENCH PRESS',
-            previous: '22',
-            value: '24',
-            rest: const ['KG', 'x', '10'],
-            was: was,
-            look: gymLook,
-          ),
-          still: still,
-        );
+    Widget best({
+      bool still = false,
+      bool compact = false,
+      String was = 'was 22 kg x 10 on 8 Dec',
+    }) => host(
+      BestMoment(
+        title: 'NEW BEST',
+        subject: 'DUMBBELL BENCH PRESS',
+        previous: '22',
+        value: '24',
+        rest: const ['KG', 'x', '10'],
+        was: was,
+        compact: compact,
+        look: gymLook,
+      ),
+      still: still,
+    );
     double clock(WidgetTester tester) => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((p) => p.painter)
@@ -678,6 +682,34 @@ void main() {
       expect(find.text('24'), findsOneWidget);
       expect(haptics, [SupremeHaptic.boundary]);
       idle(tester);
+    });
+
+    testWidgets('compact: every word, the same clock, under half as tall', (
+      tester,
+    ) async {
+      final haptics = recordHaptics();
+      await tester.pumpWidget(best());
+      await tester.pumpAndSettle();
+      final tall = tester.getSize(find.byType(BestMoment)).height;
+      await tester.pumpWidget(const SizedBox());
+      haptics.clear();
+      await tester.pumpWidget(best(compact: true));
+      expect(shown(tester), '22');
+      await tester.pumpAndSettle();
+      expect(clock(tester), 1600);
+      expect(haptics, [SupremeHaptic.boundary]);
+      for (final word in [
+        'NEW BEST',
+        'DUMBBELL BENCH PRESS',
+        '24',
+        'KG',
+        'was 22 kg x 10 on 8 Dec',
+      ]) {
+        expect(find.text(word), findsOneWidget, reason: word);
+      }
+      final height = tester.getSize(find.byType(BestMoment)).height;
+      expect(height, lessThan(tall / 2));
+      expect(height, lessThan(185));
     });
 
     testWidgets('read as one sentence', (tester) async {
