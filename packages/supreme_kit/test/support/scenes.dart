@@ -211,8 +211,8 @@ Widget _gymCard(Widget child) => _screen([
   _card(SizedBox(height: 356, child: child), color: gymPink, radius: 24),
 ]);
 
-/// The four states of the slim bar, each named.
-Widget slimPips() => Row(
+/// The four states of a set, each named.
+Widget pipStates({required bool slim}) => Row(
   crossAxisAlignment: CrossAxisAlignment.start,
   children: [
     for (final (i, (state, name)) in const [
@@ -227,7 +227,7 @@ Widget slimPips() => Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SetPip(number: i + 1, state: state, slim: true, look: gymLook),
+            SetPip(number: i + 1, state: state, slim: slim, look: gymLook),
             const SizedBox(height: 6),
             Text(name, style: gymLook.bodyAt(12, 16)),
           ],
