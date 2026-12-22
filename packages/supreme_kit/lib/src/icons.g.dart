@@ -477,6 +477,14 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData minusRing = LaneIconData(
+    'minusRing',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 12, 2.8, 2, 9.2, 1, 1, 12, 21.2, 2, 9.2, 1, 1, 12, 2.8]),
+      IconPart(IconPartKind.lane2, [0, 7.6, 12, 1, 16.4, 12]),
+    ],
+  );
+
   static const LaneIconData more = LaneIconData(
     'more',
     parts: [
@@ -598,6 +606,14 @@ abstract final class LaneIcons {
     ),
   );
 
+  static const LaneIconData playRing = LaneIconData(
+    'playRing',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 12, 2.8, 2, 9.2, 1, 1, 12, 21.2, 2, 9.2, 1, 1, 12, 2.8]),
+      IconPart(IconPartKind.lane2, [0, 9.533, 12, 1, 9.533, 8.973, 2, 0.8, 0, 1, 10.745, 8.287, 1, 15.79, 11.314, 2, 0.8, 0, 1, 15.79, 12.686, 1, 10.745, 15.713, 2, 0.8, 0, 1, 9.533, 15.027, 1, 9.533, 12]),
+    ],
+  );
+
   static const LaneIconData plus = LaneIconData(
     'plus',
     parts: [
@@ -678,6 +694,13 @@ abstract final class LaneIcons {
       IconPart(IconPartKind.lane1, [0, 132, 34, 1, 118.818, 55.821]),
       IconPart(IconPartKind.lane1, [0, 65.596, 10.006, 2, 14, 1, 0, 79.832, 26.165, 2, 11, 0, 1, 65.596, 10.006]),
       IconPart(IconPartKind.lane2, [0, 57.886, 21.826, 2, 8.4, 0, 0, 65.268, 32.368]),
+    ],
+  );
+
+  static const LaneIconData ring = LaneIconData(
+    'ring',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 12, 2.8, 2, 9.2, 1, 1, 12, 21.2, 2, 9.2, 1, 1, 12, 2.8]),
     ],
   );
 
@@ -1078,6 +1101,7 @@ abstract final class LaneIcons {
     map,
     mic,
     minus,
+    minusRing,
     more,
     mountain,
     offRoute,
@@ -1086,12 +1110,14 @@ abstract final class LaneIcons {
     phone,
     pill,
     play,
+    playRing,
     plus,
     pr,
     progress,
     recovery,
     reorder,
     rest,
+    ring,
     route,
     run,
     scale,
