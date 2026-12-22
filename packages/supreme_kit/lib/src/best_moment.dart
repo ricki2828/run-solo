@@ -152,30 +152,33 @@ class BestMoment extends StatelessWidget {
 
   // Title and subject slide as one: apart, they would cross.
   List<Widget> _short(KitLook look, Animation<double> ms) => [
-    FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _drawn(look, ms, 26),
-          const SizedBox(width: 8),
-          _slide(
-            ms,
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title, style: look.displayAt(24), softWrap: false),
-                const SizedBox(width: 10),
-                Text(
-                  subject,
-                  style: look.displayAt(24, look.inkMuted),
-                  softWrap: false,
-                ),
-              ],
+    Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Outside the fitted words: a long name must not shrink the medal.
+        _drawn(look, ms, 26),
+        const SizedBox(width: 8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: _slide(
+              ms,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title, style: look.displayAt(24), softWrap: false),
+                  const SizedBox(width: 10),
+                  Text(
+                    subject,
+                    style: look.displayAt(24, look.inkMuted),
+                    softWrap: false,
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
     const SizedBox(height: 4),
     _lift(look, ms, 48),

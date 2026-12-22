@@ -11,9 +11,18 @@ import 'support/kit.dart';
 
 /// The generated paths against the construction rules, and the codegen.
 void main() {
+  // Skia measures a curve in straight pieces up to half a unit off it, and
+  // may cut one half of an arc finer than the other. At 24 units that reads
+  // 2.5% short and puts a middle 0.08 out; measured large, both are true.
+  const big = 100.0;
+  PathMetric measured(Path path) => path
+      .transform(Matrix4.diagonal3Values(big, big, 1).storage)
+      .computeMetrics()
+      .toList()
+      .single;
   Offset middle(Path path) {
-    final m = path.computeMetrics().toList().single;
-    return m.getTangentForOffset(m.length / 2)!.position;
+    final m = measured(path);
+    return m.getTangentForOffset(m.length / 2)!.position / big;
   }
 
   void near(Offset got, Offset want, String reason, [double within = 0.05]) =>
@@ -44,14 +53,7 @@ void main() {
         );
         near(middle(path), mid, 'middle');
         final turn = large == 1 ? 1.5 * math.pi : 0.5 * math.pi;
-        // Skia measures a curve in straight pieces up to half a unit off it,
-        // which reads 2.5% short at radius 4. Measured large, it is true.
-        const big = 100.0;
-        final enlarged = path.transform(
-          Matrix4.diagonal3Values(big, big, 1).storage,
-        );
-        final length = enlarged.computeMetrics().single.length / big;
-        expect(length, closeTo(4 * turn, 0.05));
+        expect(measured(path).length / big, closeTo(4 * turn, 0.01));
       });
     }
 
@@ -69,7 +71,7 @@ void main() {
               middle(path),
               _arcMiddle(from, Offset(x, y), r, large == 1, sweep == 1),
               '${icon.name}: arc from $from',
-              0.08,
+              0.01,
             );
           }
         }
