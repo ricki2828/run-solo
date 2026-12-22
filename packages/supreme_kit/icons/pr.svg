@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4">
+  <path class="lane1" d="M4.128 4.821L9.849 8.907A3.7 3.7 0 0 0 14.151 8.907L19.872 4.821"/>
+  <path class="lane2" d="M5.872 2.379L11.593 6.466A0.7 0.7 0 0 0 12.407 6.466L18.128 2.379"/>
+  <path class="lane1" d="M15.728 10.957A5.8 5.8 0 1 1 8.272 10.957"/>
+  <path class="lane1" d="M13.8 13.255A2.8 2.8 0 1 1 10.2 13.255"/>
+</svg>
