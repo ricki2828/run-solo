@@ -233,7 +233,7 @@ class BestMoment extends StatelessWidget {
         ),
         for (final word in rest)
           Padding(
-            padding: const EdgeInsets.only(left: compact ? 9 : 13),
+            padding: EdgeInsets.only(left: compact ? 9 : 13),
             child: Text(word, style: look.displayAt(size), softWrap: false),
           ),
       ],
