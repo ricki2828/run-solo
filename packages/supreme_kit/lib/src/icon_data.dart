@@ -49,6 +49,9 @@ class IconPart {
   }
 }
 
+/// Which form of a sign to draw: by size, or always one of the two.
+enum LaneIconForm { auto, plain, large }
+
 /// A drawing: its parts in the order they draw on, and its view box.
 @immutable
 class LaneIconData {
@@ -60,6 +63,7 @@ class LaneIconData {
     this.width = 24,
     this.height = 24,
     this.stroke = 1.6,
+    this.large,
   });
 
   final String name;
@@ -69,6 +73,25 @@ class LaneIconData {
   final double width;
   final double height;
   final double stroke;
+
+  /// A sign's two-lane form for [largeFrom] and up, if it has one.
+  final LaneIconData? large;
+
+  static const double largeFrom = 32;
+
+  /// The drawing to use at [size].
+  LaneIconData at(double size, [LaneIconForm form = LaneIconForm.auto]) =>
+      switch (form) {
+        LaneIconForm.auto => size >= largeFrom ? large ?? this : this,
+        LaneIconForm.plain => this,
+        LaneIconForm.large => large ?? this,
+      };
+
+  /// Whether [part] takes the accent when the icon is on: the inner lane, or
+  /// all of a sign that has only one lane.
+  bool isLive(IconPart part) =>
+      part.kind == IconPartKind.lane2 ||
+      !parts.any((p) => p.kind == IconPartKind.lane2);
 
   static final Map<LaneIconData, List<LaneLine>> _lines = {};
 

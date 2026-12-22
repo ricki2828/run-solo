@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4">
-  <path class="lane1" d="M21.8 8.7L19.3 10.628A1.2 1.2 0 0 1 17.581 10.361L16.437 8.71A1.3 1.3 0 0 0 14.181 8.922L10.931 16.226A4 4 0 0 1 7.276 18.6L2.4 18.6"/>
-  <path class="lane2" d="M11.929 6.591L8.189 15.006A1 1 0 0 1 7.275 15.6L2.4 15.6"/>
-  <path class="lane1" d="M12.3 13.2L16.418 15.138A1.4 1.4 0 0 1 17.197 16.666L16.2 21.9"/>
-  <path class="mark" d="M17.6 2.5A1.7 1.7 0 1 1 17.6 5.9A1.7 1.7 0 1 1 17.6 2.5"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4" aria-hidden="true"><path class="lane1" d="M21.8 8.7L19.3 10.628A1.2 1.2 0 0 1 17.581 10.361L16.437 8.71A1.3 1.3 0 0 0 14.181 8.922L10.931 16.226A4 4 0 0 1 7.276 18.6L2.4 18.6" pathLength="1"/><path class="lane2" d="M11.929 6.591L8.189 15.006A1 1 0 0 1 7.275 15.6L2.4 15.6" pathLength="1"/><path class="lane1" d="M12.3 13.2L16.418 15.138A1.4 1.4 0 0 1 17.197 16.666L16.2 21.9" pathLength="1"/><path class="mark" d="M17.6 2.5A1.7 1.7 0 1 1 17.6 5.9A1.7 1.7 0 1 1 17.6 2.5" pathLength="1"/></svg>

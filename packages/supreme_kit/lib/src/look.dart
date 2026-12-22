@@ -10,7 +10,9 @@ class KitLook extends ThemeExtension<KitLook> {
     required this.ink,
     required this.inkMuted,
     required this.inkQuiet,
+    required this.ground,
     required this.surface,
+    required this.hero,
     required this.onInk,
     required this.accent,
     required this.onAccent,
@@ -32,8 +34,14 @@ class KitLook extends ThemeExtension<KitLook> {
   /// A tab that is not selected.
   final Color inkQuiet;
 
+  /// The page.
+  final Color ground;
+
   /// The card a piece draws for itself.
   final Color surface;
+
+  /// The card a live set sits on.
+  final Color hero;
 
   /// On an ink fill: the DONE word, a stepper's sign, a logged set's check.
   final Color onInk;
@@ -92,7 +100,9 @@ class KitLook extends ThemeExtension<KitLook> {
     Color? ink,
     Color? inkMuted,
     Color? inkQuiet,
+    Color? ground,
     Color? surface,
+    Color? hero,
     Color? onInk,
     Color? accent,
     Color? onAccent,
@@ -109,7 +119,9 @@ class KitLook extends ThemeExtension<KitLook> {
     ink: ink ?? this.ink,
     inkMuted: inkMuted ?? this.inkMuted,
     inkQuiet: inkQuiet ?? this.inkQuiet,
+    ground: ground ?? this.ground,
     surface: surface ?? this.surface,
+    hero: hero ?? this.hero,
     onInk: onInk ?? this.onInk,
     accent: accent ?? this.accent,
     onAccent: onAccent ?? this.onAccent,
@@ -126,7 +138,7 @@ class KitLook extends ThemeExtension<KitLook> {
 
   List<Object> get _fields => [
     ink, inkMuted, inkQuiet, surface, onInk, accent, onAccent, lapOuter, //
-    lapInner, quietFill, rail, toggleOff, glint, display, body,
+    lapInner, quietFill, rail, toggleOff, ground, hero, glint, display, body,
   ];
 
   @override

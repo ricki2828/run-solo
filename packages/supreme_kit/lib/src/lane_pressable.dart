@@ -18,6 +18,7 @@ class LanePressable extends StatefulWidget {
     this.minHeight = 64,
     this.width,
     this.haptic = SupremeHaptic.done,
+    this.trigger,
     this.semanticLabel,
   }) : assert(minHeight >= 48, 'a touch target is at least 48 px');
 
@@ -36,6 +37,9 @@ class LanePressable extends StatefulWidget {
 
   /// Null: the host buzzes itself.
   final SupremeHaptic? haptic;
+
+  /// A new value plays the button without a tap (a demo): no buzz, no call.
+  final Object? trigger;
 
   /// Read in place of [child].
   final String? semanticLabel;
@@ -97,7 +101,9 @@ class _LanePressableState extends State<LanePressable> {
         child: RepaintBoundary(
           child: OneShot(
             total: Duration(milliseconds: total.toInt()),
-            trigger: _taps == 0 ? null : _taps,
+            trigger: _taps == 0 && widget.trigger == null
+                ? null
+                : (_taps, widget.trigger),
             builder: (context, ms) => AnimatedBuilder(
               animation: ms,
               child: face,

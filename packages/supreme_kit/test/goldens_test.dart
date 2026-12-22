@@ -117,6 +117,31 @@ void main() {
     });
   });
 
+  for (final pieces in [false, true]) {
+    final name = pieces ? 'gallery_pieces' : 'gallery_icons';
+    testWidgets(name, (tester) async {
+      await loadAppFonts();
+      recordHaptics();
+      // The icons as the page opens; the pieces all the way down.
+      setView(tester, Size(360, pieces ? 2700 : 740));
+      await tester.pumpWidget(
+        host(
+          RepaintBoundary(
+            key: shot,
+            child: LaneKitGallery(look: runLook, showPieces: pieces),
+          ),
+          width: 360,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(pieces ? 'Empty screen' : 'Show selected'),
+        findsOneWidget,
+      );
+      await golden(tester, name);
+    });
+  }
+
   group('settled', () {
     Widget rest({bool over = false}) => RestClock(
       remaining: Duration(seconds: over ? 0 : 60),

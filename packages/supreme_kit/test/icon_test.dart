@@ -132,6 +132,59 @@ void main() {
     expect(tester.getSize(find.byType(LaneIcon).last), const Size(172, 104));
   });
 
+  testWidgets('a drop-in for Icon: the icon theme sizes and colours it', (
+    tester,
+  ) async {
+    Widget themed(Widget icon) => host(
+      IconTheme(
+        data: const IconThemeData(size: 20, color: runBlue, opacity: 0.5),
+        child: Center(child: icon),
+      ),
+    );
+    await tester.pumpWidget(themed(const LaneIcon(LaneIcons.rest)));
+    expect(tester.getSize(find.byType(LaneIcon)), const Size.square(20));
+    expect(painter(tester).color.a, closeTo(0.5, 0.01));
+    expect(painter(tester).color.withValues(alpha: 1), runBlue);
+    // Forced larger, the drawing keeps its size, as Icon's does.
+    await tester.pumpWidget(
+      themed(
+        const SizedBox.square(dimension: 48, child: LaneIcon(LaneIcons.rest)),
+      ),
+    );
+    final art = find.descendant(
+      of: find.byType(LaneIcon),
+      matching: find.byType(CustomPaint),
+    );
+    expect(tester.getSize(art), const Size.square(20));
+  });
+
+  testWidgets('a sign takes its large form at 32, unless told', (tester) async {
+    Future<LaneIconData> drawn(double size, LaneIconForm form) async {
+      await tester.pumpWidget(
+        host(LaneIcon(LaneIcons.close, size: size, form: form)),
+      );
+      return painter(tester).icon;
+    }
+
+    const close = LaneIcons.close;
+    expect(close.large, isNotNull);
+    expect(await drawn(31, LaneIconForm.auto), same(close));
+    expect(await drawn(32, LaneIconForm.auto), same(close.large));
+    expect(await drawn(32, LaneIconForm.plain), same(close));
+    expect(await drawn(16, LaneIconForm.large), same(close.large));
+    expect(LaneIcons.run.at(96), same(LaneIcons.run));
+  });
+
+  test('on: the inner lane, or all of a one-lane sign', () {
+    List<bool> live(LaneIconData icon) => [
+      for (final part in icon.parts) icon.isLive(part),
+    ];
+    expect(live(LaneIcons.check), [false, true]);
+    expect(live(LaneIcons.minus), everyElement(isTrue));
+    expect(live(LaneIcons.close), everyElement(isTrue));
+    expect(live(LaneIcons.close.large!), containsAll([true, false]));
+  });
+
   test('shouldRepaint: only when the drawing differs', () {
     LaneIconPainter p({Color color = ink, double progress = 1}) =>
         LaneIconPainter(

@@ -73,7 +73,7 @@ void main() {
   test('icons stay inside the 2-unit padding', () {
     for (final icon in LaneIcons.values) {
       expect((icon.width, icon.height, icon.stroke), (24, 24, 1.6));
-      for (final line in icon.lines) {
+      for (final line in [...icon.lines, ...?icon.large?.lines]) {
         for (final m in line.path.computeMetrics()) {
           for (var d = 0.0; d <= m.length; d += 0.2) {
             final p = m.getTangentForOffset(d)!.position;

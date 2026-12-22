@@ -141,7 +141,16 @@ class Codegen(unittest.TestCase):
             for f in ("close.svg", "close.lg.svg"):
                 with open(os.path.join(d, f), "w", encoding="utf-8") as out:
                     out.write(HEAD + OK + "</svg>")
-            self.assertEqual({i["name"] for i in g.read_dir(d)}, {"close", "closeLarge"})
+            text = g.dart(g.read_dir(d))
+            self.assertEqual(text.count("static const LaneIconData "), 1)
+            self.assertIn("large: LaneIconData('close.lg',", text)
+
+    def test_one_lane_sign_and_marks(self):
+        sign = self.one('<path class="lane1" d="M4 12L20 12"/>')
+        self.assertEqual(len(sign["parts"]), 1)
+        ring = '<path class="mark" d="M12 4A3 3 0 1 1 12 10A3 3 0 1 1 12 4"/>'
+        tick = '<path class="mark" d="M12 14L12 16"/>'
+        self.assertEqual([p[0] for p in self.one(ring + tick)["parts"]], ["mark", "mark"])
 
     def test_check_mode(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()), \

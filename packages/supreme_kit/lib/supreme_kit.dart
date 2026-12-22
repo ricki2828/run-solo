@@ -7,6 +7,7 @@ library;
 export 'src/best_moment.dart' show BestMoment;
 export 'src/click_number.dart';
 export 'src/empty_state.dart';
+export 'src/gallery.dart';
 export 'src/haptics.dart';
 export 'src/icon.dart' hide LaneIconPainter;
 export 'src/icon_data.dart';

@@ -27,6 +27,7 @@ class BestMoment extends StatelessWidget {
     required this.rest,
     required this.was,
     this.icon = LaneIcons.pr,
+    this.haptic = SupremeHaptic.boundary,
     this.look,
     this.semanticLabel,
   });
@@ -47,6 +48,9 @@ class BestMoment extends StatelessWidget {
   /// "was 22 kg x 10 on 8 Dec".
   final String was;
   final LaneIconData icon;
+
+  /// Null: the host buzzes itself.
+  final SupremeHaptic? haptic;
   final KitLook? look;
 
   /// Null reads the words on the card, the new value only.
@@ -80,7 +84,10 @@ class BestMoment extends StatelessWidget {
               total: Duration(milliseconds: _end.toInt()),
               onMount: true,
               cue: Duration(milliseconds: _hit.toInt()),
-              onCue: SupremeHaptics.boundary,
+              onCue: () {
+                final haptic = this.haptic;
+                if (haptic != null) SupremeHaptics.play(haptic);
+              },
               builder: (context, ms) => _card(look, ms),
             ),
           ),
@@ -104,7 +111,8 @@ class BestMoment extends StatelessWidget {
               AnimatedBuilder(
                 animation: ms,
                 builder: (context, _) {
-                  final draw = _medal.total(icon.parts.length).inMilliseconds;
+                  final parts = icon.at(64).parts.length;
+                  final draw = _medal.total(parts).inMilliseconds;
                   return LaneIcon(
                     icon,
                     size: 64,

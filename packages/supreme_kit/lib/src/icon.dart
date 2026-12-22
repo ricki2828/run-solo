@@ -63,8 +63,15 @@ const double _trailDelay = 200;
 const double _segment = 0.2;
 const Duration lapDuration = Duration(milliseconds: 620);
 
-/// A Lanes icon. [size] is its height (an icon is square; a spot drawing is
-/// as wide as its view box says). [on] paints the inner lane in [accent].
+/// The size an icon is drawn at: its own, the icon theme's, or 24.
+double _sizeOf(BuildContext context, double? size) =>
+    size ?? IconTheme.of(context).size ?? 24;
+
+/// A Lanes icon, a drop-in for `Icon`: size and colour default to the icon
+/// theme's. [size] is its height (an icon is square; a spot drawing is
+/// as wide as its view box says). [on] paints the inner lane in [accent], or
+/// all of a one-lane sign. At 32 and up a sign uses its large form if it has
+/// one; [form] overrides that.
 ///
 /// [progress] draws it on from 0 to 1 and [lap] runs the select lap from 0
 /// to 1; both are for a caller with a clock. [LaneIconDraw] and
@@ -76,6 +83,7 @@ class LaneIcon extends StatelessWidget {
     this.size,
     this.color,
     this.accent,
+    this.form = LaneIconForm.auto,
     this.on = false,
     this.progress = 1,
     this.lap = 1,
@@ -92,6 +100,7 @@ class LaneIcon extends StatelessWidget {
 
   /// Null: the colour scheme's primary.
   final Color? accent;
+  final LaneIconForm form;
   final bool on;
   final double progress;
   final double lap;
@@ -107,18 +116,28 @@ class LaneIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = IconTheme.of(context);
-    final height = size ?? theme.size ?? 24;
-    final art = CustomPaint(
-      size: Size(height * icon.width / icon.height, height),
-      painter: LaneIconPainter(
-        icon: icon,
-        color: color ?? theme.color ?? const Color(0xFF000000),
-        accent: accent ?? Theme.of(context).colorScheme.primary,
-        on: on,
-        progress: progress,
-        lap: lap,
-        timing: timing,
-        zoneColors: zoneColors,
+    final height = _sizeOf(context, size);
+    final box = Size(height * icon.width / icon.height, height);
+    var line = color ?? theme.color ?? const Color(0xFF000000);
+    final opacity = theme.opacity ?? 1;
+    if (opacity < 1) line = line.withValues(alpha: line.a * opacity);
+    // As Icon does: inside a box that is forced larger, it stays its size.
+    final art = SizedBox.fromSize(
+      size: box,
+      child: Center(
+        child: CustomPaint(
+          size: box,
+          painter: LaneIconPainter(
+            icon: icon.at(height, form),
+            color: line,
+            accent: accent ?? Theme.of(context).colorScheme.primary,
+            on: on,
+            progress: progress,
+            lap: lap,
+            timing: timing,
+            zoneColors: zoneColors,
+          ),
+        ),
       ),
     );
     final label = semanticLabel;
@@ -160,7 +179,7 @@ class LaneIconPainter extends CustomPainter {
       final part = icon.parts[i];
       final drawn = timing.part(i, lines.length, progress);
       if (drawn <= 0) continue;
-      final live = on && part.kind == IconPartKind.lane2;
+      final live = on && icon.isLive(part);
       final base = part.zone > 0 && part.zone <= zoneColors.length
           ? zoneColors[part.zone - 1]
           : live && lap >= 1
@@ -210,6 +229,7 @@ class LaneIconDraw extends StatelessWidget {
     this.size,
     this.color,
     this.accent,
+    this.form = LaneIconForm.auto,
     this.on = false,
     this.delay = Duration.zero,
     this.timing = const LaneDraw(),
@@ -221,6 +241,7 @@ class LaneIconDraw extends StatelessWidget {
   final double? size;
   final Color? color;
   final Color? accent;
+  final LaneIconForm form;
   final bool on;
   final Duration delay;
   final LaneDraw timing;
@@ -229,7 +250,8 @@ class LaneIconDraw extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final draw = timing.total(icon.parts.length).inMilliseconds;
+    final drawing = icon.at(_sizeOf(context, size), form);
+    final draw = timing.total(drawing.parts.length).inMilliseconds;
     final wait = delay.inMilliseconds;
     return RepaintBoundary(
       child: OneShot(
@@ -242,6 +264,7 @@ class LaneIconDraw extends StatelessWidget {
             size: size,
             color: color,
             accent: accent,
+            form: form,
             on: on,
             progress: ((ms.value - wait) / draw).clamp(0.0, 1.0),
             timing: timing,
@@ -264,6 +287,7 @@ class LaneIconLap extends StatelessWidget {
     this.size,
     this.color,
     this.accent,
+    this.form = LaneIconForm.auto,
     this.lapOnMount = false,
     this.semanticLabel,
   });
@@ -273,6 +297,7 @@ class LaneIconLap extends StatelessWidget {
   final double? size;
   final Color? color;
   final Color? accent;
+  final LaneIconForm form;
   final bool lapOnMount;
   final String? semanticLabel;
 
@@ -289,6 +314,7 @@ class LaneIconLap extends StatelessWidget {
           size: size,
           color: color,
           accent: accent,
+          form: form,
           on: on,
           lap: ms.value / lapDuration.inMilliseconds,
           semanticLabel: semanticLabel,
