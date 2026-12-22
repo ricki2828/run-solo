@@ -73,6 +73,10 @@ double _sizeOf(BuildContext context, double? size) =>
 /// all of a one-lane sign. At 48 and up a sign uses its large form if it has
 /// one; [form] overrides that.
 ///
+/// [stroke] is the line's weight on the 24-unit grid, for a sign that is a
+/// big control: [bold] is a little heavier than a Material icon's. Null is
+/// the drawing's own.
+///
 /// [progress] draws it on from 0 to 1 and [lap] runs the select lap from 0
 /// to 1; both are for a caller with a clock. [LaneIconDraw] and
 /// [LaneIconLap] have their own.
@@ -83,6 +87,7 @@ class LaneIcon extends StatelessWidget {
     this.size,
     this.color,
     this.accent,
+    this.stroke,
     this.form = LaneIconForm.auto,
     this.on = false,
     this.progress = 1,
@@ -98,8 +103,11 @@ class LaneIcon extends StatelessWidget {
   final double? size;
   final Color? color;
 
+  static const double bold = 2.5;
+
   /// Null: the colour scheme's primary.
   final Color? accent;
+  final double? stroke;
   final LaneIconForm form;
   final bool on;
   final double progress;
@@ -135,6 +143,7 @@ class LaneIcon extends StatelessWidget {
             progress: progress,
             lap: lap,
             timing: timing,
+            stroke: stroke,
             zoneColors: zoneColors,
           ),
         ),
@@ -157,6 +166,7 @@ class LaneIconPainter extends CustomPainter {
     required this.lap,
     required this.timing,
     required this.zoneColors,
+    this.stroke,
   });
 
   final LaneIconData icon;
@@ -167,6 +177,7 @@ class LaneIconPainter extends CustomPainter {
   final double lap;
   final LaneDraw timing;
   final List<Color> zoneColors;
+  final double? stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -185,15 +196,35 @@ class LaneIconPainter extends CustomPainter {
           : live && lap >= 1
           ? accent
           : color;
-      canvas.drawPath(lines[i].cut(0, drawn), lanePaint(base, icon.stroke));
+      if (part.kind == IconPartKind.fill) {
+        _paintFill(canvas, lines[i].path, base, drawn, live);
+        continue;
+      }
+      canvas.drawPath(
+        lines[i].cut(0, drawn),
+        lanePaint(base, stroke ?? icon.stroke),
+      );
       if (live && lap < 1) _paintLap(canvas, lines[i]);
     }
     canvas.restore();
   }
 
+  /// A solid has no line to run along: it fades in, and on a select the
+  /// accent fades over it.
+  void _paintFill(Canvas canvas, Path path, Color base, double a, bool live) {
+    final ms = lap * lapDuration.inMilliseconds;
+    final color = live && lap < 1
+        ? Color.lerp(base, accent, phase(ms, 0, _lapRun))!
+        : base;
+    canvas.drawPath(
+      path,
+      Paint()..color = color.withValues(alpha: color.a * a),
+    );
+  }
+
   void _paintLap(Canvas canvas, LaneLine line) {
     final ms = lap * lapDuration.inMilliseconds;
-    final paint = lanePaint(accent, icon.stroke);
+    final paint = lanePaint(accent, stroke ?? icon.stroke);
     final head = phase(ms, 0, _lapRun, SupremeMotion.standard);
     final start = head * (1 + _segment) - _segment;
     canvas.drawPath(line.cut(start, start + _segment), paint);
@@ -210,6 +241,7 @@ class LaneIconPainter extends CustomPainter {
       old.progress != progress ||
       old.lap != lap ||
       old.timing != timing ||
+      old.stroke != stroke ||
       !_same(old.zoneColors, zoneColors);
 
   static bool _same(List<Color> a, List<Color> b) {

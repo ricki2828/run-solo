@@ -7,7 +7,8 @@
 
 A master is one <svg> with a viewBox and flat <path> elements. Each path is
 classed lane1 (outer lane), lane2 (inner lane, takes the accent) or mark (ring,
-dot, tick), in the order the parts draw on; a spot drawing may add z1..z5 (that
+dot, tick) or fill (a solid shape: a closed path, painted inside, with no
+stroke), in the order the parts draw on; a spot drawing may add z1..z5 (that
 zone's colour). Path data is absolute M, L and circular A only. An icon has
 viewBox 0 0 24 24; any other viewBox is a spot drawing. NAME.lg.svg is
 a sign's two-lane form for 48 px and up: it goes inside LaneIcons.NAME. Pure stdlib.
@@ -20,7 +21,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KINDS = ("lane1", "lane2", "mark")
+KINDS = ("lane1", "lane2", "mark", "fill")
 ICON_BOX = (0.0, 0.0, 24.0, 24.0)
 ICON_STROKE = 1.6
 PAD = 2.0
@@ -154,6 +155,8 @@ def read_icon(path):
         if len(kinds) != 1 or extra or len(zones) > 1 or (zones and icon):
             raise IconError(f"class {el.get('class')!r}: want one of {', '.join(KINDS)}")
         ops = parse_path(el.get("d", ""))
+        if kinds[0] == "fill" and (len(ops) < 3 or math.dist(ops[0][-2:], ops[-1][-2:]) > EPS):
+            raise IconError("a fill must be a closed path: end it where it starts")
         b = bounds(ops)
         # The centreline stays inside the padding; half the stroke may lie in it.
         if (b[0] < limit[0] - EPS or b[1] < limit[1] - EPS

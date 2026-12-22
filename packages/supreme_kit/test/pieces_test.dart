@@ -234,6 +234,16 @@ void main() {
         .whereType<LaneIconPainter>()
         .single;
 
+    Color? fill(WidgetTester tester) {
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: find.byType(SetPip),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      return (box.decoration as BoxDecoration).color;
+    }
+
     testWidgets('number to check in one frame, then one lap', (tester) async {
       await tester.pumpWidget(pip(SetPipState.now));
       expect(find.text('3'), findsOneWidget);
@@ -242,11 +252,28 @@ void main() {
       expect((check(tester).progress, check(tester).lap), (1, 0));
       await tester.pump(ms * 310);
       expect(check(tester).lap, closeTo(0.5, 0.01));
+      expect(check(tester).on, isTrue);
+      expect(fill(tester), gymLook.accent);
       await tester.pumpAndSettle();
-      expect((check(tester).on, check(tester).lap), (true, 1));
+      // Settled, a logged set is a done one.
+      expect((check(tester).on, check(tester).lap), (false, 1));
+      expect(fill(tester), gymLook.quietFill);
       await tester.pumpWidget(pip(SetPipState.done));
       expect((check(tester).on, check(tester).lap), (false, 1));
+      expect(fill(tester), gymLook.quietFill);
       idle(tester);
+    });
+
+    testWidgets('the current set is the only one in the accent', (
+      tester,
+    ) async {
+      for (final state in SetPipState.values) {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(pip(state));
+        final now = state == SetPipState.now;
+        expect(fill(tester) == gymLook.accent, now, reason: state.name);
+      }
+      expect(gymLook.accent, isNot(gymLook.quietFill));
     });
 
     testWidgets('reduced motion, and found logged: settled', (tester) async {
@@ -278,12 +305,12 @@ void main() {
       ),
       still: still,
     );
-    double lap(WidgetTester tester) => tester
+    SlimPipPainter bar(WidgetTester tester) => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((p) => p.painter)
         .whereType<SlimPipPainter>()
-        .single
-        .lap;
+        .single;
+    double lap(WidgetTester tester) => bar(tester).lap;
 
     testWidgets('10 high in every state, one lap when logged', (tester) async {
       for (final state in SetPipState.values) {
@@ -298,8 +325,9 @@ void main() {
       expect(lap(tester), 0);
       await tester.pump(ms * 310);
       expect(lap(tester), closeTo(0.5, 0.01));
+      expect(bar(tester).settle, 0);
       await tester.pumpAndSettle();
-      expect(lap(tester), 1);
+      expect((lap(tester), bar(tester).settle), (1, 1));
     });
 
     testWidgets('reduced motion: settled', (tester) async {

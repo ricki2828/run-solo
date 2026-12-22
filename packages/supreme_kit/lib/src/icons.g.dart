@@ -541,6 +541,13 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData heartSolid = LaneIconData(
+    'heartSolid',
+    parts: [
+      IconPart(IconPartKind.fill, [0, 12, 5.334, 2, 5.4, 1, 0, 3.882, 12.418, 1, 11.293, 19.83, 2, 1, 0, 0, 12.707, 19.83, 1, 20.118, 12.418, 2, 5.4, 1, 0, 12, 5.334]),
+    ],
+  );
+
   static const LaneIconData help = LaneIconData(
     'help',
     parts: [
@@ -794,6 +801,14 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData pauseSolid = LaneIconData(
+    'pauseSolid',
+    parts: [
+      IconPart(IconPartKind.fill, [0, 5.2, 5.3, 2, 0.9, 0, 1, 6.1, 4.4, 1, 9.1, 4.4, 2, 0.9, 0, 1, 10, 5.3, 1, 10, 18.7, 2, 0.9, 0, 1, 9.1, 19.6, 1, 6.1, 19.6, 2, 0.9, 0, 1, 5.2, 18.7, 1, 5.2, 5.3]),
+      IconPart(IconPartKind.fill, [0, 14, 5.3, 2, 0.9, 0, 1, 14.9, 4.4, 1, 17.9, 4.4, 2, 0.9, 0, 1, 18.8, 5.3, 1, 18.8, 18.7, 2, 0.9, 0, 1, 17.9, 19.6, 1, 14.9, 19.6, 2, 0.9, 0, 1, 14, 18.7, 1, 14, 5.3]),
+    ],
+  );
+
   static const LaneIconData paw = LaneIconData(
     'paw',
     parts: [
@@ -850,6 +865,13 @@ abstract final class LaneIcons {
     parts: [
       IconPart(IconPartKind.lane1, [0, 12, 2.8, 2, 9.2, 1, 1, 12, 21.2, 2, 9.2, 1, 1, 12, 2.8]),
       IconPart(IconPartKind.lane2, [0, 9.533, 12, 1, 9.533, 8.973, 2, 0.8, 0, 1, 10.745, 8.287, 1, 15.79, 11.314, 2, 0.8, 0, 1, 15.79, 12.686, 1, 10.745, 15.713, 2, 0.8, 0, 1, 9.533, 15.027, 1, 9.533, 12]),
+    ],
+  );
+
+  static const LaneIconData playSolid = LaneIconData(
+    'playSolid',
+    parts: [
+      IconPart(IconPartKind.fill, [0, 6, 5.644, 2, 1.4, 0, 1, 8.108, 4.437, 1, 18.942, 10.792, 2, 1.4, 0, 1, 18.942, 13.208, 1, 8.108, 19.563, 2, 1.4, 0, 1, 6, 18.356, 1, 6, 5.644]),
     ],
   );
 
@@ -1147,6 +1169,13 @@ abstract final class LaneIcons {
         IconPart(IconPartKind.lane2, [0, 6, 15.4, 1, 6, 6.8, 2, 0.8, 0, 1, 6.8, 6, 1, 17.2, 6, 2, 0.8, 0, 1, 18, 6.8, 1, 18, 17.2, 2, 0.8, 0, 1, 17.2, 18, 1, 9.4, 18]),
       ],
     ),
+  );
+
+  static const LaneIconData stopSolid = LaneIconData(
+    'stopSolid',
+    parts: [
+      IconPart(IconPartKind.fill, [0, 5, 7, 2, 2, 0, 1, 7, 5, 1, 17, 5, 2, 2, 0, 1, 19, 7, 1, 19, 17, 2, 2, 0, 1, 17, 19, 1, 7, 19, 2, 2, 0, 1, 5, 17, 1, 5, 7]),
+    ],
   );
 
   static const LaneIconData strap = LaneIconData(
@@ -1457,6 +1486,7 @@ abstract final class LaneIcons {
     heart,
     heartOff,
     heartRate,
+    heartSolid,
     help,
     hide,
     history,
@@ -1480,12 +1510,14 @@ abstract final class LaneIcons {
     offRoute,
     pace,
     pause,
+    pauseSolid,
     paw,
     people,
     phone,
     pill,
     play,
     playRing,
+    playSolid,
     plus,
     pr,
     progress,
@@ -1512,6 +1544,7 @@ abstract final class LaneIcons {
     steps,
     stethoscope,
     stop,
+    stopSolid,
     strap,
     streak,
     strength,

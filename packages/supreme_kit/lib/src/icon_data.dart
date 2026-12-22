@@ -5,10 +5,11 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'lane_line.dart';
 
 /// What a part of an icon is: the outer lane, the inner lane (it takes the
-/// accent when the icon is on) or a small mark (ring, dot, tick).
-enum IconPartKind { lane1, lane2, mark }
+/// accent when the icon is on), a small mark (ring, dot, tick), or a solid
+/// shape, for signs that must read at arm's length.
+enum IconPartKind { lane1, lane2, mark, fill }
 
-/// One stroke of an icon. [ops] is a flat list the generator writes:
+/// One stroke, or solid shape, of an icon. [ops] is a flat list the generator writes:
 /// `0 x y` moveTo, `1 x y` lineTo, `2 r large clockwise x y` arcToPoint.
 @immutable
 class IconPart {
