@@ -17,7 +17,7 @@ import 'tokens.dart';
 /// frame, with one heavy buzz. It keeps no timer, and nothing loops: with no
 /// new second it is still.
 ///
-/// Given a height it fills it; without one it is as tall as it needs.
+/// Given one exact height it fills it; else it is as tall as it needs.
 class RestClock extends StatefulWidget {
   const RestClock({
     super.key,
@@ -120,8 +120,8 @@ class _RestClockState extends State<RestClock>
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, box) => widget.over
-            ? _go(look, box.maxWidth, box.hasBoundedHeight)
-            : _rest(look, box.hasBoundedHeight),
+            ? _go(look, box.maxWidth, box.hasTightHeight)
+            : _rest(look, box.hasTightHeight),
       ),
     );
   }
