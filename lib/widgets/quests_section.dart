@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../state/quests/quest_build.dart';
 import '../state/quests/quest_store.dart';
@@ -359,8 +360,8 @@ class _History extends StatelessWidget {
                     style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                   ),
                 ),
-                Icon(
-                  open ? Icons.expand_less : Icons.expand_more,
+                LaneIcon(
+                  open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                   color: t.inkSecondary,
                 ),
               ],

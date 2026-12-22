@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
@@ -190,7 +191,7 @@ class _SplitsBarsState extends State<SplitsBars> {
               key: const ValueKey('splits-legend-info'),
               tooltip: 'How to read this chart',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(Icons.info_outline, color: t.inkSecondary, size: 20),
+              icon: LaneIcon(LaneIcons.info, color: t.inkSecondary, size: 20),
               onPressed: () => _showKey(
                 context,
                 'Taller is faster. Bars take the colour of the heart rate '

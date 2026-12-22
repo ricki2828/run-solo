@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
@@ -239,12 +240,12 @@ class RouteEndCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
+            LaneIcon(
               _off
-                  ? Icons.wrong_location_rounded
+                  ? LaneIcons.offRoute
                   : _turn
-                  ? Icons.u_turn_left_rounded
-                  : Icons.check_rounded,
+                  ? LaneIcons.undo
+                  : LaneIcons.check,
               size: size,
               color: ink,
             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -240,7 +241,7 @@ class _CountedRunsScreenState extends State<CountedRunsScreen> {
                     IconButton(
                       tooltip: 'Back',
                       onPressed: () => Navigator.of(context).maybePop(),
-                      icon: Icon(Icons.arrow_back, color: t.inkPrimary),
+                      icon: LaneIcon(LaneIcons.back, color: t.inkPrimary),
                     ),
                     Text(
                       'COUNTED RUNS',

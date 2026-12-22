@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/identity_display.dart';
@@ -936,8 +937,8 @@ class _Disclosure extends StatelessWidget {
                   style: RunSoloType.heading19.copyWith(color: t.inkPrimary),
                 ),
               ),
-              Icon(
-                open ? Icons.expand_less : Icons.expand_more,
+              LaneIcon(
+                open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                 color: t.inkSecondary,
               ),
             ],

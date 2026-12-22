@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIconData;
 
 import '../theme/theme.dart';
 import 'chrome.dart';
@@ -18,7 +19,7 @@ class SetupRow extends StatelessWidget {
     this.detail,
   });
 
-  final IconData icon;
+  final LaneIconData icon;
   final String title;
   final String why;
   final SetupState state;
@@ -59,7 +60,7 @@ class SetupRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(
+              LaneIcon(
                 icon,
                 size: 24,
                 color: state == SetupState.ok ? t.inkPrimary : t.inkSecondary,

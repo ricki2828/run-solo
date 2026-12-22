@@ -10,12 +10,13 @@ import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/state/sessions.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/value_stepper.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIconData, LaneIcons;
 
 import '../helpers.dart';
 
-Finder stepperButton(String label, IconData icon) => find.descendant(
+Finder stepperButton(String label, LaneIconData icon) => find.descendant(
   of: find.widgetWithText(ValueStepper, label.toUpperCase()),
-  matching: find.byIcon(icon),
+  matching: findLane(icon),
 );
 
 Future<void> openSheet(WidgetTester tester) async {
@@ -78,14 +79,14 @@ void main() {
       expect(find.byKey(const ValueKey('session-gps-note')), findsOneWidget);
 
       // C1b's TESTS chip makes Start taller: bring the steppers on stage.
-      await tester.ensureVisible(stepperButton('Reps', Icons.add));
+      await tester.ensureVisible(stepperButton('Reps', LaneIcons.plus));
       await tester.pump();
-      await tester.tap(stepperButton('Reps', Icons.add));
+      await tester.tap(stepperButton('Reps', LaneIcons.plus));
       await pumpTimes(tester);
       expect(find.text('9 × 400 M'), findsOneWidget);
-      await tester.ensureVisible(stepperButton('Recovery', Icons.add));
+      await tester.ensureVisible(stepperButton('Recovery', LaneIcons.plus));
       await tester.pump();
-      await tester.tap(stepperButton('Recovery', Icons.add));
+      await tester.tap(stepperButton('Recovery', LaneIcons.plus));
       await pumpTimes(tester);
       expect(find.text('250 m'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('choice-Time')));

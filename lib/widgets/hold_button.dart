@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIconData;
 
 import '../theme/theme.dart';
 
@@ -19,7 +20,7 @@ class HoldButton extends StatefulWidget {
   });
 
   final String label;
-  final IconData? icon;
+  final LaneIconData? icon;
   final VoidCallback onHeld;
   final Duration holdFor;
   final Color? color;
@@ -98,7 +99,7 @@ class _HoldButtonState extends State<HoldButton>
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.icon != null) ...[
-                  Icon(widget.icon, size: 20, color: t.inkPrimary),
+                  LaneIcon(widget.icon!, size: 20, color: t.inkPrimary),
                   const SizedBox(width: Space.x8),
                 ],
                 Flexible(

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/app/event_names.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/app/services.dart';
@@ -39,6 +38,7 @@ import 'package:run_solo/widgets/zone_ladder.dart';
 import 'package:run_solo/widgets/weather_chip.dart';
 
 import 'package:run_solo/state/voice_coach_plan.dart' show CoachTarget;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../helpers.dart';
 import '../screens/load_warning_test.dart' show hotWeek;
@@ -1898,7 +1898,7 @@ void main() {
     final row = find.byKey(ValueKey('start-course-$course'));
     expect(tester.widget<ListTile>(row).selected, isTrue);
     expect(
-      find.descendant(of: row, matching: findGlyph(SupremeGlyph.check)),
+      find.descendant(of: row, matching: findLane(LaneIcons.check)),
       findsOneWidget,
     );
     final none = find.byKey(const ValueKey('start-course-none'));

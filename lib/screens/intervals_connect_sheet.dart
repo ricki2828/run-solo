@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/services.dart';
 import '../state/intervals_icu.dart';
@@ -157,9 +158,7 @@ class _IntervalsConnectSheetState extends State<IntervalsConnectSheet> {
                     : null,
                 suffixIcon: IconButton(
                   tooltip: _showKey ? 'Hide key' : 'Show key',
-                  icon: Icon(
-                    _showKey ? Icons.visibility_off : Icons.visibility,
-                  ),
+                  icon: LaneIcon(_showKey ? LaneIcons.hide : LaneIcons.show),
                   onPressed: () => setState(() => _showKey = !_showKey),
                 ),
               ),

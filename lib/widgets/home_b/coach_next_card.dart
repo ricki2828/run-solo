@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../app/format.dart';
 import '../../state/companion.dart';
@@ -99,7 +100,7 @@ class CoachNextCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.swap_horiz, size: 14, color: t.bgBase),
+                      LaneIcon(LaneIcons.swap, size: 14, color: t.bgBase),
                       const SizedBox(width: 4),
                       Text(
                         'MOVED BY YOUR COACH',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/event_names.dart';
 import '../app/format.dart';
@@ -13,7 +14,6 @@ import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_card.dart';
-import '../widgets/supreme_icon.dart';
 import 'run_detail_screen.dart';
 
 /// "23:20" for whole seconds.
@@ -151,7 +151,7 @@ class _Row extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+                LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
             ],
           ),
         ),
@@ -223,7 +223,7 @@ Future<bool> showCourseSheet(
                   minTileHeight: 56,
                   contentPadding: EdgeInsets.zero,
                   title: Text(labels.labelOf(c)),
-                  trailing: const SupremeIcon(SupremeGlyph.chevron),
+                  trailing: const LaneIcon(LaneIcons.chevronRight),
                   onTap: () async {
                     await services.history.setCourse(runId, c);
                     if (context.mounted) Navigator.of(context).pop(true);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/services.dart';
 import '../platform/gateway.dart';
@@ -226,7 +227,7 @@ class _TryNextCardState extends State<TryNextCard>
                     minWidth: 56,
                     minHeight: 56,
                   ),
-                  icon: Icon(Icons.close, color: t.inkSecondary),
+                  icon: LaneIcon(LaneIcons.close, color: t.inkSecondary),
                   onPressed: () => services.settings.update(
                     (s) => s.copyWith(tryNextDismissed: next.runId),
                   ),

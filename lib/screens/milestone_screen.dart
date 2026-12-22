@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:supreme_visuals/supreme_visuals.dart'
     show Odometer, PlayOnce, inOutCubic, motionStill, outBack, outCubic, seg;
 
@@ -354,8 +355,8 @@ class _Header extends StatelessWidget {
         IconButton(
           key: const ValueKey('milestone-close'),
           tooltip: 'Close',
-          icon: Icon(
-            Icons.close,
+          icon: LaneIcon(
+            LaneIcons.close,
             color: Color.lerp(SupremePalette.beatWhite, _ink, rest),
           ),
           onPressed: () => Navigator.of(context).maybePop(),

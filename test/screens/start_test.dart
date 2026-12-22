@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
-import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
@@ -11,12 +10,13 @@ import 'package:run_solo/screens/recording_screen.dart';
 import 'package:run_solo/state/recording_controller.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/widgets/value_stepper.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIconData, LaneIcons;
 
 import '../helpers.dart';
 
-Finder stepperButton(String label, IconData icon) => find.descendant(
+Finder stepperButton(String label, LaneIconData icon) => find.descendant(
   of: find.widgetWithText(ValueStepper, label.toUpperCase()),
-  matching: find.byIcon(icon),
+  matching: findLane(icon),
 );
 
 void main() {
@@ -33,21 +33,21 @@ void main() {
     expect(find.widgetWithText(ValueStepper, 'REP'), findsNothing);
     expect(find.text('4'), findsOneWidget);
 
-    await tapVisible(tester, stepperButton('Reps', Icons.add));
+    await tapVisible(tester, stepperButton('Reps', LaneIcons.plus));
     await pumpTimes(tester);
-    await tapVisible(tester, stepperButton('Reps', Icons.add));
+    await tapVisible(tester, stepperButton('Reps', LaneIcons.plus));
     await pumpTimes(tester);
     expect(find.text('6'), findsOneWidget);
-    await tapVisible(tester, stepperButton('Reps', Icons.add));
+    await tapVisible(tester, stepperButton('Reps', LaneIcons.plus));
     await pumpTimes(tester);
     expect(find.text('6'), findsOneWidget, reason: 'clamped at 6');
     expect(services.settings.settings.reps, PresetRules.maxReps);
 
-    await tapVisible(tester, stepperButton('Recovery', Icons.remove));
+    await tapVisible(tester, stepperButton('Recovery', LaneIcons.minus));
     await pumpTimes(tester);
     expect(find.text('2:45'), findsOneWidget);
     for (var i = 0; i < 6; i++) {
-      await tapVisible(tester, stepperButton('Recovery', Icons.remove));
+      await tapVisible(tester, stepperButton('Recovery', LaneIcons.minus));
       await pumpTimes(tester);
     }
     expect(find.text('2:00'), findsOneWidget, reason: 'floor 2:00');
@@ -292,13 +292,13 @@ void main() {
     await settleAnimations(tester);
     // Its own selection: ticked after the tap whatever the plan's reps are.
     expect(
-      find.descendant(of: card, matching: findGlyph(SupremeGlyph.check)),
+      find.descendant(of: card, matching: findLane(LaneIcons.check)),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('goal-chip')));
     await pumpTimes(tester, 4);
     expect(
-      find.descendant(of: card, matching: findGlyph(SupremeGlyph.check)),
+      find.descendant(of: card, matching: findLane(LaneIcons.check)),
       findsNothing,
     );
   });

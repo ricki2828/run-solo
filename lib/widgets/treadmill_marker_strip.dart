@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../platform/gateway.dart';
 import '../theme/tokens.dart';
@@ -151,8 +152,8 @@ class _TreadmillMarkerStripState extends State<TreadmillMarkerStrip> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (marked) ...[
-                            Icon(
-                              Icons.check_rounded,
+                            LaneIcon(
+                              LaneIcons.check,
                               key: ValueKey('marker-tick-$i'),
                               size: 32,
                               color: t.bgBase,

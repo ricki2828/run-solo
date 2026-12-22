@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../../platform/deep_links.dart';
@@ -8,7 +9,6 @@ import '../../platform/health_app.dart';
 import '../../state/overlay_host.dart';
 import '../../theme/theme.dart';
 import '../section_card.dart';
-import '../supreme_icon.dart';
 
 /// Health Supreme's score on Home: today's number (by the phone's local date)
 /// or a dash, never an older one. Nothing at all without Health Supreme, with
@@ -174,7 +174,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
                           ),
                         ),
                       const SizedBox(width: Space.x4),
-                      SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+                      LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
                     ],
                   ),
                 ),

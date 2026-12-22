@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../theme/hero_colour.dart';
 import '../../theme/ledger_tokens.dart';
@@ -74,7 +75,7 @@ class ResultHeadBlock extends StatelessWidget {
             right: 0,
             child: IconButton(
               onPressed: onClose,
-              icon: const Icon(Icons.close),
+              icon: const LaneIcon(LaneIcons.close),
               color: ink,
               tooltip: 'Close',
               iconSize: 24,

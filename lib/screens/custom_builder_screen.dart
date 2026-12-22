@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../state/sessions.dart';
 import '../theme/supreme.dart';
@@ -139,7 +140,11 @@ class _CustomBuilderScreenState extends State<CustomBuilderScreen> {
                           ),
                         ),
                         const SizedBox(width: Space.x8),
-                        Icon(Icons.edit, size: 18, color: t.inkSecondary),
+                        LaneIcon(
+                          LaneIcons.edit,
+                          size: 18,
+                          color: t.inkSecondary,
+                        ),
                       ],
                     ),
                   ),

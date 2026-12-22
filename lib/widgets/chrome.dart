@@ -522,7 +522,7 @@ class RunAppBar extends StatelessWidget implements PreferredSizeWidget {
                     minWidth: minTarget,
                     minHeight: minTarget,
                   ),
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const LaneIcon(LaneIcons.back),
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
               )
@@ -577,7 +577,7 @@ class RunSheetHeader extends StatelessWidget {
                 minWidth: RunAppBar.minTarget,
                 minHeight: RunAppBar.minTarget,
               ),
-              icon: Icon(Icons.arrow_back, color: t.inkPrimary),
+              icon: LaneIcon(LaneIcons.back, color: t.inkPrimary),
               onPressed: onBack,
             ),
           Expanded(

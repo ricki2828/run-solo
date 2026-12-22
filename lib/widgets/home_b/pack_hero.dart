@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import 'package:supreme_visuals/supreme_visuals.dart'
     show FirstVisible, PlayOnce, barRise, entranceDuration, motionStill;
@@ -478,7 +479,7 @@ class _Delta extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (up) ...[
-            Icon(Icons.arrow_upward_rounded, size: 16, color: ink),
+            LaneIcon(LaneIcons.up, size: 16, color: ink),
             const SizedBox(width: Space.x4),
           ],
           Flexible(

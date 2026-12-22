@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/services.dart';
 import '../platform/gateway.dart';
@@ -7,7 +8,6 @@ import '../state/settings.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
-import '../widgets/supreme_icon.dart';
 
 enum _Scan { idle, scanning, found, failed }
 
@@ -161,8 +161,8 @@ class _PairingScreenState extends State<PairingScreen>
                       hair: t.lineHair,
                     ),
                     child: Center(
-                      child: Icon(
-                        Icons.favorite_border,
+                      child: LaneIcon(
+                        LaneIcons.heart,
                         size: 32,
                         color: t.hrZone,
                       ),
@@ -259,8 +259,8 @@ class _DeviceRow extends StatelessWidget {
               ),
             ),
             trailing ??
-                SupremeIcon(
-                  SupremeGlyph.chevron,
+                LaneIcon(
+                  LaneIcons.chevronRight,
                   size: 24,
                   color: t.inkSecondary,
                 ),

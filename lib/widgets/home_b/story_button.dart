@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../app/format.dart';
 import '../../platform/gateway.dart';
@@ -6,7 +7,6 @@ import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
 import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
-import '../supreme_icon.dart';
 
 /// The weekly story entry: last week in km and runs, with a button into the
 /// full-screen story. A button, not a nag: it sits quietly on Home.
@@ -75,7 +75,7 @@ class StoryButton extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              SupremeIcon(SupremeGlyph.chevron, color: ink),
+              LaneIcon(LaneIcons.chevronRight, color: ink),
             ],
           ),
         ),

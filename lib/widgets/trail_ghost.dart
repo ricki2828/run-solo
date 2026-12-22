@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../platform/platform_api.g.dart' show TrailProgress;
 import '../theme/supreme.dart';
@@ -241,7 +242,7 @@ class TrailTurnCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.u_turn_left_rounded, size: size, color: ink),
+            LaneIcon(LaneIcons.undo, size: size, color: ink),
             const SizedBox(width: Space.x12),
             Expanded(
               child: FittedBox(

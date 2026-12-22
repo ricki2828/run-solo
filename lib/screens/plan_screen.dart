@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -197,7 +198,7 @@ class _CreateFormState extends State<_CreateForm> {
                 onPressed: _perWeek > engine.BlockPlanner.minPerWeek
                     ? () => setState(() => _perWeek--)
                     : null,
-                icon: const Icon(Icons.remove),
+                icon: const LaneIcon(LaneIcons.minus),
               ),
               Text(
                 '$_perWeek',
@@ -211,7 +212,7 @@ class _CreateFormState extends State<_CreateForm> {
                 onPressed: _perWeek < engine.BlockPlanner.maxPerWeek
                     ? () => setState(() => _perWeek++)
                     : null,
-                icon: const Icon(Icons.add),
+                icon: const LaneIcon(LaneIcons.plus),
               ),
             ],
           ),
@@ -509,7 +510,7 @@ class _SessionRow extends StatelessWidget {
             Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
           ],
           if (open && !s.isTest)
-            SupremeIcon(SupremeGlyph.swap, size: 20, color: t.inkMuted),
+            LaneIcon(LaneIcons.swap, size: 20, color: t.inkMuted),
         ],
       ),
     );
