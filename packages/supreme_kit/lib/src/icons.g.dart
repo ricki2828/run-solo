@@ -716,6 +716,14 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData muteSolid = LaneIconData(
+    'muteSolid',
+    parts: [
+      IconPart(IconPartKind.fill, [0, 3, 12, 1, 3, 9.8, 2, 0.8, 0, 1, 3.8, 9, 1, 7, 9, 1, 11.081, 5.523, 2, 0.8, 0, 1, 12.4, 6.132, 1, 12.4, 17.868, 2, 0.8, 0, 1, 11.081, 18.477, 1, 7, 15, 1, 3.8, 15, 2, 0.8, 0, 1, 3, 14.2, 1, 3, 12]),
+      IconPart(IconPartKind.fill, [0, 21.923, 14.051, 1, 20.651, 15.323, 1, 18.6, 13.273, 1, 16.549, 15.323, 1, 15.277, 14.051, 1, 17.327, 12, 1, 15.277, 9.949, 1, 16.549, 8.677, 1, 18.6, 10.727, 1, 20.651, 8.677, 1, 21.923, 9.949, 1, 19.873, 12, 1, 21.923, 14.051]),
+    ],
+  );
+
   static const LaneIconData noHistory = LaneIconData(
     'noHistory',
     left: -18, top: 0, width: 172, height: 104, stroke: 3,
@@ -1074,6 +1082,14 @@ abstract final class LaneIcons {
     parts: [
       IconPart(IconPartKind.lane1, [0, 4.4, 12, 1, 4.4, 7.273, 2, 1.4, 0, 1, 6.52, 6.072, 1, 14.399, 10.8, 2, 1.4, 0, 1, 14.399, 13.2, 1, 6.52, 17.928, 2, 1.4, 0, 1, 4.4, 16.727, 1, 4.4, 12]),
       IconPart(IconPartKind.lane1, [0, 19.6, 4, 1, 19.6, 20]),
+    ],
+  );
+
+  static const LaneIconData skipSolid = LaneIconData(
+    'skipSolid',
+    parts: [
+      IconPart(IconPartKind.fill, [0, 4.4, 12, 1, 4.4, 7.273, 2, 1.4, 0, 1, 6.52, 6.072, 1, 14.399, 10.8, 2, 1.4, 0, 1, 14.399, 13.2, 1, 6.52, 17.928, 2, 1.4, 0, 1, 4.4, 16.727, 1, 4.4, 12]),
+      IconPart(IconPartKind.fill, [0, 17.4, 5.3, 2, 0.9, 0, 1, 18.3, 4.4, 1, 19.7, 4.4, 2, 0.9, 0, 1, 20.6, 5.3, 1, 20.6, 18.7, 2, 0.9, 0, 1, 19.7, 19.6, 1, 18.3, 19.6, 2, 0.9, 0, 1, 17.4, 18.7, 1, 17.4, 5.3]),
     ],
   );
 
@@ -1508,6 +1524,7 @@ abstract final class LaneIcons {
     more,
     mountain,
     music,
+    muteSolid,
     note,
     offRoute,
     pace,
@@ -1538,6 +1555,7 @@ abstract final class LaneIcons {
     share,
     show,
     skip,
+    skipSolid,
     sleep,
     soundOff,
     sparkle,

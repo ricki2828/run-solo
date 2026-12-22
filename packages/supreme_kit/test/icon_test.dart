@@ -184,6 +184,8 @@ void main() {
       LaneIcons.stopSolid,
       LaneIcons.playSolid,
       LaneIcons.heartSolid,
+      LaneIcons.muteSolid,
+      LaneIcons.skipSolid,
     ];
     final art = find.descendant(
       of: find.byType(LaneIcon),
