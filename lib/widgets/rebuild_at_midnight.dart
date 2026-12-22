@@ -26,7 +26,6 @@ class _RebuildAtMidnightState extends State<RebuildAtMidnight>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _arm();
   }
 
   void _arm() {
