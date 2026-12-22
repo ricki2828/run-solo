@@ -13,8 +13,9 @@ import '../supreme_icon.dart';
 
 /// Health Supreme's score on Home: today's number (by the phone's local date)
 /// or a dash, never an older one. Read from Health Supreme on this phone; its
-/// copy on the runner's server ([host], when linked) stands in when the phone
-/// has none for today. Nothing at all without Health Supreme, or when neither
+/// copy on the runner's server ([host], when linked) stands in when the phone's
+/// is missing or from an earlier day. "No score yet" from the phone is today's
+/// answer, so it is a dash whatever the server has. Nothing at all without Health Supreme, or when neither
 /// has the field. A tap opens Health.
 class HealthScoreChip extends StatefulWidget {
   const HealthScoreChip({

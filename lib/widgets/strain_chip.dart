@@ -77,8 +77,9 @@ class StrainChip extends StatelessWidget {
 }
 
 /// [child] (a run's strain) opens that run in Health Supreme, where the number
-/// came from. At least 48 dp tall; reads as a button.
-class OpenRunInHealth extends StatelessWidget {
+/// came from. At least 48 dp tall; reads as a button. Without Health Supreme on
+/// the phone it is only the number.
+class OpenRunInHealth extends StatefulWidget {
   const OpenRunInHealth({
     super.key,
     required this.runId,
@@ -90,24 +91,45 @@ class OpenRunInHealth extends StatelessWidget {
   final Widget child;
 
   @override
+  State<OpenRunInHealth> createState() => _OpenRunInHealthState();
+}
+
+class _OpenRunInHealthState extends State<OpenRunInHealth> {
+  bool _installed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      HealthApp.installed().then((v) {
+        if (mounted && v) setState(() => _installed = true);
+      }),
+    );
+  }
+
+  void _open() =>
+      unawaited(HealthApp.openLink(healthSessionLink(widget.runId)));
+
+  @override
   Widget build(BuildContext context) {
-    void open() => unawaited(HealthApp.openLink(healthSessionLink(runId)));
+    final spoken = strainSpoken(widget.record);
     return Semantics(
-      button: true,
+      button: _installed,
       container: true,
       excludeSemantics: true,
-      onTap: open,
-      label: '${strainSpoken(record)}. Opens Health Supreme',
+      onTap: _installed ? _open : null,
+      label: _installed ? '$spoken. Opens Health Supreme' : spoken,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: open,
+        onTap: _installed ? _open : null,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           child: Align(
-            alignment: Alignment.centerLeft,
+            // The bottom: the run detail's tiles share one bottom edge.
+            alignment: Alignment.bottomLeft,
             widthFactor: 1,
             heightFactor: 1,
-            child: child,
+            child: widget.child,
           ),
         ),
       ),
@@ -201,18 +223,13 @@ class StrainVerdictLine extends StatelessWidget {
       builder: (context, _) {
         final r = store.of(runId);
         if (r == null) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(top: Space.x8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: OpenRunInHealth(
-              runId: runId,
-              record: r,
-              child: StrainChip(
-                key: const ValueKey('verdict-strain'),
-                record: r,
-              ),
-            ),
+        // The tap area's own height is the space above it.
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: OpenRunInHealth(
+            runId: runId,
+            record: r,
+            child: StrainChip(key: const ValueKey('verdict-strain'), record: r),
           ),
         );
       },

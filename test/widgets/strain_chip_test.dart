@@ -38,39 +38,49 @@ void main() {
     });
   });
 
-  testWidgets('a tap opens that run in Health Supreme', (tester) async {
-    final handle = tester.ensureSemantics();
-    final links = <Object?>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(HealthApp.channel, (call) async {
-      if (call.method == 'openLink') links.add(call.arguments);
-      return true;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(HealthApp.channel, null),
+  for (final installed in [true, false]) {
+    testWidgets(
+      installed
+          ? 'a tap opens that run in Health Supreme'
+          : 'without Health Supreme the strain is only a number',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final links = <Object?>[];
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(HealthApp.channel, (call) async {
+          if (call.method == 'openLink') links.add(call.arguments);
+          return installed;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(HealthApp.channel, null),
+        );
+        await tester.pumpWidget(
+          host(
+            OpenRunInHealth(
+              runId: 'run-0001-abcd',
+              record: rec(),
+              child: StrainChip(record: rec()),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.bySemanticsLabel(
+            installed ? 'Strain 11.4. Opens Health Supreme' : 'Strain 11.4',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSize(find.byType(OpenRunInHealth)).height,
+          greaterThanOrEqualTo(48),
+        );
+        await tester.tap(find.byType(OpenRunInHealth));
+        await tester.pump();
+        expect(links, [if (installed) 'healthsupreme://session/run-0001-abcd']);
+        handle.dispose();
+      },
     );
-    await tester.pumpWidget(
-      host(
-        OpenRunInHealth(
-          runId: 'run-0001-abcd',
-          record: rec(),
-          child: StrainChip(record: rec()),
-        ),
-      ),
-    );
-    expect(
-      find.bySemanticsLabel('Strain 11.4. Opens Health Supreme'),
-      findsOneWidget,
-    );
-    expect(
-      tester.getSize(find.byType(OpenRunInHealth)).height,
-      greaterThanOrEqualTo(48),
-    );
-    await tester.tap(find.byType(OpenRunInHealth));
-    await tester.pump();
-    expect(links, ['healthsupreme://session/run-0001-abcd']);
-    handle.dispose();
-  });
+  }
 
   group('StrainChip', () {
     testWidgets('shows the value and the label', (tester) async {
