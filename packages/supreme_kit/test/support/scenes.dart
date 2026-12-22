@@ -224,6 +224,7 @@ Widget slimPips() => Row(
       if (i > 0) const SizedBox(width: 8),
       Expanded(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SetPip(number: i + 1, state: state, slim: true, look: gymLook),

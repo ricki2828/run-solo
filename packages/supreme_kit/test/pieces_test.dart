@@ -747,6 +747,12 @@ void main() {
       ]) {
         expect(find.text(word), findsOneWidget, reason: word);
       }
+      // The words shrink to fit; the medal beside them does not.
+      final medal = find.descendant(
+        of: find.byType(BestMoment),
+        matching: find.byType(LaneIcon),
+      );
+      expect(tester.getRect(medal).width, 26);
       final height = tester.getSize(find.byType(BestMoment)).height;
       expect(height, lessThan(tall / 2));
       expect(height, lessThan(185));

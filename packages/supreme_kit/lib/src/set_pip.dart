@@ -150,6 +150,8 @@ class SlimPipPainter extends CustomPainter {
   /// 0 to 1: how far the lit lane of a logged set has run.
   final double lap;
 
+  // The inner lap colour: the outer one is a pale ground's own, and there a
+  // logged set would look like the current one's outline.
   static const double _lane = 3;
 
   @override
@@ -177,7 +179,7 @@ class SlimPipPainter extends CustomPainter {
         canvas.drawLine(
           Offset(from, y),
           Offset(from + run, y),
-          lanePaint(look.lapOuter, _lane),
+          lanePaint(look.lapInner, _lane),
         );
     }
   }
