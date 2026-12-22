@@ -88,7 +88,7 @@ void main() {
             'strain_hi': 8.0,
             'illness_watch': true,
             'max_hr_used': 188,
-            if (day != null) 'readiness_day': day,
+            'readiness_day': ?day,
             'score_day': '2025-12-18',
             'score': 71,
           }),

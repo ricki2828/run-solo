@@ -12,9 +12,12 @@ import 'start_briefing.dart';
 
 abstract final class VoiceCoachPlan {
   /// The brief if it can be trusted at [now], else null: absent, stale (18 h) or future-stamped all
-  /// mean "no brief", and nothing below guesses a value for it. [now] null (an unknown clock) is no brief.
+  /// mean "no brief", and yesterday's morning figures are left out of it (Start can stay open over midnight).
+  /// Nothing below guesses a value for it. [now] null (an unknown clock) is no brief.
   static HsBrief? freshBrief(HsBrief? brief, DateTime? now) =>
-      brief == null || now == null || hsBriefStale(brief, now) ? null : brief;
+      brief == null || now == null || hsBriefStale(brief, now)
+      ? null
+      : hsBriefForToday(brief, now);
 
   /// Whether the voice coach may say its one advisory "keep it easy" line: the brief is fresh and recovery is
   /// under 40 % or the illness watch is on (`hsBriefTakeItEasy`, the same rule as Home's line) (null is unknown, never yes), and the run

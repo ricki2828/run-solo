@@ -71,6 +71,31 @@ void main() {
     expect(find.byKey(const ValueKey('recovery-proposal')), findsNothing);
   });
 
+  testWidgets("yesterday's morning, freshly sent, proposes nothing", (
+    tester,
+  ) async {
+    final at = DateTime.fromMillisecondsSinceEpoch(1766096400 * 1000);
+    String day(DateTime d) => d.toIso8601String().substring(0, 10);
+    final line = find.byKey(const ValueKey('recovery-proposal'));
+    await pump(
+      tester,
+      _brief({'recovery_pct': 34, 'readiness_day': day(at)}),
+      () {},
+      at: at,
+    );
+    await pumpTimes(tester, 2);
+    expect(line, findsOneWidget);
+    final before = DateTime(at.year, at.month, at.day - 1);
+    await pump(
+      tester,
+      _brief({'recovery_pct': 34, 'readiness_day': day(before)}),
+      () {},
+      at: at,
+    );
+    await pumpTimes(tester, 2);
+    expect(line, findsNothing);
+  });
+
   testWidgets('a stale brief proposes nothing', (tester) async {
     // as_of 1766096400 is 2025-12-18; 20 h later it is stale.
     await pump(

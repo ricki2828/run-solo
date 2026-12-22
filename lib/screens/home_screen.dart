@@ -51,6 +51,7 @@ import '../widgets/home_motion/last_run_card.dart';
 import '../widgets/home_b/home_b.dart';
 import '../widgets/pace_nudge_line.dart';
 import '../widgets/readiness_line.dart';
+import '../widgets/rebuild_at_midnight.dart';
 import '../widgets/load_warning.dart';
 import '../widgets/section_card.dart';
 import 'companion_screen.dart';
@@ -1320,10 +1321,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             PaceNudgeLine(runs: runs, now: _now),
                             FutureBuilder<HsBrief?>(
                               future: _brief,
-                              builder: (context, brief) => ReadinessLine(
-                                runs: runs,
-                                now: _now,
-                                brief: brief.data,
+                              builder: (context, brief) => RebuildAtMidnight(
+                                now: () => _now,
+                                builder: (_) => ReadinessLine(
+                                  runs: runs,
+                                  now: _now,
+                                  brief: brief.data,
+                                ),
                               ),
                             ),
                             CooperHomeLine(runs: runs, onOpen: _openRun),

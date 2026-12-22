@@ -5,6 +5,7 @@ import 'package:run_solo/platform/hs_brief.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/widgets/readiness_line.dart';
+import 'package:run_solo/widgets/rebuild_at_midnight.dart';
 
 import '../helpers.dart';
 
@@ -67,6 +68,34 @@ void main() {
       runs,
     );
     expect(line(tester), 'Recovery 84%, HRV up 9%, slept 7h 42m');
+  });
+
+  testWidgets("left open over midnight, yesterday's line goes", (tester) async {
+    final n = now().toLocal();
+    var clock = DateTime(n.year, n.month, n.day, 23, 59);
+    final b = parseHsBrief({
+      'ok': true,
+      'v': 1,
+      'as_of': clock.millisecondsSinceEpoch ~/ 1000 - 3600,
+      'derive_version': 142,
+      'recovery_pct': 34,
+      'readiness_day': clock.toIso8601String().substring(0, 10),
+    });
+    await pumpApp(
+      tester,
+      fakeServices(),
+      home: Scaffold(
+        body: RebuildAtMidnight(
+          now: () => clock,
+          builder: (_) => ReadinessLine(runs: const [], now: clock, brief: b),
+        ),
+      ),
+    );
+    await pumpTimes(tester, 4);
+    expect(line(tester), 'Take it easy: recovery 34%');
+    clock = clock.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    expect(line(tester), isNull);
   });
 
   testWidgets('brief shows even with no strap runs at all', (tester) async {
