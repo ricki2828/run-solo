@@ -1421,8 +1421,10 @@ abstract final class LaneIcons {
     'wirelessOff',
     parts: [
       IconPart(IconPartKind.mark, [0, 5.6, 16.2, 2, 2.2, 1, 1, 5.6, 20.6, 2, 2.2, 1, 1, 5.6, 16.2]),
-      IconPart(IconPartKind.lane2, [0, 11.4, 5, 1, 19, 12.6]),
-      IconPart(IconPartKind.lane2, [0, 19, 5, 1, 11.4, 12.6]),
+      IconPart(IconPartKind.lane2, [0, 6.499, 9.847, 2, 8.6, 0, 1, 12.893, 13.843]),
+      IconPart(IconPartKind.lane1, [0, 6.033, 6.008, 2, 12.4, 0, 1, 16.745, 12.964]),
+      IconPart(IconPartKind.lane2, [0, 14.5, 14.7, 1, 20.7, 20.9]),
+      IconPart(IconPartKind.lane2, [0, 20.7, 14.7, 1, 14.5, 20.9]),
     ],
   );
 
