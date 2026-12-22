@@ -1,5 +1,6 @@
 package app.runsolo.core.live
 
+import app.runsolo.core.model.CueKind
 import app.runsolo.core.record.CueWords
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -190,6 +191,16 @@ object CueComposer {
             withNudge = true
         }
         return Composed(text, withCompare, withNudge, beats)
+    }
+
+    /**
+     * What a cue is said as, one entry per beat: a km line ([kind] null in the km slot) in its points and then the [tail];
+     * any other cue whole. The player and the transcript fixtures both ask here, so their pauses cannot drift apart.
+     */
+    fun beats(composed: Composed, kind: CueKind?, slot: CueSlot, tail: String? = null): List<String> {
+        if (kind == null && slot == CueSlot.km) return composed.beats + listOfNotNull(tail)
+        val head = composed.text ?: return emptyList()
+        return listOf(if (tail != null) "${head.trimEnd()} $tail" else head)
     }
 
     private fun join(a: String?, b: String): String = when {
