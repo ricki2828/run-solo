@@ -71,7 +71,7 @@ class _RankChipState extends State<RankChip>
     } else {
       _flash.forward();
     }
-    if (widget.haptics) HapticFeedback.mediumImpact();
+    if (widget.haptics) HapticFeedback.heavyImpact();
   }
 
   @override

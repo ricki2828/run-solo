@@ -96,7 +96,8 @@ class _PressableState extends State<Pressable>
 
   /// Back to rest; [go]: the press was a tap, so click.
   void _let({required bool go}) {
-    if (_pointer == null) return;
+    // A card removed under the finger still gets the release.
+    if (_pointer == null || !mounted) return;
     _pointer = null;
     _down = null;
     _springTo(1);
