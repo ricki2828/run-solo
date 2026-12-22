@@ -2,12 +2,16 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart';
 
+import '../app/services.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
 import '../state/progress_snapshot.dart';
 import '../theme/caps_text.dart';
+import '../theme/kit_look.dart';
 import '../theme/lanes.dart';
+import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 
@@ -58,7 +62,8 @@ Future<void> showMoment(BuildContext context, Moment moment) =>
 /// A full-screen reveal for a [Moment]: flat colour, eyebrow, a huge
 /// condensed figure, one detail line, "Nice" and "Share". One entrance
 /// (figure scales and fades in, soft rays and confetti settle); with reduced
-/// motion it simply appears.
+/// motion it simply appears. A best whose old figure is known is the kit's
+/// [BestMoment] on the page colour instead: the old time clicks to the new.
 class MomentScreen extends StatefulWidget {
   const MomentScreen({super.key, required this.moment, this.onShare});
   final Moment moment;
@@ -110,11 +115,94 @@ class _MomentScreenState extends State<MomentScreen>
     );
   }
 
+  Widget _bestPage(Moment m, BestFigures best, Color fill) => Scaffold(
+    key: ValueKey('moment-${m.id}'),
+    backgroundColor: Ledger.bg,
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Space.screenGutter,
+          Space.x24,
+          Space.screenGutter,
+          Space.x24,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              // Scrolls only when large text on a short phone needs it.
+              child: Center(
+                child: SingleChildScrollView(
+                  child: BestMoment(
+                    key: const ValueKey('moment-big'),
+                    title: m.eyebrow.toUpperCase(),
+                    subject: m.big.toUpperCase(),
+                    previous: best.previous,
+                    value: best.value,
+                    rest: const [],
+                    was: best.was,
+                    haptic: AppServices.of(context).settings.settings.haptics
+                        ? SupremeHaptic.boundary
+                        : null,
+                    look: RunKitLook.page,
+                    semanticLabel:
+                        '${m.eyebrow}. ${m.big}. ${best.value}. ${best.was}',
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: Space.x24),
+            _buttons(ink: Ledger.text, onInk: Ledger.card, share: fill),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _buttons({
+    required Color ink,
+    required Color onInk,
+    required Color share,
+  }) => Row(
+    children: [
+      Expanded(
+        child: OutlinedButton(
+          key: const ValueKey('moment-nice'),
+          // Same height as Share, 2 dp outline, 22 sp label (ui review
+          // 24-Oct #19). Not RunButton: its raised ground would not sit on
+          // the flood.
+          style: OutlinedButton.styleFrom(
+            foregroundColor: ink,
+            minimumSize: const Size.fromHeight(RunButton.height),
+            side: BorderSide(color: ink, width: 2),
+            textStyle: RunSoloType.title28.copyWith(fontSize: 22),
+          ),
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: const CapsText('Nice'),
+        ),
+      ),
+      const SizedBox(width: Space.x12),
+      Expanded(
+        child: FilledButton(
+          key: const ValueKey('moment-share'),
+          style: FilledButton.styleFrom(
+            backgroundColor: ink,
+            foregroundColor: onInk,
+          ),
+          onPressed: () => _share(share),
+          child: const CapsText('Share'),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final m = widget.moment;
     final fill = momentColour(t, m);
+    final best = m.best;
+    if (best != null) return _bestPage(m, best, fill);
     final ink = readableOn(fill);
     Animation<double> beat(double a, double b, [Curve c = Curves.easeOut]) =>
         CurvedAnimation(
@@ -206,42 +294,7 @@ class _MomentScreenState extends State<MomentScreen>
                   const Spacer(flex: 4),
                   FadeTransition(
                     opacity: rest,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            key: const ValueKey('moment-nice'),
-                            // Same height as Share, 2 dp outline, 22 sp
-                            // label (ui review 24-Oct #19). Not RunButton:
-                            // its raised ground would not sit on the flood.
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: ink,
-                              minimumSize: const Size.fromHeight(
-                                RunButton.height,
-                              ),
-                              side: BorderSide(color: ink, width: 2),
-                              textStyle: RunSoloType.title28.copyWith(
-                                fontSize: 22,
-                              ),
-                            ),
-                            onPressed: () => Navigator.of(context).maybePop(),
-                            child: const CapsText('Nice'),
-                          ),
-                        ),
-                        const SizedBox(width: Space.x12),
-                        Expanded(
-                          child: FilledButton(
-                            key: const ValueKey('moment-share'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: ink,
-                              foregroundColor: fill,
-                            ),
-                            onPressed: () => _share(fill),
-                            child: const CapsText('Share'),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: _buttons(ink: ink, onInk: fill, share: fill),
                   ),
                 ],
               ),

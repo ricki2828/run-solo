@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 import 'package:supreme_visuals/supreme_visuals.dart'
     show
         Odometer,
@@ -218,7 +219,7 @@ class _Empty extends StatelessWidget {
             child: IconButton(
               key: const ValueKey('recap-close'),
               tooltip: 'Close',
-              icon: const Icon(Icons.close, color: _ink),
+              icon: const LaneIcon(LaneIcons.close, color: _ink),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
@@ -497,7 +498,7 @@ class _Frame {
                   IconButton(
                     key: ValueKey('recap-close-$index'),
                     tooltip: 'Close',
-                    icon: Icon(Icons.close, color: ink),
+                    icon: LaneIcon(LaneIcons.close, color: ink),
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
                 ],

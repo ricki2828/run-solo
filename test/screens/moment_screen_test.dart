@@ -6,6 +6,7 @@ import 'package:run_solo/screens/moment_screen.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/theme.dart';
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../helpers.dart';
 
@@ -56,6 +57,42 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('moment-nice')));
     await settleAnimations(tester);
     expect(find.byKey(const ValueKey('moment-big')), findsNothing);
+  });
+
+  testWidgets('a best over a known time: the old figure clicks to the new', (
+    tester,
+  ) async {
+    var shared = 0;
+    await pumpApp(
+      tester,
+      fakeServices(),
+      home: MomentScreen(
+        moment: const Moment(
+          id: 'pb-5k',
+          kind: MomentKind.pb,
+          eyebrow: 'NEW PB',
+          big: '5K',
+          detail: 'Your fastest 5K yet, 26:30.',
+          best: BestFigures(
+            previous: '27:30',
+            value: '26:30',
+            was: 'was 27:30 on Thu 1 Oct',
+          ),
+        ),
+        onShare: () => shared++,
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(BestMoment), findsOneWidget);
+    expect(find.text('27:30'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.text('26:30'), findsOneWidget);
+    expect(find.text('27:30'), findsNothing);
+    expect(find.text('was 27:30 on Thu 1 Oct'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('moment-share')));
+    expect(shared, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the weekly story route opens the recap; with no runs on the '

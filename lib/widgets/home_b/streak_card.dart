@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../../state/progress_snapshot.dart';
 import '../../theme/lanes.dart';
@@ -225,8 +226,8 @@ class _StreakCardState extends State<StreakCard>
                       ),
                       if (widget.streak.freezesReady > 0 && weeks > 0) ...[
                         const SizedBox(width: Space.x4),
-                        Icon(
-                          Icons.ac_unit,
+                        LaneIcon(
+                          LaneIcons.cold,
                           size: 14,
                           color: t.laneFill(engine.IdentityLane.long),
                         ),

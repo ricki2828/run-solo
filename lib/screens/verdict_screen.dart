@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/routes.dart';
@@ -953,7 +954,7 @@ class _GoalReachedChip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const ExcludeSemantics(
-          child: Icon(Icons.check, size: 16, color: HeroColour.onLime),
+          child: LaneIcon(LaneIcons.check, size: 16, color: HeroColour.onLime),
         ),
         const SizedBox(width: Space.x4),
         Flexible(

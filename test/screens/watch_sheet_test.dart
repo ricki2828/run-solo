@@ -11,6 +11,7 @@ import 'package:run_solo/state/intervals_icu.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/state/watch_guide.dart';
 import 'package:run_solo/widgets/value_stepper.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../helpers.dart';
 import '../route_fixtures.dart';
@@ -225,7 +226,7 @@ void main() {
     final http = await openConnected(tester);
     final plus = find.descendant(
       of: find.widgetWithText(ValueStepper, 'WARM-UP'),
-      matching: find.byIcon(Icons.add),
+      matching: findLane(LaneIcons.plus),
     );
     await tester.ensureVisible(plus);
     await tester.tap(plus);

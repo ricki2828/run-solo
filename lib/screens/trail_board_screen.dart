@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -13,7 +14,6 @@ import '../widgets/chrome.dart';
 import '../widgets/run_card.dart';
 import '../widgets/trail_override_controls.dart';
 import '../widgets/trail_runs_chart.dart';
-import '../widgets/supreme_icon.dart';
 import 'run_detail_screen.dart';
 
 /// The board of one trail (two or more runs over the same route): the best
@@ -277,7 +277,7 @@ class _RunRow extends StatelessWidget {
                 color: off <= 0 && uniqueBest ? t.accentArc : t.inkSecondary,
               ),
             ),
-            SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+            LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
           ],
         ),
       ),

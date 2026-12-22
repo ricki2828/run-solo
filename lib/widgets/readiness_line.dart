@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../platform/hs_brief.dart';
 import '../state/history_store.dart';
@@ -73,7 +74,7 @@ class ReadinessLine extends StatelessWidget {
         padding: const EdgeInsets.only(left: Space.x16, right: Space.x4),
         child: Row(
           children: [
-            Icon(Icons.favorite, size: 16, color: t.hrZone),
+            LaneIcon(LaneIcons.heart, size: 16, color: t.hrZone),
             const SizedBox(width: Space.x8),
             Expanded(
               child: Text(
@@ -90,7 +91,7 @@ class ReadinessLine extends StatelessWidget {
               child: IconButton(
                 key: const ValueKey('readiness-info'),
                 tooltip: 'About this',
-                icon: Icon(Icons.info_outline, size: 20, color: t.inkSecondary),
+                icon: LaneIcon(LaneIcons.info, size: 20, color: t.inkSecondary),
                 onPressed: () => showDialog<void>(
                   context: context,
                   builder: (_) => AlertDialog(

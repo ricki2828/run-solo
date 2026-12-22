@@ -8,6 +8,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
@@ -235,7 +236,7 @@ class WeatherChip extends StatelessWidget {
     final info = IconButton(
       key: const ValueKey('weather-info'),
       onPressed: () => _showSheet(context, v.sheet),
-      icon: Icon(Icons.info_outline, color: t.inkSecondary),
+      icon: LaneIcon(LaneIcons.info, color: t.inkSecondary),
       iconSize: 18,
       tooltip: 'About the heat adjustment',
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -322,7 +323,7 @@ class WeatherChip extends StatelessWidget {
                 if (v.state == WeatherChipState.pending) ...[
                   // Static, not a spinner: a fetch can wait for hours offline,
                   // and nothing on a result screen should animate forever.
-                  Icon(Icons.cloud_queue, size: 16, color: t.inkSecondary),
+                  LaneIcon(LaneIcons.cloud, size: 16, color: t.inkSecondary),
                   const SizedBox(width: Space.x8),
                 ],
                 Flexible(

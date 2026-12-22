@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -11,7 +12,6 @@ import '../theme/supreme.dart';
 import '../theme/lanes.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
-import '../widgets/supreme_icon.dart';
 import '../widgets/chrome.dart';
 import '../widgets/section_card.dart';
 
@@ -197,7 +197,7 @@ class _CreateFormState extends State<_CreateForm> {
                 onPressed: _perWeek > engine.BlockPlanner.minPerWeek
                     ? () => setState(() => _perWeek--)
                     : null,
-                icon: const Icon(Icons.remove),
+                icon: const LaneIcon(LaneIcons.minus, stroke: LaneIcon.bold),
               ),
               Text(
                 '$_perWeek',
@@ -211,7 +211,7 @@ class _CreateFormState extends State<_CreateForm> {
                 onPressed: _perWeek < engine.BlockPlanner.maxPerWeek
                     ? () => setState(() => _perWeek++)
                     : null,
-                icon: const Icon(Icons.add),
+                icon: const LaneIcon(LaneIcons.plus, stroke: LaneIcon.bold),
               ),
             ],
           ),
@@ -446,19 +446,16 @@ class _SessionRow extends StatelessWidget {
     final st = state.status;
     final open =
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
+    final swaps = open && !s.isTest;
     final (icon, tag, tagColor) = switch (st) {
       engine.BlockStatus.done => (
-        SupremeGlyph.checkDone,
+        LaneIcons.checkCircle,
         'DONE',
         t.semImproving,
       ),
-      engine.BlockStatus.next => (SupremeGlyph.playRing, 'NEXT', t.inkPrimary),
-      engine.BlockStatus.missed => (
-        SupremeGlyph.minusRing,
-        'MISSED',
-        t.semWarn,
-      ),
-      engine.BlockStatus.planned => (SupremeGlyph.ring, '', t.inkMuted),
+      engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),
+      engine.BlockStatus.missed => (LaneIcons.minusRing, 'MISSED', t.semWarn),
+      engine.BlockStatus.planned => (LaneIcons.ring, '', t.inkMuted),
     };
     final target = open
         ? PlanText.targetLine(
@@ -473,7 +470,7 @@ class _SessionRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SupremeIcon(icon, size: 20, color: tagColor),
+          LaneIcon(icon, size: 20, color: tagColor),
           const SizedBox(width: Space.x12),
           Expanded(
             child: Column(
@@ -505,15 +502,16 @@ class _SessionRow extends StatelessWidget {
             ),
           ),
           if (tag.isNotEmpty) ...[
-            const SizedBox(width: Space.x8),
+            // 8 in all beside the tag, shared when the swap icon follows it.
+            SizedBox(width: swaps ? Space.x4 : Space.x8),
             Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
+            if (swaps) const SizedBox(width: Space.x4),
           ],
-          if (open && !s.isTest)
-            SupremeIcon(SupremeGlyph.swap, size: 20, color: t.inkMuted),
+          if (swaps) LaneIcon(LaneIcons.swap, size: 20, color: t.inkMuted),
         ],
       ),
     );
-    if (!open || s.isTest) return body;
+    if (!swaps) return body;
     // Its own Material, or the press highlight paints under the week card.
     return Material(
       type: MaterialType.transparency,

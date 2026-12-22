@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../map/route_builder.dart' show GeoPoint;
@@ -33,7 +34,7 @@ class FollowedRouteLine extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2, right: Space.x8),
-          child: Icon(Icons.alt_route, size: 18, color: t.inkSecondary),
+          child: LaneIcon(LaneIcons.route, size: 18, color: t.inkSecondary),
         ),
         Expanded(
           child: Text(

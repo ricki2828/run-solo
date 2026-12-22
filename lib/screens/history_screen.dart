@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/perf_diagnostics.dart';
@@ -456,8 +457,8 @@ class HistoryRow extends StatelessWidget {
                           if (run.routeName != null)
                             Padding(
                               padding: const EdgeInsets.only(right: Space.x4),
-                              child: Icon(
-                                Icons.alt_route,
+                              child: LaneIcon(
+                                LaneIcons.route,
                                 key: ValueKey('route-badge-${run.id}'),
                                 size: 14,
                                 color: t.inkSecondary,

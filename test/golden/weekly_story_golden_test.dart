@@ -6,6 +6,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/screens/weekly_load_page.dart';
 import 'package:run_solo/screens/weekly_story_screen.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../helpers.dart';
 
@@ -178,7 +179,7 @@ void main() {
       find.textContaining('49% more than your usual week'),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.warning_amber), findsNothing);
+    expect(findLane(LaneIcons.warning), findsNothing);
     await pumpApp(
       tester,
       fakeServices(),
@@ -187,7 +188,7 @@ void main() {
       ),
     );
     await _settle(tester);
-    expect(find.byIcon(Icons.warning_amber), findsOneWidget);
+    expect(findLane(LaneIcons.warning), findsOneWidget);
   });
 
   testWidgets('a week with no load to tell keeps Next as it was', (

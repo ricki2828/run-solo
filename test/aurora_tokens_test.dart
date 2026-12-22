@@ -6,9 +6,9 @@ import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/theme/zones.dart';
 import 'package:run_solo/widgets/mode_chip.dart';
-import 'package:run_solo/widgets/supreme_icon.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
-import 'helpers.dart' show findGlyph;
+import 'helpers.dart' show findLane;
 
 double _rgbDistance(Color a, Color b) {
   final dr = (a.r - b.r) * 255, dg = (a.g - b.g) * 255, db = (a.b - b.b) * 255;
@@ -74,7 +74,7 @@ void main() {
     );
     final title = tester.widget<Text>(find.text('INTERVALS'));
     expect(title.style!.color, AuroraRunType.intervals);
-    expect(findGlyph(SupremeGlyph.check), findsOneWidget);
+    expect(findLane(LaneIcons.check), findsOneWidget);
     final box = tester.widget<AnimatedContainer>(
       find.descendant(
         of: find.byType(ModeChip),

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import 'supreme_icon.dart';
 
 /// Start's planned session: "Today: Norwegian 4x4 · 4 reps" and the plan's
 /// reason line. One tap picks that format and preset, so START launches it.
@@ -85,7 +85,7 @@ class StartTodayCard extends StatelessWidget {
               ),
               if (selected) ...[
                 const SizedBox(width: Space.x8),
-                SupremeIcon(SupremeGlyph.check, size: 18, color: t.inkPrimary),
+                LaneIcon(LaneIcons.check, size: 18, color: t.inkPrimary),
               ],
             ],
           ),

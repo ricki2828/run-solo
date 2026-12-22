@@ -3,6 +3,7 @@ import 'dart:io' show Directory;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../app/diagnostics_log.dart';
 import '../app/format.dart';
@@ -21,6 +22,7 @@ import '../state/send_runs.dart' show ExportTarget, HealthTarget, TargetSetup;
 import '../state/settings.dart';
 import '../topo/pack_manager.dart';
 import '../topo/pack_models.dart';
+import '../theme/kit_look.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
@@ -851,6 +853,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                     label: 'Phone timings',
                     value: '',
                     onTap: () => _timingsSheet(context),
+                  ),
+                  SettingsRow(
+                    key: const ValueKey('kit-gallery-row'),
+                    label: 'Design kit preview',
+                    value: '',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LaneKitGallery(look: RunKitLook.page),
+                      ),
+                    ),
                   ),
                 ]),
             ],

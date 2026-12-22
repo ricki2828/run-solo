@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -81,7 +82,7 @@ class ActivityMapHeader extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.terrain, size: 16, color: t.bgBase),
+                      LaneIcon(LaneIcons.terrain, size: 16, color: t.bgBase),
                       const SizedBox(width: Space.x4),
                       Text(
                         '${Fmt.elevation(climb, units)} CLIMB',

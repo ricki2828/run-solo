@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/event_names.dart';
 import '../app/format.dart';
@@ -41,7 +42,6 @@ import '../widgets/weather_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../share/share_card.dart';
 import '../share/share_card_sheet.dart';
-import '../widgets/supreme_icon.dart';
 import 'cooper_suggest_card.dart';
 import 'send_sheet.dart';
 import 'settings_screen.dart' show zonesSourceLine;
@@ -432,7 +432,7 @@ class RunDetailBody extends StatelessWidget {
           const SizedBox(height: Space.x24),
           HoldButton(
             label: 'HOLD TO DELETE',
-            icon: Icons.delete_outline,
+            icon: LaneIcons.delete,
             color: t.semDanger,
             onHeld: onDelete!,
             haptics: services.settings.settings.haptics,
@@ -687,8 +687,8 @@ class _HeaderState extends State<_Header> {
                         key: const ValueKey('rename-run'),
                         padding: EdgeInsets.zero,
                         tooltip: 'Rename run',
-                        icon: const Icon(
-                          Icons.edit_outlined,
+                        icon: const LaneIcon(
+                          LaneIcons.edit,
                           size: 20,
                           color: ink,
                         ),
@@ -1159,7 +1159,7 @@ class _FullScreenMapState extends State<FullScreenMap> {
                   shape: const CircleBorder(),
                   child: IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
+                    icon: const LaneIcon(LaneIcons.close),
                     tooltip: 'Close map',
                     constraints: const BoxConstraints(
                       minWidth: 56,
@@ -1366,10 +1366,10 @@ class _FourByFourTablesState extends State<_FourByFourTables> {
                           ),
                         ),
                         const Spacer(),
-                        Icon(
+                        LaneIcon(
                           _recoveriesOpen
-                              ? Icons.expand_less
-                              : Icons.expand_more,
+                              ? LaneIcons.chevronUp
+                              : LaneIcons.chevronDown,
                           color: t.inkSecondary,
                         ),
                       ],
@@ -1758,8 +1758,8 @@ class _AllSplitsState extends State<_AllSplits> {
                     style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
                   ),
                   const Spacer(),
-                  Icon(
-                    _open ? Icons.expand_less : Icons.expand_more,
+                  LaneIcon(
+                    _open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                     color: t.inkSecondary,
                   ),
                 ],
@@ -1807,8 +1807,8 @@ class _RepVerdict extends StatelessWidget {
                 ),
               ),
               if (onVerdict != null)
-                const SupremeIcon(
-                  SupremeGlyph.chevron,
+                const LaneIcon(
+                  LaneIcons.chevronRight,
                   color: HeroColour.onField,
                 ),
             ],
@@ -2354,11 +2354,7 @@ class _Row extends StatelessWidget {
                 style: RunSoloType.label13.copyWith(color: t.inkSecondary),
               ),
               const SizedBox(width: Space.x8),
-              SupremeIcon(
-                SupremeGlyph.chevron,
-                size: 20,
-                color: t.inkSecondary,
-              ),
+              LaneIcon(LaneIcons.chevronRight, size: 20, color: t.inkSecondary),
             ],
           ),
         ),
