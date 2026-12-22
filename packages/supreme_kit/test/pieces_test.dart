@@ -270,6 +270,46 @@ void main() {
     });
   });
 
+  group('SetPip slim', () {
+    Widget pip(SetPipState state, {bool still = false}) => host(
+      Align(
+        alignment: Alignment.topLeft,
+        child: SetPip(number: 3, state: state, slim: true, look: gymLook),
+      ),
+      still: still,
+    );
+    double lap(WidgetTester tester) => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((p) => p.painter)
+        .whereType<SlimPipPainter>()
+        .single
+        .lap;
+
+    testWidgets('10 high in every state, one lap when logged', (tester) async {
+      for (final state in SetPipState.values) {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(pip(state));
+        expect(tester.getSize(find.byType(SetPip)).height, SetPip.slimHeight);
+        expect(lap(tester), 1);
+        idle(tester);
+      }
+      await tester.pumpWidget(pip(SetPipState.now));
+      await tester.pumpWidget(pip(SetPipState.logged));
+      expect(lap(tester), 0);
+      await tester.pump(ms * 310);
+      expect(lap(tester), closeTo(0.5, 0.01));
+      await tester.pumpAndSettle();
+      expect(lap(tester), 1);
+    });
+
+    testWidgets('reduced motion: settled', (tester) async {
+      await tester.pumpWidget(pip(SetPipState.now, still: true));
+      await tester.pumpWidget(pip(SetPipState.logged, still: true));
+      expect(lap(tester), 1);
+      idle(tester);
+    });
+  });
+
   group('RestClock', () {
     Widget clock(int seconds, {bool over = false, bool still = false}) => host(
       RestClock(
