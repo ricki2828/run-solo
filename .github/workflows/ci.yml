@@ -473,6 +473,14 @@ jobs:
       - name: Android lint NewApi (minSdk 29 API guard)
         working-directory: android
         run: ./gradlew :app:lintPlayDebug --no-daemon
+      # Robolectric downloads its Android jars into ~/.m2 while the tests run, outside Gradle's cache; one
+      # refused download fails 120 tests at once (MavenArtifactFetcher). Saved after a green job.
+      - name: Robolectric jar cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
       - name: App JVM unit tests (StartGuard)
         working-directory: android
         run: ./gradlew :app:testPlayDebugUnitTest --no-daemon
