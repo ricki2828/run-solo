@@ -476,17 +476,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
                 // Already 96 sp: growing it with the text setting would only
                 // take room from what is above.
                 child: MediaQuery.withNoTextScaling(
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        LaneIcon(LaneIcons.play, size: 48),
-                        SizedBox(width: Space.x8),
-                        CapsText('START'),
-                      ],
-                    ),
-                  ),
+                  child: const CapsText('START'),
                 ),
               ),
             ],
