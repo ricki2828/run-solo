@@ -207,6 +207,23 @@ class RunFlood {
     return fg;
   }
 
+  /// The outgoing flood [old] as painted while this one runs in over it. This
+  /// flood's foreground is on the screen from the first frame, so where the
+  /// two floods carry different foregrounds [old] is shaded (darker under
+  /// white, lighter under ink) just until that foreground reads on it. Same
+  /// foreground: [old] itself.
+  Color leaving(Color old) {
+    final towards = ink ? _white : HrZones.floodInk;
+    for (var a = 0.0; a < 1.0; a += 0.02) {
+      final c = Color.alphaBlend(towards.withValues(alpha: a), old);
+      if (HrZones.contrast(primary, c) >= minContrast &&
+          HrZones.contrast(secondary, c) >= minContrast) {
+        return c;
+      }
+    }
+    return background;
+  }
+
   /// The theme tokens for everything drawn on this flood. Plates (banners,
   /// PAUSE, STOP, the mute button) turn into a light tint with ink text on
   /// an ink flood; on white floods they stay the dark plates.

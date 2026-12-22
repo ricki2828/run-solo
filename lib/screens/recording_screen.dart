@@ -47,7 +47,7 @@ import 'live_map_view.dart';
 /// Record screen (design brief §4.4, addendum A1/A2): three layouts on one
 /// screen. 4x4 = countdown + LAP; Laps run = count-up + LAP; Free run = no
 /// LAP, the 200 dp go to time / distance / pace / HR. The background follows
-/// the HR zone from the engine tracker (five lanes wipe across, instant reduced;
+/// the HR zone from the engine tracker (one edge wipes across, instant reduced;
 /// never a black frame after a wake because the controller seeds the last
 /// zone). Timer counts down in a timed phase, up otherwise. No animation
 /// runs except M2 (LAP ring), M3 (rep-complete invert) and the zone wipe.
@@ -111,7 +111,6 @@ class _RecordingScreenState extends State<RecordingScreen>
   /// A change between the two switches the flood at once: the foreground
   /// flips instantly, and during a wipe it would sit on lanes of the other
   /// flood, where it does not read.
-  bool? _lastFloodInk;
 
   /// M3: 120 ms Bone flash when a work rep ends.
   late final AnimationController _invert = AnimationController(
@@ -628,11 +627,6 @@ class _RecordingScreenState extends State<RecordingScreen>
           // it: the zone's fill, or the run type's colour with no HR (D3).
           final flood = RunFlood.of(s.zone, liveRunTypeColor(liveRunType(s)));
           final zoneBg = flood.background;
-          // Same-family wipes (white to white, ink to ink) stay readable on both
-          // colours; crossing families is instant so no frame is unreadable.
-          final crossesFamily =
-              _lastFloodInk != null && _lastFloodInk != flood.ink;
-          _lastFloodInk = flood.ink;
           final t = flood.tokens(t0);
           final baseTheme = Theme.of(context);
           final floodTheme = baseTheme.copyWith(
@@ -1090,15 +1084,19 @@ class _RecordingScreenState extends State<RecordingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                // Five lanes of the new zone run across and close up, final
-                // state directly when motion is reduced. HR loss stays in its
+                // The new zone runs in behind one edge on every change, final
+                // state directly when motion is reduced. The figures take the
+                // new foreground on the first frame, so the old colour is
+                // shaded where that swaps between ink and white
+                // ([RunFlood.leaving]): every frame reads. HR loss stays in its
                 // zone for five seconds with RECONNECTING, then the engine sends zone 0 (neutral).
                 MediaQuery(
                   data: MediaQuery.of(context)
-                      .copyWith(disableAnimations: reduced || crossesFamily),
+                      .copyWith(disableAnimations: reduced),
                   child: ZoneWipe(
                     key: const ValueKey('zone-background'),
                     color: zoneBg,
+                    leaving: flood.leaving,
                     child: const SizedBox.expand(),
                   ),
                 ),

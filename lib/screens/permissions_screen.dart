@@ -172,7 +172,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       ),
       if (HostCaps.strapPairing)
         SetupRow(
-          icon: LaneIcons.strap,
+          icon: LaneIcons.bluetooth,
           title: 'Nearby devices',
           why: 'Only for a heart-rate strap.',
           detail: _deniedHint(

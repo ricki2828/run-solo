@@ -8,7 +8,9 @@ import '../theme/zones.dart';
 /// from the chart ramp ([HrZones.distributionLight]). Inactive rungs sit at
 /// 30 % opacity; the lit one is full with a Bone outline and a full-width
 /// outlined tick across it; the tick's height shows where
-/// HR sits within the zone ([position], 0 = bottom, 1 = top). [zone] is the engine tracker's zone (hysteresis applied), so
+/// HR sits within the zone ([position], 0 = bottom, 1 = top). The numbers
+/// stand at the foot of their rungs and the tick travels above them, so it
+/// never crosses one and a number never moves (Ricki, 22-Dec-2026). [zone] is the engine tracker's zone (hysteresis applied), so
 /// the ladder never flickers; 0 (no HR) hides it. Colour is never the only
 /// cue: every rung carries its number.
 class ZoneLadder extends StatelessWidget {
@@ -27,8 +29,23 @@ class ZoneLadder extends StatelessWidget {
   static const double tickThickness = 3;
   static const double tickOutline = 1.5;
 
-  /// The lit numeral's halo, in the rung's colour.
-  static const double numeralHalo = 1.5;
+  /// The tick's centre stays this far from the rung's top.
+  static const double tickMargin = 5;
+
+  /// Clear air under a numeral, and between it and the tick at its lowest.
+  static const double numeralFoot = 6;
+  static const double numeralGap = 3;
+
+  /// How far the tick's centre stays above the rung's bottom for a numeral
+  /// [numeral] dp tall.
+  static double tickFloor(double numeral) =>
+      numeralFoot + numeral + numeralGap + tickThickness / 2 + tickOutline;
+
+  /// The tick's centre on a rung [height] dp tall.
+  static double tickY(double position, double height, double numeral) {
+    final low = height - tickFloor(numeral);
+    return low - position * (low - tickMargin);
+  }
 
   /// A clear 8 dp between the ladder's pointer and the numbers: the big
   /// figures scale to fit the gutter, never under the ladder (21-Oct).
@@ -91,11 +108,6 @@ class _Rung extends StatelessWidget {
               HrZones.contrast(t.bgBase, fill)
         ? t.inkPrimary
         : t.bgBase;
-    // On the lit rung the numeral is painted above the tick with a hard
-    // 1.5 dp halo in the rung's colour (eight zero-blur shadows), so the glyph
-    // reads while the tick still shows through around it at mid-zone.
-    final halo = onInk ? t.inkPrimary : fill;
-    const h = ZoneLadder.numeralHalo;
     final numeral = Text(
       '$z',
       style: RunSoloType.label13.copyWith(
@@ -103,30 +115,16 @@ class _Rung extends StatelessWidget {
         color: lit ? ink : t.inkPrimary,
         fontWeight: lit ? FontWeight.w900 : FontWeight.w700,
         height: 1,
-        shadows: lit
-            ? [
-                for (final o in const [
-                  Offset(h, 0),
-                  Offset(-h, 0),
-                  Offset(0, h),
-                  Offset(0, -h),
-                  Offset(h, h),
-                  Offset(-h, h),
-                  Offset(h, -h),
-                  Offset(-h, -h),
-                ])
-                  Shadow(color: halo, offset: o),
-              ]
-            : null,
       ),
     );
+    final numeralHeight = MediaQuery.textScalerOf(context)
+        .scale(ZoneLadder.numeralSize);
     final row = Row(
       children: [
         SizedBox(width: ZoneLadder.pointer),
         Expanded(
           child: Container(
             key: ValueKey('ladder-rung-$z'),
-            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: lit
                   ? (onInk ? t.inkPrimary : fill)
@@ -142,69 +140,66 @@ class _Rung extends StatelessWidget {
                   ? Border.all(color: t.lineHair)
                   : null,
             ),
-            child: lit ? null : numeral,
           ),
         ),
       ],
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: lit
-          ? Stack(
-              key: const ValueKey('ladder-lit-stack'),
-              clipBehavior: Clip.none,
-              children: [
-                row,
-                Positioned.fill(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: position.clamp(0.0, 1.0)),
-                    duration: const Duration(milliseconds: 400),
-                    curve: Curves.easeOut,
-                    builder: (context, p, _) => CustomPaint(
-                      key: const ValueKey('ladder-pointer'),
-                      painter: _TickPainter(
-                        tick: ink,
-                        outline: ink == t.inkPrimary ? t.bgBase : t.inkPrimary,
-                        position: p,
-                      ),
-                    ),
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          row,
+          Positioned(
+            left: ZoneLadder.pointer,
+            right: 0,
+            bottom: ZoneLadder.numeralFoot,
+            child: Center(child: numeral),
+          ),
+          if (lit)
+            Positioned.fill(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: position.clamp(0.0, 1.0)),
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                builder: (context, p, _) => CustomPaint(
+                  key: const ValueKey('ladder-pointer'),
+                  painter: _TickPainter(
+                    tick: ink,
+                    outline: ink == t.inkPrimary ? t.bgBase : t.inkPrimary,
+                    position: p,
+                    numeral: numeralHeight,
                   ),
                 ),
-                // The zone numeral is painted above the tick, haloed in the
-                // rung's colour; same centre as before, so nothing moves.
-                Positioned.fill(
-                  child: Row(
-                    children: [
-                      const SizedBox(width: ZoneLadder.pointer),
-                      Expanded(child: Center(child: numeral)),
-                    ],
-                  ),
-                ),
-              ],
-            )
-          : row,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
 
 /// A full-width tick across the lit rung, outlined in the opposite ink so it
-/// reads over the rung numeral; [position] (0 bottom, 1 top) sets its height,
-/// kept clear of the rung's ends.
+/// reads on the rung; [position] (0 bottom, 1 top) sets its height, kept clear
+/// of the rung's top and of the numeral at its foot.
 class _TickPainter extends CustomPainter {
   _TickPainter({
     required this.tick,
     required this.outline,
     required this.position,
+    required this.numeral,
   });
   final Color tick;
   final Color outline;
   final double position;
 
-  static const double _margin = 5;
+  /// The numeral's height.
+  final double numeral;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cy = _margin + (1 - position) * (size.height - 2 * _margin);
+    final cy = ZoneLadder.tickY(position, size.height, numeral);
     const t = ZoneLadder.tickThickness;
     const o = ZoneLadder.tickOutline;
     canvas.drawRect(
@@ -219,5 +214,8 @@ class _TickPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TickPainter old) =>
-      old.tick != tick || old.outline != outline || old.position != position;
+      old.tick != tick ||
+      old.outline != outline ||
+      old.position != position ||
+      old.numeral != numeral;
 }

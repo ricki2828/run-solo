@@ -15,9 +15,6 @@ abstract final class SupremeMotion {
   /// The inner lane starts this long after the outer one.
   static const Duration laneGap = Duration(milliseconds: 60);
 
-  /// One zone lane starts this long after the lane above it.
-  static const Duration zoneGap = Duration(milliseconds: 40);
-
   static const Curve standard = Cubic(0.2, 0, 0, 1);
   static const Curve emphasized = Cubic(0.05, 0.7, 0.1, 1);
   static const Curve exit = Cubic(0.3, 0, 1, 1);

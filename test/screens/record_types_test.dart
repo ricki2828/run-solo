@@ -184,25 +184,27 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     await toZone(tester, fake, 162, HrZones.background(4));
-    expect(painter(tester).ms, 720, reason: 'settled on the first frame');
+    expect(painter(tester).ms, 400, reason: 'settled on the first frame');
   });
 
-  testWidgets('a zone change wipes across in 720 ms; ink to Bone is instant', (
+  testWidgets('every zone change wipes across in 400 ms, ink to white too', (
     tester,
   ) async {
     final (fake, _) = await open(tester, mode: RecordMode.free, hr: 140);
     await tester.pump(const Duration(seconds: 1));
-    // Z3 to Z4, both under ink.
-    await toZone(tester, fake, 162, HrZones.background(4));
-    expect(painter(tester).ms, 0);
-    expect(painter(tester).from, HrZones.background(3));
-    await tester.pump(const Duration(milliseconds: 360));
-    expect(painter(tester).ms, closeTo(360, 1));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(painter(tester).ms, 720);
-    // Z4 to Z5: the figures turn Bone, so the flood turns with them.
-    await toZone(tester, fake, 178, HrZones.background(5));
-    expect(painter(tester).ms, 720);
+    // Z3 to Z4 stay under ink; Z4 to Z5 and Z5 to Z2 swap ink and white.
+    for (final (bpm, from, to) in [(162, 3, 4), (178, 4, 5), (124, 5, 2)]) {
+      await toZone(tester, fake, bpm, HrZones.background(to));
+      expect(painter(tester).ms, 0, reason: 'Z$from to Z$to starts');
+      expect(
+        painter(tester).from,
+        RunFlood.of(to, AuroraRunType.free).leaving(HrZones.background(from)),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(painter(tester).ms, closeTo(200, 1), reason: 'Z$from to Z$to');
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(painter(tester).ms, 400, reason: 'Z$from to Z$to settles');
+    }
   });
 
   testWidgets(
@@ -269,7 +271,7 @@ void main() {
         tester.element(find.byKey(const ValueKey('vitals-hr'))),
       ).extension<RunSoloTokens>()!;
       final p = painter(tester);
-      for (final flood in [p.to, if (p.ms < 720) p.from]) {
+      for (final flood in [p.to, if (p.ms < 400) p.from]) {
         final ratio = HrZones.contrast(t.inkPrimary, flood);
         expect(ratio, greaterThanOrEqualTo(4.5), reason: when);
       }

@@ -164,6 +164,29 @@ void main() {
     }
   });
 
+  test('while one flood leaves, the next one\'s foreground reads on it', () {
+    final floods = _floods();
+    for (final from in floods.entries) {
+      for (final to in floods.entries) {
+        final leaving = to.value.leaving(from.value.background);
+        final why = '${from.key} to ${to.key}';
+        for (final fg in [to.value.primary, to.value.secondary]) {
+          expect(
+            _ratio(fg, leaving),
+            greaterThanOrEqualTo(RunFlood.minContrast),
+            reason: why,
+          );
+        }
+        if (from.key != to.key) {
+          expect(leaving, isNot(to.value.background), reason: '$why: no edge');
+        }
+      }
+    }
+    // Same foreground: the zone's own colour, untouched.
+    expect(floods['Z4']!.leaving(HrZones.background(3)), HrZones.background(3));
+    expect(floods['Z5']!.leaving(HrZones.background(1)), HrZones.background(1));
+  });
+
   test('the zone ladder digits clear 7:1 on Z3 and Z4', () {
     for (final z in [2, 3, 4]) {
       final f = RunFlood.of(z, AuroraRunType.free);

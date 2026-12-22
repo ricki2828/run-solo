@@ -590,19 +590,17 @@ void main() {
         .whereType<ZoneWipePainter>()
         .single;
 
-    testWidgets('five lanes in, then the flood; the words stay', (
-      tester,
-    ) async {
+    testWidgets('one edge in, then the flood; the words stay', (tester) async {
       await tester.pumpWidget(wipe(green));
       idle(tester);
       await tester.pumpWidget(wipe(orange));
       expect((painter(tester).from, painter(tester).to), (green, orange));
       expect(painter(tester).ms, 0);
-      for (var t = 0; t < 720; t += 48) {
+      for (var t = 0; t < 400; t += 48) {
         await tester.pump(ms * 48);
         expect(find.text('163'), findsOneWidget);
       }
-      expect(painter(tester).ms, 720);
+      expect(painter(tester).ms, 400);
       await tester.pump(ms);
       idle(tester);
     });
@@ -634,7 +632,7 @@ void main() {
       final area = tester
           .getRect(find.byKey(block))
           .shift(-tester.getTopLeft(find.byKey(shot)));
-      for (var t = 0; t <= 720; t += 48) {
+      for (var t = 0; t <= 400; t += 48) {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(shot),
         );
@@ -657,25 +655,80 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('leaving: the host shades the old colour', (tester) async {
+      Widget shaded(Color color) => host(
+        ZoneWipe(color: color, leaving: (old) => ink, child: const Text('163')),
+      );
+      await tester.pumpWidget(shaded(green));
+      await tester.pumpWidget(shaded(orange));
+      expect((painter(tester).from, painter(tester).to), (ink, orange));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('reduced motion: the flood', (tester) async {
       await tester.pumpWidget(wipe(green, still: true));
       await tester.pumpWidget(wipe(orange, still: true));
-      expect((painter(tester).to, painter(tester).ms), (orange, 720));
+      expect((painter(tester).to, painter(tester).ms), (orange, 400));
       idle(tester);
     });
 
-    test('a lane starts 40 ms after the one above and closes the gap', () {
-      expect(ZoneWipePainter.lane(0, 0), (0, 0.84));
-      final (first, _) = ZoneWipePainter.lane(0, 200);
-      final (second, _) = ZoneWipePainter.lane(1, 240);
-      final (last, _) = ZoneWipePainter.lane(4, 200);
-      expect(second, closeTo(first, 1e-9));
-      expect(last, lessThan(first));
-      for (var i = 0; i < 5; i++) {
-        final (across, tall) = ZoneWipePainter.lane(i, 720);
-        expect(across, 1);
-        expect(tall, closeTo(1.02, 1e-9));
+    testWidgets('never a stripe: one edge, solid new colour behind it', (
+      tester,
+    ) async {
+      const shot = ValueKey('shot');
+      Widget scene(Color color) => host(
+        RepaintBoundary(
+          key: shot,
+          child: SizedBox(
+            height: 300,
+            child: ZoneWipe(color: color, child: const SizedBox.expand()),
+          ),
+        ),
+      );
+      await tester.pumpWidget(scene(green));
+      await tester.pumpWidget(scene(orange));
+      int rgba(Color c) => ((c.toARGB32() & 0xFFFFFF) << 8) | 0xFF;
+      var partWay = 0;
+      for (var t = 0; t <= 400; t += 40) {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(shot),
+        );
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final bytes = (await image.toByteData())!;
+          int at(int x, int y) => bytes.getUint32((y * image.width + x) * 4);
+          var edge = 0;
+          while (edge < image.width && at(edge, 0) == rgba(orange)) {
+            edge++;
+          }
+          if (edge > 0 && edge < image.width) partWay++;
+          for (var y = 0; y < image.height; y++) {
+            for (var x = 0; x < image.width; x++) {
+              // The edge itself may be a blend of the two.
+              if (x == edge) continue;
+              final want = x < edge ? orange : green;
+              if (at(x, y) != rgba(want)) {
+                fail('at $t ms, ($x, $y): not one straight edge at $edge');
+              }
+            }
+          }
+          image.dispose();
+        });
+        await tester.pump(ms * 40);
       }
+      expect(partWay, greaterThan(3), reason: 'it was seen on its way');
+      await tester.pumpAndSettle();
+    });
+
+    test('the edge runs from nothing to the full width in 400 ms', () {
+      expect(ZoneWipePainter.front(0), 0);
+      var last = 0.0;
+      for (var t = 20; t <= 400; t += 20) {
+        final now = ZoneWipePainter.front(t * 1.0);
+        expect(now, greaterThan(last));
+        last = now;
+      }
+      expect(last, 1);
     });
   });
 
