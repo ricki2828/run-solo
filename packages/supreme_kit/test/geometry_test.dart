@@ -90,6 +90,35 @@ void main() {
     });
   });
 
+  test('a solid is a closed shape, filled where it should be', () {
+    // Points inside it, and points that must stay empty.
+    const solids = [
+      (
+        LaneIcons.pauseSolid,
+        [Offset(7.6, 12), Offset(16.4, 12)],
+        Offset(12, 12),
+      ),
+      (LaneIcons.stopSolid, [Offset(6, 12), Offset(18, 18)], Offset(4, 12)),
+      (LaneIcons.playSolid, [Offset(7, 6), Offset(18, 12)], Offset(18, 6)),
+      (LaneIcons.heartSolid, [Offset(5, 8), Offset(12, 18)], Offset(12, 4)),
+    ];
+    for (final (icon, filled, empty) in solids) {
+      bool holds(Offset p) =>
+          icon.parts.any((part) => part.toPath().contains(p));
+      for (final p in filled) {
+        expect(holds(p), isTrue, reason: '${icon.name} at $p');
+      }
+      expect(holds(empty), isFalse, reason: icon.name);
+    }
+    for (final icon in LaneIcons.values) {
+      for (final part in icon.parts) {
+        if (part.kind != IconPartKind.fill) continue;
+        final end = part.ops.sublist(part.ops.length - 2);
+        expect(end, part.ops.sublist(1, 3), reason: icon.name);
+      }
+    }
+  });
+
   test('icons stay inside the 2-unit padding', () {
     for (final icon in LaneIcons.values) {
       expect((icon.width, icon.height, icon.stroke), (24, 24, 1.6));

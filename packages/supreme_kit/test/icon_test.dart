@@ -176,6 +176,60 @@ void main() {
     expect(LaneIcons.pause.at(96), same(LaneIcons.pause));
   });
 
+  testWidgets('solid signs: filled, in the theme colour, faded in', (
+    tester,
+  ) async {
+    const solids = [
+      LaneIcons.pauseSolid,
+      LaneIcons.stopSolid,
+      LaneIcons.playSolid,
+      LaneIcons.heartSolid,
+    ];
+    final art = find.descendant(
+      of: find.byType(LaneIcon),
+      matching: find.byType(CustomPaint),
+    );
+    for (final icon in solids) {
+      await tester.pumpWidget(
+        host(
+          IconTheme(
+            data: const IconThemeData(size: 24, color: runBlue),
+            child: Center(child: LaneIcon(icon)),
+          ),
+        ),
+      );
+      expect(
+        tester.renderObject(art),
+        paints..path(color: runBlue, style: PaintingStyle.fill),
+        reason: icon.name,
+      );
+      await tester.pumpWidget(
+        host(Center(child: LaneIcon(icon, color: ink, progress: 0.5))),
+      );
+      expect(painter(tester).progress, 0.5);
+      expect(tester.renderObject(art), isNot(paints..path(color: ink)));
+    }
+  });
+
+  testWidgets('stroke: a control\'s sign is heavier, the rest their own', (
+    tester,
+  ) async {
+    final art = find.descendant(
+      of: find.byType(LaneIcon),
+      matching: find.byType(CustomPaint),
+    );
+    await tester.pumpWidget(
+      host(const LaneIcon(LaneIcons.plus, stroke: LaneIcon.bold)),
+    );
+    expect(tester.renderObject(art), paints..path(strokeWidth: LaneIcon.bold));
+    await tester.pumpWidget(host(const LaneIcon(LaneIcons.plus)));
+    expect(painter(tester).stroke, isNull);
+    expect(
+      tester.renderObject(art),
+      isNot(paints..path(strokeWidth: LaneIcon.bold)),
+    );
+  });
+
   test('on: the inner lane, or all of a one-lane sign', () {
     List<bool> live(LaneIconData icon) => [
       for (final part in icon.parts) icon.isLive(part),
@@ -187,20 +241,25 @@ void main() {
   });
 
   test('shouldRepaint: only when the drawing differs', () {
-    LaneIconPainter p({Color color = ink, double progress = 1}) =>
-        LaneIconPainter(
-          icon: LaneIcons.run,
-          color: color,
-          accent: runBlue,
-          on: false,
-          progress: progress,
-          lap: 1,
-          timing: const LaneDraw(),
-          zoneColors: const [],
-        );
+    LaneIconPainter p({
+      Color color = ink,
+      double progress = 1,
+      double? stroke,
+    }) => LaneIconPainter(
+      icon: LaneIcons.run,
+      color: color,
+      accent: runBlue,
+      on: false,
+      progress: progress,
+      lap: 1,
+      timing: const LaneDraw(),
+      zoneColors: const [],
+      stroke: stroke,
+    );
     expect(p().shouldRepaint(p()), isFalse);
     expect(p(color: runBlue).shouldRepaint(p()), isTrue);
     expect(p(progress: 0.5).shouldRepaint(p()), isTrue);
+    expect(p(stroke: 2.5).shouldRepaint(p()), isTrue);
   });
 
   test('the phone sink is the default and silent does nothing', () {

@@ -43,19 +43,18 @@ class KitLook extends ThemeExtension<KitLook> {
   /// The card a live set sits on.
   final Color hero;
 
-  /// On an ink fill: the DONE word, a stepper's sign, a logged set's check.
+  /// On an ink fill: the DONE word, a stepper's sign.
   final Color onInk;
 
   /// Selected and on.
   final Color accent;
   final Color onAccent;
 
-  /// The two lanes that run round a button; the outer one is also the lit
-  /// lane of a logged set's check.
+  /// The two lanes that run round a button.
   final Color lapOuter;
   final Color lapInner;
 
-  /// An earlier set's pip.
+  /// A done set's pip.
   final Color quietFill;
 
   /// Under the drain lanes.

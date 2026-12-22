@@ -159,6 +159,12 @@ class Codegen(unittest.TestCase):
         tick = '<path class="mark" d="M12 14L12 16"/>'
         self.assertEqual([p[0] for p in self.one(ring + tick)["parts"]], ["mark", "mark"])
 
+    def test_fill_is_closed(self):
+        solid = self.one('<path class="fill" d="M5 5L19 5L19 19L5 5"/>')
+        self.assertEqual([p[0] for p in solid["parts"]], ["fill"])
+        self.bad('<path class="fill" d="M5 5L19 5L19 19"/>', "closed path")
+        self.bad('<path class="fill" d="M5 5L19 5L5 5L5 6"/>', "closed path")
+
     def test_check_mode(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()):
