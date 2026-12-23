@@ -157,16 +157,19 @@ void main() {
     });
 
     test('miles and feet', () {
-      expect(g.totals(Units.mi), '4 runs · 20.1 mi · 3:05 · +1346 ft');
+      expect(g.totals(Units.mi), '4 runs · 20.1 mi · 3 h 5 min · +1346 ft');
     });
 
-    test('no climb leaves it out; one run is singular; minutes pad', () {
-      final one = HistoryGroup(
-        header: 'X',
-        runs: [_run('a', DateTime.utc(2026, 9, 21), movingMs: 1500000)],
-      );
-      expect(one.totals(Units.km), '1 run · 5.0 km · 25 min');
-    });
+    test(
+      'no climb leaves it out; one run is singular; under an hour is minutes',
+      () {
+        final one = HistoryGroup(
+          header: 'X',
+          runs: [_run('a', DateTime.utc(2026, 9, 21), movingMs: 1500000)],
+        );
+        expect(one.totals(Units.km), '1 run · 5.0 km · 25 min');
+      },
+    );
   });
 
   test('New Year: late December reads as last week and a date range', () {
