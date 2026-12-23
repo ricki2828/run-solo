@@ -234,19 +234,12 @@ class _LapLinePainter extends CustomPainter {
 
 enum AppTab { home, history, trend, settings }
 
-/// The bottom bar Run, Gym and Health share (the owner's choice, card
-/// b_12ede96f2764): a grey pill behind the picked tab, ordinary letters, and
-/// the app's colour in the icon only. Sizes are Gym's (its tab_glide.dart).
-/// The tab just chosen has its icon's inner lane run one lap in the accent and
-/// stay lit.
+/// 4 tabs, 64 dp (design brief §5). The tab just chosen has its icon's inner
+/// lane run one lap in the accent and stay lit.
 class BottomNav extends StatelessWidget {
   const BottomNav({super.key, required this.current, required this.onSelect});
   final AppTab current;
   final ValueChanged<AppTab> onSelect;
-
-  static const double height = 80;
-  static const double pillHeight = 56;
-  static const double pillInset = 10;
 
   @override
   Widget build(BuildContext context) {
@@ -276,24 +269,22 @@ class BottomNav extends StatelessWidget {
             child: InkWell(
               onTap: () => onSelect(tab),
               child: SizedBox(
-                height: height,
+                height: 64,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     LaneIconLap(
                       icon,
                       on: on,
-                      size: 28,
+                      size: 24,
                       color: on ? t.inkPrimary : t.inkMuted,
                       accent: SupremePalette.run,
                     ),
-                    const SizedBox(height: 2),
-                    // Kept inside the pill: large text grows to 1.3, and a
-                    // word too long for the slot shrinks back to fit.
+                    const SizedBox(height: Space.x4),
+                    // Kept inside the pill: large text grows to 1.15 only, and
+                    // the narrowest phones shrink it back towards 11 sp.
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: pillInset + 3,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: fade(
@@ -303,13 +294,8 @@ class BottomNav extends StatelessWidget {
                             maxLines: 1,
                             softWrap: false,
                             textScaler: MediaQuery.textScalerOf(context)
-                                .clamp(maxScaleFactor: 1.3),
-                            style: RunSoloType.navLabel.copyWith(
-                              color: c,
-                              fontWeight: on
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                            ),
+                                .clamp(maxScaleFactor: 1.15),
+                            style: RunSoloType.micro11.copyWith(color: c),
                           ),
                         ),
                       ),
@@ -323,8 +309,11 @@ class BottomNav extends StatelessWidget {
       );
     }
 
-    return ColoredBox(
-      color: t.bgRaised,
+    return Container(
+      decoration: BoxDecoration(
+        color: t.bgBase,
+        border: Border(top: BorderSide(color: t.lineHair, width: 1)),
+      ),
       child: SafeArea(
         top: false,
         child: Stack(
@@ -345,19 +334,22 @@ class BottomNav extends StatelessWidget {
                     widthFactor: 1 / AppTab.values.length,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: pillInset,
+                        horizontal: 2,
+                        vertical: Space.x8,
                       ),
                       child: DecoratedBox(
-                        // Quiet on purpose: the picked tab is also darker,
-                        // bolder and has its icon lit in the accent.
                         decoration: BoxDecoration(
-                          color: t.bgSunken,
+                          // The ring carries the contrast (>= 3:1 on the
+                          // bar); the soft fill only on the light ledger,
+                          // where the label stays readable on it.
+                          color: onLedger(t) ? SupremePalette.runSoft : null,
+                          border: Border.all(
+                            color: SupremePalette.run,
+                            width: 2,
+                          ),
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const SizedBox(
-                          width: double.infinity,
-                          height: pillHeight,
-                        ),
+                        child: const SizedBox(height: 48),
                       ),
                     ),
                   ),

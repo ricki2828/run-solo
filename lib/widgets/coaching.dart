@@ -112,7 +112,7 @@ class _CoachingSectionState extends State<CoachingSection>
           if (s != null) ...[
             if (o != null) const SizedBox(height: Space.x8),
             Text(
-              onHome ? '${nextTimeLine(s)} Saved to Today.' : nextTimeLine(s),
+              onHome ? '${nextTimeLine(s)} Saved to Home.' : nextTimeLine(s),
               key: const ValueKey('coaching-suggestion'),
               style: RunSoloType.body15.copyWith(color: t.inkPrimary),
             ),
