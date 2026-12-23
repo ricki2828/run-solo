@@ -4,6 +4,7 @@ import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/theme/lanes.dart';
 import 'package:run_solo/theme/hero_colour.dart';
+import 'package:run_solo/widgets/chrome.dart' show BottomNav;
 import 'package:run_solo/widgets/home_hero.dart';
 
 import '../helpers.dart';
@@ -89,10 +90,13 @@ void main() {
 
   testWidgets('no rotation while another tab is showing', (tester) async {
     await pumpHome(tester, heroServices());
-    await tester.tap(find.text('SETTINGS'));
+    await tester.tap(find.text('Settings'));
     await pumpTimes(tester, 4);
     await tester.pump(const Duration(seconds: 10));
-    await tester.tap(find.text('HOME'));
+    await tester.tap(
+      // The page says "Today" too; this is the tab.
+      find.descendant(of: find.byType(BottomNav), matching: find.text('Today')),
+    );
     await pumpTimes(tester, 4);
     expect(find.text('NEXT SESSION'), findsOneWidget);
     // And it resumes.

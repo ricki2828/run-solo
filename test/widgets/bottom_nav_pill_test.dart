@@ -32,17 +32,17 @@ void main() {
 
   testWidgets('nav pill starts under the current tab', (tester) async {
     await open(tester);
-    expect(pillX(tester), closeTo(tabX(tester, 'HOME'), 1));
+    expect(pillX(tester), closeTo(tabX(tester, 'Today'), 1));
   });
 
   testWidgets('nav pill slides to the tapped tab over 220 ms', (tester) async {
     await open(tester);
     final from = pillX(tester);
-    await tester.tap(find.text('PROGRESS'));
+    await tester.tap(find.text('Progress'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
     final mid = pillX(tester);
-    final to = tabX(tester, 'PROGRESS');
+    final to = tabX(tester, 'Progress');
     expect(mid, greaterThan(from + 1), reason: 'on its way');
     expect(mid, lessThan(to - 1), reason: 'not there yet');
     await tester.pump(const Duration(milliseconds: 160));
@@ -54,10 +54,10 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await open(tester);
-    await tester.tap(find.text('SETTINGS'));
+    await tester.tap(find.text('Settings'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(pillX(tester), closeTo(tabX(tester, 'SETTINGS'), 0.5));
+    expect(pillX(tester), closeTo(tabX(tester, 'Settings'), 0.5));
   });
 
   double contrast(Color a, Color b) {
@@ -77,17 +77,26 @@ void main() {
   };
 
   for (final theme in themes.entries) {
-    testWidgets('nav pill is visible on the bar: ${theme.key}', (tester) async {
+    testWidgets('grey pill, and the picked tab reads on it: ${theme.key}', (
+      tester,
+    ) async {
       await open(tester, theme: theme.value);
       final t = theme.value.extension<RunSoloTokens>()!;
       final box =
           tester.widget<DecoratedBox>(pill()).decoration as BoxDecoration;
-      final edge = (box.border as Border?)?.top.color ?? box.color!;
-      expect(contrast(edge, t.bgBase), greaterThanOrEqualTo(3));
-      // What sits on the pill still reads.
-      final ground = box.color ?? t.bgBase;
-      expect(contrast(SupremePalette.run, ground), greaterThanOrEqualTo(3));
-      expect(contrast(t.inkPrimary, ground), greaterThanOrEqualTo(4.5));
+      // The shared bar: a quiet grey pill, no ring, no blue.
+      expect(box.color, t.bgSunken);
+      expect(box.border, isNull);
+      expect(contrast(SupremePalette.run, box.color!), greaterThanOrEqualTo(3));
+      expect(contrast(t.inkPrimary, box.color!), greaterThanOrEqualTo(4.5));
+      expect(contrast(t.inkMuted, t.bgRaised), greaterThanOrEqualTo(4.5));
+      // The pill is faint, so the picked tab is also darker and bolder.
+      final on = tester.widget<Text>(find.text('Today')).style!;
+      final off = tester.widget<Text>(find.text('History')).style!;
+      expect(on.fontWeight, FontWeight.w700);
+      expect(off.fontWeight, FontWeight.w600);
+      expect(on.color, t.inkPrimary);
+      expect(off.color, t.inkMuted);
     });
   }
 
@@ -102,7 +111,7 @@ void main() {
         tester.view.physicalSize =
             Size(width, 800) * tester.view.devicePixelRatio;
         await pumpTimes(tester, 3);
-        for (final label in ['HOME', 'HISTORY', 'PROGRESS', 'SETTINGS']) {
+        for (final label in ['Today', 'History', 'Progress', 'Settings']) {
           await tester.tap(find.text(label));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
@@ -111,11 +120,11 @@ void main() {
           final text = tester.getRect(find.text(label));
           expect(text.left, greaterThanOrEqualTo(outer.left), reason: label);
           expect(text.right, lessThanOrEqualTo(outer.right), reason: label);
-          // Never below the 11 sp design size by more than a hair.
+          // Shrunk to fit, but never small: 11.5 at the least.
           final natural = tester.getSize(find.text(label));
           expect(
-            11 * scale.clamp(1, 1.15) * text.width / natural.width,
-            greaterThanOrEqualTo(10.5),
+            13 * scale.clamp(1, 1.3) * text.width / natural.width,
+            greaterThanOrEqualTo(11.5),
             reason: label,
           );
         }

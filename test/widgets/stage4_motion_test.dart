@@ -341,7 +341,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('PROGRESS'));
+    await tester.tap(find.text('Progress'));
     await tester.pump(const Duration(milliseconds: 40));
     expect(cur, AppTab.trend);
     expect(tester.hasRunningAnimations, isTrue);

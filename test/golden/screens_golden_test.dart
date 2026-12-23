@@ -1196,7 +1196,7 @@ void main() {
       home: ShellScreen(now: now, checkRecoveryOnOpen: false),
     );
     await pumpTimes(tester, 6);
-    await tester.tap(find.text('HISTORY'));
+    await tester.tap(find.text('History'));
     // The nav pill starts on the next frame and takes 220 ms to land.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
