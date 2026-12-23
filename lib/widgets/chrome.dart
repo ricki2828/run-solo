@@ -248,6 +248,46 @@ class BottomNav extends StatelessWidget {
   static const double pillHeight = 56;
   static const double pillInset = 10;
 
+  static const _labels = {
+    AppTab.home: 'Today',
+    AppTab.history: 'History',
+    AppTab.trend: 'Progress',
+    AppTab.settings: 'Settings',
+  };
+
+  /// Room for the words: Gym's pill where they fit, a wider one where large
+  /// text needs it, and only then smaller letters, the same size on all four
+  /// tabs. Large text grows to 1.3.
+  static ({double inset, TextScaler scaler}) _fit(
+    BuildContext context,
+    double slot,
+  ) {
+    const clear = 2.0, least = 2.0;
+    final full = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    // Measured as Text will draw it, inherited spacing included.
+    final drawn = DefaultTextStyle.of(context).style
+        .merge(RunSoloType.navLabel.copyWith(fontWeight: FontWeight.w700));
+    var widest = 0.0;
+    for (final label in _labels.values) {
+      final word = TextPainter(
+        text: TextSpan(text: label, style: drawn),
+        textDirection: TextDirection.ltr,
+        textScaler: full,
+      )..layout();
+      if (word.width > widest) widest = word.width;
+      word.dispose();
+    }
+    final inset = ((slot - widest) / 2 - clear).clamp(least, pillInset);
+    final room = slot - 2 * (inset + clear);
+    final size = drawn.fontSize!;
+    return (
+      inset: inset,
+      scaler: widest <= room
+          ? full
+          : TextScaler.linear(full.scale(size) / size * room / widest),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
@@ -263,7 +303,8 @@ class BottomNav extends StatelessWidget {
           curve: Curves.easeOutCubic,
           builder: (context, c, _) => builder(c ?? to),
         );
-    Widget tab(AppTab tab, String label, LaneIconData icon) {
+    Widget tab(AppTab tab, LaneIconData icon, TextScaler scaler) {
+      final label = _labels[tab]!;
       final on = tab == current;
       return Expanded(
         child: Semantics(
@@ -288,29 +329,16 @@ class BottomNav extends StatelessWidget {
                       accent: SupremePalette.run,
                     ),
                     const SizedBox(height: 2),
-                    // Kept inside the pill: large text grows to 1.3, and a
-                    // word too long for the slot shrinks back to fit.
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: pillInset + 3,
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: fade(
-                          on ? t.inkPrimary : t.inkMuted,
-                          (c) => Text(
-                            label,
-                            maxLines: 1,
-                            softWrap: false,
-                            textScaler: MediaQuery.textScalerOf(context)
-                                .clamp(maxScaleFactor: 1.3),
-                            style: RunSoloType.navLabel.copyWith(
-                              color: c,
-                              fontWeight: on
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                            ),
-                          ),
+                    // One line, already sized to its pill by [_fit].
+                    fade(
+                      on ? t.inkPrimary : t.inkMuted,
+                      (c) => Text(
+                        label,
+                        softWrap: false,
+                        textScaler: scaler,
+                        style: RunSoloType.navLabel.copyWith(
+                          color: c,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w600,
                         ),
                       ),
                     ),
@@ -327,52 +355,55 @@ class BottomNav extends StatelessWidget {
       color: t.bgRaised,
       child: SafeArea(
         top: false,
-        child: Stack(
-          children: [
-            // The pill under the current tab slides to the one tapped
-            // (220 ms, no overshoot); reduced motion moves it at once.
-            Positioned.fill(
-              child: ExcludeSemantics(
-                child: AnimatedAlign(
-                  key: const ValueKey('nav-pill'),
-                  alignment: Alignment(
-                    -1 + 2 * current.index / (AppTab.values.length - 1),
-                    0,
-                  ),
-                  duration: slide,
-                  curve: Curves.easeOutCubic,
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / AppTab.values.length,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: pillInset,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final fit = _fit(context, box.maxWidth / AppTab.values.length);
+            return Stack(
+              children: [
+                // The pill under the current tab slides to the one tapped
+                // (220 ms, no overshoot); reduced motion moves it at once.
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: AnimatedAlign(
+                      key: const ValueKey('nav-pill'),
+                      alignment: Alignment(
+                        -1 + 2 * current.index / (AppTab.values.length - 1),
+                        0,
                       ),
-                      child: DecoratedBox(
-                        // Quiet on purpose: the picked tab is also darker,
-                        // bolder and has its icon lit in the accent.
-                        decoration: BoxDecoration(
-                          color: t.bgSunken,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const SizedBox(
-                          width: double.infinity,
-                          height: pillHeight,
+                      duration: slide,
+                      curve: Curves.easeOutCubic,
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / AppTab.values.length,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: fit.inset),
+                          child: DecoratedBox(
+                            // Quiet on purpose: the picked tab is also darker,
+                            // bolder and has its icon lit in the accent.
+                            decoration: BoxDecoration(
+                              color: t.bgSunken,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const SizedBox(
+                              width: double.infinity,
+                              height: pillHeight,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            Row(
-              children: [
-                tab(AppTab.home, 'Today', LaneIcons.home),
-                tab(AppTab.history, 'History', LaneIcons.history),
-                tab(AppTab.trend, 'Progress', LaneIcons.progress),
-                tab(AppTab.settings, 'Settings', LaneIcons.settings),
+                Row(
+                  children: [
+                    tab(AppTab.home, LaneIcons.home, fit.scaler),
+                    tab(AppTab.history, LaneIcons.history, fit.scaler),
+                    tab(AppTab.trend, LaneIcons.progress, fit.scaler),
+                    tab(AppTab.settings, LaneIcons.settings, fit.scaler),
+                  ],
+                ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

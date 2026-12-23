@@ -101,7 +101,7 @@ void main() {
   }
 
   for (final width in <double>[320, 360]) {
-    for (final scale in <double>[1.0, 1.3]) {
+    for (final scale in <double>[1.0, 1.3, 2.0]) {
       testWidgets('nav labels sit inside the pill: $width dp x$scale', (
         tester,
       ) async {
@@ -115,18 +115,17 @@ void main() {
           await tester.tap(find.text(label));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
-          final outer = tester.getRect(pill()).deflate(4);
-          // getRect includes any FittedBox shrink.
+          final outer = tester.getRect(pill()).deflate(1.9);
           final text = tester.getRect(find.text(label));
           expect(text.left, greaterThanOrEqualTo(outer.left), reason: label);
           expect(text.right, lessThanOrEqualTo(outer.right), reason: label);
-          // Shrunk to fit, but never small: 11.5 at the least.
-          final natural = tester.getSize(find.text(label));
-          expect(
-            13 * scale.clamp(1, 1.3) * text.width / natural.width,
-            greaterThanOrEqualTo(11.5),
-            reason: label,
-          );
+          // One size on all four tabs, and never small.
+          final sizes = {
+            for (final l in ['Today', 'History', 'Progress', 'Settings'])
+              tester.widget<Text>(find.text(l)).textScaler!.scale(13),
+          };
+          expect(sizes, hasLength(1), reason: label);
+          expect(sizes.single, greaterThanOrEqualTo(12), reason: label);
         }
         expect(tester.takeException(), isNull);
       });
