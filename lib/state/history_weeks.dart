@@ -24,7 +24,7 @@ class HistoryGroup {
   /// Total climb in metres; 0 when no run has an elevation figure.
   double get climbM => runs.fold(0.0, (a, r) => a + (r.row?.climbM ?? 0));
 
-  /// "4 runs · 32.4 km · 3:05 · +410 m" (climb left out when there is none).
+  /// "4 runs · 32.4 km · 3 h 5 min · +410 m" (climb left out when there is none).
   String totals(Units units) {
     final mi = units == Units.mi;
     final dist = mi
@@ -35,7 +35,9 @@ class HistoryGroup {
     return [
       count == 1 ? '1 run' : '$count runs',
       '${dist.toStringAsFixed(1)} ${mi ? 'mi' : 'km'}',
-      '${mins ~/ 60}:${(mins % 60).toString().padLeft(2, '0')}',
+      // In words: the runs below read "25:00" for minutes, so "0:25" here
+      // looked like seconds.
+      if (mins < 60) '$mins min' else '${mins ~/ 60} h ${mins % 60} min',
       if (climb.round() > 0) '+${climb.round()} ${mi ? 'ft' : 'm'}',
     ].join(' · ');
   }

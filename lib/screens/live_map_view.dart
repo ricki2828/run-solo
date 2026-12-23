@@ -189,7 +189,17 @@ class EqualFigures extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(figures[i].label, style: RunLabelScope.style(context, labelColor)),
+      // One line, as [heightFor] counts it: "AVG PACE /km" wrapped to three at
+      // text 1.3 once the time had hours.
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          figures[i].label,
+          softWrap: false,
+          style: RunLabelScope.style(context, labelColor),
+        ),
+      ),
       if (i == 0 && odometer != null)
         KeyedSubtree(key: valueKeys[i], child: odometer!(style))
       else
