@@ -887,8 +887,9 @@ class _Chip extends StatelessWidget {
               label,
               style: RunSoloType.runLabel.copyWith(color: Ledger.text2),
             ),
-            const Spacer(),
-            Flexible(
+            const SizedBox(width: Space.x12),
+            // All the space left, so every value ends at the same right edge.
+            Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,

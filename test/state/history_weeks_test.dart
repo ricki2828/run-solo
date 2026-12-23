@@ -153,7 +153,7 @@ void main() {
 
     test('count, distance, moving time and climb', () {
       // 2900 + 3900 + 4300 s = 11100 s = 3:05; 32.4 km; +410 m.
-      expect(g.totals(Units.km), '4 runs · 32.4 km · 3:05 · +410 m');
+      expect(g.totals(Units.km), '4 runs · 32.4 km · 3 h 5 min · +410 m');
     });
 
     test('miles and feet', () {
@@ -165,7 +165,7 @@ void main() {
         header: 'X',
         runs: [_run('a', DateTime.utc(2026, 9, 21), movingMs: 1500000)],
       );
-      expect(one.totals(Units.km), '1 run · 5.0 km · 0:25');
+      expect(one.totals(Units.km), '1 run · 5.0 km · 25 min');
     });
   });
 

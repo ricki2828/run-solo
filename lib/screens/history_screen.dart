@@ -130,7 +130,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               onTap: () => setState(() => _view = i),
                               child: Ink(
                                 decoration: BoxDecoration(
-                                  color: _view == i ? t.bgRaised : null,
+                                  color: _view == i ? t.inkPrimary : null,
                                   borderRadius: SupremeTheme.pill(
                                     context,
                                     Radii.button,
@@ -148,7 +148,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     style: RunSoloType.label13.copyWith(
                                       fontWeight: FontWeight.w600,
                                       color: _view == i
-                                          ? t.inkPrimary
+                                          ? t.bgBase
                                           : t.inkSecondary,
                                     ),
                                   ),

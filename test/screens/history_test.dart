@@ -109,7 +109,7 @@ void main() {
       find.byKey(const ValueKey('history-totals-LAST WEEK')),
       findsOneWidget,
     );
-    expect(find.text('1 run · 5.0 km · 0:25'), findsOneWidget);
+    expect(find.text('1 run · 5.0 km · 25 min'), findsOneWidget);
 
     await tester.tap(find.text('Intervals'));
     await pumpTimes(tester);
