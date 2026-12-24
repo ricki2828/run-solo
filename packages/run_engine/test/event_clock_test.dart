@@ -18,7 +18,7 @@ enum Fault {
   noisy,
 }
 
-const mps = 3.6;
+const mps = 3.3;
 
 RunFile made(double dist, Fault f) {
   final s = <Sample>[];
@@ -247,7 +247,7 @@ void main() {
       'left running never blocks a real one', () {
     final r = made(5001, Fault.pause70s);
     expect(on5k(input(r, tagged: true, officialMs: 843000))!.byClock, isTrue);
-    expect(on5k(input(r, tagged: true, officialMs: 1390000))!.official, isTrue);
+    expect(on5k(input(r, tagged: true, officialMs: 1516000))!.official, isTrue);
     final last = r.samples.last;
     final left = r.copyWith(
       samples: [
@@ -262,9 +262,9 @@ void main() {
           ),
       ],
     );
-    final row = on5k(input(left, tagged: true, officialMs: 1390000))!;
+    final row = on5k(input(left, tagged: true, officialMs: 1516000))!;
     expect(row.official, isTrue);
-    expect(row.metric, 1390);
+    expect(row.metric, 1516);
   });
 
   test('before its efforts are ready a run with a GPS 5K shows no clock', () {
@@ -338,7 +338,7 @@ void main() {
         on5k(input(r, tagged: true, officialMs: s * 1000))?.official ?? false;
     final long = made(5400, Fault.pause70s);
     expect(takes(long, 843), isFalse);
-    expect(takes(long, 1390), isTrue);
+    expect(takes(long, 1516), isTrue);
 
     /// [r] with [m] more metres at [speed] after it.
     RunFile then(RunFile r, double m, double speed) {
@@ -361,6 +361,6 @@ void main() {
     // GPS read the event as 4.3 km, then a 900 m walk to the car.
     expect(takes(then(made(4300, Fault.pause70s), 900, 1.3), 1440), isTrue);
     // The event, then 2 km of slow jogging, all in one recording.
-    expect(takes(then(made(5001, Fault.pause70s), 2000, 2.4), 1390), isTrue);
+    expect(takes(then(made(5001, Fault.pause70s), 2000, 2.4), 1516), isTrue);
   });
 }
