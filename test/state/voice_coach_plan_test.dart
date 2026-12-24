@@ -125,7 +125,8 @@ void main() {
       vdot: vdot,
     );
     expect(long.slowerIsFine, isTrue);
-    expect(long.plannedMaxZone, isNull);
+    // The long run's card says zone 2, so the voice holds it there too.
+    expect(long.plannedMaxZone, 2);
   });
 
   test('easy and long plan starts carry kind and planned minutes', () {
