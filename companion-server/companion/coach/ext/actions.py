@@ -160,11 +160,11 @@ def call(name: str, args: dict, ctx) -> dict:
                 raise ValueError("pick a day within the next two weeks")
         elif res.type == "easy":
             raise ValueError("that session is already easy")
-        if to is not None and _day_taken(c, uid, to, u["zone_id"]):
-            raise ValueError("that day already has a run or a confirmed move: ask the runner whether to double up or pick another day")
         held = svc.coach_week.runner_change(c, uid, planned, res.type, to, now, save=False)
         if held is None and to is not None and planned.derived:
             raise ValueError(NO_MOVE)
+        if to is not None and _day_taken(c, uid, to, u["zone_id"]):
+            raise ValueError("that day already has a run or a confirmed move: ask the runner whether to double up or pick another day")
         if held is not False and to is not None and planned.derived and not _keeps(svc, c, uid, planned, res.type, to, now):
             raise ValueError("the runner's own answer on that day's card, or for that week, moves the run off it again: ask them to change that answer first, or to pick another day")
         if held is False:
@@ -187,15 +187,20 @@ def apply_overrides(c, uid: str, planned, res, today: date, in_week=lambda day: 
     # in_week(day): that day's week is the stored coach week, which holds the changes marked in_week already
     rows = c.execute("SELECT change, from_day, to_day, in_week, planned_day FROM coach_proposals WHERE user_id=? AND state='confirmed' "
                      "ORDER BY decided_at, id", (uid,)).fetchall()
+    root = {}      # a move in the stored week made its new day the plain one: the day the run was planned for before that
     for r in rows:
         try:
             frm = date.fromisoformat(r["from_day"])
             to = date.fromisoformat(r["to_day"]) if r["to_day"] else None
         except ValueError:
             continue
+        was = root.get(r["planned_day"], r["planned_day"])
+        if r["in_week"] and to is not None:
+            root[r["to_day"]] = was
         if r["in_week"] and in_week(frm):
             continue
-        if r["planned_day"] and planned is not None and planned.day.isoformat() != r["planned_day"]:
+        own = planned.day.isoformat() if planned is not None else None
+        if was and own and (root.get(own, own) if in_week(planned.day) else own) != was:
             continue   # another run, on the day this one had been put off to
         base = res
         if base is None and planned is not None and planned.day == frm:

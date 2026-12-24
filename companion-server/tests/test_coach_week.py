@@ -657,3 +657,47 @@ def test_no_move_is_offered_or_confirmed_while_switched_off(wk, tap):
     with pytest.raises(ValueError, match="cannot be moved here yet"):
         actions.call("propose_plan_change", {"change": "move", "to_day": THU.isoformat()}, ctx)
     assert tap(TUE, THU, at(TUE, 5)) == "expired" and next_of(wk, at(TUE, 6)) == (TUE.isoformat(), "quality")
+
+
+@pytest.fixture
+def say(wk, tap):
+    """The coach's own tool and then Confirm, with the switch set for that moment. Runs up to Friday are done."""
+    from dataclasses import replace
+    for d, t in ((MON, "easy"), (TUE, "tempo"), (THU, "easy")):
+        add_run(wk, d, t, TYPES[(d - MON).days][1])
+
+    def go(change, to, now, on=True):
+        go.switch(on)
+        ctx = type("Ctx", (), {"svc": wk.svc, "user_id": wk.uid, "now": now, "job_id": None})()
+        pid = actions.call("propose_plan_change", {"change": change, **({"to_day": to.isoformat()} if to else {})}, ctx)["proposal_id"]
+        user = q(wk, "SELECT * FROM users")[0]
+        inb = type("I", (), {"action": f"cx:{pid}:y", "ref": user["chat_ref"], "callback_id": "1", "message_id": 1})()
+        actions._tap_proposal(wk.svc, type("Ch", (), {"send_text": None})(), inb, dict(user), now)
+        assert q(wk, "SELECT state FROM coach_proposals WHERE id=?", pid) == [{"state": "confirmed"}]
+
+    go.switch = lambda on: setattr(wk.svc.coach_week, "s", replace(wk.svc.s, coach_sports=on))
+    return go
+
+
+def test_two_moves_are_still_one_run_on_its_own_day_once_switched_off(wk, say):
+    say("move", SAT, at(FRI, 6))
+    say("move", SUN, at(FRI, 7))
+    assert next_of(wk, at(FRI, 8)) == (SUN.isoformat(), "long")
+    say.switch(False)
+    assert next_of(wk, at(FRI, 8)) == (SUN.isoformat(), "long")
+
+
+def test_made_easy_after_a_move_stays_easy_once_switched_off(wk, say):
+    say("move", SAT, at(FRI, 6))
+    say("easier", None, at(FRI, 7))
+    assert next_of(wk, at(FRI, 8)) == (SAT.isoformat(), "easy")
+    say.switch(False)
+    assert next_of(wk, at(FRI, 8)) == (SAT.isoformat(), "easy")
+
+
+def test_made_easy_while_off_stays_easy_once_on_again(wk, say):
+    say("move", SAT, at(FRI, 6))
+    say("easier", None, at(FRI, 7), on=False)
+    assert next_of(wk, at(FRI, 8)) == (SAT.isoformat(), "easy")
+    say.switch(True)
+    assert next_of(wk, at(FRI, 8)) == next_of(wk, at(SAT, 6)) == (SAT.isoformat(), "easy")
