@@ -1155,7 +1155,7 @@ class Service(CheckinMixin, MeasureMixin):
             flags = [dict(r) for r in c.execute("SELECT kind, state, source, set_at, cleared_at FROM health_flags WHERE user_id=? "
                                                 "ORDER BY kind", (uid,))]
             coach_mem = [dict(r) for r in c.execute("SELECT kind, topic, text, created_at FROM coach_memory WHERE user_id=? ORDER BY id", (uid,))]
-            coach_props = [dict(r) for r in c.execute("SELECT change, from_day, to_day, label, state, created_at, decided_at "
+            coach_props = [dict(r) for r in c.execute("SELECT change, from_day, to_day, label, state, created_at, decided_at, session "
                                                       "FROM coach_proposals WHERE user_id=? ORDER BY id", (uid,))]
             coach_on = self.coach.gate(c, uid) in (None, "paused")
             overlay_rows = self.overlay.export(c, uid)

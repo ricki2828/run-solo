@@ -17,14 +17,15 @@ care wanted and a time), consumed by the answer. Nothing here logs coordinates o
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta
 
 from .. import redflag
 from ... import db
 from ...channels import ChannelError
-from ...checkins import Resolved
+from ...checkins import Planned, Resolved
 from ...checkin_copy import WORD
 from ...timeutil import iso, now_utc, parse_iso, to_local
 
@@ -147,19 +148,34 @@ def call(name: str, args: dict, ctx) -> dict:
             raise ValueError("that day already has a run or a confirmed move: ask the runner whether to double up or pick another day")
         label = label_for(change, _session_name(planned, res), res.day, to)
         c.execute("UPDATE coach_proposals SET state='superseded', decided_at=? WHERE user_id=? AND state='pending'", (iso(now), uid))
-        pid = c.execute("INSERT INTO coach_proposals (user_id, job_id, change, from_day, to_day, label, created_at) "
-                        "VALUES (?,?,?,?,?,?,?)",
-                        (uid, ctx.job_id, change, res.day.isoformat(), to.isoformat() if to else None, label, iso(now))).lastrowid
+        pid = c.execute("INSERT INTO coach_proposals (user_id, job_id, change, from_day, to_day, label, created_at, session) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (uid, ctx.job_id, change, res.day.isoformat(), to.isoformat() if to else None, label, iso(now),
+                         _session_json(planned))).lastrowid
     return {"proposal_id": pid, "proposed": label, "status": "awaiting_the_runners_confirmation",
             "note": "Nothing has changed. The runner gets Confirm and Decline buttons right after your reply. Say what you "
                     "proposed and that it is their call; never say it is done."}
+
+
+def _session_json(planned) -> str:
+    """The session a proposal is about, as it was planned. Its day tells it from another run that later falls on the same day."""
+    return json.dumps({k: v.isoformat() if isinstance(v, date) else v for k, v in asdict(planned).items() if v is not None})
+
+
+def session_of(row) -> Planned | None:
+    """None for a proposal from before this was kept."""
+    try:
+        x = json.loads(row["session"])
+        return Planned(**{**x, "day": date.fromisoformat(x["day"])})
+    except (TypeError, ValueError, KeyError):
+        return None
 
 
 # ------------------------------------------------------------------------------------------------ the override
 def apply_overrides(c, uid: str, planned, res, today: date):
     """The runner's next session with their confirmed proposals applied. Read-only. `res` is what the check-in answers resolved
     (None when the app's planned day has gone by); a proposal only applies to the session that was the next one when it was made."""
-    rows = c.execute("SELECT change, from_day, to_day FROM coach_proposals WHERE user_id=? AND state='confirmed' "
+    rows = c.execute("SELECT change, from_day, to_day, session FROM coach_proposals WHERE user_id=? AND state='confirmed' "
                      "ORDER BY decided_at, id", (uid,)).fetchall()
     for r in rows:
         try:
@@ -167,6 +183,9 @@ def apply_overrides(c, uid: str, planned, res, today: date):
             to = date.fromisoformat(r["to_day"]) if r["to_day"] else None
         except ValueError:
             continue
+        about = session_of(r)
+        if about is not None and planned is not None and planned.day != about.day:
+            continue   # another run, on the day this one had been put off to
         base = res
         if base is None and planned is not None and planned.day == frm:
             base = Resolved(planned.type, planned.day, False, planned.day, False, planned)   # its own day has passed
@@ -177,6 +196,27 @@ def apply_overrides(c, uid: str, planned, res, today: date):
         elif r["change"] == "easier" and base.type != "easy":
             res = replace(base, type="easy", easier=True)
     return res
+
+
+def held_moves(c, uid: str) -> list[tuple[Planned, date, bool, set[date], str]]:
+    """Confirmed moves of the default week, whose plan is made anew each day and forgets a run once its own day has passed:
+    [(the session, its day now, made easy, the days it left, when last decided)]."""
+    held: dict[str, tuple[Planned, date, bool, set[date], str]] = {}
+    for r in c.execute("SELECT change, from_day, to_day, session, decided_at FROM coach_proposals WHERE user_id=? AND "
+                       "state='confirmed' ORDER BY decided_at, id", (uid,)):
+        about = session_of(r)
+        if about is None or not about.derived:
+            continue
+        frm = date.fromisoformat(r["from_day"])
+        key = about.day.isoformat()
+        p, day, easy, left, _ = held.get(key, (about, frm, False, set(), ""))
+        if day != frm:
+            continue
+        if r["change"] == "move" and r["to_day"]:
+            held[key] = (p, date.fromisoformat(r["to_day"]), easy, left | {frm}, r["decided_at"])
+        else:
+            held[key] = (p, day, True, left, r["decided_at"])
+    return [h for h in held.values() if h[3]]
 
 
 # ------------------------------------------------------------------------------------------------ after the reply
@@ -314,7 +354,9 @@ def _tap_proposal(svc, ch, inb, user: dict, now: datetime) -> None:
             toast, said = "Holding off for now.", HELD_OFF
         else:
             cur = svc._coach_next(c, user, now)
-            if cur is None or cur[1].day.isoformat() != p["from_day"]:   # the session it was about is no longer the next one
+            about = session_of(p)
+            other = about is not None and cur is not None and (cur[0].day, cur[0].type) != (about.day, about.type)   # same day, another run
+            if cur is None or cur[1].day.isoformat() != p["from_day"] or other:   # the session it was about is no longer the next one
                 c.execute("UPDATE coach_proposals SET state='expired', decided_at=? WHERE id=?", (iso(now), pid))
                 toast, said = "That session has changed.", "That session has changed since I suggested it. Ask me again if you still want it."
             elif c.execute("UPDATE coach_proposals SET state='confirmed', decided_at=? WHERE id=? AND state='pending'",
