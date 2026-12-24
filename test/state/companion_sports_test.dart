@@ -167,6 +167,30 @@ void main() {
     expect(ctl.otherSportsToCoach, isFalse);
   });
 
+  test('a yes the profile says nothing about is taken back', () async {
+    await start();
+    final plain = http.handler!;
+    http.handler = (r) => r.uri.path == '/v1/me' && r.method == 'GET'
+        ? const CompanionReply(200, '{"profile":{"checkin_consent":3}}')
+        : plain(r);
+    expect(await ctl.setOtherSports(true), isFalse);
+    expect(held, isFalse);
+  });
+
+  test('the overlay going off beats a yes on its way', () async {
+    await start();
+    final slow = Completer<void>();
+    http.answer = (r) async {
+      if (r.uri.path == '/v1/me' && r.method == 'GET') await slow.future;
+    };
+    final on = ctl.setOtherSports(true);
+    await pumpEventQueue();
+    ctl.sportsWentOff();
+    slow.complete();
+    expect(await on, isFalse);
+    expect(ctl.otherSportsToCoach, isFalse);
+  });
+
   test('a late off never wipes a newer yes', () async {
     await start();
     await ctl.setOtherSports(true);

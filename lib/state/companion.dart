@@ -1239,11 +1239,12 @@ class CompanionController extends ChangeNotifier {
       final me = r.ok ? await fetchMe() : null;
       // Turned off, or unlinked, meanwhile: that one counts.
       if (ask != _sportsAsk) return false;
-      if (me != null) {
+      // Without the field nobody can say what it holds: told off below.
+      if (me?.otherSports != null) {
         _sportsRead++;
-        _otherSports = me.otherSports;
+        final held = me.otherSports!;
+        _otherSports = held;
         await _clearSportsOff();
-        final held = me.otherSports == true;
         problem = held
             ? null
             : 'Your other sports are still off. Try again later.';
@@ -1264,6 +1265,8 @@ class CompanionController extends ChangeNotifier {
 
   /// The coach or the overlay was turned off: the server took the yes with it.
   void sportsWentOff() {
+    // Also for a yes that is still on its way.
+    _sportsAsk++;
     _sportsRead++;
     if (_otherSports != true) return;
     _otherSports = false;
