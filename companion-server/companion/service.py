@@ -450,7 +450,8 @@ HABITS_TO_COACH = ("The coach model (same provider as the coach chat), for the c
                    "(food, sleep, drinks) for the last 28 days, kept while the fitness overlay is on")
 # goes_to line while the runner's own switch for it is on (coach_week.for_coach).
 SPORTS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your other sports of this and last week and "
-                   "your fixed days (which sport, day, length, hard or not, legs or not) and why a run was moved for them")
+                   "your fixed days (which sport, day, length, hard or not, legs or not) and why a run was moved for them. What it said about them stays in "
+                   "the chat for up to 30 days, and in the coach's memory if you use that, also after you turn this off")
 
 
 class RateLimited(Exception):
@@ -608,7 +609,7 @@ class Service(CheckinMixin, MeasureMixin):
                 if app == "run":
                     # A fresh Run enrolment starts with weather off on the phone, so the server must match: forget the
                     # switch and any stored area (reinstall, new phone, 401 wipe of the same chat). Run's settings only.
-                    c.execute("UPDATE users SET weather_optin=0 WHERE id=?", (uid,))
+                    c.execute("UPDATE users SET weather_optin=0, sports_optin=0 WHERE id=?", (uid,))
                     c.execute("DELETE FROM convo_area WHERE user_id=?", (uid,))
                     c.execute("UPDATE users SET paused=0, checkin_consent=NULL, consent_version=?, consent_at=?, consent_msg_id=?, chat_name=? WHERE id=?",
                               (self.s.consent_version, iso(now), e["consent_msg_id"], e["chat_name"], uid))
@@ -1223,7 +1224,8 @@ class Service(CheckinMixin, MeasureMixin):
                      place_names: bool | None = None, heart_rate: bool | None = None, other_sports: bool | None = None) -> None:
         wipe_wal = False
         with db.tx(self.s.db_path) as c:
-            if other_sports is not None and (not other_sports or self.coach_week.active(c, uid)):
+            if other_sports is not None and (
+                    not other_sports or (self.coach_week.active(c, uid) and self.coach.gate(c, uid) in (None, "paused"))):
                 c.execute("UPDATE users SET sports_optin=? WHERE id=?", (int(other_sports), uid))
             if route_shape is not None:  # "Show route shape on cards"; off forgets every stored shape, now
                 c.execute("UPDATE users SET route_optin=? WHERE id=?", (int(route_shape), uid))
@@ -1288,6 +1290,7 @@ class Service(CheckinMixin, MeasureMixin):
                 raise NotFound()
             stored = cur["checkin_consent"]
             if coach_chat is False:
+                c.execute("UPDATE users SET sports_optin=0 WHERE id=?", (uid,))   # whatever the consent version was
                 # "Turn off the coach" (in the app): chats, briefings and memory are deleted, the runner drops to the check-ins
                 # version. Below the coach version already: nothing to turn off, consent is never raised by this.
                 if (stored or 0) >= self.s.coach_consent_required:

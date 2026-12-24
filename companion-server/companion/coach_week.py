@@ -26,6 +26,7 @@ log = logging.getLogger("companion")
 
 KEEP_DAYS = 14          # a stored week goes this long after its Monday at the latest (purge); normally with the next Monday
 TICK_EVERY_S = 60
+MAX_TOLD = 20           # done sessions the coach model gets, the newest
 WORD = {"easy": "Easy run", "long": "Long run", "quality": "Hard run"}
 
 
@@ -34,7 +35,12 @@ def monday_of(d: date) -> date:
 
 
 def other_sports(c, uid: str, zone_id: str, today: date) -> list[pa.Other]:
-    """What the coach plans around, from the day before this week to the end of the third week. A fixed day counts until the
+    """What the coach plans around: of all other sports the hard ones and legs, from the day before this week."""
+    return [o for o in all_sports(c, uid, zone_id, today) if (o.heavy or o.legs) and o.day >= monday_of(today) - timedelta(days=1)]
+
+
+def all_sports(c, uid: str, zone_id: str, today: date) -> list[pa.Other]:
+    """Done and fixed, from last Monday to the end of the third week. A fixed day counts until the
     runner says it did not happen; one that did happen (confirmed, or a session of that kind that day) counts as that session."""
     first = monday_of(today) - timedelta(days=7)
     last = first + timedelta(days=27)
@@ -49,7 +55,7 @@ def other_sports(c, uid: str, zone_id: str, today: date) -> list[pa.Other]:
             dated = f"{r['slot_id']}-{day:%Y%m%d}"
             if dated not in missed and dated not in seen and (day, r["kind"]) not in seen:
                 out.append(pa.Other(day, r["kind"], hard=bool(r["hard"]), legs=bool(r["legs"]), planned=True))
-    return [o for o in out if (o.heavy or o.legs) and o.day >= monday_of(today) - timedelta(days=1)]
+    return out
 
 
 class CoachWeek:
@@ -119,14 +125,15 @@ class CoachWeek:
                 minutes = round((parse_iso(s["end"]) - parse_iso(s["start"])).total_seconds() / 60)
                 days.append({"date": s["day"].isoformat(), "weekday": f"{s['day']:%A}", "sport": s["kind"], "state": "done", "minutes": minutes,
                              **({"hard": bool(s["hard"])} if s["hard"] is not None else {}), **({"legs": True} if s["legs"] else {})})
-        for o in other_sports(c, uid, u["zone_id"], today):
+        days, more = days[-MAX_TOLD:], max(0, len(days) - MAX_TOLD)      # the newest: the whole answer has a size limit
+        for o in all_sports(c, uid, u["zone_id"], today):
             if o.planned and today <= o.day <= today + timedelta(days=7):
                 days.append({"date": o.day.isoformat(), "weekday": f"{o.day:%A}", "sport": o.kind, "state": "fixed day",
                              **({"hard": True} if o.hard else {}), **({"legs": True} if o.legs else {})})
         view = self.view(c, uid, now) or {"weeks": []}
         changes = [{"date": d["date"], "run": d["type"], "why": d["why"]} for w in view["weeks"] for d in w["days"]
                    if d["why"] and d["date"] >= today.isoformat()]
-        return {"days": sorted(days, key=lambda d: d["date"]), "run_changes": changes,
+        return {"days": sorted(days, key=lambda d: d["date"]), "run_changes": changes, **({"older_sessions_left_out": more} if more else {}),
                 "meaning": "The runner lets you see their other sports. Fixed rules already planned the runs around them; run_changes says "
                            "where and why. Explain it when asked; do not move runs again for the same reason. A fixed day may be cancelled."}
 

@@ -13,7 +13,7 @@ from companion import plan_around as pa
 from companion.coach import tools
 from companion.coach.ext import actions
 from companion.timeutil import iso
-from conftest import auth
+from conftest import auth, enrol
 from test_overlay import frozen_clock, q  # noqa: F401  (fixtures)
 from test_overlay_sports import off, sc  # noqa: F401  (fixtures)
 
@@ -395,6 +395,40 @@ def test_only_get_plan_carries_them(cl):
     for f in (rt.get_runner, rt.get_recent_runs, rt.get_stats, rt.get_checkins):
         assert not [w for w in SPORT if w in json.dumps(f(), default=str).lower()]
     assert "hockey" not in json.dumps(cl.svc.next_session(cl.uid, at(MON)))
+
+
+def test_a_yes_needs_a_yes_to_the_coach_first(cl, monkeypatch):
+    monkeypatch.setattr(cl.svc.coach, "gate", lambda c, uid: "consent")
+    allow(cl)
+    assert optin(cl) == 0
+
+
+def test_turning_the_coach_off_ends_it_at_any_consent_version(cl):
+    allow(cl)
+    with db.tx(cl.svc.s.db_path) as con:
+        con.execute("UPDATE users SET checkin_consent=2")
+    cl.svc.set_checkin_consent(cl.uid, 2, coach_chat=False)
+    assert optin(cl) == 0
+
+
+def test_signing_in_to_run_again_ends_it(cl):
+    allow(cl)
+    enrol(cl)
+    assert optin(cl) == 0
+
+
+def test_a_light_fixed_day_is_told_and_a_long_list_is_cut(cl):
+    allow(cl)
+    fixed(cl, {"weekday": 3, "kind": "swim"})
+    with db.tx(cl.svc.s.db_path) as con:
+        for i in range(130):
+            t = at(MON - timedelta(days=5), 0) + timedelta(minutes=10 * i)
+            con.execute("INSERT INTO overlay_activities (user_id, op_id, start_utc, end_utc, kind, source, strain, estimated, created_at) "
+                        "VALUES (?,?,?,?,'walk','manual',1,0,'t')", (cl.uid, f"op-many-{i:03d}", iso(t), iso(t + timedelta(minutes=5))))
+    got = plan(cl, at(MON))["other_sports"]
+    assert ("swim", "fixed day", "2026-11-26") in [(d["sport"], d["state"], d["date"]) for d in got["days"]]
+    assert len([d for d in got["days"] if d["state"] == "done"]) == 20 and got["older_sessions_left_out"] == 111
+    assert len(json.dumps(plan(cl, at(MON)))) < 6000
 
 
 @pytest.mark.parametrize("stop", ["overlay", "coach", "flag", "allowlist"])
