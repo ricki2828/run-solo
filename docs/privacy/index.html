@@ -489,12 +489,22 @@
     enough, and how much alcohol (none, a few, a lot). You can fill in the last three days. Nothing is typed.</li>
     <li><strong>What else it sends.</strong> The week of runs planned in the app (day, title and size), and your VO2 estimate with its date,
     so the app can show your week and a Health Age. Your birth year and sex are sent only while you turn on "Health Age uses my birth year and sex" in Settings. When you turn it off, the app tells your server to delete them, and Health Age is deleted with them.</li>
+    <li><strong>What Health Supreme sends.</strong> If you also link Health Supreme, a separate app by the same owner, it sends these to the
+    same server: for each night, your resting heart rate, heart rate variability, sleep length, the middle time of your sleep, and how much of the
+    night was measured; your step count for each finished day; each activity's start, end and kind, with its average heart rate and
+    strain when known; and a daily Progress score, with how many parts made it up but not their values. It sends nothing
+    by itself from before you linked it. It does not send this server your heart rate recordings, or nights and workouts imported from WHOOP.</li>
+    <li><strong>What it is used for.</strong> The nights and steps go into Health Age. The activities show in your timeline and weekly load in
+    Health Supreme. Run Supreme and Gym Supreme can show today's Progress score. The coach is not given any of the data in "What Health Supreme sends", and
+    none of it goes to Claude.</li>
     <li><strong>Where it lives.</strong> Your daily answers, the week plan and your Health Age live on the companion server, and a copy on
-    your phone, until you delete them or switch this off. They are not removed by the 14-day clean-up that applies to check-ins.</li>
-    <li><strong>Who sees it.</strong> The coach, which is written by Claude, can read your daily answers and your Health Age when you chat
-    with it. Health Age itself is worked out by plain arithmetic on the server, not by a model. It is a wellness estimate and not a medical device.</li>
-    <li><strong>Switching off.</strong> Turning the switch off, or choosing Delete everything, deletes your daily answers, week plan and Health Age
-    from the server and the copy on your phone.</li>
+    your phone, until you delete them or switch this off. They are not removed by the 14-day clean-up that applies to check-ins.
+    The same goes for what Health Supreme sends. All of it is included in the server's encrypted nightly backup, which is kept for 14 days.</li>
+    <li><strong>Who sees it.</strong> The coach, which is written by Claude, can read your daily answers when you chat
+    with it. It is not given your Health Age. Health Age itself is worked out by plain arithmetic on the server, not by a model. It is a wellness estimate and not a medical device.</li>
+    <li><strong>Switching off.</strong> Turning the switch off, or choosing Delete everything, deletes your daily answers, week plan, Health Age
+    and everything Health Supreme sent from the server, and Run Supreme's copy on your phone. Unlinking in Health Supreme deletes the data listed under "What Health Supreme sends" from the server.
+    Copies in backups are gone within 14 days.</li>
   </ul>
 
   <h2>3. Weather from Open-Meteo</h2>
