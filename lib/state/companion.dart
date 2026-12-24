@@ -1240,7 +1240,7 @@ class CompanionController extends ChangeNotifier {
       // Turned off, or unlinked, meanwhile: that one counts.
       if (ask != _sportsAsk) return false;
       // Without the field nobody can say what it holds: told off below.
-      if (me?.otherSports != null) {
+      if (me != null && me.otherSports != null) {
         _sportsRead++;
         final held = me.otherSports!;
         _otherSports = held;
