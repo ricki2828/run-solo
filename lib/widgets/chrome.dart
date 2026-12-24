@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:supreme_kit/supreme_kit.dart';
@@ -278,7 +280,7 @@ class BottomNav extends StatelessWidget {
       word.dispose();
     }
     final inset = ((slot - widest) / 2 - clear).clamp(least, pillInset);
-    final room = slot - 2 * (inset + clear);
+    final room = math.max(0.0, slot - 2 * (inset + clear));
     final size = drawn.fontSize!;
     return (
       inset: inset,
