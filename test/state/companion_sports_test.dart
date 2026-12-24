@@ -148,6 +148,8 @@ void main() {
     );
     expect(find.text('Coach may use my other sports'), findsOneWidget);
     expect(find.text(kCompanionSportsBlurb), findsOneWidget);
+    await tester.ensureVisible(sw);
+    await pumpTimes(tester, 2);
     await tester.tap(sw);
     await pumpTimes(tester, 6);
     expect(held, isTrue);
