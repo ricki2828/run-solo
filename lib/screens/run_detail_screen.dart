@@ -387,6 +387,16 @@ class RunDetailBody extends StatelessWidget {
                 : RouteBuilder.build(d.run).points,
           ),
         ),
+        if (onEventChanged != null)
+          if (fiveKBoardLine(d, units: units) case final line?)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.x12),
+              child: Text(
+                line,
+                key: const ValueKey('event-5k-line'),
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+              ),
+            ),
         if (onEventChanged != null && canTagAsEvent(d))
           _Row(
             key: const ValueKey('event-tag'),
@@ -397,7 +407,7 @@ class RunDetailBody extends StatelessWidget {
               onEventChanged!();
             },
           ),
-        if (onEventChanged != null && eventTagged(d)) ...[
+        if (onEventChanged != null && (eventTagged(d) || startedAsEvent(d)))
           _Row(
             key: const ValueKey('event-official'),
             label: 'Official time',
@@ -410,6 +420,7 @@ class RunDetailBody extends StatelessWidget {
               }
             },
           ),
+        if (onEventChanged != null && eventTagged(d))
           _Row(
             key: const ValueKey('event-untag'),
             label: 'Remove ${kEventNames.parkrun} tag',
@@ -419,7 +430,6 @@ class RunDetailBody extends StatelessWidget {
               onEventChanged!();
             },
           ),
-        ],
         if (onFixLaps != null)
           _Row(
             label: 'Fix laps',

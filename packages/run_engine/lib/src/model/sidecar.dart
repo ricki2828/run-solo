@@ -696,6 +696,7 @@ class ParkrunInfo {
   static String? officialTimeProblem(
     int officialSeconds, {
     double? gpsSeconds,
+    double? movingSeconds,
   }) {
     if (officialSeconds < minOfficialSeconds ||
         officialSeconds > maxOfficialSeconds) {
@@ -707,6 +708,13 @@ class ParkrunInfo {
         (officialSeconds - gpsSeconds).abs() >
             maxOfficialDeviation * gpsSeconds) {
       return "That's a long way from your GPS time. Check it and try again.";
+    }
+    // With no GPS 5K, only a time far too fast is refused: the clock can run
+    // on past the finish, so a slower or somewhat faster one stands.
+    if (movingSeconds != null &&
+        officialSeconds < (1 - maxOfficialDeviation) * movingSeconds) {
+      return "That's much faster than your watch shows. Check it and try "
+          'again.';
     }
     return null;
   }

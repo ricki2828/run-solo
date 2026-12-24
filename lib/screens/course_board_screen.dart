@@ -79,6 +79,16 @@ class EventPanel extends StatelessWidget {
             detail: detail,
           ).then((changed) => changed ? onChanged() : null),
         ),
+        if (fiveKBoardNotice(detail, units: services.settings.settings.units)
+            case final line?)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.x8),
+            child: Text(
+              line,
+              key: const ValueKey('event-5k-line'),
+              style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            ),
+          ),
         if (board != null && rank != null && board.ranked.length > 1)
           _Row(
             key: const ValueKey('event-rank'),
@@ -264,7 +274,11 @@ Future<bool> showOfficialTimeSheet(
         final t = Theme.of(context).extension<RunSoloTokens>()!;
         Future<void> save() async {
           final s = parseFinishTime(text.text);
-          final problem = officialTimeProblem(s, gps);
+          final problem = officialTimeProblem(
+            s,
+            gps,
+            movingSeconds: gps == null ? eventMovingSeconds(detail) : null,
+          );
           if (problem != null) {
             setSheet(() => error = problem);
             return;

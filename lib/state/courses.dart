@@ -11,7 +11,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
-import '../platform/gateway.dart' show RecordMode;
+import '../app/event_names.dart';
+import '../app/format.dart';
+import '../platform/gateway.dart' show RecordMode, Units;
 import 'history_store.dart';
 
 abstract class CourseNamesStore {
@@ -195,13 +197,20 @@ double? gpsFinishSeconds(engine.IntervalMetrics? m) {
 /// engine's own rule (`ParkrunInfo.officialTimeProblem`, 12:00 to 1:30:00
 /// and within 20% of the GPS finish), so the entry screen and the verdict
 /// never disagree. Said plainly rather than dropped silently.
-String? officialTimeProblem(int? seconds, double? gpsSeconds) {
+///
+/// Without a GPS finish only a time far below [movingSeconds] is refused.
+String? officialTimeProblem(
+  int? seconds,
+  double? gpsSeconds, {
+  double? movingSeconds,
+}) {
   if (seconds == null) {
     return 'Type the time as minutes and seconds, like 23:20.';
   }
   return engine.ParkrunInfo.officialTimeProblem(
     seconds,
     gpsSeconds: gpsSeconds,
+    movingSeconds: gpsSeconds == null ? movingSeconds : null,
   );
 }
 
@@ -343,15 +352,20 @@ class CourseBoard {
   }
 }
 
+/// The shortest run the tag is offered on: GPS lost for a few minutes reads
+/// well short of 5 km. Under 4.9 km the tag alone gives no place; the run page
+/// says so and takes the official time.
+const double kEventTagMinM = 4250;
+
 /// Whether run detail offers "tag as the event" on [detail]: a finished
-/// outdoor Free or Laps run of 4.9 km or more that was not started as the
+/// outdoor Free or Laps run of [kEventTagMinM] or more that was not started as the
 /// event. A tagged run offers the way back instead ([eventTagged]).
 bool canTagAsEvent(RunDetail detail) {
   if (eventTagged(detail) || startedAsEvent(detail)) return false;
   final mode = detail.summary.mode;
   return !detail.analysis.indoor &&
       (mode == RecordMode.free || mode == RecordMode.laps) &&
-      detail.run.distanceM >= engine.Leaderboards.eventShortMinM;
+      detail.run.distanceM >= kEventTagMinM;
 }
 
 /// The runner tagged this finished run as the event.
@@ -364,19 +378,115 @@ bool startedAsEvent(RunDetail detail) =>
 
 /// The watch time the 5K board ranks a tagged run by (and the official time
 /// is checked against), seconds: its GPS 5K window, else the whole elapsed
-/// time of a 4.9 to 5 km run; null when neither stands.
-double? eventWatchSeconds(RunDetail detail) {
-  final eff = const engine.BestEffortFinder()
-      .find(detail.run, detail.analysis)
-      .efforts[engine.BestEffortDistance.k5];
-  if (eff != null) return eff.elapsedMs / 1000;
-  final m = detail.run.distanceM;
-  // The board's own gate for an elapsed time: a clean whole run.
-  return m >= engine.Leaderboards.eventShortMinM &&
-          m < engine.BestEffortDistance.k5.metres &&
-          !detail.analysis.indoor &&
-          !detail.analysis.noisy &&
-          engine.BestEffortFinder.cleanWholeRun(detail.run)
-      ? detail.run.elapsedMs / 1000
-      : null;
+/// time of a clean 4.9 to 5 km run; null when neither stands.
+double? eventWatchSeconds(RunDetail detail) =>
+    engine.Leaderboards.eventWatchS(_eventInput(detail));
+
+/// [detail] as the 5K board folds it in, tagged or started as the event.
+engine.BoardInput _eventInput(RunDetail d) {
+  final a = d.analysis;
+  final efforts = _efforts(d);
+  final clock = _eventClock(d, efforts);
+  final official = d.sidecar.parkrun?.officialTimeSeconds;
+  return engine.BoardInput(
+    runId: d.run.id,
+    date: d.summary.start,
+    mode: a.mode,
+    comparisonKey: a.comparisonKey,
+    efforts: efforts,
+    officialTimeMs: official == null ? null : official * 1000,
+    runDistanceM: d.run.distanceM,
+    runElapsedMs: clock.cleanMs,
+    eventClockMs: clock.brokenMs,
+    eventMovingMs: clock.movingMs,
+    eventTagged: eventTagged(d),
+  );
+}
+
+typedef _Efforts = Map<engine.BestEffortDistance, engine.BestEffort>;
+
+_Efforts _efforts(RunDetail d) =>
+    const engine.BestEffortFinder().find(d.run, d.analysis).efforts;
+
+/// The run's time seen running, seconds, for the official time check when
+/// there is no GPS 5K; null when not known.
+double? eventMovingSeconds(RunDetail d) {
+  final ms = _eventClock(d, _efforts(d)).movingMs;
+  return ms > 0 ? ms / 1000 : null;
+}
+
+engine.EventClock _eventClock(RunDetail d, _Efforts efforts) =>
+    engine.EventClock.of(
+      d.run,
+      indoor: d.analysis.indoor,
+      noisy: d.analysis.noisy,
+      has5k: efforts.containsKey(engine.BestEffortDistance.k5),
+      warmUp: startedAsEvent(d) && d.run.session?.warmupSeconds != 0,
+    );
+
+/// Kept per loaded run: the page rebuilds often and the search reads the
+/// whole trace.
+final _fiveKLines = Expando<Map<bool, String?>>();
+
+/// Where this run stands on the 5K board, for the run page: its time there,
+/// or why it has none and what puts it there. An event run (started or
+/// tagged) always gets a line; any other run only when it could be tagged,
+/// went about 5 km and is missing from the board. Null when there is nothing
+/// to say.
+String? fiveKBoardLine(RunDetail d, {required Units units}) =>
+    (_fiveKLines[d] ??= {}).putIfAbsent(
+      units == Units.mi,
+      () => _fiveKBoardLine(d, units),
+    );
+
+String? _fiveKBoardLine(RunDetail d, Units units) {
+  final event = eventTagged(d) || startedAsEvent(d);
+  final m = d.run.distanceM;
+  final near = m <= engine.Leaderboards.eventClockMaxM;
+  if (!event &&
+      !(canTagAsEvent(d) && near && m >= engine.Leaderboards.eventShortMinM)) {
+    return null;
+  }
+  final input = _eventInput(d);
+  final reason = _eventClock(
+    d,
+    input.efforts,
+  ).miss?.reasonIn(units == Units.mi ? engine.Units.mi : engine.Units.km);
+  if (!event) {
+    if (input.efforts.containsKey(engine.BestEffortDistance.k5)) return null;
+    return 'Not on the 5K board: '
+        '${reason ?? 'GPS read ${Fmt.distance(m, units)}'}. '
+        'If this was ${kEventNames.parkrun}, tag it to add it.';
+  }
+  final row = engine.Leaderboards.membership(
+    input,
+  )[engine.BestEffortDistance.k5.key];
+  if (row == null) {
+    final why = d.analysis.indoor
+        ? 'no GPS track'
+        : m < engine.Leaderboards.eventShortMinM || !near
+        ? 'GPS read ${Fmt.distance(m, units)}'
+        : reason ?? 'no clean 5K in the GPS';
+    return 'Not on the 5K board: $why. Enter your official time to add it.';
+  }
+  final at = 'On the 5K board at ${Fmt.clock((row.metric * 1000).round())}';
+  if (row.official) return '$at, your official time.';
+  if (!row.byClock) return '$at.';
+  return '$at, start to finish'
+      '${reason == null ? '' : ' ($reason)'}. '
+      'An official time replaces it.';
+}
+
+final _needsOfficial = Expando<bool>();
+
+/// [fiveKBoardLine] for the event's own panel after a run: only when the run
+/// is off the board or placed by its clock, where an official time helps.
+String? fiveKBoardNotice(RunDetail d, {required Units units}) {
+  final needs = _needsOfficial[d] ??= () {
+    final row = engine.Leaderboards.membership(
+      _eventInput(d),
+    )[engine.BestEffortDistance.k5.key];
+    return row == null || row.byClock;
+  }();
+  return needs ? fiveKBoardLine(d, units: units) : null;
 }
