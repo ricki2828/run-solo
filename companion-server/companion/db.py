@@ -410,7 +410,7 @@ CREATE TABLE IF NOT EXISTS coach_proposals (
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','confirmed','declined','expired','superseded')),
   offered INTEGER NOT NULL DEFAULT 0,       -- the Confirm / Decline message went out
   created_at TEXT NOT NULL, decided_at TEXT,
-  session TEXT                              -- the planned session it is about (JSON); NULL = from before this was kept
+  planned_day TEXT                          -- the day the session was planned for: tells it from another run on from_day. NULL = an old row
 );
 CREATE INDEX IF NOT EXISTS coach_proposals_user ON coach_proposals (user_id, state, id);
 -- "Share location" was offered after find_care found no place. The kind of care and a time only: the position itself is
@@ -668,9 +668,9 @@ def init(path: str) -> None:
     c = connect(path)
     try:
         c.executescript(SCHEMA)
-        if "session" not in [r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")]:
+        if "planned_day" not in [r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")]:
             try:
-                c.execute("ALTER TABLE coach_proposals ADD COLUMN session TEXT")
+                c.execute("ALTER TABLE coach_proposals ADD COLUMN planned_day TEXT")
             except sqlite3.OperationalError as e:
                 if "duplicate column" not in str(e):
                     raise

@@ -85,14 +85,11 @@ class CheckinMixin:
         memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         return dw.next_planned(hist, memory=memory, zone_id=user["zone_id"], today=today, now=now)
 
-    def _ci_state(self, c, user: dict, now: datetime, *, answers: bool = True, before: date | None = None):
+    def _ci_state(self, c, user: dict, now: datetime, *, answers: bool = True):
         """-> (answers, planned, usual weekdays, runner's local today, resolved next session). `answers=False` leaves the
         check-in answers out (a runner who has not agreed to that data): the plan and the default week still resolve."""
         uid = user["id"]
         ans = self._ci_answers(c, uid, now) if answers else ci.Answers()
-        if before is not None:   # as it stood before that day's own card was answered
-            for k in ("today", "ready", "why"):
-                ans.by[k].pop(before, None)
         planned = ci.planned_from_run(self._ci_latest_run(c, uid))
         usual = self._ci_usual(c, uid)
         today = to_local(now, user["zone_id"]).date()
@@ -101,38 +98,7 @@ class CheckinMixin:
             dflt = self._ci_default_planned(c, user, today, now)
             if dflt is not None:
                 planned, res = dflt, coach_actions.apply_overrides(c, uid, dflt, ci.resolve(dflt, ans, today, usual), today)
-            held = self._ci_held(c, user, ans, usual, today, now)
-            mine = next((h for h in held if dflt is not None and h.original_day == dflt.day), None)
-            if mine is not None:   # the default week's next run is one the runner changed
-                planned, res = mine.planned, mine
-            for h in held:
-                if res is None or h.day <= res.day:
-                    planned, res = h.planned, h
         return ans, planned, usual, today, res
-
-    @staticmethod
-    def _ci_held(c, user: dict, ans: ci.Answers, usual, today: date, now: datetime) -> list[ci.Resolved]:
-        """Runs of the default week as a confirmed change left them. One is over when a run was done on its
-        planned day or on its day now, or that day has passed. A run on another day may be another run: it stays, never lost."""
-        changes = [x for x in coach_actions.held_changes(c, user["id"], now) if x[1] != x[0].day or x[0].day >= today]
-        if not changes:
-            return []
-        runs = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (user["id"],))]
-        ran = {dw.local_day(r, user["zone_id"]) for r in runs}
-        out = []
-        for p, day, easy, since in changes:
-            a = ans if since is None else ans.after(since)   # what was said before the confirmed move no longer moves it
-            if since is not None and ci.moved_off(p.day, a, usual):
-                day = p.day
-            r = ci.resolve(dataclasses.replace(p, day=day), a, today, usual)
-            if r is not None and p.type != "easy" and (ans.get("ready", r.day) == "flat" or ci.lighter_covers(ans, r.day)):
-                r = dataclasses.replace(r, type="easy", easier=True)
-            if r is None or ran & {p.day, day, r.day}:
-                continue
-            easy = easy or (r.type == "quality" and dw.hard_near(runs, r.day, user["zone_id"]))
-            out.append(dataclasses.replace(r, type="easy" if easy else r.type, easier=r.easier or easy, moved=r.day != p.day,
-                                           original_day=p.day, planned=p))
-        return out
 
     @staticmethod
     def _ci_when(c, uid: str, user: dict, for_date: date, now: datetime) -> str | None:
@@ -153,8 +119,6 @@ class CheckinMixin:
 
     def _ci_ctx(self, c, user: dict, slot: str, for_date: date, now: datetime) -> cc.Ctx:
         ans, planned, usual, _today, res = self._ci_state(c, user, now)
-        if slot in ("ready", "today"):
-            planned = self._ci_state(c, user, now, before=for_date)[1]   # the card's own run, not the one that is next after the tap
         # the session as it stands now: "flat" has made a hard one easy, so the morning card must not call it hard
         typ = res.type if res and res.day == for_date else planned.type if planned else None
         name = self._ci_session_name(planned, typ) if planned and typ else None
@@ -314,8 +278,6 @@ class CheckinMixin:
         ans, planned, usual, today, res = self._ci_state(c, u, now)
         if planned is None:
             return False
-        if planned.derived and slot in ("ready", "today") and res is not None and res.day == for_date:
-            planned = dataclasses.replace(planned, day=for_date)   # a moved run is asked about on its day now
         if slot in ("ready", "today") and ci.ill_covers(ans, for_date):
             return False   # ill: rest. No question and no morning card; the evening hold says the same
         if slot == "ready":
@@ -330,8 +292,6 @@ class CheckinMixin:
         if slot == "shape":
             # "how many runs": once the runner has said a number (here, or on the weekly question) it is not asked again
             known = c.execute("SELECT 1 FROM memory WHERE user_id=? AND key='runs_per_week'", (u["id"],)).fetchone()
-            if planned.derived:   # next week's plan, not a run put off into it
-                planned = self._ci_default_planned(c, u, today, now) or planned
             return (to_local(now, u["zone_id"]).weekday() == 6 and for_date == today + timedelta(days=1) and not known
                     and ans.get("shape", for_date) is None and ci.worth_asking("shape", planned, ans, for_date, today, usual))
         if slot == "postrun":
@@ -583,8 +543,7 @@ class CheckinMixin:
     def _ci_card_facts(self, c, user: dict, for_date: date, now: datetime) -> dict | None:
         """Facts for the today card, in S2's vocabulary (numbers, fixed enums and a short label; the time of day is in
         the message text, not the picture). Nothing from an answer goes in. None when nothing is planned."""
-        ans, _p, usual, today, res = self._ci_state(c, user, now)
-        planned = self._ci_state(c, user, now, before=for_date)[1]
+        ans, planned, usual, today, res = self._ci_state(c, user, now)
         if planned is None:
             return None
         typ = res.type if res and res.day == for_date else planned.type

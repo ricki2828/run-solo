@@ -106,11 +106,6 @@ class Answers:
         out.by[kind][d] = value
         return out
 
-    def after(self, t: datetime) -> "Answers":
-        """Only the answers given after `t` (a reason goes with its skip)."""
-        keep = lambda k, d: self.stamped.get(("today" if k == "why" else k, d), t) > t
-        return Answers({k: {d: v for d, v in x.items() if keep(k, d)} for k, x in self.by.items()}, dict(self.stamped))
-
     @classmethod
     def from_rows(cls, rows: Sequence[Mapping[str, Any]]) -> "Answers":
         a = cls()
@@ -152,10 +147,6 @@ def _next_usual(earliest: date, usual: frozenset[int] | None) -> date:
             return d
         d += timedelta(days=1)
     return earliest
-
-
-def moved_off(d: date, a: Answers, usual: frozenset[int] | None) -> bool:
-    return _move_from(d, a, usual) is not None
 
 
 # A skip for these reasons says nothing about the body: the session just waits a day, and nothing goes light.

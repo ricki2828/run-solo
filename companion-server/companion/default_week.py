@@ -85,7 +85,7 @@ def quality_session(recent: Sequence[Mapping[str, Any]]) -> Quality:
     return Quality(TEMPO, None, None, None)
 
 
-def local_day(r: Mapping[str, Any], zone_id: str) -> date:
+def _local_day(r: Mapping[str, Any], zone_id: str) -> date:
     return to_local(parse_iso(r["start_utc"]), r.get("zone_id") or zone_id).date()
 
 
@@ -137,11 +137,6 @@ def week_template(recent: Sequence[Mapping[str, Any]], n: int, usual: frozenset[
     return out
 
 
-def hard_near(history: Sequence[Mapping[str, Any]], d: date, zone_id: str) -> bool:
-    start = at_local(d, 0, zone_id)
-    return any(abs((start - parse_iso(r["start_utc"])).total_seconds()) < HARD_GAP_H * 3600 for r in history if counts_as_hard(r))
-
-
 def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str], zone_id: str, today: date,
                now: datetime, horizon_days: int = 14) -> list[DaySession]:
     """The runner's coming sessions, oldest first, from today. [] when there is no habit to build from.
@@ -155,7 +150,8 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
     allow_quality = len(recent) >= MIN_RUNS_FOR_QUALITY and not fresh and memory.get("goal_type") != "recovery"
     tmpl = week_template(recent, n, usual, allow_quality)
     q = quality_session(recent) if allow_quality else None
-    ran_days = {local_day(r, zone_id) for r in history}
+    ran_days = {_local_day(r, zone_id) for r in history}
+    hards = [parse_iso(r["start_utc"]) for r in history if counts_as_hard(r)]
     monday = today - timedelta(days=today.weekday())
     done_this_week = sum(1 for d in ran_days if monday <= d <= monday + timedelta(days=6))
     out: list[DaySession] = []
@@ -169,8 +165,10 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
         for wd, typ, dist in tmpl:
             if wd != d.weekday():
                 continue
-            if typ == "quality" and hard_near(history, d, zone_id):
-                typ = "easy"
+            if typ == "quality":
+                start = at_local(d, 0, zone_id)
+                if any(abs((start - h).total_seconds()) < HARD_GAP_H * 3600 for h in hards):
+                    typ = "easy"
             if typ == "quality" and q is not None:
                 out.append(DaySession(d, typ, q.distance_m or dist, q.name, q.pace_lo_s, q.pace_hi_s))
             else:
