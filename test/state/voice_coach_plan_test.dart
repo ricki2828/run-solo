@@ -127,6 +127,23 @@ void main() {
     expect(long.slowerIsFine, isTrue);
     // The long run's card says zone 2, so the voice holds it there too.
     expect(long.plannedMaxZone, 2);
+    // The week-4 re-measure is long by kind, but nobody is told to slow down in it.
+    final remeasure = VoiceCoachPlan.build(
+      settings: const AppSettings(),
+      zones: zones,
+      planned: const engine.BlockSession(
+        id: 'w4s3',
+        week: 4,
+        dayOffset: 5,
+        role: engine.BlockRole.key,
+        kind: engine.BlockKind.long,
+        reason: 'Measure it again.',
+        minDistanceM: 15000,
+        isTest: true,
+      ),
+      vdot: vdot,
+    );
+    expect(remeasure.plannedMaxZone, isNull);
   });
 
   test('easy and long plan starts carry kind and planned minutes', () {

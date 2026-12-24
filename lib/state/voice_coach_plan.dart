@@ -114,8 +114,13 @@ abstract final class VoiceCoachPlan {
       zoneBottomsBpm: on && full
           ? [for (var z = 2; z <= 5; z++) zones.bottom(z).toDouble()]
           : null,
-      // A plan long run too: its card and the plan's own text say zone 2.
-      plannedMaxZone: on && full && (easy || kind == engine.BlockKind.long)
+      // A plan long run too: its card and the plan's own text say zone 2. Not the
+      // week-4 re-measure, which is a long run by kind only.
+      plannedMaxZone:
+          on &&
+              full &&
+              (easy ||
+                  (kind == engine.BlockKind.long && !(planned?.isTest ?? false)))
           ? 2
           : null,
       plannedKind: on && full && timed ? kind!.name : null,
