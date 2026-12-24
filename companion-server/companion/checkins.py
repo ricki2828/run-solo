@@ -106,6 +106,11 @@ class Answers:
         out.by[kind][d] = value
         return out
 
+    def after(self, t: datetime) -> "Answers":
+        """Only the answers given after `t` (a reason goes with its skip)."""
+        keep = lambda k, d: self.stamped.get(("today" if k == "why" else k, d), t) > t
+        return Answers({k: {d: v for d, v in x.items() if keep(k, d)} for k, x in self.by.items()}, dict(self.stamped))
+
     @classmethod
     def from_rows(cls, rows: Sequence[Mapping[str, Any]]) -> "Answers":
         a = cls()

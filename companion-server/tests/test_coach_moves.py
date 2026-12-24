@@ -322,3 +322,110 @@ def test_a_database_from_before_gets_the_column_once(week, fakes):
     ran(week, THU)
     assert confirm(week, ask(week, fakes, "saturday", FRI, 6), FRI, 6) == "confirmed"
     assert nxt(week, SAT, 7) == (SAT, "long")
+
+
+# ---- the cards and the confirmed moves: what is said is what happens
+def tapped(c, slot, d, v, day, h, why=None):
+    """The answer through the server's own function -> the card's text after it."""
+    with db.tx(c.svc.s.db_path) as con:
+        c.svc._ci_apply(con, uid_of(c), slot, v, d, at(day, h))
+        if why:
+            c.svc._ci_apply(con, uid_of(c), "why", why, d, at(day, h))
+    return card(c, slot, d, day, h)
+
+
+def card(c, slot, d, day, h):
+    with db.ro(c.svc.s.db_path) as con:
+        u = dict(con.execute("SELECT * FROM users WHERE id=?", (uid_of(c),)).fetchone())
+        return str(c.svc._ci_text(con, u, slot, d, at(day, h))[:2])
+
+
+@pytest.fixture
+def carded(week):
+    cards(week)
+    ran(week, THU)
+    return week
+
+
+def moves(c, fakes, to, day, h, change="move"):
+    p = ask(c, fakes, to, day, h, change)
+    assert confirm(c, p, day, h) == "confirmed"
+    return p["label"]
+
+
+@pytest.mark.parametrize("why", ["tired", "ill", "sore"])
+def test_the_card_of_the_new_day_names_the_moved_run(carded, fakes, why):
+    moves(carded, fakes, "saturday", FRI, 6)
+    assert "Long run" in card(carded, "today", SAT, SAT, 5)
+    said = tapped(carded, "today", SAT, "skip", SAT, 7, why)
+    assert "Long run" in said and "Easy run" not in said
+
+
+def test_sore_on_the_evening_card_names_the_moved_run(carded, fakes):
+    moves(carded, fakes, "sunday", FRI, 6)
+    said = tapped(carded, "ready", SUN, "sore", SAT, 20)
+    assert "ong run" in said and "asy run, 6" not in said
+
+
+def test_a_card_names_its_own_run_beside_a_moved_one(week, fakes):
+    cards(week)
+    answer(week, THU, "move")
+    moves(week, fakes, "saturday", THU, 20)
+    assert "Long run" in card(week, "today", FRI, FRI, 5)
+    said = tapped(week, "today", FRI, "move", FRI, 7)
+    assert "Long run" in said and "Easy run" not in said
+    with db.ro(week.svc.s.db_path) as con:
+        u = dict(con.execute("SELECT * FROM users WHERE id=?", (uid_of(week),)).fetchone())
+        assert week.svc._ci_moved_facts(con, u, FRI, at(FRI, 8))["type"] == "long"     # the picture too
+
+
+def test_easier_does_not_undo_a_later_answer(carded, fakes):
+    moves(carded, fakes, "sunday", FRI, 6)
+    tapped(carded, "today", FRI, "move", FRI, 8)
+    assert moves(carded, fakes, None, FRI, 10, "easier") == "Make Saturday's long run an easy run"
+    assert nxt(carded, FRI, 11) == nxt(carded, SAT, 6) == (SAT, "easy")
+
+
+def test_a_confirm_after_an_answer_has_the_last_word(carded, fakes):
+    tapped(carded, "today", FRI, "move", FRI, 7)
+    assert nxt(carded, FRI, 8) == (SAT, "long")
+    assert moves(carded, fakes, "today", FRI, 9) == "Move Saturday's long run to Friday"
+    assert nxt(carded, FRI, 10) == (FRI, "long")
+
+
+def test_a_confirm_after_not_tomorrow_has_the_last_word(carded, fakes):
+    tapped(carded, "ready", FRI, "not_tomorrow", THU, 20)
+    moves(carded, fakes, "friday", THU, 21)
+    assert nxt(carded, THU, 22) == nxt(carded, FRI, 6) == (FRI, "long")
+
+
+def test_a_confirm_after_an_away_week_has_the_last_word(carded, fakes):
+    ran(carded, FRI, "long", 14000)
+    with db.tx(carded.svc.s.db_path) as con:
+        con.execute("INSERT INTO checkin_answers (user_id,kind,local_date,value,created_at) VALUES (?,'shape',?,'away',?)",
+                    (uid_of(carded), MON2.isoformat(), iso(at(SUN, 19))))
+    assert nxt(carded, SUN, 20)[0] >= MON2 + timedelta(days=7)
+    moves(carded, fakes, "wednesday", SUN, 20)
+    assert nxt(carded, SUN, 21)[0] == MON2 + timedelta(days=2)
+
+
+def test_fresh_on_the_old_card_does_not_bring_back_an_older_move(carded, fakes):
+    tapped(carded, "today", FRI, "move", FRI, 7)
+    moves(carded, fakes, "sunday", FRI, 9)
+    tapped(carded, "ready", FRI, "fresh", FRI, 11)
+    assert nxt(carded, FRI, 12) == (SUN, "long")
+
+
+def test_put_off_on_the_new_day_then_moved_back(carded, fakes):
+    moves(carded, fakes, "saturday", FRI, 6)
+    tapped(carded, "today", SAT, "move", SAT, 7)
+    assert nxt(carded, SUN, 5) == (SUN, "long")
+    tapped(carded, "today", SUN, "move", SUN, 7)
+    moves(carded, fakes, "today", SUN, 9)
+    assert nxt(carded, SUN, 10) == (SUN, "long")
+
+
+def test_an_earlier_tired_answer_still_keeps_it_light(carded, fakes):
+    tapped(carded, "today", FRI, "skip", FRI, 7, "tired")
+    moves(carded, fakes, "saturday", FRI, 9)
+    assert nxt(carded, FRI, 10) == nxt(carded, SAT, 6) == (SAT, "easy")

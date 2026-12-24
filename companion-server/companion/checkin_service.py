@@ -85,11 +85,14 @@ class CheckinMixin:
         memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         return dw.next_planned(hist, memory=memory, zone_id=user["zone_id"], today=today, now=now)
 
-    def _ci_state(self, c, user: dict, now: datetime, *, answers: bool = True):
+    def _ci_state(self, c, user: dict, now: datetime, *, answers: bool = True, before: date | None = None):
         """-> (answers, planned, usual weekdays, runner's local today, resolved next session). `answers=False` leaves the
         check-in answers out (a runner who has not agreed to that data): the plan and the default week still resolve."""
         uid = user["id"]
         ans = self._ci_answers(c, uid, now) if answers else ci.Answers()
+        if before is not None:   # as it stood before that day's own card was answered
+            for k in ("today", "ready", "why"):
+                ans.by[k].pop(before, None)
         planned = ci.planned_from_run(self._ci_latest_run(c, uid))
         usual = self._ci_usual(c, uid)
         today = to_local(now, user["zone_id"]).date()
@@ -118,10 +121,12 @@ class CheckinMixin:
         ran = {dw.local_day(r, user["zone_id"]) for r in runs}
         out = []
         for p, day, easy, since in changes:
-            # an answer on the card of its planned day, given after the confirm: the last word is the runner's, as the card said
-            if any(ans.stamped.get((k, p.day), since) > since for k in ("today", "ready")) and ci.moved_off(p.day, ans, usual):
+            a = ans if since is None else ans.after(since)   # what was said before the confirmed move no longer moves it
+            if since is not None and ci.moved_off(p.day, a, usual):
                 day = p.day
-            r = ci.resolve(dataclasses.replace(p, day=day), ans, today, usual)
+            r = ci.resolve(dataclasses.replace(p, day=day), a, today, usual)
+            if r is not None and p.type != "easy" and (ans.get("ready", r.day) == "flat" or ci.lighter_covers(ans, r.day)):
+                r = dataclasses.replace(r, type="easy", easier=True)
             if r is None or ran & {p.day, day, r.day}:
                 continue
             easy = easy or (r.type == "quality" and dw.hard_near(runs, r.day, user["zone_id"]))
@@ -148,6 +153,8 @@ class CheckinMixin:
 
     def _ci_ctx(self, c, user: dict, slot: str, for_date: date, now: datetime) -> cc.Ctx:
         ans, planned, usual, _today, res = self._ci_state(c, user, now)
+        if slot in ("ready", "today"):
+            planned = self._ci_state(c, user, now, before=for_date)[1]   # the card's own run, not the one that is next after the tap
         # the session as it stands now: "flat" has made a hard one easy, so the morning card must not call it hard
         typ = res.type if res and res.day == for_date else planned.type if planned else None
         name = self._ci_session_name(planned, typ) if planned and typ else None
@@ -576,7 +583,8 @@ class CheckinMixin:
     def _ci_card_facts(self, c, user: dict, for_date: date, now: datetime) -> dict | None:
         """Facts for the today card, in S2's vocabulary (numbers, fixed enums and a short label; the time of day is in
         the message text, not the picture). Nothing from an answer goes in. None when nothing is planned."""
-        ans, planned, usual, today, res = self._ci_state(c, user, now)
+        ans, _p, usual, today, res = self._ci_state(c, user, now)
+        planned = self._ci_state(c, user, now, before=for_date)[1]
         if planned is None:
             return None
         typ = res.type if res and res.day == for_date else planned.type
