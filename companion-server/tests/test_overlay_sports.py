@@ -10,7 +10,7 @@ from companion import db
 from companion.timeutil import iso
 from conftest import auth, enrol
 from test_overlay import enrol_app, frozen_clock, mk, now_utc, on, q  # noqa: F401  (fixtures)
-from test_overlay_activities import add, entry, read, week_slots
+from test_overlay_activities import add, add_run, entry, read, week_slots
 
 SLOTS = {"slots": [{"slot_id": "legs", "weekday": 0, "time": "18:00", "title": "Gym", "kind": "gym", "legs": True},
                    {"slot_id": "match", "weekday": 6, "time": "11:00", "title": "Match", "match": True, "kind": "hockey"}]}
@@ -64,8 +64,7 @@ def test_switched_off_nothing_new_is_taken_or_stored(off):
     assert caps(off) == {"plan_ownership": True}
     assert add(off, entry("op-swim-01", 3, kind="swim")).json() == {"status": "rejected", "reason": "kind"}
     assert gym(off).status_code == 404
-    assert off.delete("/v1/gym/session/gym-0001", headers=auth(off.gym)).status_code == 404
-    assert off.put("/v1/overlay/slot-missed", json={"slot_id": SUN, "missed": True}, headers=auth(off.hub)).status_code == 404
+    assert missed(off, SUN) == {"status": "rejected", "reason": "off"}
     assert add(off, entry("op-walk-01", 3, hard=True)).json() == {"status": "applied"}
     assert slots(off).json() == {"status": "ok", "slots": 2}
     assert q(off, "SELECT op_id, hard, legs FROM overlay_activities") == [{"op_id": "op-walk-01", "hard": None, "legs": None}]
@@ -109,12 +108,56 @@ def test_gym_wins_over_the_bands_copy(sc):
     assert [s["source"] for s in read(sc)["sessions"]] == ["gym"]
 
 
+def test_a_gym_delete_counts_while_switched_off(sc):
+    gym(sc)
+    object.__setattr__(sc.svc.s, "coach_sports", False)
+    assert sc.delete("/v1/gym/session/gym-0001", headers=auth(sc.gym)).json() == {"status": "deleted"}
+    object.__setattr__(sc.svc.s, "coach_sports", True)
+    assert gym(sc).json() == {"status": "deleted"} and read(sc)["sessions"] == []
+
+
+def test_gym_never_spends_the_hubs_calls(off):
+    assert [gym(off).status_code for _ in range(121)][-2:] == [404, 429]
+    assert off.get("/v1/overlay", headers=auth(off.hub)).status_code == 200
+
+
+def test_a_run_inside_a_gym_session_counts_too(sc):
+    gym(sc, hours_ago=5, minutes=90)
+    add_run(sc, "r-treadmill", 4.8, minutes=20)
+    assert sorted(s["source"] for s in read(sc)["sessions"]) == ["gym", "run"] and read(sc)["weeks"][0]["sessions"] == 2
+
+
+def test_a_confirm_under_a_gym_session_can_still_be_taken_back(sc):
+    slots(sc)
+    add(sc, entry("op-slot-01", 16, source="slot_confirm", kind="gym", legs=True, slot_id=MON))
+    gym(sc, hours_ago=16)
+    s = read(sc)["sessions"]
+    assert [(x["source"], x["op_id"], x["confirms"]) for x in s] == [("gym", None, [{"op_id": "op-slot-01", "slot_id": MON}])]
+    add_run(sc, "r-warmup", 16.2, minutes=30)                                      # starts before the gym session
+    assert [("confirms" in x) for x in read(sc)["sessions"]] == [False, True]
+    sc.delete("/v1/overlay/activities/op-slot-01", headers=auth(sc.hub))
+    assert not any("confirms" in x for x in read(sc)["sessions"])
+
+
+def test_two_confirms_under_one_gym_session_both_stay():
+    from companion.activities import dedupe
+    row = lambda src, a, b, op: {"source": src, "start": a, "end": b, "op_id": op, "slot_id": op}   # noqa: E731
+    got = dedupe([row("slot_confirm", "10", "11", "a"), row("slot_confirm", "12", "13", "b"), row("gym", "09", "14", None)])
+    assert [(x["source"], [k["op_id"] for k in x["confirms"]]) for x in got] == [("gym", ["a", "b"])]
+
+
+def test_a_start_at_the_edge_of_the_calendar_is_refused(sc):
+    edge = {"start": "0001-01-01T00:00:00+14:00", "end": "0001-01-01T01:00:00+14:00"}
+    assert gym(sc, **edge).status_code == 422 and add(sc, {**entry("op-edge-01", 3), **edge}).status_code == 422
+
+
 def test_an_app_touches_only_its_own_rows(sc):
     gym(sc)
     add(sc, entry("op-man-001", 9))
     sc.delete("/v1/overlay/activities/gym-0001", headers=auth(sc.hub))
     sc.delete("/v1/gym/session/op-man-001", headers=auth(sc.gym))
     assert gym(sc, op="op-man-001").json() == {"status": "rejected", "reason": "op_id"}
+    assert add(sc, entry("gym-0001", 9)).json() == {"status": "rejected", "reason": "op_id"}
     assert len(read(sc)["sessions"]) == 2
     assert sc.delete("/v1/overlay/app", headers=auth(sc.gym)).json()["gym_sessions"] == 1
     assert [r["op_id"] for r in q(sc, "SELECT op_id FROM overlay_activities")] == ["op-man-001"]
