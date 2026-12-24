@@ -560,6 +560,15 @@ CREATE TABLE IF NOT EXISTS overlay_slot_missed (
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, slot_id)
 );
+-- The coach's week as the runner was last shown it, planned around other sports (coach_week.py). The reasons in week_json name
+-- a sport and a day: wiped with the overlay and when Health or Gym is unlinked. Older weeks go when a newer one is saved.
+CREATE TABLE IF NOT EXISTS overlay_coach_weeks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  monday TEXT NOT NULL,
+  week_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, monday)
+);
 -- Health Supreme's daily Progress score (fitness-score-link plan): one row per local day, written by the hub only
 -- (PUT /v1/overlay/progress), shown to Run and Gym as `progress` in GET /v1/overlay for today only. The score (0-100, null =
 -- too little data that day), how many parts scored out of how many, the hub's formula version and its computed_at. Never a

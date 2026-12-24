@@ -298,6 +298,14 @@ accepted but not stored; the routes below are `404`.
 - `PUT /v1/gym/session/{op_id}` (Gym's token only) `{"start": "...", "end": "...", "legs": true, "hard": false}`: a finished Gym session.
   No set, weight, note or heart rate. Sent again it replaces the row. Reply `applied`, `deleted` (deleted earlier: drop it) or
   `rejected`, `time | op_id`. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
+- **The coach's week** (`coach_week` in `GET /v1/overlay`, Run's token only; absent when there is nothing to plan around or the runner has a
+  4-week plan in the app): `{"weeks": [{"monday": "2026-11-23", "days": [{"date": "2026-11-23", "type": "quality", "title": "Tempo",
+  "size": "8 km", "state": "planned" | "done" | "past", "from": "2026-11-24", "why": "Tuesday is the day after legs.", "undo": ["quality"]}]}]}`,
+  this week and the next. `from`: its own day, when it moved. `why`: ready to show, English. `undo`: what can be put back on its own day.
+- `POST /v1/overlay/coach-week/undo` (Run) `{"monday": "2026-11-23", "type": "quality" | "long"}` -> `applied`, or `rejected`, `nothing | over`
+  (its day has gone by or has a run). A run that was put back is not moved again.
+- The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the overlay
+  and when Health or Gym is unlinked. The reasons are for the runner's own app: never in `next-session`, a log or a model prompt.
 - An app deletes only its own rows: `DELETE /v1/overlay/app` with Gym's token removes the Gym sessions (`gym_sessions` count), with the
   hub's token everything of the hub's (`slots_missed` count added) but no Gym session. `DELETE /v1/overlay` removes all.
 

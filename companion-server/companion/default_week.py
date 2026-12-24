@@ -89,7 +89,7 @@ def quality_session(recent: Sequence[Mapping[str, Any]]) -> Quality:
     return Quality(TEMPO, None, None, None)
 
 
-def _local_day(r: Mapping[str, Any], zone_id: str) -> date:
+def local_day(r: Mapping[str, Any], zone_id: str) -> date:
     return to_local(parse_iso(r["start_utc"]), r.get("zone_id") or zone_id).date()
 
 
@@ -157,20 +157,20 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
     allow_quality = len(recent) >= MIN_RUNS_FOR_QUALITY and not fresh and memory.get("goal_type") != "recovery"
     tmpl = week_template(recent, n, usual, allow_quality)
     q = quality_session(recent) if allow_quality else None
-    ran_days = {_local_day(r, zone_id) for r in history}
+    ran_days = {local_day(r, zone_id) for r in history}
     hards = [parse_iso(r["start_utc"]) for r in history if counts_as_hard(r)]
     monday = today - timedelta(days=today.weekday())
     done_this_week = sum(1 for d in ran_days if monday <= d <= monday + timedelta(days=6))
     dist_of = {typ: dist for _wd, typ, dist in tmpl}
     around_on = bool(others or weeks)
     weeks = {} if weeks is None else weeks
-    hard_done = {_local_day(r, zone_id) for r in history if counts_as_hard(r) and r.get("type") != "long"}
+    hard_done = {local_day(r, zone_id) for r in history if counts_as_hard(r) and r.get("type") != "long"}
     placed: dict[date, dict[date, pa.Placed]] = {}
 
     def placed_week(mon: date) -> dict[date, pa.Placed]:
         if mon not in placed:
             w = weeks.get(mon) or pa.new_week([(mon + timedelta(days=wd), t) for wd, t, _d in tmpl])
-            if today < mon:                       # not begun: it still follows the runner's own shape
+            if today < mon and not w.own:         # not begun: it still follows the runner's own shape
                 w = replace(pa.new_week([(mon + timedelta(days=wd), t) for wd, t, _d in tmpl]), keep=w.keep)
             near = {x: to_local(h, zone_id).date() for x, _t in w.plain for h in hards if _too_close(x, [h], zone_id)}
             weeks[mon] = pa.step(w, others, today=today, ran=ran_days, hard_done=hard_done,
@@ -207,8 +207,8 @@ def _too_close(d: date, hards: Sequence[datetime], zone_id: str) -> bool:
 
 
 def next_planned(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str], zone_id: str, today: date,
-                 now: datetime) -> Planned | None:
-    week = build_week(history, memory=memory, zone_id=zone_id, today=today, now=now)
+                 now: datetime, **around: Any) -> Planned | None:
+    week = build_week(history, memory=memory, zone_id=zone_id, today=today, now=now, **around)
     if not week:
         return None
     s = week[0]

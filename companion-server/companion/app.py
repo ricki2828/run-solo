@@ -19,7 +19,7 @@ from . import db, gym_edit, logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import ActivityIn, FixedSlotsIn, GymSessionIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn, UserLimiter, WeekPlanIn
+from .overlay import ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymSessionIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -498,6 +498,13 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     @app.put("/v1/overlay/slot-missed")
     def overlay_slot_missed(body: SlotMissedIn, dev: tuple[str, str] = Depends(overlay_hub)):
         out = svc.overlay.put_slot_missed(dev[0], body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/coach-week/undo")
+    def coach_week_undo(body: CoachWeekUndoIn, dev: tuple[str, str] = Depends(overlay_week_plan_dev)):
+        out = svc.coach_week.undo(dev[0], body.monday, body.type)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)

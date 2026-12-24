@@ -242,6 +242,7 @@ def fill_every_overlay_table(c):
         con.execute("INSERT INTO overlay_progress (user_id, day, score, parts, parts_of, formula_v, computed_at) "
                     "VALUES (?,'2026-11-23',70,3,3,1,'t')", (c.uid,))
         con.execute("INSERT INTO overlay_slot_missed (user_id, slot_id, created_at) VALUES (?,'fx-match-20261122','t')", (c.uid,))
+        con.execute("INSERT INTO overlay_coach_weeks (user_id, monday, week_json, updated_at) VALUES (?,'2026-11-23','{}','t')", (c.uid,))
 
 
 def counts(c, tables):

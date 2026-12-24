@@ -48,6 +48,7 @@ from .timeutil import (in_quiet, iso, now_utc, parse_iso, quiet_end_utc, resolve
                        valid_zone, week_key)
 from .writer import Writer, Written, digest_lines
 from .coach.chat import COACH_PAUSED, CoachChat
+from .coach_week import CoachWeek
 from .overlay import OP_KEEP_DAYS as OVERLAY_OP_KEEP_DAYS, Overlay
 from . import health_age as cv_health_age
 from .coach.ext import actions as coach_actions
@@ -421,7 +422,7 @@ EXPORTED_TABLES = {
     "coach_memory": "coach_memory", "coach_proposals": "coach_proposals",
     "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
     "overlay_measured": "measured",
-    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_progress": "progress",
+    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_coach_weeks": "coach_weeks", "overlay_progress": "progress",
 }
 NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message content of its own
     "devices": "hashed device tokens", "enrolments": "short-lived sign-up nonces", "outbox": "send queue, ids only",
@@ -475,6 +476,7 @@ class Service(CheckinMixin, MeasureMixin):
         self.media = from_settings(settings.render_socket)  # a socket client only; nothing connects unless media_enabled is on
         db.init(settings.db_path)
         self.coach = CoachChat(self)   # inert unless COMPANION_COACH_CHAT, an allowlist and a compiled skill
+        self.coach_week = CoachWeek(self)   # the default week around other sports; inert unless COMPANION_COACH_SPORTS
         self.overlay = Overlay(self)   # fitness overlay; inert unless COMPANION_OVERLAY and the overlay allowlist
         self.purge_health_when_off()   # one-off clean-up of notes saved before the health tick existed (idempotent)
 
@@ -2018,7 +2020,8 @@ class Service(CheckinMixin, MeasureMixin):
         monday = today + timedelta(days=7 - today.weekday())
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
-        week = cv_default_week.build_week(hist, memory=memory, zone_id=user["zone_id"], today=monday, now=now)
+        week = cv_default_week.build_week(hist, memory=memory, zone_id=user["zone_id"], today=monday, now=now,
+                                          **self.coach_week.around(c, uid, zone_id, today))   # in memory: a look ahead is never stored
         return cv_default_week.shape_line(week, monday)
 
     def _build_monthly_card(self, uid: str, month_ref: str, now: datetime) -> str | None:
@@ -2765,6 +2768,7 @@ class Service(CheckinMixin, MeasureMixin):
             gone += c.execute("DELETE FROM feedback WHERE ts < ?" + held,
                               (iso(now - timedelta(days=cv_feedback.FEEDBACK_RETENTION_DAYS)),)).rowcount
             c.execute("DELETE FROM feedback_mode WHERE expires_at < ?", (iso(now - timedelta(hours=1)),))
+            self.coach_week.purge(c, now)
             c.execute("DELETE FROM habit_ops WHERE applied_at < ?", (iso(now - timedelta(days=OVERLAY_OP_KEEP_DAYS)),))
             idle = [r["id"] for r in c.execute(
                 # B5b: overlay use counts as activity. Every MAX argument is non-NULL (multi-argument MAX is NULL if any is).
@@ -2789,6 +2793,7 @@ class Service(CheckinMixin, MeasureMixin):
     def tick(self, now: datetime | None = None) -> None:
         now = now or now_utc()
         self.tick_replay_flag(now)
+        self.coach_week.tick(now) # other sports: store the week the messages below will show (inert unless COMPANION_COACH_SPORTS)
         self.plan_checkins(now)   # before the evening suggestion: a question that is due in the same window goes first
         self.plan_habits(now)     # fitness overlay: yesterday's habits, from 07:30 (inert unless COMPANION_OVERLAY)
         self.plan_evening(now)

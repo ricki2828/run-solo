@@ -319,6 +319,8 @@ def _tap_proposal(svc, ch, inb, user: dict, now: datetime) -> None:
                 toast, said = "That session has changed.", "That session has changed since I suggested it. Ask me again if you still want it."
             elif c.execute("UPDATE coach_proposals SET state='confirmed', decided_at=? WHERE id=? AND state='pending'",
                            (iso(now), pid)).rowcount == 1:
+                svc.coach_week.runner_changed(c, uid, date.fromisoformat(p["from_day"]),
+                                              date.fromisoformat(p["to_day"]) if p["change"] == "move" and p["to_day"] else None, now)
                 toast, said = "Done.", f"Done: {p['label']}."
                 svc.coach._message(c, uid, None, "runner", f"Confirmed: {p['label']}", now)
                 svc.coach._message(c, uid, None, "coach", said, now)

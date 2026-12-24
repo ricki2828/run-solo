@@ -84,6 +84,7 @@ class Week:
     moved: dict[str, Placed] = field(default_factory=dict)            # why a session is not on its plain day
     lost: dict[str, tuple[date, tuple[Other, ...]]] = field(default_factory=dict)   # made easy: on which day, and why
     keep: frozenset[str] = frozenset()                                # the sessions the runner put back
+    own: bool = False                                                 # the runner changed this week: it no longer follows the habit
 
     @property
     def monday(self) -> date:
@@ -107,7 +108,7 @@ class Week:
     def dumps(self) -> str:
         return json.dumps({"v": FORMAT, "plain": self.plain, "at": self.at, "moved": {t: asdict(p) for t, p in self.moved.items()},
                            "lost": {t: [d, [asdict(o) for o in why]] for t, (d, why) in self.lost.items()},
-                           "keep": sorted(self.keep)}, default=date.isoformat)
+                           "keep": sorted(self.keep), "own": self.own}, default=date.isoformat)
 
 
 def loads(text: str) -> Week:
@@ -119,7 +120,7 @@ def loads(text: str) -> Week:
     sport = lambda v: tuple(Other(**{**o, "day": day(o["day"])}) for o in v)   # noqa: E731
     return Week(plain=tuple((day(d), t) for d, t in x["plain"]), at={t: day(d) for t, d in x["at"].items()},
                 moved={t: Placed(**{**p, "source_day": day(p["source_day"]), "why_day": day(p["why_day"]), "why": sport(p["why"]), "eased": ()}) for t, p in x["moved"].items()},
-                lost={t: (day(d), sport(why)) for t, (d, why) in x["lost"].items()}, keep=frozenset(x["keep"]))
+                lost={t: (day(d), sport(why)) for t, (d, why) in x["lost"].items()}, keep=frozenset(x["keep"]), own=x["own"])
 
 
 def new_week(plain: Sequence[tuple[date, str]]) -> Week:
@@ -225,6 +226,30 @@ def put_back(week: Week, typ: str, *, today: date, ran: Collection[date] = ()) -
             if at[t] is None:
                 lost[t] = (d, ())
     return replace(week, at=at, moved=moved, lost=lost, keep=week.keep | {typ})
+
+
+def runner_change(week: Week, frm: date, to: date | None) -> Week:
+    """The runner's own change to the session on `frm`: to another day, or (`to` None) an easy run. The week as shown, with that
+    change, becomes the plain week. A day outside the week, or the day of the other key session, is left to the caller; the
+    session then only stops moving."""
+    days = {d: p.type for d, p in week.days().items()}
+    typ = days.get(frm)
+    if typ is None:
+        return week
+    keep = week.keep | ({typ} & set(KEY_TYPES))
+    if to is None:
+        days[frm] = "easy"
+    elif monday_of(to) != week.monday or (to != frm and days.get(to) in KEY_TYPES):
+        return replace(week, keep=keep, own=True)
+    else:
+        del days[frm]
+        days[to] = typ
+    new = new_week(sorted(days.items()))
+    return replace(new, lost={t: v for t, v in week.lost.items() if v[0] in days}, keep=keep & set(new.at), own=True)
+
+
+def monday_of(d: date) -> date:
+    return d - timedelta(days=d.weekday())
 
 
 _WORD = {"hockey": "hockey", "gym": "a hard gym session", "swim": "a hard swim", "football": "football"}

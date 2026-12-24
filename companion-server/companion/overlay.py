@@ -43,7 +43,7 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
-                  "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_progress")
+                  "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress")
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
@@ -223,6 +223,13 @@ class GymSessionIn(BaseModel):
         if not timedelta(0) < self.end - self.start <= timedelta(hours=24):
             raise ValueError("end must be after start, within 24 h")
         return self
+
+
+class CoachWeekUndoIn(BaseModel):
+    """POST /v1/overlay/coach-week/undo: put the hard or the long run of that week back on its own day."""
+    model_config = ConfigDict(extra="forbid")
+    monday: date
+    type: Literal["quality", "long"]
 
 
 class SlotMissedIn(BaseModel):
@@ -501,6 +508,8 @@ class Overlay:
             hub = {}
             if app == "gym":
                 hub = {"gym_sessions": c.execute("DELETE FROM overlay_activities WHERE user_id=? AND owner_app='gym'", (uid,)).rowcount}
+            if app in ("gym", "health"):
+                self.svc.coach_week.forget(c, uid)   # its reasons may name what this app sent
             if app == "health":
                 hub = {key: c.execute(f"DELETE FROM {table} WHERE user_id=?"
                                       + (" AND owner_app='health'" if table == "overlay_activities" else ""), (uid,)).rowcount
@@ -555,7 +564,8 @@ class Overlay:
         planned_run_days = {s["date"] for s in rows if s["kind"] == "run"}
         slots = [s for s in _done_run_slots(hist, zone_id, monday, today) if s["date"] not in planned_run_days]
         done_days = {s["date"] for s in slots}
-        for x in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now):
+        for x in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now,
+                               **self.svc.coach_week.around(c, uid, zone_id, today)):
             if x.day > monday + timedelta(days=6):
                 break
             if x.day.isoformat() in done_days:
@@ -715,6 +725,7 @@ class Overlay:
             if body.slot_id is not None:   # it did happen after all
                 c.execute("DELETE FROM overlay_slot_missed WHERE user_id=? AND slot_id=?", (uid, body.slot_id))
         log.info("overlay activity user=%s stored", uid)
+        self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}
 
     def delete_activity(self, uid: str, op_id: str, now: datetime | None = None, app: str = "health") -> dict | None:
@@ -729,6 +740,7 @@ class Overlay:
                       "deleted_at=COALESCE(deleted_at, excluded.deleted_at) WHERE owner_app=excluded.owner_app",
                       (uid, op_id, iso(now), iso(now), app))
         log.info("overlay activity user=%s app=%s deleted", uid, app)
+        self.svc.coach_week.refresh(uid, now)
         return {"status": "deleted"}
 
     def put_gym_session(self, uid: str, op_id: str, body: GymSessionIn, now: datetime | None = None) -> dict | None:
@@ -753,6 +765,7 @@ class Overlay:
                       (uid, op_id, iso(body.start), iso(body.end),
                        act.estimate_strain("gym", (body.end - body.start).total_seconds()), iso(now), body.hard, body.legs))
         log.info("overlay gym session user=%s stored", uid)
+        self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}
 
     def put_slot_missed(self, uid: str, body: SlotMissedIn, now: datetime | None = None) -> dict | None:
@@ -780,6 +793,7 @@ class Overlay:
                     return {"status": "rejected", "reason": "slot"}
                 c.execute("INSERT INTO overlay_slot_missed (user_id, slot_id, created_at) VALUES (?,?,?)", (uid, body.slot_id, iso(now)))
         log.info("overlay slot answer user=%s stored", uid)
+        self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}
 
     def activities(self, uid: str, first: date, last: date, now: datetime | None = None) -> dict | None:
@@ -807,6 +821,7 @@ class Overlay:
                 if (sid, date(int(day[:4]), int(day[4:6]), int(day[6:])).weekday()) not in keep:
                     c.execute("DELETE FROM overlay_slot_missed WHERE user_id=? AND slot_id=?", (uid, r["slot_id"]))
         log.info("overlay fixed slots user=%s slots=%s", uid, len(body.slots))
+        self.svc.coach_week.refresh(uid, now)
         return len(body.slots)
 
     # ---- read
@@ -818,13 +833,15 @@ class Overlay:
             if self.gate(c, uid) is not None:
                 return None
         ha.ensure_today(self.s.db_path, uid, now)
+        self.svc.coach_week.refresh(uid, now)
         with db.ro(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
                 return None
             zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
             today = local_today(zone_id, now)
             tile, why = ha.tile(c, uid, today)
-            return {"v": 1, "generated_at": iso(now), "today": today.isoformat(),
+            coach_week = self.svc.coach_week.view(c, uid, now) if app == "run" else None
+            return {**({"coach_week": coach_week} if coach_week else {}), "v": 1, "generated_at": iso(now), "today": today.isoformat(),
                     "editable_days": [d.isoformat() for d in editable_days(today)],
                     "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now, app, others),
                     "next_week": self._next_week(c, uid, today, app, others), "caps": {"plan_ownership": True, **({"coach_sports": True} if self.s.coach_sports else {})},
@@ -853,6 +870,8 @@ class Overlay:
             "fixed_slots": [dict(r) for r in c.execute(
                 "SELECT slot_id, weekday, time, title, is_match, kind, hard, legs, updated_at FROM overlay_fixed_slots WHERE user_id=? "
                 "ORDER BY weekday, time", (uid,))],
+            "coach_weeks": [dict(r) for r in c.execute(
+                "SELECT monday, week_json, updated_at FROM overlay_coach_weeks WHERE user_id=? ORDER BY monday", (uid,))],
             "slots_missed": [dict(r) for r in c.execute(
                 "SELECT slot_id, created_at FROM overlay_slot_missed WHERE user_id=? ORDER BY slot_id", (uid,))],
             "progress": [dict(r) for r in c.execute(

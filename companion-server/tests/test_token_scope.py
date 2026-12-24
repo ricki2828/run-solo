@@ -57,6 +57,7 @@ MATRIX = [
     ("GET", "/v1/overlay/activities?from=2026-11-23&to=2026-11-29", None, HUB),
     ("DELETE", "/v1/overlay/activities/act-scope-gone", None, HUB),
     ("PUT", "/v1/overlay/fixed-slots", lambda c: {"slots": []}, HUB),
+    ("POST", "/v1/overlay/coach-week/undo", lambda c: {"monday": _monday(c), "type": "quality"}, {RUN}),
     ("PUT", "/v1/overlay/slot-missed", lambda c: {"slot_id": "fx-none-20261129", "missed": True}, HUB),
     ("PUT", "/v1/gym/session/gym-scope-01", lambda c: {k: v for k, v in _activity("x").items() if k in ("start", "end")} | {"legs": True}, {GYM}),
     ("DELETE", "/v1/gym/session/gym-scope-gone", None, {GYM}),
