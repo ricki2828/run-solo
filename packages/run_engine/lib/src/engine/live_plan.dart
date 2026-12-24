@@ -437,9 +437,10 @@ abstract final class LivePlanner {
     Leaderboard board,
     BoardRun r,
     Map<String, LiveCandidate> byId,
-  ) =>
-      r.isEvent &&
-      byId[r.runId]?.input.efforts[BestEffortDistance.ofKey(board.key)] == null;
+  ) {
+    final d = BestEffortDistance.ofKey(board.key);
+    return d != null && r.isEvent && byId[r.runId]?.input.efforts[d] == null;
+  }
 
   static List<LiveEntryPlan> _entries(
     Leaderboard board,
@@ -502,16 +503,32 @@ abstract final class LivePlanner {
     }
 
     // Only entries the live compare can read; then the best and the newest.
-    final usable = [
-      for (final r in board.ranked)
-        if (entry(r) case final e?) (r, e),
-    ];
+    // An event run with no window cannot be raced, so it never takes a
+    // raceable run's place: only the fastest one rides along, the time a
+    // "new best" has to beat.
+    final usable = <(BoardRun, LiveEntryPlan)>[];
+    LiveEntryPlan? toBeat;
+    for (final r in board.ranked) {
+      final e = entry(r);
+      if (e == null) continue;
+      final short =
+          kind == LiveBoardPlanKind.distance &&
+          e.fromStartSplitsMs!.length < (metres! / 1000).round();
+      if (short && _noWindow(board, r, byId)) {
+        toBeat ??= e;
+      } else {
+        usable.add((r, e));
+      }
+    }
     final top = usable.take(topN);
     final newest = [...usable]..sort((a, b) => b.$1.date.compareTo(a.$1.date));
     final picked = <String, LiveEntryPlan>{};
     for (final (r, e) in [...top, ...newest.take(newestN)]) {
       picked.putIfAbsent(r.runId, () => e);
     }
-    return picked.values.take(maxEntries).toList();
+    return [
+      ...picked.values.take(maxEntries - (toBeat == null ? 0 : 1)),
+      ?toBeat,
+    ];
   }
 }

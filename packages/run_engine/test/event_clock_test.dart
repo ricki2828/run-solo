@@ -332,6 +332,41 @@ void main() {
     );
   });
 
+  test('many tagged runs with no GPS 5K never crowd out the runs to race', () {
+    final gps = made(5200, Fault.none), broken = made(5001, Fault.pause70s);
+    const finder = BestEffortFinder();
+    final gpsDerived = RunDerived(
+      bestEfforts: finder.find(gps, const RunEngine().analyze(gps)),
+    );
+    final brokenDerived = RunDerived(
+      bestEfforts: finder.find(broken, const RunEngine().analyze(broken)),
+    );
+    LiveCandidate c(int day, {required bool tagged}) => LiveCandidate(
+      BoardInput(
+        runId: '${tagged ? 't' : 'g'}$day',
+        date: DateTime.utc(2025, 1, 1).add(Duration(days: day)),
+        mode: RunMode.free,
+        efforts: tagged ? const {} : gpsDerived.bestEfforts.efforts,
+        eventTagged: tagged,
+        runDistanceM: 5001,
+        eventClockMs: tagged ? 1200000 + day * 1000 : 0,
+      ),
+      tagged ? brokenDerived : gpsDerived,
+    );
+    final board = LivePlanner.plan(
+      mode: RunMode.free,
+      runs: [
+        for (var i = 0; i < 20; i++) c(i, tagged: false),
+        for (var i = 100; i < 112; i++) c(i, tagged: true),
+      ],
+    ).boards.firstWhere((b) => b.key == 'be:5000');
+    final short = board.entries.where((e) => e.fromStartSplitsMs!.length < 5);
+    expect(short.map((e) => e.runId), ['t100'], reason: 'the fastest only');
+    expect(board.entries.length, lessThanOrEqualTo(LivePlanner.maxEntries));
+    expect(board.entries.length - 1, greaterThanOrEqualTo(10));
+    expect(board.pbSplitsMs, hasLength(5));
+  });
+
   test('the typo check covers a run over 5.25 km, and never refuses a real '
       'time for walking or jogging around the event', () {
     bool takes(RunFile r, int s) =>

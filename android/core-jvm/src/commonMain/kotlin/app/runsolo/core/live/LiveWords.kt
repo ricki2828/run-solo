@@ -69,19 +69,20 @@ object LiveWords {
         // A place that needs a pace much quicker than the run so far is not offered (it would only nag).
         val upPace = p.upPaceMs?.takeIf { push && (p.avgPaceMs == null || it >= p.avgPaceMs - UNREALISTIC_MS) }
         val candidates = if (r.of <= 2) {
-            // One past run: it is the best, so no place numbers.
+            // One past run: it is the best (unless a quicker one has no splits here), so no place numbers.
+            val whose = if (r.holdsBest) "your best" else "your ${r.boardLabel} pace"
             val up = p.upGapMs
             val down = p.downGapMs
             when {
                 up != null && gapOf(up) > 0 -> listOf(
-                    "${CueWords.gap(gapOf(up))} off your best${pace(upPace, "takes")}.",
-                    "${CueWords.gap(gapOf(up))} off your best.",
+                    "${CueWords.gap(gapOf(up))} off $whose${pace(upPace, "takes")}.",
+                    "${CueWords.gap(gapOf(up))} off $whose.",
                 )
                 down != null && gapOf(down) > 0 -> listOf(
-                    "${CueWords.gap(gapOf(down))} up on your best${pace(p.downPaceMs, "holds")}.",
-                    "${CueWords.gap(gapOf(down))} up on your best.",
+                    "${CueWords.gap(gapOf(down))} up on $whose${pace(p.downPaceMs, "holds")}.",
+                    "${CueWords.gap(gapOf(down))} up on $whose.",
                 )
-                else -> listOf("Level with your best.")
+                else -> listOf("Level with $whose.")
             }
         } else {
             val head = "${ordinal(r.rank)}."
