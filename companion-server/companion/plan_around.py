@@ -21,10 +21,11 @@ import json
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 from itertools import product
-from typing import Collection, Iterable, Sequence
+from typing import Collection, Iterable, Mapping, Sequence
 
 HARD_KINDS = frozenset({"hockey"})
 KEY_TYPES = ("quality", "long")
+RUN = "run"                              # a hard run the runner did, as the reason for a change
 RUN_WORD = {"quality": "hard", "long": "long"}
 
 
@@ -32,7 +33,7 @@ RUN_WORD = {"quality": "hard", "long": "long"}
 class Other:
     """One session of another sport on a local day."""
     day: date
-    kind: str                        # hockey | gym | swim | ...
+    kind: str                        # hockey | gym | swim | ... ; RUN only as a reason, never handed in
     hard: bool = False               # the runner marked it hard (hockey always counts as hard)
     legs: bool = False               # gym only
     planned: bool = False            # a fixed day
@@ -119,36 +120,54 @@ def new_week(plain: Sequence[tuple[date, str]]) -> Week:
     return Week(tuple(plain), {t: d for d, t in plain if t in KEY_TYPES})
 
 
+def _spaced(week: Week, at: Mapping[str, date | None]) -> bool:
+    """Not both on one day, and not on neighbouring days unless they are so in the plain week."""
+    q, lo = at.get("quality"), at.get("long")
+    if q is not None and q == lo:
+        return False
+    return not _neighbours(q, lo) or _neighbours(week.home.get("quality"), week.home.get("long"))
+
+
 def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[date] = (), hard_done: Collection[date] = (),
-         no_hard: Collection[date] = ()) -> Week:
+         no_hard: Mapping[date, date] | None = None, late: bool = False) -> Week:
     """The week, brought up to date. `ran`: days with a run; `hard_done`: days with a hard run that was not the long run;
-    `no_hard`: days too close to a hard run already done, never a target. Calling it twice changes nothing."""
-    home, monday = week.home, week.monday
+    `no_hard`: days too close to a hard run already done -> the day of that run; `late`: too late today to move a run to
+    today. Calling it twice changes nothing."""
+    home, monday, no_hard = week.home, week.monday, no_hard or {}
     if today < monday:                            # nothing of it has been lived yet
         week = replace(new_week(week.plain), keep=week.keep)
-    at = dict(week.at)
-    days = [d for d, _t in week.plain]
+    at, moved, lost = dict(week.at), dict(week.moved), dict(week.lost)
+    own = max((h for h in hard_done if monday <= h <= today), default=None)
+
+    for d, (t, _why) in list(lost.items()):       # what was in the way is gone, and its own day is still to come
+        h = home[t]
+        if (h >= today and h not in ran and not blockers(t, h, others) and _spaced(week, {**at, t: h})
+                and not (t == "quality" and (own or h in no_hard))):
+            at[t] = h
+            del lost[d]
+
     free = [t for t in home if t not in week.keep and at[t] is not None and at[t] >= today and at[t] not in ran]
     hit = {t: blockers(t, at[t], others) for t in free}
-    if "quality" in free and (hit["quality"] or at["quality"] != home["quality"]) and any(monday <= h <= today for h in hard_done):
+    if "quality" in free and own and (hit["quality"] or at["quality"] != home["quality"]):
         # A hard run on a day of the runner's own choosing: the week needs no second one on a day it would be moved to. A
         # hard run still on its plain day is left alone, as in a week without other sports (the 48 h rule looks after it).
-        week = replace(week, at={**at, "quality": None}, moved={t: p for t, p in week.moved.items() if t != "quality"})
-        return step(week, others, today=today, ran=ran, hard_done=hard_done, no_hard=no_hard)
-    if not any(hit.values()):
-        return week
-    today_open = today not in ran and not any(o.done and o.day == today for o in others)
-    targets = [d for d in days if d > today or (d == today and today_open)]
-    close_already = _neighbours(home.get("quality"), home.get("long"))
+        lost[at["quality"]] = ("quality", (Other(own, RUN, done=True),))
+        moved.pop("quality", None)
+        at["quality"] = None
+        free.remove("quality")
+    elif "quality" in free and at["quality"] != home["quality"] and at["quality"] in no_hard:
+        hit["quality"] += (Other(no_hard[at["quality"]], RUN, done=True),)
+    if not any(hit[t] for t in free):
+        return replace(week, at=at, moved=moved, lost=lost)
+
+    today_open = not late and today not in ran and not any(o.done and o.day == today for o in others)
+    targets = [d for d, _t in week.plain if d > today or (d == today and today_open)]
     best = None
     for combo in product(*([*dict.fromkeys([at[t], *targets]), None] for t in free)):
         new = {**at, **dict(zip(free, combo))}
-        q, lo = new.get("quality"), new.get("long")
-        if q is not None and q == lo:
+        if not _spaced(week, new) and new != at:
             continue
-        if _neighbours(q, lo) and not close_already and (q, lo) != (at.get("quality"), at.get("long")):
-            continue
-        if any(d is not None and (blockers(t, d, others) or (t == "quality" and d != at[t] and d in no_hard))
+        if any(d is not None and (blockers(t, d, others) or (t == "quality" and d in no_hard and not d == at[t] == home[t]))
                for t, d in zip(free, combo)):
             continue
         gone = [abs((d - at[t]).days) for t, d in zip(free, combo) if d is not None and d != at[t]]
@@ -156,7 +175,6 @@ def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[
         if best is None or cost < best[0]:
             best = (cost, new)
     new = best[1]                                 # always there: with every session dropped it fits
-    moved, lost = dict(week.moved), dict(week.lost)
     for t in free:
         if new[t] == at[t]:
             continue
@@ -172,16 +190,19 @@ def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[
 def put_back(week: Week, typ: str, *, today: date, ran: Collection[date] = ()) -> Week | None:
     """The undo: this session returns to its plain day and stays there. None when that is no longer possible: its plain day
     is over or already has its run, or the session itself has been run."""
+    open_ = lambda d: d is not None and d >= today and d not in ran         # noqa: E731
     day, now = week.home.get(typ), week.at.get(typ)
-    if day is None or day < today or day in ran or (now is not None and (now < today or now in ran)):
+    if not open_(day) or (now is not None and not open_(now)):
         return None
     at = {**week.at, typ: day}
     moved = {t: p for t, p in week.moved.items() if t != typ}
     lost = {d: v for d, v in week.lost.items() if v[0] != typ}
-    for t, d in at.items():                       # the other one was there: it goes home too, or is made easy
-        if t != typ and d == day:
-            at[t] = week.home[t] if week.home[t] >= today and week.home[t] not in ran else None
+    for t, d in week.at.items():                  # the other one, when it is now too near: home as well, or made easy
+        if t != typ and open_(d) and not _spaced(week, at):
             moved.pop(t, None)
+            at[t] = week.home[t] if open_(week.home[t]) else None
+            if at[t] is None:
+                lost[d] = (t, ())
     return replace(week, at=at, moved=moved, lost=lost, keep=week.keep | {typ})
 
 
@@ -190,12 +211,18 @@ _WORD = {"hockey": "hockey", "gym": "a hard gym session", "swim": "a hard swim",
 
 def _reason(day: date, why: Sequence[Other]) -> str:
     parts = []
+    run = next((o.day for o in why if o.kind == RUN), None)
     for o in why:
+        if o.kind == RUN:
+            continue
         word = "legs" if o.legs and not o.heavy else _WORD.get(o.kind, "a hard session")
         gap = (day - o.day).days
         parts.append({1: f"the day after {word}", -1: f"the day before {word}", 0: f"the same day as {word}"}.get(gap))
     parts = list(dict.fromkeys(p for p in parts if p))
-    return f"{day:%A} is {' and '.join(parts)}." if parts else ""
+    out = [f"{day:%A} is {' and '.join(parts)}."] if parts else []
+    if run:
+        out.append(f"You did a hard run on {run:%A}.")
+    return " ".join(out)
 
 
 def why_text(day: date, p: Placed) -> str:
@@ -205,5 +232,5 @@ def why_text(day: date, p: Placed) -> str:
     if p.source_day:
         out.append(_reason(p.why_day, p.why) if p.why else f"It makes room for the {RUN_WORD[p.room_for]} run.")
     if p.eased_from:
-        out.append(f"No {RUN_WORD[p.eased_from]} run: {_reason(day, p.eased_why)}")
+        out.append(f"No {RUN_WORD[p.eased_from]} run. {_reason(day, p.eased_why) or 'There is no other day for it this week.'}")
     return " ".join(out)

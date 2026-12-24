@@ -44,6 +44,7 @@ HARD_GAP_H = 48
 MAX_RUNS_PER_WEEK = 4
 NEW_RUNNER_DAYS = 14    # as the evening suggestion: no push in a runner's first fortnight
 PACE_BAND_S = 5
+LATE_HOUR = 17          # from this local hour on, no run is moved to today
 REGULAR_SHARE = 0.6     # a weekday is a usual one when they ran on it at least this share as often as on their busiest
 TEMPO = "Tempo"
 
@@ -171,8 +172,9 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
             w = weeks.get(mon) or pa.new_week([(mon + timedelta(days=wd), t) for wd, t, _d in tmpl])
             if today < mon:                       # not begun: it still follows the runner's own shape
                 w = replace(pa.new_week([(mon + timedelta(days=wd), t) for wd, t, _d in tmpl]), keep=w.keep)
+            near = {x: to_local(h, zone_id).date() for x, _t in w.plain for h in hards if _too_close(x, [h], zone_id)}
             weeks[mon] = pa.step(w, others, today=today, ran=ran_days, hard_done=hard_done,
-                                 no_hard={x for x, _t in w.plain if _too_close(x, hards, zone_id)})
+                                 no_hard=near, late=to_local(now, zone_id).hour >= LATE_HOUR)
             placed[mon] = weeks[mon].days()
         return placed[mon]
 

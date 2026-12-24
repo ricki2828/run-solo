@@ -77,7 +77,7 @@ def test_no_swap_that_works_makes_it_easy_and_says_what_it_was():
     got = put(others)
     assert [got[d].type for d, _t in PLAIN] == ["easy", "easy", "long", "easy"]
     assert got[D["tue"]].eased_from == "quality"
-    assert why_text(D["tue"], got[D["tue"]]) == "No hard run: Tuesday is the day before hockey."
+    assert why_text(D["tue"], got[D["tue"]]) == "No hard run. Tuesday is the day before hockey."
 
 
 def test_a_lost_hard_run_is_still_named_when_the_long_run_takes_its_day():
@@ -96,7 +96,7 @@ def test_an_unplanned_legs_day_eases_tuesday_and_never_puts_hard_beside_long():
 def test_no_long_run_the_day_after_legs():
     got = put([did("thu", "gym", legs=True)], today=D["thu"])
     assert got[D["fri"]].type == "easy" and got[D["fri"]].eased_from == "long"
-    assert why_text(D["fri"], got[D["fri"]]) == "No long run: Friday is the day after legs."
+    assert why_text(D["fri"], got[D["fri"]]) == "No long run. Friday is the day after legs."
 
 
 LEGS_HOCKEY = [fixed("mon", "gym", legs=True), fixed("wed")]
@@ -224,7 +224,7 @@ def test_put_back_an_eased_run_and_not_one_that_is_over():
 
 def test_a_swap_never_lands_within_48_hours_of_a_hard_run():
     others = [fixed("mon", "gym", legs=True), fixed("wed")]
-    assert types(others) == "q e e l" and types(others, no_hard={D["mon"]}) == "l e e q"
+    assert types(others) == "q e e l" and types(others, no_hard={D["mon"]: SUN_BEFORE}) == "l e e q"
     # through the week: a hard run last Sunday evening
     sunday = {"start_utc": iso(datetime.combine(SUN_BEFORE, datetime.min.time(), timezone.utc) + timedelta(hours=18)), "zone_id": "UTC",
               "distance_m": 5000, "type": "interval", "zone_min": {}, "feel": None, "true_pace_s_per_km": None}
@@ -310,6 +310,58 @@ def test_the_plan_does_not_wander_as_the_week_goes_on():
             assert this_week[-1].type == "long"
 
 
+def test_a_hard_run_just_before_a_swapped_day_moves_it_again_with_its_reason():
+    a, b = live([(MON - timedelta(days=3), LEGS_HOCKEY, "", "")])[0], None
+    b = pa.step(a, LEGS_HOCKEY, today=D["mon"], no_hard={D["mon"]: MON - timedelta(days=2)})
+    assert row(a) == "q e e l" and b.at["quality"] != D["mon"]
+    day = b.at["quality"]
+    assert day is None or "You did a hard run on Saturday." in why_text(day, b.days()[day])
+    if day is None:
+        assert "You did a hard run on Saturday." in why_text(D["mon"], b.days()[D["mon"]])
+
+
+def test_undo_of_the_long_run_keeps_the_hard_run_away_from_it():
+    others = [Other(SUN_BEFORE, "hockey", planned=True), fixed("mon", "gym", legs=True)]
+    w = live([(SUN_BEFORE, others, "", "")])[0]
+    assert row(w) == "l e q e"
+    back = pa.step(pa.put_back(w, "long", today=D["mon"]), others, today=D["mon"])
+    assert back.at["long"] == D["fri"] and back.at["quality"] not in (D["thu"], D["fri"])
+    assert back.at["quality"] is not None or "quality" in {p.eased_from for p in back.days().values()}
+
+
+def test_undo_never_drops_the_other_run_without_a_word():
+    w = pa.Week(tuple(PLAIN), {"quality": D["fri"], "long": None}, moved={"quality": pa.Placed("quality", D["tue"], D["tue"], (did("mon"),))},
+                lost={D["fri"]: ("long", (fixed("sat"),))})
+    back = pa.put_back(w, "long", today=D["wed"])
+    assert back.at == {"quality": None, "long": D["fri"]}                      # Tuesday is over, Friday holds the long run
+    assert why_text(D["fri"], back.days()[D["fri"]]) == "No hard run. There is no other day for it this week."
+
+
+def test_a_run_replaced_by_his_own_does_not_return_when_the_sport_is_gone():
+    plain = [(D["mon"], "easy"), (D["wed"], "easy"), (D["fri"], "quality"), (D["sun"], "long")]
+    weeks = live([(D["mon"], [fixed("sat")], "", ""), (D["tue"], [], "mon tue", "tue")], plain)     # live() steps twice
+    assert [row(w) for w in weeks] == ["e q e l", "e e e l"]
+
+
+def test_a_lost_run_comes_back_when_the_match_is_called_off():
+    weeks = live([(D["mon"], [], "", ""), (D["thu"], [fixed("sat")], "mon tue thu", "tue"), (D["thu"], [], "mon tue thu", "tue")])
+    assert [row(w) for w in weeks] == ["e q e l", "e q e e", "e q e l"] and not weeks[-1].lost
+
+
+def test_in_the_evening_no_run_is_moved_to_today():
+    assert put(LEGS_HOCKEY, today=D["mon"], late=True)[D["tue"]].eased_from == "quality"
+    weeks = {}
+    now = datetime.combine(MON, datetime.min.time(), timezone.utc) + timedelta(hours=22)
+    dw.build_week(monday_history(), memory={"runs_per_week": "4"}, zone_id="UTC", today=MON, now=now, others=LEGS_HOCKEY, weeks=weeks)
+    assert weeks[MON].at["quality"] is None and weeks[MON].days()[D["tue"]].eased_from == "quality"
+
+
+def test_his_own_hard_run_replaces_a_moved_one_and_says_so():
+    others = [Other(SUN_BEFORE, "hockey", planned=True), fixed("mon", "gym", legs=True)]
+    w = live([(SUN_BEFORE, others, "", ""), (D["wed"], others, "wed", "wed")])[-1]
+    assert why_text(D["thu"], w.days()[D["thu"]]) == "No hard run. You did a hard run on Wednesday."
+
+
 def monday_history():
     return runs(datetime.combine(MON, datetime.min.time(), timezone.utc))
 
@@ -367,6 +419,7 @@ def test_day_by_day_no_second_hard_or_long_run_and_no_loss_is_silent(seed):
                                    ran={x for x, _t in done}) if MON in weeks else None
                 weeks.update({MON: back} if back else {})
                 w = week(today, hist, others=[*slots, *seen], weeks=weeks)
+            assert all(why_text(d, p) for d, p in (weeks[MON].days().items() if MON in weeks else ()) if p.source_day or p.eased_from)
             told |= {p.eased_from for p in weeks[MON].days().values()} if MON in weeks else set()
             mine = [s for s in w if s.day == today] if i >= 0 else []
             if mine and rng.random() < .8:
