@@ -84,7 +84,7 @@ def test_a_lost_hard_run_is_still_named_when_the_long_run_takes_its_day():
     plain = [(D["fri"], "easy"), (D["sat"], "quality"), (D["sun"], "long")]
     got = put(plain=plain, others=[fixed("sat"), Other(D["sun"] + timedelta(days=1), "hockey", planned=True)])
     assert got[D["sat"]].type == "long" and got[D["sat"]].source_day == D["sun"]
-    assert got[D["sat"]].eased_from == "quality" and got[D["sat"]].eased_why
+    assert got[D["sat"]].eased_from == "quality" and got[D["sat"]].eased[0][1]
 
 
 def test_an_unplanned_legs_day_eases_tuesday_and_never_puts_hard_beside_long():
@@ -245,7 +245,7 @@ def test_random_weeks_keep_the_rules():
         assert list(got) == [d for d, _t in plain]
         at = {p.type: d for d, p in got.items() if p.type != "easy"}
         for t in ("quality", "long"):
-            assert sum(p.type == t for p in got.values()) + sum(p.eased_from == t for p in got.values()) == \
+            assert sum(p.type == t for p in got.values()) + sum(x == t for p in got.values() for x, _why in p.eased) == \
                 sum(x == t for _d, x in plain), (plain, others)
         for t, d in at.items():
             assert not blockers(t, d, others)
@@ -331,7 +331,7 @@ def test_undo_of_the_long_run_keeps_the_hard_run_away_from_it():
 
 def test_undo_never_drops_the_other_run_without_a_word():
     w = pa.Week(tuple(PLAIN), {"quality": D["fri"], "long": None}, moved={"quality": pa.Placed("quality", D["tue"], D["tue"], (did("mon"),))},
-                lost={D["fri"]: ("long", (fixed("sat"),))})
+                lost={"long": (D["fri"], (fixed("sat"),))})
     back = pa.put_back(w, "long", today=D["wed"])
     assert back.at == {"quality": None, "long": D["fri"]}                      # Tuesday is over, Friday holds the long run
     assert why_text(D["fri"], back.days()[D["fri"]]) == "No hard run. There is no other day for it this week."
@@ -341,6 +341,25 @@ def test_a_run_replaced_by_his_own_does_not_return_when_the_sport_is_gone():
     plain = [(D["mon"], "easy"), (D["wed"], "easy"), (D["fri"], "quality"), (D["sun"], "long")]
     weeks = live([(D["mon"], [fixed("sat")], "", ""), (D["tue"], [], "mon tue", "tue")], plain)     # live() steps twice
     assert [row(w) for w in weeks] == ["e q e l", "e e e l"]
+
+
+def test_two_swapped_runs_go_home_together():
+    others = [Other(SUN_BEFORE, "hockey", planned=True), fixed("mon", "gym", legs=True)]
+    a, b = live([(SUN_BEFORE, others, "", ""), (D["mon"], others[:1], "", "")])
+    assert row(a) == "l e q e" and row(b) == "e q e l" and not b.moved
+
+
+def test_two_runs_lost_on_one_day_both_keep_their_reason():
+    w = pa.Week(tuple(PLAIN), {"quality": None, "long": None}, lost={"quality": (D["fri"], (did("thu"),)), "long": (D["fri"], (fixed("sat"),))})
+    assert pa.loads(w.dumps()) == w
+    assert why_text(D["fri"], w.days()[D["fri"]]) == ("No hard run. Friday is the day after hockey. "
+                                                       "No long run. Friday is the day before hockey.")
+
+
+@pytest.mark.parametrize("bad", ["", "{}", "[]", "null", '{"v": 0}', '{"v": 1}', '{"v": 1, "plain": 3, "at": {}, "moved": {}, "lost": {}, "keep": []}'])
+def test_a_stored_week_that_is_not_ours_is_refused(bad):
+    with pytest.raises((ValueError, KeyError, TypeError)):
+        pa.loads(bad)
 
 
 def test_a_lost_run_comes_back_when_the_match_is_called_off():

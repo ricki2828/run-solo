@@ -26,6 +26,7 @@ from typing import Collection, Iterable, Mapping, Sequence
 HARD_KINDS = frozenset({"hockey", "football"})
 KEY_TYPES = ("quality", "long")
 RUN = "run"                              # a hard run the runner did, as the reason for a change
+FORMAT = 1                               # of a stored week
 RUN_WORD = {"quality": "hard", "long": "long"}
 
 
@@ -51,8 +52,12 @@ class Placed:
     why_day: date | None = None         # the day it could not stay on ...
     why: tuple[Other, ...] = ()         # ... and what was in the way there
     room_for: str | None = None         # it moved only to make room for the other one ("quality" | "long")
-    eased_from: str | None = None       # the hard or long run this day lost: no other day worked
-    eased_why: tuple[Other, ...] = ()   # what was in the way of that one, on this day
+    # the hard or long run this day lost, when no other day worked, each with what was in its way on this day
+    eased: tuple[tuple[str, tuple[Other, ...]], ...] = ()
+
+    @property
+    def eased_from(self) -> str | None:
+        return self.eased[0][0] if self.eased else None
 
 
 def blockers(typ: str, day: date, others: Iterable[Other]) -> tuple[Other, ...]:
@@ -77,7 +82,7 @@ class Week:
     plain: tuple[tuple[date, str], ...]
     at: dict[str, date | None]
     moved: dict[str, Placed] = field(default_factory=dict)            # why a session is not on its plain day
-    lost: dict[date, tuple[str, tuple[Other, ...]]] = field(default_factory=dict)
+    lost: dict[str, tuple[date, tuple[Other, ...]]] = field(default_factory=dict)   # made easy: on which day, and why
     keep: frozenset[str] = frozenset()                                # the sessions the runner put back
 
     @property
@@ -95,24 +100,26 @@ class Week:
         for t, d in self.at.items():
             if d is not None:
                 out[d] = self.moved.get(t) or Placed(t)
-        for d, (t, why) in self.lost.items():      # its day may meanwhile hold the other one
-            out[d] = replace(out[d], eased_from=t, eased_why=why)
+        for t, (d, why) in self.lost.items():      # its day may meanwhile hold the other one, or have lost both
+            out[d] = replace(out[d], eased=(*out[d].eased, (t, why)))
         return out
 
     def dumps(self) -> str:
-        return json.dumps({"plain": self.plain, "at": self.at, "moved": {t: asdict(p) for t, p in self.moved.items()},
-                           "lost": [[d, t, [asdict(o) for o in why]] for d, (t, why) in self.lost.items()],
+        return json.dumps({"v": FORMAT, "plain": self.plain, "at": self.at, "moved": {t: asdict(p) for t, p in self.moved.items()},
+                           "lost": {t: [d, [asdict(o) for o in why]] for t, (d, why) in self.lost.items()},
                            "keep": sorted(self.keep)}, default=date.isoformat)
 
 
 def loads(text: str) -> Week:
+    """Raises ValueError, KeyError or TypeError on anything `dumps` of this version did not write."""
     x = json.loads(text)
+    if x["v"] != FORMAT:
+        raise ValueError("another format")
     day = lambda v: date.fromisoformat(v) if v else None                   # noqa: E731
     sport = lambda v: tuple(Other(**{**o, "day": day(o["day"])}) for o in v)   # noqa: E731
     return Week(plain=tuple((day(d), t) for d, t in x["plain"]), at={t: day(d) for t, d in x["at"].items()},
-                moved={t: Placed(**{**p, "source_day": day(p["source_day"]), "why_day": day(p["why_day"]), "why": sport(p["why"]),
-                                    "eased_why": sport(p["eased_why"])}) for t, p in x["moved"].items()},
-                lost={day(d): (t, sport(why)) for d, t, why in x["lost"]}, keep=frozenset(x["keep"]))
+                moved={t: Placed(**{**p, "source_day": day(p["source_day"]), "why_day": day(p["why_day"]), "why": sport(p["why"]), "eased": ()}) for t, p in x["moved"].items()},
+                lost={t: (day(d), sport(why)) for t, (d, why) in x["lost"].items()}, keep=frozenset(x["keep"]))
 
 
 def new_week(plain: Sequence[tuple[date, str]]) -> Week:
@@ -134,23 +141,25 @@ def _step(week: Week, others: Collection[Other], *, today: date, ran: Collection
     at, moved, lost = dict(week.at), dict(week.moved), dict(week.lost)
     own = max((h for h in hard_done if monday <= h <= today), default=None)
 
-    for t, h in home.items():                     # nothing is in the way any more: back to its own day, if still to come
-        away = [d for d, (x, _why) in lost.items() if x == t] if at[t] is None else []
-        if not away and (t not in moved or at[t] < today or at[t] in ran):
-            continue
-        if (h > today or (h == today and not late)) and h not in ran and not blockers(t, h, others) \
-                and _spaced(week, {**at, t: h}) and not (t == "quality" and (own or h in no_hard)):
-            at[t] = h
-            moved.pop(t, None)
-            for d in away:
-                del lost[d]
+    # nothing is in the way any more: back to its own day, if still to come. Both at once first: one alone may land beside the other
+    back = [t for t, h in home.items()
+            if (at[t] is None and t in lost or t in moved and at[t] is not None and at[t] >= today and at[t] not in ran)
+            and (h > today or (h == today and not late)) and h not in ran and not blockers(t, h, others)
+            and not (t == "quality" and (own or h in no_hard))]
+    for group in ([back] if len(back) == 2 else []) + [[t] for t in back]:
+        new = {**at, **{t: home[t] for t in group}}
+        if _spaced(week, new):
+            at = new
+            for t in group:
+                moved.pop(t, None)
+                lost.pop(t, None)
 
     free = [t for t in home if t not in week.keep and at[t] is not None and at[t] >= today and at[t] not in ran]
     hit = {t: blockers(t, at[t], others) for t in free}
     if "quality" in free and own and (hit["quality"] or at["quality"] != home["quality"]):
         # A hard run on a day of the runner's own choosing: the week needs no second one on a day it would be moved to. A
         # hard run still on its plain day is left alone, as in a week without other sports (the 48 h rule looks after it).
-        lost[at["quality"]] = ("quality", (Other(own, RUN, done=True),))
+        lost["quality"] = (at["quality"], (Other(own, RUN, done=True),))
         moved.pop("quality", None)
         at["quality"] = None
         free.remove("quality")
@@ -179,7 +188,7 @@ def _step(week: Week, others: Collection[Other], *, today: date, ran: Collection
             continue
         moved.pop(t, None)
         if new[t] is None:
-            lost[at[t]] = (t, hit[t])
+            lost[t] = (at[t], hit[t])
         elif new[t] != home[t]:
             other = next((x for x in home if x != t), None)
             moved[t] = Placed(t, source_day=home[t], why_day=at[t], why=hit[t], room_for=None if hit[t] else other)
@@ -208,13 +217,13 @@ def put_back(week: Week, typ: str, *, today: date, ran: Collection[date] = ()) -
         return None
     at = {**week.at, typ: day}
     moved = {t: p for t, p in week.moved.items() if t != typ}
-    lost = {d: v for d, v in week.lost.items() if v[0] != typ}
+    lost = {t: v for t, v in week.lost.items() if t != typ}
     for t, d in week.at.items():                  # the other one, when it is now too near: home as well, or made easy
         if t != typ and open_(d) and not _spaced(week, at):
             moved.pop(t, None)
             at[t] = week.home[t] if open_(week.home[t]) else None
             if at[t] is None:
-                lost[d] = (t, ())
+                lost[t] = (d, ())
     return replace(week, at=at, moved=moved, lost=lost, keep=week.keep | {typ})
 
 
@@ -243,6 +252,6 @@ def why_text(day: date, p: Placed) -> str:
     out = []
     if p.source_day:
         out.append(_reason(p.why_day, p.why) if p.why else f"It makes room for the {RUN_WORD[p.room_for]} run.")
-    if p.eased_from:
-        out.append(f"No {RUN_WORD[p.eased_from]} run. {_reason(day, p.eased_why) or 'There is no other day for it this week.'}")
+    for typ, why in p.eased:
+        out.append(f"No {RUN_WORD[typ]} run. {_reason(day, why) or 'There is no other day for it this week.'}")
     return " ".join(out)
