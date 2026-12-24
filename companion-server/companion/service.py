@@ -2399,12 +2399,15 @@ class Service(CheckinMixin, MeasureMixin):
 
     def _card_fallback(self, kind: str, now: datetime) -> None:
         """A picture could not be drawn and its text goes out alone. Tell Ricki, once a day: in
-        December the browser was gone for days and only this log knew. The kind only, never a runner or a number. Never raises: the text must go."""
+        December the browser was gone for days and only this log knew. The kind only, never a runner or a number. Never
+        raises: the text must go. A replay of old days says nothing: its clock would queue one alert per replayed day."""
+        if db.origin_active():
+            return
         try:
             with db.tx(self.s.db_path) as c:
-                add_alert(c, f"card-fallback:{now.strftime('%Y-%m-%d')}", "Run Supreme coach: a card went out as text",
-                          f"The '{kind}' picture could not be drawn, so its text was sent alone. Check companion-render.service "
-                          "and its browser. Told once a day, however many cards fail.", now)
+                add_alert(c, f"card-fallback:{now.strftime('%Y-%m-%d')}", "Run Supreme coach: a card could not be drawn",
+                          f"The '{kind}' picture could not be drawn. The text goes alone; the week card has no text and is "
+                          "not sent. Look at companion-render.service and its browser first. Told once a day, however many cards fail.", now)
         except Exception as e:
             log.warning("card fallback alert not queued: %s", type(e).__name__)
 
