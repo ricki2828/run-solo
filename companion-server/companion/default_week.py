@@ -85,7 +85,7 @@ def quality_session(recent: Sequence[Mapping[str, Any]]) -> Quality:
     return Quality(TEMPO, None, None, None)
 
 
-def _local_day(r: Mapping[str, Any], zone_id: str) -> date:
+def local_day(r: Mapping[str, Any], zone_id: str) -> date:
     return to_local(parse_iso(r["start_utc"]), r.get("zone_id") or zone_id).date()
 
 
@@ -137,6 +137,14 @@ def week_template(recent: Sequence[Mapping[str, Any]], n: int, usual: frozenset[
     return out
 
 
+def week_size(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str], now: datetime) -> int:
+    """How many runs a week of build_week has. 0: no habit to build from."""
+    recent = [r for r in history if 0 <= (now - parse_iso(r["start_utc"])).days <= WINDOW_DAYS]
+    if len(recent) < MIN_RUNS:
+        return 0
+    return len(week_template(recent, runs_per_week(memory.get("runs_per_week"), recent), usual_weekdays(memory.get("usual_days")), False))
+
+
 def hard_near(history: Sequence[Mapping[str, Any]], d: date, zone_id: str) -> bool:
     start = at_local(d, 0, zone_id)
     return any(abs((start - parse_iso(r["start_utc"])).total_seconds()) < HARD_GAP_H * 3600 for r in history if counts_as_hard(r))
@@ -155,7 +163,7 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
     allow_quality = len(recent) >= MIN_RUNS_FOR_QUALITY and not fresh and memory.get("goal_type") != "recovery"
     tmpl = week_template(recent, n, usual, allow_quality)
     q = quality_session(recent) if allow_quality else None
-    ran_days = {_local_day(r, zone_id) for r in history}
+    ran_days = {local_day(r, zone_id) for r in history}
     monday = today - timedelta(days=today.weekday())
     done_this_week = sum(1 for d in ran_days if monday <= d <= monday + timedelta(days=6))
     out: list[DaySession] = []

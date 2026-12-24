@@ -112,13 +112,6 @@ def test_moved_again_on_the_new_day(moved, fakes):
     assert nxt(moved, SAT, 8) == nxt(moved, SUN, 7) == (SUN, "long")
 
 
-def test_an_easy_run_done_on_a_day_it_had_left_goes(week, fakes):
-    answer(week, THU, "move")
-    assert confirm(week, ask(week, fakes, "saturday", THU, 20), THU, 20) == "confirmed"
-    ran(week, FRI, "easy", 6000, 9)
-    assert nxt(week, SAT, 7) == (MON2, "easy")
-
-
 def test_check_in_answers_count_on_the_new_day(moved):
     answer(moved, SAT, "flat", 6, "ready")
     assert nxt(moved, SAT, 7) == (SAT, "easy")
@@ -139,3 +132,149 @@ def test_a_proposal_from_before_works_as_it_did(week, fakes):
     assert confirm(week, p, FRI, 6) == "confirmed"
     assert nxt(week, FRI, 8) == (SAT, "long")
     assert nxt(week, SAT, 7) == (MON2, "easy")
+
+
+# ---- the same run, whatever came between
+def cards(c):
+    with db.tx(c.svc.s.db_path) as con:
+        con.execute("UPDATE users SET checkin_consent=99, channel='telegram'")
+
+
+def wanted(c, slot, for_date, day, h, m=0):
+    with db.ro(c.svc.s.db_path) as con:
+        return c.svc._ci_wanted(con, dict(con.execute("SELECT * FROM users WHERE id=?", (uid_of(c),)).fetchone()), slot, for_date, at(day, h, m))
+
+
+def test_made_easy_then_put_off_then_moved(week, fakes):
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, None, THU, 20, "easier"), THU, 20) == "confirmed"
+    answer(week, FRI, "move", 7)
+    p = ask(week, fakes, "sunday", FRI, 9)
+    assert p["label"] == "Move Saturday's easy run to Sunday" and confirm(week, p, FRI, 9) == "confirmed"
+    assert nxt(week, FRI, 10) == nxt(week, SAT, 7) == nxt(week, SUN, 7) == (SUN, "easy")
+
+
+def test_an_old_card_does_not_undo_a_confirmed_move(week, fakes):
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    answer(week, FRI, "move", 8)
+    assert nxt(week, FRI, 9) == nxt(week, SAT, 7) == (SUN, "long")
+    assert confirm(week, ask(week, fakes, "monday", FRI, 9), FRI, 9) == "confirmed"
+    assert nxt(week, FRI, 10) == nxt(week, SAT, 7) == nxt(week, SUN, 7) == (MON2, "long")
+
+
+def test_an_app_plan_that_arrives_later_keeps_its_own_day(week, fakes):
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    with db.tx(week.svc.s.db_path) as con:
+        con.execute("UPDATE runs SET plan_next_type='quality', plan_next_day=?, plan_next_m=9000 WHERE run_id=?", (FRI.isoformat(), f"r-{THU}-6"))
+    assert nxt(week, FRI, 7) == (FRI, "quality")
+
+
+def test_two_moved_runs_and_an_extra_one(week, fakes):
+    answer(week, THU, "move")
+    assert confirm(week, ask(week, fakes, "saturday", THU, 20), THU, 20) == "confirmed"
+    assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    assert nxt(week, FRI, 7) == nxt(week, SAT, 7) == (SAT, "easy")
+    ran(week, SAT, "easy", 6000, 9)
+    assert nxt(week, SAT, 12) == nxt(week, SUN, 7) == (SUN, "long")
+    ran(week, SUN, "long", 14000, 9)
+    assert nxt(week, SUN, 12) == (MON2, "easy")
+
+
+def test_an_ordinary_run_of_the_next_week_is_not_the_moved_one(week, fakes):
+    tue2, wed2 = MON2 + timedelta(days=1), MON2 + timedelta(days=2)
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "wednesday", FRI, 6), FRI, 6) == "confirmed"
+    ran(week, MON2)
+    ran(week, tue2, "tempo", 12000)
+    assert nxt(week, wed2, 6) == (wed2, "long")
+    ran(week, wed2, "long", 14000, 7)
+    assert nxt(week, wed2, 12)[0] > wed2
+
+
+def test_a_run_stays_on_the_day_it_was_run_after_a_flight(week, fakes):
+    answer(week, THU, "move")
+    assert confirm(week, ask(week, fakes, "sunday", THU, 20), THU, 20) == "confirmed"
+    ran(week, FRI, "long", 14000, 9)
+    with db.tx(week.svc.s.db_path) as con:
+        con.execute("UPDATE users SET zone_id='America/Los_Angeles'")
+    assert nxt(week, SAT, 20) == (SUN, "easy")
+    ran(week, SUN, "easy", 6000, 6)
+    assert nxt(week, SUN, 8) == nxt(week, SUN, 20) == (MON2, "easy")
+
+
+def test_run_before_the_confirm_and_synced_after(week, fakes):
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "saturday", FRI, 8), FRI, 8) == "confirmed"
+    ran(week, FRI, "long", 14000, 6)
+    assert nxt(week, FRI, 12) == nxt(week, SAT, 7) == (MON2, "easy")
+
+
+def test_next_weeks_question_is_about_next_week(week, fakes):
+    cards(week)
+    ran(week, THU)
+    assert wanted(week, "shape", MON2, SUN, 19, 10)
+    assert confirm(week, ask(week, fakes, "monday", FRI, 6), FRI, 6) == "confirmed"
+    assert nxt(week, SUN, 19) == (MON2, "long") and wanted(week, "shape", MON2, SUN, 19, 10)
+
+
+@pytest.fixture
+def missed(week, fakes):
+    """This week's tempo was never run, so the week never has all its runs; the long run is moved to Saturday."""
+    with db.tx(week.svc.s.db_path) as con:
+        con.execute("DELETE FROM runs WHERE run_id=?", (f"r-{MON + timedelta(days=1)}-6",))
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "saturday", FRI, 6), FRI, 6) == "confirmed"
+    assert nxt(week, SAT, 7) == (SAT, "long")
+    return week
+
+
+def test_a_run_missed_and_the_moved_one_done_on_its_own_day(missed):
+    ran(missed, FRI, "long", 14000, 18)
+    assert nxt(missed, FRI, 20) == nxt(missed, SAT, 7) == (MON2, "easy")
+
+
+def test_a_run_missed_and_the_moved_one_skipped_but_run_anyway(missed):
+    answer(missed, SAT, "skip", 7)
+    assert nxt(missed, SAT, 8)[0] > SAT
+    ran(missed, SAT, "long", 14000, 9)
+    assert nxt(missed, SAT, 12) == nxt(missed, SUN, 7) == (MON2, "easy")
+
+
+def test_an_extra_run_that_completes_the_week_ends_it(week, fakes):
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    ran(week, SAT, "easy", 3000)
+    assert nxt(week, SAT, 12) == (MON2, "easy")      # as in the default week
+
+
+def test_a_hard_run_that_turned_easy_can_still_be_moved(week, fakes):
+    tue2, wed2, thu2 = (MON2 + timedelta(days=k) for k in (1, 2, 3))
+    ran(week, THU)
+    ran(week, FRI, "long", 14000)
+    ran(week, MON2)
+    p = ask(week, fakes, "wednesday", MON2, 12)
+    assert p["label"] == "Move Tuesday's Tempo to Wednesday"
+    with db.tx(week.svc.s.db_path) as con:
+        con.execute("UPDATE runs SET feel='hard' WHERE run_id=?", (f"r-{MON2}-6",))
+    assert nxt(week, MON2, 13) == (tue2, "easy")
+    assert confirm(week, p, MON2, 13) == "confirmed"
+    assert nxt(week, MON2, 14)[0] == wed2
+    assert confirm(week, ask(week, fakes, "thursday", MON2, 15), MON2, 15) == "confirmed"
+    assert nxt(week, wed2, 6) == (thu2, "quality")
+    ran(week, wed2)
+    with db.tx(week.svc.s.db_path) as con:
+        con.execute("UPDATE runs SET feel='hard' WHERE run_id=?", (f"r-{wed2}-6",))
+    assert nxt(week, wed2, 12) == (thu2, "easy")      # the day after a hard one
+
+
+def test_a_database_from_before_gets_the_column_once(week, fakes):
+    path = week.svc.s.db_path
+    with db.tx(path) as con:
+        con.execute("ALTER TABLE coach_proposals DROP COLUMN session")
+    db.init(path)
+    db.init(path)
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "saturday", FRI, 6), FRI, 6) == "confirmed"
+    assert nxt(week, SAT, 7) == (SAT, "long")

@@ -184,8 +184,8 @@ def apply_overrides(c, uid: str, planned, res, today: date):
         except ValueError:
             continue
         about = session_of(r)
-        if about is not None and planned is not None and planned.day != about.day:
-            continue   # another run, on the day this one had been put off to
+        if about is not None and (about.derived or planned is None or planned.derived or planned.day != about.day):
+            continue   # another run on that day; the default week's own are in held_changes
         base = res
         if base is None and planned is not None and planned.day == frm:
             base = Resolved(planned.type, planned.day, False, planned.day, False, planned)   # its own day has passed
@@ -198,25 +198,19 @@ def apply_overrides(c, uid: str, planned, res, today: date):
     return res
 
 
-def held_moves(c, uid: str) -> list[tuple[Planned, date, bool, set[date], str]]:
-    """Confirmed moves of the default week, whose plan is made anew each day and forgets a run once its own day has passed:
-    [(the session, its day now, made easy, the days it left, when last decided)]."""
-    held: dict[str, tuple[Planned, date, bool, set[date], str]] = {}
-    for r in c.execute("SELECT change, from_day, to_day, session, decided_at FROM coach_proposals WHERE user_id=? AND "
-                       "state='confirmed' ORDER BY decided_at, id", (uid,)):
+def held_changes(c, uid: str) -> list[tuple[Planned, date, bool]]:
+    """What the runner confirmed for sessions of the default week: [(the session, its day now, made easy)]. That week is made
+    anew each day and forgets a run once its own day has passed, so these are kept beside it. The newest day counts."""
+    held: dict[str, tuple[Planned, date, bool]] = {}
+    for r in c.execute("SELECT change, to_day, session FROM coach_proposals WHERE user_id=? AND state='confirmed' "
+                       "ORDER BY decided_at, id", (uid,)):
         about = session_of(r)
         if about is None or not about.derived:
             continue
-        frm = date.fromisoformat(r["from_day"])
         key = about.day.isoformat()
-        p, day, easy, left, _ = held.get(key, (about, frm, False, set(), ""))
-        if day != frm:
-            continue
-        if r["change"] == "move" and r["to_day"]:
-            held[key] = (p, date.fromisoformat(r["to_day"]), easy, left | {frm}, r["decided_at"])
-        else:
-            held[key] = (p, day, True, left, r["decided_at"])
-    return [h for h in held.values() if h[3]]
+        p, day, easy = held.get(key, (about, about.day, False))
+        held[key] = (p, date.fromisoformat(r["to_day"]), easy) if r["change"] == "move" else (p, day, True)
+    return list(held.values())
 
 
 # ------------------------------------------------------------------------------------------------ after the reply
@@ -355,7 +349,7 @@ def _tap_proposal(svc, ch, inb, user: dict, now: datetime) -> None:
         else:
             cur = svc._coach_next(c, user, now)
             about = session_of(p)
-            other = about is not None and cur is not None and (cur[0].day, cur[0].type) != (about.day, about.type)   # same day, another run
+            other = about is not None and cur is not None and (cur[0].day, cur[0].derived) != (about.day, about.derived)   # same day, another run
             if cur is None or cur[1].day.isoformat() != p["from_day"] or other:   # the session it was about is no longer the next one
                 c.execute("UPDATE coach_proposals SET state='expired', decided_at=? WHERE id=?", (iso(now), pid))
                 toast, said = "That session has changed.", "That session has changed since I suggested it. Ask me again if you still want it."

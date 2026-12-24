@@ -36,8 +36,6 @@ from .timeutil import in_quiet, iso, now_utc, parse_iso, quiet_end_utc, to_local
 
 log = logging.getLogger("companion")
 
-LONG_DONE = 0.8   # a run of this share of the moved long run's distance was that long run
-
 # why the outbox item being processed was skipped (B4); per thread, so a replay and the live worker never cross
 SKIP_WHY: contextvars.ContextVar[str | None] = contextvars.ContextVar("skip_why", default=None)
 
@@ -100,34 +98,35 @@ class CheckinMixin:
             dflt = self._ci_default_planned(c, user, today, now)
             if dflt is not None:
                 planned, res = dflt, coach_actions.apply_overrides(c, uid, dflt, ci.resolve(dflt, ans, today, usual), today)
-            for h in self._ci_held(c, uid, user["zone_id"], ans, usual, today):
+            held = self._ci_held(c, user, ans, usual, today, now)
+            mine = next((h for h in held if dflt is not None and h.original_day == dflt.day), None)
+            if mine is not None:   # the default week's next run is one the runner changed
+                planned, res = mine.planned, mine
+            for h in held:
                 if res is None or h.day <= res.day:
                     planned, res = h.planned, h
         return ans, planned, usual, today, res
 
     @staticmethod
-    def _ci_held(c, uid: str, zone_id: str, ans: ci.Answers, usual, today: date) -> list[ci.Resolved]:
-        """Runs of the default week that a confirmed move put on a day still to come, after their own day has passed."""
-        moves = [m for m in coach_actions.held_moves(c, uid) if m[0].day < today]
-        if not moves:
+    def _ci_held(c, user: dict, ans: ci.Answers, usual, today: date, now: datetime) -> list[ci.Resolved]:
+        """Runs of the default week as a confirmed change left them, latest day first. One is over as in the default week: a run
+        was done on its day (the planned one or a later one), or its week has all its runs."""
+        changes = [x for x in coach_actions.held_changes(c, user["id"]) if x[1] != x[0].day or x[0].day >= today]
+        if not changes:
             return []
-        runs = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
+        runs = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (user["id"],))]
+        memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (user["id"],))}
+        size, ran = dw.week_size(runs, memory=memory, now=now), {dw.local_day(r, user["zone_id"]) for r in runs}
         out = []
-        for p, day, easy, left, since in moves:
+        for p, day, easy in changes:
             r = ci.resolve(dataclasses.replace(p, day=day), ans, today, usual)
-            if r is None:
+            monday = p.day - timedelta(days=p.day.weekday())
+            if r is None or ran & {p.day, day, r.day} or 0 < size <= sum(monday <= d <= monday + timedelta(days=6) for d in ran):
                 continue
-            after = [x for x in runs if parse_iso(x["start_utc"]) > parse_iso(since)]
-            room = (p.distance_m or 0) / LONG_DONE   # a longer run on a day it left was that day's own run
-            if any((on := to_local(parse_iso(x["start_utc"]), zone_id).date()) in {p.day, day, r.day}
-                   or (on in left and (x["distance_m"] or 0) <= room)
-                   or (p.type == "long" and (x["distance_m"] or 0) >= LONG_DONE * (p.distance_m or 0))
-                   or (p.type == "quality" and dw.counts_as_hard(x)) for x in after):
-                continue   # it was run
-            hard = r.type == "quality" and dw.hard_near(runs, r.day, zone_id)
-            out.append(dataclasses.replace(r, type="easy" if easy or hard else r.type, easier=r.easier or easy or hard, moved=True,
-                               original_day=p.day, planned=p))
-        return sorted(out, key=lambda x: x.day, reverse=True)   # the soonest is looked at last, and wins
+            easy = easy or (r.type == "quality" and dw.hard_near(runs, r.day, user["zone_id"]))
+            out.append(dataclasses.replace(r, type="easy" if easy else r.type, easier=r.easier or easy, moved=r.day != p.day,
+                                           original_day=p.day, planned=p))
+        return sorted(out, key=lambda x: x.day, reverse=True)
 
     @staticmethod
     def _ci_when(c, uid: str, user: dict, for_date: date, now: datetime) -> str | None:
@@ -321,6 +320,8 @@ class CheckinMixin:
         if slot == "shape":
             # "how many runs": once the runner has said a number (here, or on the weekly question) it is not asked again
             known = c.execute("SELECT 1 FROM memory WHERE user_id=? AND key='runs_per_week'", (u["id"],)).fetchone()
+            if planned.derived:   # next week's plan, not a run put off into it
+                planned = self._ci_default_planned(c, u, today, now) or planned
             return (to_local(now, u["zone_id"]).weekday() == 6 and for_date == today + timedelta(days=1) and not known
                     and ans.get("shape", for_date) is None and ci.worth_asking("shape", planned, ans, for_date, today, usual))
         if slot == "postrun":
