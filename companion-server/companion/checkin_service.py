@@ -367,6 +367,7 @@ class CheckinMixin:
             return fn(kind, facts)
         except Exception as e:
             log.warning("check-in render failed, text goes out: %s", type(e).__name__)
+            self._card_fallback(kind, now_utc())
             return None
 
     def _ci_deadline(self, ref: str) -> datetime:
