@@ -243,7 +243,7 @@
   session, so both agree.</p>
   <p>The server keeps these as a small table (the kind, target, your best, progress, state, end date, the month it was offered and when you took it, and the trail name only with the place option).
   It deletes a quest 90 days after it ends, or 90 days after the month it was offered in if you never took it, and turning the place option off
-  deletes the names at once. The server also remembers which of your already uploaded runs finished a quest, so that run's card can carry the line. The quests are in the data the server returns about you, and Delete everything removes them. Backups can keep them for up to 14 days. They never go to the model provider (Anthropic) or the card renderer: every quest line is a fixed template filled in on our server.</p>
+  deletes the names at once. The server also remembers which of your already uploaded runs finished a quest, so that run's card can carry the line. The quests are in the data the server returns about you, and Delete everything removes them. Backups can keep them for up to 15 days. They never go to the model provider (Anthropic) or the card renderer: every quest line is a fixed template filled in on our server.</p>
   <p><strong>Paused weeks.</strong> The app's weekly streak can pause a week when you are sore or ill. If you answered a check-in with sore or ill, the
   server tells the app which weeks (as Monday dates, for the last 8 weeks that its 14-day check-in answers still cover) it counted as such, so the
   streak can pause. It does not say which of the two it was, or why. You can also pause a week yourself in the app, and that stays on your phone.</p>
@@ -263,7 +263,7 @@
   therefore still be recognised, or matched to streets, by someone who knows the route or who gets hold of our data. The cut ends
   protect exactly where you start and finish, not the route in between. If that matters to you, turn the switch off: your cards then show
   your splits and zone bar instead, and the app sends no outline. Turning it off deletes the outlines the server already holds
-  (as soon as your phone can reach it; backups can keep them for up to 14 days), and the app stops sending them. Outlines
+  (as soon as your phone can reach it; backups can keep them for up to 15 days), and the app stops sending them. Outlines
   already drawn into pictures in your Telegram chat stay there until you delete them. Your per-kilometre paces and rep times are
   separate from the outline and stay with the rest of the run summary.</p>
   <p>Turning on "Weather in suggestions" first shows a sheet with what is sent, to whom and why. With the switch off, no area
@@ -356,7 +356,7 @@
   <p><strong>Deleting it.</strong> Delete everything (in the app), DELETE (in the chat) or the web delete page removes all coach memory
   from the live server at once. In the app, Settings, Companion, Coach memory, Turn off memory deletes all of it at once and keeps your check-ins and
   the coach. Unticking "Keep health notes too" deletes the health notes and the chat summary at once. Coach memory is included in the nightly backup, so it
-  is gone from the live server immediately and from every backup within 14 days; if we ever restore a backup, we delete again what you had already deleted before the coach is switched back on.</p>
+  is gone from the live server immediately and from every backup within 15 days; if we ever restore a backup, we delete again what you had already deleted before the coach is switched back on.</p>
 
   <h3>Your phone number or Telegram chat</h3>
   <p>The companion has no account. It knows you by your chat. To connect, the app opens Telegram, you tap Start,
@@ -414,7 +414,7 @@
     time the app connects if you were offline.</li>
     <li>The rounded weather area: only the latest one is kept. It is deleted 30 days after the run it came from, when you turn
     "Weather in suggestions" off (as soon as your phone can reach our server, or the next time the app connects if you were
-    offline), when you re-connect the companion, and when you delete your data. Backups can keep it for up to 14 days.</li>
+    offline), when you re-connect the companion, and when you delete your data. Backups can keep it for up to 15 days.</li>
     <li>A niggle answer expires after 8 weeks.</li>
     <li>Quests (the kind, target, your best, progress, state, end date and, with the place option, the trail name) are kept until 90 days after the quest ends, or 90 days after the month
     it was offered in if you never took it. They are in the data the server returns about you. The names go at once when you turn the place option off.</li>
@@ -422,8 +422,8 @@
     for 14 days, then deleted. The record of which check-ins were sent goes after 14 days too. Neither is in the nightly backup.</li>
     <li>An unfinished connection (you never entered the code) is deleted after an hour.</li>
     <li>The cost of each call to the writing service is kept for 400 days, linked to you until you delete your data and anonymous after that. The slow-down record that pauses a flood is kept for 2 days. The count of people turned away when the test was full is kept for 90 days.</li>
-    <li>Backups: the server database is backed up each night, encrypted, and each backup is deleted after 14 days. Data you
-    delete is gone from the live server at once and from the backups within 14 days.</li>
+    <li>Backups: the server database is backed up each night, encrypted, and each backup is deleted within 15 days. Data you
+    delete is gone from the live server at once and from the backups within 15 days.</li>
     <li>Server logs hide phone numbers, chat ids and keys.</li>
   </ul>
   <p>Notes already in your Telegram or WhatsApp chat stay there until you delete them yourself.</p>
@@ -440,7 +440,7 @@
     even if the app is uninstalled.</li>
   </ul>
   <p>Deleting removes every row we hold about you from the live database. Meta may keep delivery records for up to 30 days,
-  and backups age out within 14 days, as above. In the app, Turn off and Delete everything both delete your data;
+  and backups age out within 15 days, as above. In the app, Turn off and Delete everything both delete your data;
   only STOP in the chat pauses the notes and keeps it. Turning "Weather in suggestions" off deletes just the stored weather area. Turning "Show route shape on cards" off deletes just
   the stored route outlines.</p>
 
@@ -504,7 +504,7 @@
     with it or when it messages you first. It is not given your Health Age. Health Age itself is worked out by plain arithmetic on the server, not by a model. It is a wellness estimate and not a medical device.</li>
     <li><strong>Switching off.</strong> Turning the switch off, or choosing Delete everything, deletes your daily answers, week plan, Health Age
     and everything Health Supreme sent from the server, and Run Supreme's copy on your phone. Unlinking in Health Supreme deletes what that app sent from the server, except check-in answers. Those, and any Health Age
-    already worked out, stay until you switch off in Run Supreme.
+    already worked out, stay until you switch off or choose Delete everything in Run Supreme.
     Copies in backups are gone within 15 days.</li>
   </ul>
 
