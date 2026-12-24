@@ -198,18 +198,19 @@ def apply_overrides(c, uid: str, planned, res, today: date):
     return res
 
 
-def held_changes(c, uid: str) -> list[tuple[Planned, date, bool]]:
-    """What the runner confirmed for sessions of the default week: [(the session, its day now, made easy)]. That week is made
+def held_changes(c, uid: str, now: datetime) -> list[tuple[Planned, date, bool, datetime]]:
+    """What the runner confirmed for sessions of the default week: [(the session, its day now, made easy, when last confirmed)]. That week is made
     anew each day and forgets a run once its own day has passed, so these are kept beside it. The newest day counts."""
-    held: dict[str, tuple[Planned, date, bool]] = {}
-    for r in c.execute("SELECT change, to_day, session FROM coach_proposals WHERE user_id=? AND state='confirmed' "
+    held: dict[str, tuple[Planned, date, bool, datetime]] = {}
+    for r in c.execute("SELECT change, to_day, session, decided_at FROM coach_proposals WHERE user_id=? AND state='confirmed' "
                        "ORDER BY decided_at, id", (uid,)):
         about = session_of(r)
-        if about is None or not about.derived:
+        if about is None or not about.derived or parse_iso(r["decided_at"]) > now:   # a replay plays an earlier day
             continue
         key = about.day.isoformat()
-        p, day, easy = held.get(key, (about, about.day, False))
-        held[key] = (p, date.fromisoformat(r["to_day"]), easy) if r["change"] == "move" else (p, day, True)
+        p, day, easy, _ = held.get(key, (about, about.day, False, now))
+        move = r["change"] == "move"
+        held[key] = (p, date.fromisoformat(r["to_day"]) if move else day, easy or not move, parse_iso(r["decided_at"]))
     return list(held.values())
 
 

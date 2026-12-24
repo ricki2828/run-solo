@@ -109,24 +109,25 @@ class CheckinMixin:
 
     @staticmethod
     def _ci_held(c, user: dict, ans: ci.Answers, usual, today: date, now: datetime) -> list[ci.Resolved]:
-        """Runs of the default week as a confirmed change left them, latest day first. One is over as in the default week: a run
-        was done on its day (the planned one or a later one), or its week has all its runs."""
-        changes = [x for x in coach_actions.held_changes(c, user["id"]) if x[1] != x[0].day or x[0].day >= today]
+        """Runs of the default week as a confirmed change left them. One is over when a run was done on its
+        planned day or on its day now, or that day has passed. A run on another day may be another run: it stays, never lost."""
+        changes = [x for x in coach_actions.held_changes(c, user["id"], now) if x[1] != x[0].day or x[0].day >= today]
         if not changes:
             return []
         runs = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (user["id"],))]
-        memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (user["id"],))}
-        size, ran = dw.week_size(runs, memory=memory, now=now), {dw.local_day(r, user["zone_id"]) for r in runs}
+        ran = {dw.local_day(r, user["zone_id"]) for r in runs}
         out = []
-        for p, day, easy in changes:
+        for p, day, easy, since in changes:
+            # an answer on the card of its planned day, given after the confirm: the last word is the runner's, as the card said
+            if any(ans.stamped.get((k, p.day), since) > since for k in ("today", "ready")) and ci.moved_off(p.day, ans, usual):
+                day = p.day
             r = ci.resolve(dataclasses.replace(p, day=day), ans, today, usual)
-            monday = p.day - timedelta(days=p.day.weekday())
-            if r is None or ran & {p.day, day, r.day} or 0 < size <= sum(monday <= d <= monday + timedelta(days=6) for d in ran):
+            if r is None or ran & {p.day, day, r.day}:
                 continue
             easy = easy or (r.type == "quality" and dw.hard_near(runs, r.day, user["zone_id"]))
             out.append(dataclasses.replace(r, type="easy" if easy else r.type, easier=r.easier or easy, moved=r.day != p.day,
                                            original_day=p.day, planned=p))
-        return sorted(out, key=lambda x: x.day, reverse=True)
+        return out
 
     @staticmethod
     def _ci_when(c, uid: str, user: dict, for_date: date, now: datetime) -> str | None:
@@ -306,6 +307,8 @@ class CheckinMixin:
         ans, planned, usual, today, res = self._ci_state(c, u, now)
         if planned is None:
             return False
+        if planned.derived and slot in ("ready", "today") and res is not None and res.day == for_date:
+            planned = dataclasses.replace(planned, day=for_date)   # a moved run is asked about on its day now
         if slot in ("ready", "today") and ci.ill_covers(ans, for_date):
             return False   # ill: rest. No question and no morning card; the evening hold says the same
         if slot == "ready":

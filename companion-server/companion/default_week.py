@@ -137,14 +137,6 @@ def week_template(recent: Sequence[Mapping[str, Any]], n: int, usual: frozenset[
     return out
 
 
-def week_size(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str], now: datetime) -> int:
-    """How many runs a week of build_week has. 0: no habit to build from."""
-    recent = [r for r in history if 0 <= (now - parse_iso(r["start_utc"])).days <= WINDOW_DAYS]
-    if len(recent) < MIN_RUNS:
-        return 0
-    return len(week_template(recent, runs_per_week(memory.get("runs_per_week"), recent), usual_weekdays(memory.get("usual_days")), False))
-
-
 def hard_near(history: Sequence[Mapping[str, Any]], d: date, zone_id: str) -> bool:
     start = at_local(d, 0, zone_id)
     return any(abs((start - parse_iso(r["start_utc"])).total_seconds()) < HARD_GAP_H * 3600 for r in history if counts_as_hard(r))

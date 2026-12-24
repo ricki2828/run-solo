@@ -149,6 +149,10 @@ def _next_usual(earliest: date, usual: frozenset[int] | None) -> date:
     return earliest
 
 
+def moved_off(d: date, a: Answers, usual: frozenset[int] | None) -> bool:
+    return _move_from(d, a, usual) is not None
+
+
 # A skip for these reasons says nothing about the body: the session just waits a day, and nothing goes light.
 NOT_LIGHTER = ("busy", "weather")
 

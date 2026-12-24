@@ -154,13 +154,23 @@ def test_made_easy_then_put_off_then_moved(week, fakes):
     assert nxt(week, FRI, 10) == nxt(week, SAT, 7) == nxt(week, SUN, 7) == (SUN, "easy")
 
 
-def test_an_old_card_does_not_undo_a_confirmed_move(week, fakes):
+def test_a_later_answer_on_the_old_card_counts_as_the_card_says(week, fakes):
     ran(week, THU)
     assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    answer(week, FRI, "flat", 7, "ready")
+    assert nxt(week, FRI, 8) == (SUN, "long")                       # moves nothing
     answer(week, FRI, "move", 8)
-    assert nxt(week, FRI, 9) == nxt(week, SAT, 7) == (SUN, "long")
+    assert nxt(week, FRI, 9) == nxt(week, SAT, 7) == (SAT, "long")
     assert confirm(week, ask(week, fakes, "monday", FRI, 9), FRI, 9) == "confirmed"
     assert nxt(week, FRI, 10) == nxt(week, SAT, 7) == nxt(week, SUN, 7) == (MON2, "long")
+
+
+def test_ill_on_the_old_card_moves_it_past_the_quiet_week(week, fakes):
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    answer(week, FRI, "skip")
+    answer(week, FRI, "ill", kind="why")
+    assert nxt(week, FRI, 9)[0] == FRI + timedelta(days=8)
 
 
 def test_an_app_plan_that_arrives_later_keeps_its_own_day(week, fakes):
@@ -169,6 +179,14 @@ def test_an_app_plan_that_arrives_later_keeps_its_own_day(week, fakes):
     with db.tx(week.svc.s.db_path) as con:
         con.execute("UPDATE runs SET plan_next_type='quality', plan_next_day=?, plan_next_m=9000 WHERE run_id=?", (FRI.isoformat(), f"r-{THU}-6"))
     assert nxt(week, FRI, 7) == (FRI, "quality")
+
+
+def test_an_app_plan_that_arrives_before_the_confirm(week, fakes):
+    ran(week, THU)
+    p = ask(week, fakes, "sunday", FRI, 6)
+    with db.tx(week.svc.s.db_path) as con:
+        con.execute("UPDATE runs SET plan_next_type='long', plan_next_day=?, plan_next_m=9000 WHERE run_id=?", (FRI.isoformat(), f"r-{THU}-6"))
+    assert confirm(week, p, FRI, 6) == "expired" and nxt(week, FRI, 7) == (FRI, "long")
 
 
 def test_two_moved_runs_and_an_extra_one(week, fakes):
@@ -235,18 +253,44 @@ def test_a_run_missed_and_the_moved_one_done_on_its_own_day(missed):
     assert nxt(missed, FRI, 20) == nxt(missed, SAT, 7) == (MON2, "easy")
 
 
-def test_a_run_missed_and_the_moved_one_skipped_but_run_anyway(missed):
-    answer(missed, SAT, "skip", 7)
-    assert nxt(missed, SAT, 8)[0] > SAT
+def test_a_run_missed_and_the_moved_one_put_off_but_run_anyway(missed):
+    answer(missed, SAT, "move", 7)
+    assert nxt(missed, SAT, 8) == (SUN, "long")
     ran(missed, SAT, "long", 14000, 9)
     assert nxt(missed, SAT, 12) == nxt(missed, SUN, 7) == (MON2, "easy")
 
 
-def test_an_extra_run_that_completes_the_week_ends_it(week, fakes):
+def test_an_extra_run_or_a_smaller_week_never_loses_it(week, fakes):
     ran(week, THU)
-    assert confirm(week, ask(week, fakes, "sunday", FRI, 6), FRI, 6) == "confirmed"
+    assert confirm(week, ask(week, fakes, "monday", FRI, 6), FRI, 6) == "confirmed"
     ran(week, SAT, "easy", 3000)
-    assert nxt(week, SAT, 12) == (MON2, "easy")      # as in the default week
+    with db.tx(week.svc.s.db_path) as con:
+        week.svc._memory_set(con, uid_of(week), "runs_per_week", "3", at(SUN, 19, 30))
+        week.svc._memory_set(con, uid_of(week), "usual_days", "weekends", at(SUN, 19, 30))
+    assert nxt(week, SAT, 12) == nxt(week, MON2, 5) == (MON2, "long")
+
+
+def test_the_cards_of_its_new_day_are_sent(week, fakes):
+    cards(week)
+    tue2 = MON2 + timedelta(days=1)
+    ran(week, THU)
+    assert confirm(week, ask(week, fakes, "monday", FRI, 6), FRI, 6) == "confirmed"
+    assert wanted(week, "ready", MON2, SUN, 20) and wanted(week, "today", MON2, MON2, 5)
+    assert confirm(week, ask(week, fakes, "tuesday", SUN, 8), SUN, 8) == "confirmed"
+    ran(week, MON2)
+    assert wanted(week, "ready", tue2, MON2, 20) and wanted(week, "today", tue2, tue2, 5)
+
+
+def test_an_earlier_day_played_again_does_not_know_it_yet(moved):
+    assert nxt(moved, MON - timedelta(days=4), 20) == (FRI, "long")
+
+
+def test_a_moved_run_stands_before_the_later_ones(week, fakes):
+    answer(week, THU, "move")
+    assert confirm(week, ask(week, fakes, "saturday", THU, 20), THU, 20) == "confirmed"
+    assert confirm(week, ask(week, fakes, "tuesday", FRI, 6), FRI, 6) == "confirmed"
+    tue2 = MON2 + timedelta(days=1)
+    assert nxt(week, SAT, 7) == (SAT, "easy") and nxt(week, SUN, 7) == (MON2, "easy") and nxt(week, tue2, 5) == (tue2, "long")
 
 
 def test_a_hard_run_that_turned_easy_can_still_be_moved(week, fakes):
