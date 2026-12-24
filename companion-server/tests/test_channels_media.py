@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from companion import deeplink
+from companion import db, deeplink
 from companion.app import create_app
 from companion.channels import CAPTION_MAX, ChannelError, OutCard, TelegramChannel
 from companion.media import Media, MediaError, MediaRenderer, run_facts, week_facts, _default_video_fns
@@ -199,6 +199,54 @@ def test_render_failure_falls_back_to_text_with_the_same_buttons(tmp_path, fakes
         assert len(text["reply_markup"]["inline_keyboard"][0]) == 3
         assert text["reply_markup"]["inline_keyboard"][-1][0]["url"] == f"{BASE}/run/r1"
         assert sqlite3.connect(c.svc.s.db_path).execute("SELECT sent_at FROM cards").fetchone()[0]
+
+
+def test_a_card_that_falls_back_to_text_alerts_once_a_day(tmp_path, fakes):
+    def boom(f, m):
+        raise RuntimeError("chromium would not start")
+    def rows(c):
+        return sqlite3.connect(c.svc.s.db_path).execute(
+            "SELECT key, title, body, sent_at FROM alerts WHERE key LIKE 'card-fallback:%'").fetchall()
+    with media_client(tmp_path, fakes, card_fns={"light": boom, "flood": boom, "pb": boom}) as c:
+        t = enrol(c)
+        c.post("/v1/runs", json=run_payload("r1"), headers=auth(t))
+        now = now_utc() + timedelta(seconds=1)
+        c.svc.run_outbox(now)
+        assert len(rows(c)) == 1
+        key, title, body, sent = rows(c)[0]
+        assert key == f"card-fallback:{now:%Y-%m-%d}" and "drawn" in title and "'run'" in body and sent is None
+        assert "chromium" not in body and "r1" not in body   # the kind only: no error text, no run
+        c.svc._card_fallback("monthly", now)
+        assert len(rows(c)) == 1                             # the same day: told once
+        c.svc._card_fallback("monthly", now + timedelta(days=1))
+        assert len(rows(c)) == 2                             # still broken tomorrow: told again
+
+
+@pytest.mark.parametrize("kind", ["today", "today_verdict", "moved", "pinned_week"])
+def test_a_check_in_without_its_picture_alerts_too(tmp_path, fakes, monkeypatch, kind):
+    def boom(f, m):
+        raise RuntimeError("chromium would not start")
+    q = "SELECT COUNT(*) FROM alerts WHERE key LIKE 'card-fallback:%'"
+    with media_client(tmp_path, fakes, card_fns={kind: boom}) as c:   # the real render_checkin, which returns None
+        count = lambda: sqlite3.connect(c.svc.s.db_path).execute(q).fetchone()[0]
+        with db.origin("replay"):
+            assert c.svc._ci_media(kind, {}) is None
+        assert count() == 0                                  # a replay of old days says nothing
+        assert c.svc._ci_media(kind, {}) is None
+        assert count() == 1
+        monkeypatch.setattr("companion.service.add_alert", lambda *a, **k: 1 / 0)
+        assert c.svc._ci_media(kind, {}) is None             # a broken alert never stops the text
+
+
+def test_a_drawn_card_alerts_nobody(tmp_path, fakes):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    with media_client(tmp_path, fakes, card_fns={k: (lambda f, m: png) for k in ("light", "flood", "pb")}) as c:
+        t = enrol(c)
+        c.post("/v1/runs", json=run_payload("r1"), headers=auth(t))
+        c.svc.run_outbox(now_utc() + timedelta(seconds=1))
+        assert "sendPhoto" in fakes.tg_methods()
+        assert sqlite3.connect(c.svc.s.db_path).execute(
+            "SELECT COUNT(*) FROM alerts WHERE key LIKE 'card-fallback:%'").fetchone()[0] == 0
 
 
 def test_renderer_that_returns_nothing_or_too_much_is_a_render_failure(tmp_path, fakes):

@@ -2270,6 +2270,7 @@ class Service(CheckinMixin, MeasureMixin):
                 media = self.media.render_touch(self._plan(card_id))
             except Exception as e:
                 log.warning("touch card render failed, text stands: %s", type(e).__name__)
+                self._card_fallback("touch", now)
                 return False
             if media is None:
                 return False
@@ -2390,9 +2391,25 @@ class Service(CheckinMixin, MeasureMixin):
             return media
         except MediaError as e:
             log.warning("render failed, sending text: %s", e)
+            self._card_fallback(card["kind"], now)
         except Exception as e:  # renderer missing or crashed: the text card is still the product
             log.warning("render crashed, sending text: %s", type(e).__name__)
+            self._card_fallback(card["kind"], now)
         return None
+
+    def _card_fallback(self, kind: str, now: datetime) -> None:
+        """A picture could not be drawn and its text goes out alone. Tell Ricki, once a day: in
+        December the browser was gone for days and only this log knew. The kind only, never a runner or a number. Never
+        raises: the text must go. A replay of old days says nothing: its clock would queue one alert per replayed day."""
+        if db.origin_active():
+            return
+        try:
+            with db.tx(self.s.db_path) as c:
+                add_alert(c, f"card-fallback:{now.strftime('%Y-%m-%d')}", "Run Supreme coach: a card could not be drawn",
+                          f"The '{kind}' picture could not be drawn, so the message went without it or was not sent. "
+                          "Look at companion-render.service and its browser first. Told once a day, however many cards fail.", now)
+        except Exception as e:
+            log.warning("card fallback alert not queued: %s", type(e).__name__)
 
     # ---------------------------------------------------------------- outbox worker (C5)
     DAY_CAP_KINDS = ("ci", "evening", "question", "quest_offer", "recap", "monthly", "trust", "ellis")

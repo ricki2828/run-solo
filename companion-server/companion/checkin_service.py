@@ -364,10 +364,13 @@ class CheckinMixin:
         if fn is None:
             return None
         try:
-            return fn(kind, facts)
+            media = fn(kind, facts)   # None on any failure: render_checkin logs it and never raises
         except Exception as e:
             log.warning("check-in render failed, text goes out: %s", type(e).__name__)
-            return None
+            media = None
+        if media is None:
+            self._card_fallback(kind, now_utc())
+        return media
 
     def _ci_deadline(self, ref: str) -> datetime:
         return parse_iso(ref.split("|")[2])

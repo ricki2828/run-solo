@@ -235,6 +235,7 @@ def test_a_milestone_picture_that_fails_leaves_the_text_to_stand(tmp_path):
     e.svc.run_outbox(NOW + timedelta(seconds=1))
     e.svc.run_outbox(NOW + timedelta(seconds=2))
     assert len(e.photos()) == 1                                    # the run card; no second picture
+    assert len(e.q("SELECT key FROM alerts WHERE key LIKE 'card-fallback:%'")) == 1
     body = e.q("SELECT body FROM cards WHERE kind='run'")[0]["body"]
     assert "10" in body.split("\n\n")[-1]                         # the touch line is still in the card's text
     assert e.q("SELECT state FROM outbox WHERE kind='followup'") == [{"state": "skipped"}]
