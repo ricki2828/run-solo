@@ -52,8 +52,8 @@ const String kCompanionCheckins =
     'Claude models (zero data retention is not promised there). No weather '
     'service ever sees them. Answers are kept 14 days, then '
     'deleted, and they are left out of backups. They show below under '
-    'Check-ins, and Delete everything removes them at once. Home asks our '
-    'server for your next session and the coach\'s latest note; the reply '
+    'Check-ins, and Delete everything removes them at once. The Today tab '
+    'asks our server for your next session and the coach\'s latest note; the reply '
     'says whether a session moved and nothing else about your answers.';
 
 const String kCompanionSent =
