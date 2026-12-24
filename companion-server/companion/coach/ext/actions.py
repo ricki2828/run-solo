@@ -35,6 +35,7 @@ RULES = ("- propose_plan_change: the plan-change line above no longer applies to
          "move to another day (change move, to_day a weekday or a date) or be made easy (change easier). Say what you proposed "
          "and that it is theirs to confirm; never say it has happened. It refuses while the runner has pain or an injury "
          "being looked at: then suggest nothing about the plan. A tool that refuses is final. "
+         "A move may be refused: call the tool before you offer one in words or as a button. "
          "find_care returning need_place: ask for their suburb, and tell them they can also tap the Share location button.")
 
 PROPOSAL_TTL = timedelta(hours=24)
@@ -71,6 +72,11 @@ def after_tool(svc, job_id: int | None, uid: str, name: str, result: dict, now: 
                           "created_at=excluded.created_at", (uid, job_id, str(result.get("kind") or "physio"), iso(now)))
     except Exception as e:   # bookkeeping must never take the job down
         log.warning("coach after_tool %s failed: %s", name, type(e).__name__)
+
+
+# The default week is made anew each day and forgets a run once its own day has passed, so a move could not be kept there.
+NO_MOVE = ("this session cannot be moved here yet, and nothing was proposed. Say so, and tell the runner they can simply run it on "
+           "the day that suits them. Do not say it was or will be moved.")
 
 
 # ------------------------------------------------------------------------------------------------ the tool
@@ -134,6 +140,8 @@ def call(name: str, args: dict, ctx) -> dict:
         today = to_local(now, u["zone_id"]).date()
         to = None
         if change == "move":
+            if planned.derived:
+                raise ValueError(NO_MOVE)
             if not args.get("to_day"):
                 raise ValueError("a move needs to_day")
             to = _parse_day(args["to_day"], today)
@@ -147,9 +155,10 @@ def call(name: str, args: dict, ctx) -> dict:
             raise ValueError("that day already has a run or a confirmed move: ask the runner whether to double up or pick another day")
         label = label_for(change, _session_name(planned, res), res.day, to)
         c.execute("UPDATE coach_proposals SET state='superseded', decided_at=? WHERE user_id=? AND state='pending'", (iso(now), uid))
-        pid = c.execute("INSERT INTO coach_proposals (user_id, job_id, change, from_day, to_day, label, created_at) "
-                        "VALUES (?,?,?,?,?,?,?)",
-                        (uid, ctx.job_id, change, res.day.isoformat(), to.isoformat() if to else None, label, iso(now))).lastrowid
+        pid = c.execute("INSERT INTO coach_proposals (user_id, job_id, change, from_day, to_day, label, created_at, planned_day) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (uid, ctx.job_id, change, res.day.isoformat(), to.isoformat() if to else None, label, iso(now),
+                         planned.day.isoformat())).lastrowid
     return {"proposal_id": pid, "proposed": label, "status": "awaiting_the_runners_confirmation",
             "note": "Nothing has changed. The runner gets Confirm and Decline buttons right after your reply. Say what you "
                     "proposed and that it is their call; never say it is done."}
@@ -159,7 +168,7 @@ def call(name: str, args: dict, ctx) -> dict:
 def apply_overrides(c, uid: str, planned, res, today: date):
     """The runner's next session with their confirmed proposals applied. Read-only. `res` is what the check-in answers resolved
     (None when the app's planned day has gone by); a proposal only applies to the session that was the next one when it was made."""
-    rows = c.execute("SELECT change, from_day, to_day FROM coach_proposals WHERE user_id=? AND state='confirmed' "
+    rows = c.execute("SELECT change, from_day, to_day, planned_day FROM coach_proposals WHERE user_id=? AND state='confirmed' "
                      "ORDER BY decided_at, id", (uid,)).fetchall()
     for r in rows:
         try:
@@ -167,6 +176,8 @@ def apply_overrides(c, uid: str, planned, res, today: date):
             to = date.fromisoformat(r["to_day"]) if r["to_day"] else None
         except ValueError:
             continue
+        if r["planned_day"] and planned is not None and planned.day.isoformat() != r["planned_day"]:
+            continue   # another run, on the day this one had been put off to
         base = res
         if base is None and planned is not None and planned.day == frm:
             base = Resolved(planned.type, planned.day, False, planned.day, False, planned)   # its own day has passed
@@ -314,7 +325,9 @@ def _tap_proposal(svc, ch, inb, user: dict, now: datetime) -> None:
             toast, said = "Holding off for now.", HELD_OFF
         else:
             cur = svc._coach_next(c, user, now)
-            if cur is None or cur[1].day.isoformat() != p["from_day"]:   # the session it was about is no longer the next one
+            other = cur is not None and (p["planned_day"] not in (None, cur[0].day.isoformat())      # another run stands on that day
+                                         or (p["change"] == "move" and cur[0].derived))       # the app's plan has run out since
+            if cur is None or cur[1].day.isoformat() != p["from_day"] or other:   # the session it was about is no longer the next one
                 c.execute("UPDATE coach_proposals SET state='expired', decided_at=? WHERE id=?", (iso(now), pid))
                 toast, said = "That session has changed.", "That session has changed since I suggested it. Ask me again if you still want it."
             elif c.execute("UPDATE coach_proposals SET state='confirmed', decided_at=? WHERE id=? AND state='pending'",
