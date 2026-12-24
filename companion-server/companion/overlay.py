@@ -513,7 +513,7 @@ class Overlay:
             if app == "gym":
                 hub = {"gym_sessions": c.execute("DELETE FROM overlay_activities WHERE user_id=? AND owner_app='gym'", (uid,)).rowcount}
             if app in ("gym", "health"):
-                self.svc.coach_week.forget(c, uid)   # its reasons may name what this app sent
+                self.svc.coach_week.forget(c, uid, now_utc())   # its reasons may name what this app sent
             if app == "health":
                 hub = {key: c.execute(f"DELETE FROM {table} WHERE user_id=?"
                                       + (" AND owner_app='health'" if table == "overlay_activities" else ""), (uid,)).rowcount

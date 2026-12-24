@@ -228,24 +228,23 @@ def put_back(week: Week, typ: str, *, today: date, ran: Collection[date] = ()) -
     return replace(week, at=at, moved=moved, lost=lost, keep=week.keep | {typ})
 
 
-def runner_change(week: Week, frm: date, to: date | None) -> Week:
-    """The runner's own change to the session on `frm`: to another day, or (`to` None) an easy run. The week as shown, with that
-    change, becomes the plain week. A day outside the week, or the day of the other key session, is left to the caller; the
-    session then only stops moving."""
+def runner_change(week: Week, frm: date, to: date | None, typ: str) -> Week | None:
+    """The runner's own change to the session on `frm`, shown to them as `typ`: to another day, or (`to` None) an easy run. The
+    week as shown, with that change, becomes the plain week. None when the week cannot hold it: no session that day, a day
+    outside the week, or the day of the other key session."""
     days = {d: p.type for d, p in week.days().items()}
-    typ = days.get(frm)
-    if typ is None:
-        return week
-    keep = week.keep | ({typ} & set(KEY_TYPES))
-    if to is None:
-        days[frm] = "easy"
-    elif monday_of(to) != week.monday or (to != frm and days.get(to) in KEY_TYPES):
-        return replace(week, keep=keep, own=True)
-    else:
-        del days[frm]
-        days[to] = typ
+    if frm not in days or (to is not None and (monday_of(to) != week.monday or (to != frm and days.get(to) in KEY_TYPES))):
+        return None
+    del days[frm]
+    days[to or frm] = typ if to is not None else "easy"
     new = new_week(sorted(days.items()))
-    return replace(new, lost={t: v for t, v in week.lost.items() if v[0] in days}, keep=keep & set(new.at), own=True)
+    keep = (week.keep | {typ}) & set(new.at)
+    return replace(new, lost={t: v for t, v in week.lost.items() if v[0] in days and t not in new.at}, keep=keep, own=True)
+
+
+def without_sports(week: Week) -> Week | None:
+    """What is left of a stored week when its sports must be forgotten: the runner's own choices, no reason. None: nothing."""
+    return replace(new_week(week.plain), keep=week.keep, own=week.own) if week.own or week.keep else None
 
 
 def monday_of(d: date) -> date:
