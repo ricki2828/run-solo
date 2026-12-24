@@ -313,7 +313,8 @@ Gym keeps a delete queued until it gets a `200`.
 - The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the
   overlay. When Health or Gym is unlinked, the server's switch goes off or an app plan takes over, only what the runner chose stays. A change
   confirmed in the chat goes into it, for the run it was about, also before any sport is known. It must stay in that week and
-  off the day of the other key run, else the coach is told to pick another day.
+  off the day of the other key run, else the coach is told to pick another day. A suggestion is about the kind
+  of run the runner was shown (an answer may have made a hard run easy): if that day now has another kind, it expires.
   The reasons are for the runner's own app: never in `next-session` or a log, and in a model prompt only with the switch below.
 - **"The coach may see my other sports"** (`PUT /v1/me/settings {"other_sports": true}`, off by default; `profile.other_sports_to_coach` in
   `GET /v1/me`). Only with it on, the overlay on and the coach allowed does the coach model get, in `get_plan`: this and last week's

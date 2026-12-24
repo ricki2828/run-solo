@@ -180,10 +180,10 @@ def tap(wk, monkeypatch):
     monkeypatch.setattr(actions, "_ack", lambda *a: None)
     monkeypatch.setattr(actions, "_send_quiet", lambda *a, **k: None)
 
-    def press(frm, to, now, change="move"):
+    def press(frm, to, now, change="move", shown=None):
         with db.tx(wk.svc.s.db_path) as con:
-            pid = con.execute("INSERT INTO coach_proposals (user_id, change, from_day, to_day, label, created_at) VALUES (?,?,?,?,'x',?)",
-                              (wk.uid, change, frm.isoformat(), to.isoformat() if to else None, iso(now))).lastrowid
+            pid = con.execute("INSERT INTO coach_proposals (user_id, change, from_day, to_day, label, created_at, shown_type) VALUES (?,?,?,?,'x',?,?)",
+                              (wk.uid, change, frm.isoformat(), to.isoformat() if to else None, iso(now), shown)).lastrowid
             user = dict(con.execute("SELECT * FROM users").fetchone())
         inb = type("I", (), {"action": f"cx:{pid}:y", "ref": user["chat_ref"], "callback_id": "1", "message_id": 1})()
         actions._tap_proposal(wk.svc, type("Ch", (), {"send_text": None})(), inb, user, now)
@@ -247,6 +247,40 @@ def test_a_change_to_a_skipped_hard_run_never_touches_the_long_run(wk, tap, monk
     assert next_of(wk, at(FRI, 5)) == (FRI.isoformat(), "long")      # the confirmed change is not applied a second time, to this run
 
 
+def shown_as(c, monkeypatch, day, to, typ):
+    """An answer makes the run of `day` a run of `typ` on `to`."""
+    from companion import checkin_service as cs
+    real = cs.ci.resolve
+    monkeypatch.setattr(cs.ci, "resolve", lambda p, *a: cs.ci.Resolved(typ, to, to != day, day, typ == "easy", p) if p and p.day == day else real(p, *a))
+
+
+@pytest.mark.parametrize("sports, seen_on, to", [((), TUE, THU), ((HOCKEY_SAT,), SAT, SUN)])
+def test_moving_a_run_shown_as_easy_moves_an_easy_run(wk, tap, monkeypatch, sports, seen_on, to):
+    if sports:
+        fixed(wk, *sports)
+    add_run(wk, MON)
+    shown_as(wk, monkeypatch, TUE, seen_on, "easy")
+    assert next_of(wk, at(TUE, 5)) == (seen_on.isoformat(), "easy")
+    assert tap(seen_on, to, at(TUE, 5), shown="easy") == "confirmed"
+    w = stored(wk)
+    assert w.days()[to].type == "easy" and "quality" not in w.at
+
+
+def test_a_suggestion_about_another_kind_of_run_expires(wk, tap):
+    add_run(wk, MON)
+    assert next_of(wk, at(TUE, 5)) == (TUE.isoformat(), "quality")
+    assert tap(TUE, THU, at(TUE, 5), shown="easy") == "expired"
+    assert q(wk, "SELECT 1 FROM overlay_coach_weeks") == []
+    assert tap(TUE, THU, at(TUE, 5), shown="quality") == "confirmed"
+
+
+def test_switched_off_a_suggestion_is_confirmed_as_before(wk, tap):
+    from dataclasses import replace
+    add_run(wk, MON)
+    wk.svc.coach_week.s = replace(wk.svc.s, coach_sports=False)
+    assert tap(TUE, THU, at(TUE, 5), shown="easy") == "confirmed"
+
+
 def test_what_the_week_cannot_hold_is_not_confirmed(wk, tap):
     fixed(wk, HOCKEY_SAT)
     add_run(wk, MON)
@@ -295,6 +329,7 @@ def test_the_coach_is_told_when_the_week_cannot_hold_it(wk, tap):
         actions.call("propose_plan_change", {"change": "move", "to_day": FRI.isoformat()}, ctx)
     assert q(wk, "SELECT 1 FROM coach_proposals") == []
     assert actions.call("propose_plan_change", {"change": "move", "to_day": THU.isoformat()}, ctx)["status"] == "awaiting_the_runners_confirmation"
+    assert q(wk, "SELECT shown_type FROM coach_proposals") == [{"shown_type": "quality"}]
     assert q(wk, "SELECT 1 FROM overlay_coach_weeks") == []          # a suggestion stores nothing
 
 
