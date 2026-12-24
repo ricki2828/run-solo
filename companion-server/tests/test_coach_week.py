@@ -278,7 +278,7 @@ def test_switched_off_a_suggestion_is_confirmed_as_before(wk, tap):
     from dataclasses import replace
     add_run(wk, MON)
     wk.svc.coach_week.s = replace(wk.svc.s, coach_sports=False)
-    assert tap(TUE, THU, at(TUE, 5), shown="easy") == "confirmed"
+    assert tap(TUE, None, at(TUE, 5), "easier", shown="long") == "confirmed"      # what it was shown as counts only when on
 
 
 def test_what_the_week_cannot_hold_is_not_confirmed(wk, tap):
@@ -629,3 +629,31 @@ def test_the_runners_data_page_says_so(cl):
     assert line() == [] and cl.svc.get_me(cl.uid)["profile"]["other_sports_to_coach"] is False
     allow(cl)
     assert len(line()) == 1 and cl.svc.get_me(cl.uid)["profile"]["other_sports_to_coach"] is True
+
+
+def test_a_move_an_earlier_answer_would_undo_is_not_offered(wk, tap):
+    for d, t in ((MON, "easy"), (TUE, "tempo"), (THU, "easy")):
+        add_run(wk, d, t, TYPES[(d - MON).days][1])
+    with db.tx(wk.svc.s.db_path) as con:
+        con.execute("UPDATE users SET checkin_consent=99")
+        con.execute("INSERT INTO checkin_answers (user_id, kind, local_date, value, created_at) VALUES (?,'today',?,'move',?)",
+                    (wk.uid, FRI.isoformat(), iso(at(FRI, 7))))
+    assert next_of(wk, at(FRI, 8)) == (SAT.isoformat(), "long")
+    ctx = type("Ctx", (), {"svc": wk.svc, "user_id": wk.uid, "now": at(FRI, 8), "job_id": None})()
+    with pytest.raises(ValueError, match="own answer"):
+        actions.call("propose_plan_change", {"change": "move", "to_day": FRI.isoformat()}, ctx)
+    assert tap(SAT, FRI, at(FRI, 9)) == "expired" and q(wk, "SELECT 1 FROM overlay_coach_weeks WHERE monday=?", MON.isoformat()) == []
+    pid = actions.call("propose_plan_change", {"change": "move", "to_day": SUN.isoformat()}, ctx)["proposal_id"]
+    assert q(wk, "SELECT planned_day, shown_type FROM coach_proposals WHERE id=?", pid) == [{"planned_day": FRI.isoformat(), "shown_type": "long"}]
+    assert tap(SAT, SUN, at(FRI, 9)) == "confirmed"
+    assert next_of(wk, at(FRI, 10)) == next_of(wk, at(SAT, 6)) == next_of(wk, at(SUN, 6)) == (SUN.isoformat(), "long")
+
+
+def test_no_move_is_offered_or_confirmed_while_switched_off(wk, tap):
+    from dataclasses import replace
+    add_run(wk, MON)
+    ctx = type("Ctx", (), {"svc": wk.svc, "user_id": wk.uid, "now": at(TUE, 5), "job_id": None})()
+    wk.svc.coach_week.s = replace(wk.svc.s, coach_sports=False)
+    with pytest.raises(ValueError, match="cannot be moved here yet"):
+        actions.call("propose_plan_change", {"change": "move", "to_day": THU.isoformat()}, ctx)
+    assert tap(TUE, THU, at(TUE, 5)) == "expired" and next_of(wk, at(TUE, 6)) == (TUE.isoformat(), "quality")
