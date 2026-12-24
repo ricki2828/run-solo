@@ -97,19 +97,26 @@ RunFile made(double dist, Fault f) {
 
 BoardInput input(RunFile r, {required bool tagged, int? officialMs}) {
   final a = const RunEngine().analyze(r);
+  final efforts = const BestEffortFinder().find(r, a).efforts;
   final clock = tagged
-      ? EventClock.of(r, indoor: a.indoor, noisy: a.noisy)
+      ? EventClock.of(
+          r,
+          indoor: a.indoor,
+          noisy: a.noisy,
+          has5k: efforts.containsKey(BestEffortDistance.k5),
+        )
       : EventClock.none;
   return BoardInput(
     runId: 'x',
     date: r.start,
     mode: RunMode.free,
-    efforts: const BestEffortFinder().find(r, a).efforts,
+    efforts: efforts,
     eventTagged: tagged,
     officialTimeMs: officialMs,
     runDistanceM: r.distanceM,
     runElapsedMs: clock.cleanMs,
     eventClockMs: clock.brokenMs,
+    eventMovingMs: clock.movingMs,
   );
 }
 
@@ -134,9 +141,11 @@ void main() {
         expect(row.metric, greaterThanOrEqualTo((shown - jumped) / mps - 2));
         // A break is said, a GPS 5K is not called one.
         final gps = input(r, tagged: true).efforts;
-        if (gps.containsKey(BestEffortDistance.k5)) {
-          expect(row.byClock, isFalse);
-        }
+        final clean = f == Fault.none || f == Fault.lateFirstFix;
+        expect(
+          row.byClock,
+          !gps.containsKey(BestEffortDistance.k5) && !(clean && m < 5000),
+        );
         // Untagged: only a GPS 5K counts, as before.
         final plain = on5k(input(r, tagged: false));
         expect(plain != null, gps.containsKey(BestEffortDistance.k5));
@@ -174,7 +183,7 @@ void main() {
 
   test('too short, too long or indoor: no clock, and the break is named', () {
     EventClock of(double m, Fault f, {bool indoor = false}) =>
-        EventClock.of(made(m, f), indoor: indoor, noisy: false);
+        EventClock.of(made(m, f), indoor: indoor, noisy: false, has5k: false);
     expect(of(4800, Fault.pause5s).brokenMs, 0);
     expect(of(4800, Fault.pause5s).miss!.kind, EffortMissKind.pause);
     expect(of(5300, Fault.pause5s).brokenMs, 0);
@@ -192,8 +201,119 @@ void main() {
 
   test('a warm-up before the event leaves no start-to-finish time', () {
     final r = made(5001, Fault.pause5s);
-    final c = EventClock.of(r, indoor: false, noisy: false, warmUp: true);
+    final c = EventClock.of(
+      r,
+      indoor: false,
+      noisy: false,
+      has5k: false,
+      warmUp: true,
+    );
     expect(c.brokenMs, 0);
     expect(c.cleanMs, 0);
+  });
+
+  test('running on after a pause with GPS lost is not trimmed', () {
+    // 60 s pause, then 60 s of running with no fix: distance stands still.
+    final base = made(4910, Fault.none);
+    final t = base.elapsedMs, last = base.samples.last;
+    final r = base.copyWith(
+      pauses: [Span(t + 1, t + 60000)],
+      samples: [
+        ...base.samples,
+        for (var s = 61; s <= 120; s++)
+          Sample(tMs: t + s * 1000, distM: last.distM),
+      ],
+    );
+    expect(on5k(input(r, tagged: true))!.metric, closeTo(t / 1000 + 120, 1));
+  });
+
+  test('a stop short of the line stays in the time', () {
+    final base = made(4990, Fault.none);
+    final at = base.samples[base.samples.length - 4].tMs;
+    final r = base.copyWith(
+      pauses: [Span(at + 1, at + 30000)],
+      samples: [
+        for (final s in base.samples)
+          s.tMs <= at ? s : s.copyWith(tMs: s.tMs + 30000),
+      ],
+    );
+    expect(
+      on5k(input(r, tagged: true))!.metric,
+      closeTo(base.elapsedMs / 1000 + 30, 1),
+    );
+  });
+
+  test('an official time far too fast for a broken run is ignored; a watch '
+      'left running never blocks a real one', () {
+    final r = made(5001, Fault.pause70s);
+    expect(on5k(input(r, tagged: true, officialMs: 843000))!.byClock, isTrue);
+    expect(on5k(input(r, tagged: true, officialMs: 1390000))!.official, isTrue);
+    final last = r.samples.last;
+    final left = r.copyWith(
+      samples: [
+        ...r.samples,
+        for (var s = 1; s <= 2400; s++)
+          Sample(
+            tMs: last.tMs + s * 1000,
+            lat: last.lat,
+            lon: last.lon,
+            accM: 5,
+            distM: last.distM,
+          ),
+      ],
+    );
+    final row = on5k(input(left, tagged: true, officialMs: 1390000))!;
+    expect(row.official, isTrue);
+    expect(row.metric, 1390);
+  });
+
+  test('before its efforts are ready a run with a GPS 5K shows no clock', () {
+    final r = made(5100, Fault.none);
+    final c = EventClock.of(r, indoor: false, noisy: false, has5k: true);
+    final pending = BoardInput(
+      runId: 'x',
+      date: r.start,
+      mode: RunMode.free,
+      eventTagged: true,
+      runDistanceM: r.distanceM,
+      runElapsedMs: c.cleanMs,
+      eventClockMs: c.brokenMs,
+    );
+    expect(on5k(pending), isNull);
+  });
+
+  test('a best with no GPS 5K leaves the live ghost on the best that has '
+      'one', () {
+    LiveCandidate c(String id, RunFile r, {bool tagged = false}) {
+      final i = input(r, tagged: tagged);
+      final a = const RunEngine().analyze(r);
+      return LiveCandidate(
+        BoardInput(
+          runId: id,
+          date: i.date,
+          mode: i.mode,
+          efforts: i.efforts,
+          eventTagged: tagged,
+          runDistanceM: i.runDistanceM,
+          eventClockMs: tagged ? 1200000 : 0,
+        ),
+        RunDerived(bestEfforts: const BestEffortFinder().find(r, a)),
+      );
+    }
+
+    List<int>? ghost(List<LiveCandidate> runs) => LivePlanner.plan(
+      mode: RunMode.free,
+      runs: runs,
+    ).boards.firstWhere((b) => b.key == 'be:5000').pbSplitsMs;
+    final plain = [
+      c('a', made(5200, Fault.none)),
+      c('b', made(5300, Fault.none)),
+    ];
+    final before = ghost(plain);
+    expect(before, hasLength(5));
+    expect(
+      ghost([...plain, c('t', made(5001, Fault.pause70s), tagged: true)]),
+      before,
+    );
   });
 }

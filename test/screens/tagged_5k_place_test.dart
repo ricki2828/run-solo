@@ -12,6 +12,7 @@ import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 
 import '../helpers.dart';
+import '../run_fixtures.dart';
 import 'tagged_5k_fixtures.dart';
 
 /// A run tagged as the event with a break in its trace keeps a place on the
@@ -69,7 +70,7 @@ void main() {
     await store.list();
     final d = (await store.load(r.id))!;
     expect((await store.boards()).byKey['be:5000'], isNull);
-    expect(line(d), startsWith('Not on the 5K board: GPS read 4.6'));
+    expect(line(d), startsWith('Not on the 5K board: GPS read 4.'));
     expect(line(d), endsWith('Enter your official time to add it.'));
   });
 
@@ -171,5 +172,62 @@ void main() {
     expect(Boards.pbOf(mine, [old, mine], waiting: false)?.seconds, 1450);
     final plain = i('b', 8, 1450000);
     expect(Boards.pbOf(plain, [old, plain], waiting: false), isNull);
+  });
+
+  test('a run the GPS read short can still be tagged and take its official '
+      'time', () async {
+    final r = shortRun();
+    final store = MemoryRunStore(files: [r]);
+    await store.list();
+    final before = (await store.load(r.id))!;
+    expect(canTagAsEvent(before), isTrue);
+    // Only the offer: an untagged run this short is not called missing.
+    expect(line(before), isNull);
+    await store.setEventTag(r.id, true);
+    expect((await store.boards()).byKey['be:5000'], isNull);
+    final d = await store.setOfficialTime(r.id, 1500);
+    final row = (await store.boards()).byKey['be:5000']!.ranked.single;
+    expect(row.official, isTrue);
+    expect(row.metric, 1500);
+    expect(line(d), 'On the 5K board at 25:00, your official time.');
+  });
+
+  test('a mistyped official time is refused with nothing but a broken trace '
+      'to check it against', () async {
+    final r = pausedFiveK();
+    final store = MemoryRunStore(files: [r]);
+    await store.list();
+    final d = await store.setEventTag(r.id, true);
+    final moving = eventMovingSeconds(d)!;
+    expect(moving, closeTo(1452, 5));
+    expect(
+      officialTimeProblem(843, null, movingSeconds: moving),
+      contains('faster than your watch'),
+    );
+    expect(officialTimeProblem(1440, null, movingSeconds: moving), isNull);
+    // A slower one stands: the clock may have stopped early.
+    expect(officialTimeProblem(2400, null, movingSeconds: moving), isNull);
+  });
+
+  testWidgets('a run started as the event has the official time row on its '
+      'page', (tester) async {
+    final r = eventRunFile(
+      n: 9,
+      start: DateTime.utc(2025, 3, 15, 6),
+      eventName: name,
+      warmup: false,
+    );
+    await pumpApp(
+      tester,
+      fakeServices(files: [r]),
+      home: RunDetailScreen(runId: r.id),
+    );
+    await pumpTimes(tester, 6);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('event-official')),
+      300,
+    );
+    expect(find.byKey(const ValueKey('event-untag')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

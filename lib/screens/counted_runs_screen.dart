@@ -111,7 +111,7 @@ class CountedRun {
         event.official
             ? 'Official time'
             : event.byClock
-            ? 'Start to finish, the GPS trace has a break'
+            ? 'Start to finish time, no clean GPS 5K'
             : 'Whole run, GPS read just under 5 km',
       for (final w
           in windows.isEmpty

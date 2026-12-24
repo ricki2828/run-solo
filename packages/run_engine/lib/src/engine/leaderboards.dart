@@ -35,6 +35,7 @@ class BoardInput {
     this.runDistanceM = 0,
     this.runElapsedMs = 0,
     this.eventClockMs = 0,
+    this.eventMovingMs = 0,
     this.onBelt = false,
     this.goalEased = false,
     this.eventTagged = false,
@@ -118,6 +119,11 @@ class BoardInput {
   /// break in it (`EventClock.brokenMs`); 0 otherwise. Pauses and gaps are in
   /// it, so it is never faster than the runner was.
   final int eventClockMs;
+
+  /// An event run's time seen running, when it has no GPS 5K
+  /// (`EventClock.movingMs`); 0 when not known. An official time far below it
+  /// is a typo.
+  final int eventMovingMs;
 
   /// Run on a treadmill: a free treadmill run, or a session on the belt.
   final bool onBelt;
@@ -521,21 +527,12 @@ abstract final class Leaderboards {
     return ParkrunInfo.officialTimeProblem(
               (ms / 1000).round(),
               gpsSeconds: watchS,
+              movingSeconds: watchS == null ? r.eventMovingMs / 1000 : null,
             ) ==
             null
         ? ms
         : null;
   }
-
-  /// The start-to-finish time to fall back on, 0 for none. A clean run of
-  /// 5 km or more that still has no window (the finder's jump caps are a hair
-  /// stricter than the clean check) falls back too.
-  static int _clockMs(BoardInput r) => r.eventClockMs > 0
-      ? r.eventClockMs
-      : r.runDistanceM >= BestEffortDistance.k5.metres &&
-            r.runDistanceM <= eventClockMaxM
-      ? r.runElapsedMs
-      : 0;
 
   static void _eventOn5k(
     BoardInput r,
@@ -548,7 +545,7 @@ abstract final class Leaderboards {
     final double? grade = eff?.gradeFactor;
     final official = _validOfficialMs(r, watch);
     final byOfficial = watch == null && official != null;
-    final clock = _clockMs(r);
+    final clock = r.eventClockMs;
     final byClock = watch == null && official == null && clock > 0;
     final metric = byOfficial
         ? official / 1000

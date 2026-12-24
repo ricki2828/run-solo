@@ -783,7 +783,7 @@ class _BoardCard extends StatelessWidget {
                     if (pb.isEvent)
                       _Tag(text: kEventNames.parkrun, color: t.typeGoal),
                     if (pb.byClock)
-                      _Tag(text: 'start to finish', color: t.inkSecondary),
+                      _Tag(text: 'no GPS 5K', color: t.inkSecondary),
                     if (pb.official)
                       _Tag(text: 'official', color: t.inkSecondary),
                   ],

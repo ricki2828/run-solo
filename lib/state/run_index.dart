@@ -154,8 +154,9 @@ class RunIndexEntry {
       trailDistanceM: trailMovingMs == null ? null : distanceM,
       trailMovingMs: trailMovingMs,
       runDistanceM: distanceM,
-      runElapsedMs: row?.eventWholeRun == true ? durationMs : 0,
+      runElapsedMs: row?.eventCleanMs ?? 0,
       eventClockMs: row?.eventClockMs ?? 0,
+      eventMovingMs: row?.eventMovingMs ?? 0,
       goalEased: row?.goalEased ?? false,
       eventTagged: row?.eventTagged == true,
       onBelt:
@@ -399,8 +400,9 @@ class IndexRow {
     this.hrHist,
     this.treadmillInclinePct,
     this.eventOfficialS,
-    this.eventWholeRun = false,
+    this.eventCleanMs,
     this.eventClockMs,
+    this.eventMovingMs,
     this.goalEased = false,
     this.eventTagged = false,
   });
@@ -448,11 +450,19 @@ class IndexRow {
 
   /// An event run with no warm-up that is one clean GPS stretch: its whole
   /// elapsed time may stand in for a 5K the GPS read just short.
-  final bool eventWholeRun;
+  bool get eventWholeRun => eventCleanMs != null;
+
+  /// ... its elapsed time (engine `EventClock.cleanMs`), the figure the run
+  /// page has too; null otherwise.
+  final int? eventCleanMs;
 
   /// An event run of about 5 km with a break in its trace: its start-to-finish
   /// time (engine `EventClock.brokenMs`); null otherwise.
   final int? eventClockMs;
+
+  /// ... and its time seen running (`EventClock.movingMs`), which an official
+  /// time is checked against.
+  final int? eventMovingMs;
 
   /// The runner chose ease off on this goal run (sidecar `goal_target.eased`):
   /// an easy run, never a fitness reading.
@@ -614,6 +624,10 @@ class IndexRow {
             run,
             indoor: a.indoor,
             noisy: a.noisy,
+            has5k: const engine.BestEffortFinder()
+                .find(run, a)
+                .efforts
+                .containsKey(engine.BestEffortDistance.k5),
             warmUp: started && run.session?.warmupSeconds != 0,
           );
     double dp4(double v) => (v * 1e4).round() / 1e4;
@@ -697,8 +711,9 @@ class IndexRow {
       eventOfficialS: isEvent ? sidecar?.parkrun?.officialTimeSeconds : null,
       goalEased: sidecar?.goalTarget?.eased ?? false,
       eventTagged: tagged,
-      eventWholeRun: clock.cleanMs > 0,
+      eventCleanMs: clock.cleanMs > 0 ? clock.cleanMs : null,
       eventClockMs: clock.brokenMs > 0 ? clock.brokenMs : null,
+      eventMovingMs: clock.movingMs > 0 ? clock.movingMs : null,
     );
   }
 
@@ -747,8 +762,9 @@ class IndexRow {
     'hr_hist': ?hrHist?.toJson(),
     'tm_incline': ?treadmillInclinePct,
     'ev_off': ?eventOfficialS,
-    if (eventWholeRun) 'ev_whole': true,
+    'ev_clean': ?eventCleanMs,
     'ev_clock': ?eventClockMs,
+    'ev_mov': ?eventMovingMs,
     if (goalEased) 'goal_eased': true,
     if (eventTagged) 'ev_tag': true,
   };
@@ -818,8 +834,9 @@ class IndexRow {
         hrHist: HrHist.fromJson(j['hr_hist']),
         treadmillInclinePct: d('tm_incline'),
         eventOfficialS: j['ev_off'] as int?,
-        eventWholeRun: j['ev_whole'] == true,
+        eventCleanMs: j['ev_clean'] as int?,
         eventClockMs: j['ev_clock'] as int?,
+        eventMovingMs: j['ev_mov'] as int?,
         goalEased: j['goal_eased'] == true,
         eventTagged: j['ev_tag'] == true,
       );

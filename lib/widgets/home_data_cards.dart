@@ -290,6 +290,7 @@ class _HomeDataCardsState extends State<HomeDataCards> {
                 ? ''
                 : 'True time, '}'
             '${Fmt.dayMonth(day)}$year',
+        if (pb.byClock) 'Start to finish, no clean GPS 5K',
         if (gain > 0)
           '${gain < 60 ? '$gain s' : Fmt.clock(gain * 1000)} quicker than before',
       ],

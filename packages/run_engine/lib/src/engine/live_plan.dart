@@ -397,8 +397,13 @@ abstract final class LivePlanner {
     Map<String, LiveCandidate> byId,
   ) {
     final d = BestEffortDistance.ofKey(board.key);
-    final pb = board.pb;
-    if (d == null || pb == null) return null;
+    if (d == null) return null;
+    // An event run placed by its clock or official time has no GPS window to
+    // race: the best run that has one is raced instead.
+    final pb = board.ranked
+        .where((r) => !r.isEvent || byId[r.runId]?.input.efforts[d] != null)
+        .firstOrNull;
+    if (pb == null) return null;
     final e = byId[pb.runId]?.input.efforts[d];
     if (e == null) return null;
     final km = (d.metres / 1000).round();
