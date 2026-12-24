@@ -128,23 +128,22 @@ def _spaced(week: Week, at: Mapping[str, date | None]) -> bool:
     return not _neighbours(q, lo) or _neighbours(week.home.get("quality"), week.home.get("long"))
 
 
-def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[date] = (), hard_done: Collection[date] = (),
+def _step(week: Week, others: Collection[Other], *, today: date, ran: Collection[date] = (), hard_done: Collection[date] = (),
          no_hard: Mapping[date, date] | None = None, late: bool = False) -> Week:
-    """The week, brought up to date. `ran`: days with a run; `hard_done`: days with a hard run that was not the long run;
-    `no_hard`: days too close to a hard run already done -> the day of that run; `late`: too late today to move a run to
-    today. Calling it twice changes nothing."""
     home, monday, no_hard = week.home, week.monday, no_hard or {}
-    if today < monday:                            # nothing of it has been lived yet
-        week = replace(new_week(week.plain), keep=week.keep)
     at, moved, lost = dict(week.at), dict(week.moved), dict(week.lost)
     own = max((h for h in hard_done if monday <= h <= today), default=None)
 
-    for d, (t, _why) in list(lost.items()):       # what was in the way is gone, and its own day is still to come
-        h = home[t]
-        if (h >= today and h not in ran and not blockers(t, h, others) and _spaced(week, {**at, t: h})
-                and not (t == "quality" and (own or h in no_hard))):
+    for t, h in home.items():                     # nothing is in the way any more: back to its own day, if still to come
+        away = [d for d, (x, _why) in lost.items() if x == t] if at[t] is None else []
+        if not away and (t not in moved or at[t] < today or at[t] in ran):
+            continue
+        if (h > today or (h == today and not late)) and h not in ran and not blockers(t, h, others) \
+                and _spaced(week, {**at, t: h}) and not (t == "quality" and (own or h in no_hard)):
             at[t] = h
-            del lost[d]
+            moved.pop(t, None)
+            for d in away:
+                del lost[d]
 
     free = [t for t in home if t not in week.keep and at[t] is not None and at[t] >= today and at[t] not in ran]
     hit = {t: blockers(t, at[t], others) for t in free}
@@ -185,6 +184,19 @@ def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[
             other = next((x for x in home if x != t), None)
             moved[t] = Placed(t, source_day=home[t], why_day=at[t], why=hit[t], room_for=None if hit[t] else other)
     return replace(week, at=new, moved=moved, lost=lost)
+
+
+def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[date] = (), hard_done: Collection[date] = (),
+         no_hard: Mapping[date, date] | None = None, late: bool = False) -> Week:
+    """The week, brought up to date. `ran`: days with a run; `hard_done`: days with a hard run that was not the long run;
+    `no_hard`: days too close to a hard run already done -> the day of that run; `late`: too late today to move a run to
+    today. Calling it twice changes nothing."""
+    for _ in range(4):                            # moving one session can free the day of the other
+        new = _step(week, others, today=today, ran=ran, hard_done=hard_done, no_hard=no_hard, late=late)
+        if new == week:
+            break
+        week = new
+    return week
 
 
 def put_back(week: Week, typ: str, *, today: date, ran: Collection[date] = ()) -> Week | None:

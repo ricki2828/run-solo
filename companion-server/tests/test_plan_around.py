@@ -348,6 +348,30 @@ def test_a_lost_run_comes_back_when_the_match_is_called_off():
     assert [row(w) for w in weeks] == ["e q e l", "e q e e", "e q e l"] and not weeks[-1].lost
 
 
+def test_a_run_does_not_come_back_to_tonight():
+    w = live([(D["mon"], [], "", ""), (D["tue"], [fixed("wed")], "mon", "")])[-1]
+    assert w.days()[D["tue"]].eased_from == "quality"
+    kept = pa.step(w, [], today=D["tue"], ran={D["mon"]}, late=True)
+    assert kept.days()[D["tue"]].eased_from == "quality"
+    assert pa.step(w, [], today=D["tue"], ran={D["mon"]}).days()[D["tue"]].type == "quality"      # by day it does
+
+
+def test_a_moved_run_goes_home_when_the_match_is_called_off():
+    a, b = live([(D["mon"], [fixed("sat")], "", ""), (D["tue"], [], "mon", "")])
+    assert row(a) == "e q l e" and row(b) == "e q e l" and not b.moved
+
+
+def test_a_moved_run_that_was_done_does_not_go_home():
+    w = live([(D["mon"], [fixed("sat")], "", ""), (D["thu"], [], "mon tue thu", "tue")])[-1]
+    assert row(w) == "e q l e"
+
+
+def test_one_call_is_enough_when_one_move_frees_the_other_day():
+    legs = fixed("mon", "gym", legs=True)
+    live([(D["mon"], [fixed("mon")], "", ""), (D["tue"], [fixed("mon"), legs], "mon", ""),
+          (D["tue"], [fixed("mon"), legs, fixed("fri")], "mon", "")])                                   # live() steps twice
+
+
 def test_in_the_evening_no_run_is_moved_to_today():
     assert put(LEGS_HOCKEY, today=D["mon"], late=True)[D["tue"]].eased_from == "quality"
     weeks = {}
