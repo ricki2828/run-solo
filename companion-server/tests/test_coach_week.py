@@ -701,3 +701,19 @@ def test_made_easy_while_off_stays_easy_once_on_again(wk, say):
     assert next_of(wk, at(FRI, 8)) == (SAT.isoformat(), "easy")
     say.switch(True)
     assert next_of(wk, at(FRI, 8)) == next_of(wk, at(SAT, 6)) == (SAT.isoformat(), "easy")
+
+
+def test_a_run_moved_onto_a_freed_day_is_not_taken_for_the_run_that_left_it(wk, tap):
+    from dataclasses import replace
+    add_run(wk, MON)
+
+    def say(change, to, now, on):
+        wk.svc.coach_week.s = replace(wk.svc.s, coach_sports=on)
+        ctx = type("Ctx", (), {"svc": wk.svc, "user_id": wk.uid, "now": now, "job_id": None})()
+        pid = actions.call("propose_plan_change", {"change": change, **({"to_day": to.isoformat()} if to else {})}, ctx)["proposal_id"]
+        inb = type("I", (), {"action": f"cx:{pid}:y", "ref": q(wk, "SELECT chat_ref FROM users")[0]["chat_ref"], "callback_id": "1", "message_id": 1})()
+        actions._tap_proposal(wk.svc, type("Ch", (), {"send_text": None})(), inb, dict(q(wk, "SELECT * FROM users")[0]), now)
+    say("move", SAT, at(TUE, 6), True)       # the tempo leaves Tuesday
+    say("move", TUE, at(TUE, 7), True)       # Thursday's easy run takes it
+    say("easier", None, at(TUE, 8), False)   # said about the tempo, once off
+    assert next_of(wk, at(TUE, 9)) == (SAT.isoformat(), "easy")

@@ -194,7 +194,7 @@ def apply_overrides(c, uid: str, planned, res, today: date, in_week=lambda day: 
             to = date.fromisoformat(r["to_day"]) if r["to_day"] else None
         except ValueError:
             continue
-        was = root.get(r["planned_day"], r["planned_day"])
+        was = root.get(r["planned_day"], r["planned_day"]) if r["in_week"] else r["planned_day"]   # said while off: the plain day already
         if r["in_week"] and to is not None:
             root[r["to_day"]] = was
         if r["in_week"] and in_week(frm):
