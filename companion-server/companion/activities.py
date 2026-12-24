@@ -15,7 +15,7 @@ from .timeutil import iso, parse_iso, to_local
 STRAIN_MAX = 21.0
 # PROVISIONAL strain per hour, for review. Hockey is anchored on a 90-minute session: a match about 16, practice about 12.
 STRAIN_PER_HOUR = {"hockey_match": 16 / 1.5, "hockey": 12 / 1.5, "run": 8.0, "padel": 6.0, "cycle": 6.0, "other": 5.0,
-                   "walk": 3.0}
+                   "walk": 3.0, "football": 8.0, "swim": 6.0, "gym": 5.0}
 # one session per overlapping window: the first of these wins (B5)
 PRECEDENCE = {"run": 0, "gym": 0, "slot_confirm": 1, "manual": 2, "strap_auto": 3}
 
@@ -35,10 +35,11 @@ def dedupe(items: Iterable[Mapping[str, Any]]) -> list[dict]:
 
 def timeline(c, uid: str, zone_id: str, first: date, last: date) -> dict:
     """Sessions with a local start day in [first, last], and the load of every whole week that range touches."""
+    # A gym row carries no op_id: the hub offers "delete" on every row that has one, and it may delete only its own.
     lo_day = first - timedelta(days=first.weekday())
     hi_day = last + timedelta(days=6 - last.weekday())
     lo, hi = f"{lo_day - timedelta(days=2)}T00:00:00Z", f"{hi_day + timedelta(days=3)}T00:00:00Z"   # any zone, any overlap
-    items = [{"op_id": r["op_id"], "run_id": None, "start": r["start_utc"], "end": r["end_utc"], "kind": r["kind"],
+    items = [{"op_id": r["op_id"] if r["owner_app"] == "health" else None, "run_id": None, "start": r["start_utc"], "end": r["end_utc"], "kind": r["kind"],
               "source": r["source"], "avg_hr": r["avg_hr"], "strain": r["strain"], "estimated": bool(r["estimated"]),
               "slot_id": r["slot_id"]}
              for r in c.execute("SELECT * FROM overlay_activities WHERE user_id=? AND deleted_at IS NULL AND start_utc>=? "

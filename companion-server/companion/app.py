@@ -19,7 +19,7 @@ from . import db, gym_edit, logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import ActivityIn, FixedSlotsIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, UserLimiter, WeekPlanIn
+from .overlay import ActivityIn, FixedSlotsIn, GymSessionIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -144,6 +144,7 @@ SCOPE: dict[str, frozenset[str]] = {
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
     "gym_edit": frozenset({"gym"}),                   # POST /v1/gym/edit (the sentence box)
+    "gym_session": frozenset({"gym"}),                # PUT, DELETE /v1/gym/session/{op_id} (its own finished sessions)
     "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots, progress
 }
 
@@ -352,6 +353,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     overlay_write = overlay_scope("overlay_write")
     overlay_week_plan_dev = overlay_scope("week_plan")
     overlay_hub = overlay_scope("hub")
+    overlay_gym = overlay_scope("gym_session")
 
     def _404():
         return HTTPException(404, "not found", headers=NO_STORE)
@@ -492,6 +494,29 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
+
+    @app.put("/v1/overlay/slot-missed")
+    def overlay_slot_missed(body: SlotMissedIn, dev: tuple[str, str] = Depends(overlay_hub)):
+        out = svc.overlay.put_slot_missed(dev[0], body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.put("/v1/gym/session/{op_id}")
+    def gym_session_put(body: GymSessionIn, op_id: str = Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$"),
+                        dev: tuple[str, str] = Depends(overlay_gym)):
+        out = svc.overlay.put_gym_session(dev[0], op_id, body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.delete("/v1/gym/session/{op_id}")
+    def gym_session_delete(op_id: str = Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$"),
+                           dev: tuple[str, str] = Depends(overlay_gym)):
+        out = svc.overlay.delete_activity(dev[0], op_id, app="gym")
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
 
     @app.put("/v1/overlay/profile")
     def overlay_profile(body: ProfileIn, dev: tuple[str, str] = Depends(overlay_write)):

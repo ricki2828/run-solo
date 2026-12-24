@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from itertools import product
 from typing import Collection, Iterable, Mapping, Sequence
 
-HARD_KINDS = frozenset({"hockey"})
+HARD_KINDS = frozenset({"hockey", "football"})
 KEY_TYPES = ("quality", "long")
 RUN = "run"                              # a hard run the runner did, as the reason for a change
 RUN_WORD = {"quality": "hard", "long": "long"}

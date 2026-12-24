@@ -157,6 +157,7 @@ def test_an_old_database_is_widened_once_and_keeps_its_rows(tmp_path):
     old = db.SCHEMA
     for _, narrow, wide in db._WIDEN_CHECKS:
         old = old.replace(wide, narrow)
+    old = old.replace("  owner_app TEXT NOT NULL DEFAULT 'health',  -- whose token wrote it: health | gym. An app deletes only its own rows\n", "")
     assert "'health'" not in old
     c = sqlite3.connect(path)
     c.executescript(old)
