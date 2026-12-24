@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:supreme_kit/supreme_kit.dart';
@@ -234,12 +236,59 @@ class _LapLinePainter extends CustomPainter {
 
 enum AppTab { home, history, trend, settings }
 
-/// 4 tabs, 64 dp (design brief §5). The tab just chosen has its icon's inner
-/// lane run one lap in the accent and stay lit.
+/// The bottom bar Run, Gym and Health share (the owner's choice, card
+/// b_12ede96f2764): a grey pill behind the picked tab, ordinary letters, and
+/// the app's colour in the icon only. Sizes are Gym's (its tab_glide.dart).
+/// The tab just chosen has its icon's inner lane run one lap in the accent and
+/// stay lit.
 class BottomNav extends StatelessWidget {
   const BottomNav({super.key, required this.current, required this.onSelect});
   final AppTab current;
   final ValueChanged<AppTab> onSelect;
+
+  static const double height = 80;
+  static const double pillHeight = 56;
+  static const double pillInset = 10;
+
+  static const _labels = {
+    AppTab.home: 'Today',
+    AppTab.history: 'History',
+    AppTab.trend: 'Progress',
+    AppTab.settings: 'Settings',
+  };
+
+  /// Room for the words: Gym's pill where they fit, a wider one where large
+  /// text needs it, and only then smaller letters, the same size on all four
+  /// tabs. Large text grows to 1.3.
+  static ({double inset, TextScaler scaler}) _fit(
+    BuildContext context,
+    double slot,
+  ) {
+    const clear = 2.0, least = 2.0;
+    final full = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    // Measured as Text will draw it, inherited spacing included.
+    final drawn = DefaultTextStyle.of(context).style
+        .merge(RunSoloType.navLabel.copyWith(fontWeight: FontWeight.w700));
+    var widest = 0.0;
+    for (final label in _labels.values) {
+      final word = TextPainter(
+        text: TextSpan(text: label, style: drawn),
+        textDirection: TextDirection.ltr,
+        textScaler: full,
+      )..layout();
+      if (word.width > widest) widest = word.width;
+      word.dispose();
+    }
+    final inset = ((slot - widest) / 2 - clear).clamp(least, pillInset);
+    final room = math.max(0.0, slot - 2 * (inset + clear));
+    final size = drawn.fontSize!;
+    return (
+      inset: inset,
+      scaler: widest <= room
+          ? full
+          : TextScaler.linear(full.scale(size) / size * room / widest),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +305,8 @@ class BottomNav extends StatelessWidget {
           curve: Curves.easeOutCubic,
           builder: (context, c, _) => builder(c ?? to),
         );
-    Widget tab(AppTab tab, String label, LaneIconData icon) {
+    Widget tab(AppTab tab, LaneIconData icon, TextScaler scaler) {
+      final label = _labels[tab]!;
       final on = tab == current;
       return Expanded(
         child: Semantics(
@@ -269,34 +319,28 @@ class BottomNav extends StatelessWidget {
             child: InkWell(
               onTap: () => onSelect(tab),
               child: SizedBox(
-                height: 64,
+                height: height,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     LaneIconLap(
                       icon,
                       on: on,
-                      size: 24,
+                      size: 28,
                       color: on ? t.inkPrimary : t.inkMuted,
                       accent: SupremePalette.run,
                     ),
-                    const SizedBox(height: Space.x4),
-                    // Kept inside the pill: large text grows to 1.15 only, and
-                    // the narrowest phones shrink it back towards 11 sp.
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 7),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: fade(
-                          on ? t.inkPrimary : t.inkMuted,
-                          (c) => Text(
-                            label,
-                            maxLines: 1,
-                            softWrap: false,
-                            textScaler: MediaQuery.textScalerOf(context)
-                                .clamp(maxScaleFactor: 1.15),
-                            style: RunSoloType.micro11.copyWith(color: c),
-                          ),
+                    const SizedBox(height: 2),
+                    // One line, already sized to its pill by [_fit].
+                    fade(
+                      on ? t.inkPrimary : t.inkMuted,
+                      (c) => Text(
+                        label,
+                        softWrap: false,
+                        textScaler: scaler,
+                        style: RunSoloType.navLabel.copyWith(
+                          color: c,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w600,
                         ),
                       ),
                     ),
@@ -309,62 +353,59 @@ class BottomNav extends StatelessWidget {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: t.bgBase,
-        border: Border(top: BorderSide(color: t.lineHair, width: 1)),
-      ),
+    return ColoredBox(
+      color: t.bgRaised,
       child: SafeArea(
         top: false,
-        child: Stack(
-          children: [
-            // The pill under the current tab slides to the one tapped
-            // (220 ms, no overshoot); reduced motion moves it at once.
-            Positioned.fill(
-              child: ExcludeSemantics(
-                child: AnimatedAlign(
-                  key: const ValueKey('nav-pill'),
-                  alignment: Alignment(
-                    -1 + 2 * current.index / (AppTab.values.length - 1),
-                    0,
-                  ),
-                  duration: slide,
-                  curve: Curves.easeOutCubic,
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / AppTab.values.length,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: Space.x8,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final fit = _fit(context, box.maxWidth / AppTab.values.length);
+            return Stack(
+              children: [
+                // The pill under the current tab slides to the one tapped
+                // (220 ms, no overshoot); reduced motion moves it at once.
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: AnimatedAlign(
+                      key: const ValueKey('nav-pill'),
+                      alignment: Alignment(
+                        -1 + 2 * current.index / (AppTab.values.length - 1),
+                        0,
                       ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          // The ring carries the contrast (>= 3:1 on the
-                          // bar); the soft fill only on the light ledger,
-                          // where the label stays readable on it.
-                          color: onLedger(t) ? SupremePalette.runSoft : null,
-                          border: Border.all(
-                            color: SupremePalette.run,
-                            width: 2,
+                      duration: slide,
+                      curve: Curves.easeOutCubic,
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / AppTab.values.length,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: fit.inset),
+                          child: DecoratedBox(
+                            // Quiet on purpose: the picked tab is also darker,
+                            // bolder and has its icon lit in the accent.
+                            decoration: BoxDecoration(
+                              color: t.bgSunken,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const SizedBox(
+                              width: double.infinity,
+                              height: pillHeight,
+                            ),
                           ),
-                          borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const SizedBox(height: 48),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            Row(
-              children: [
-                tab(AppTab.home, 'HOME', LaneIcons.home),
-                tab(AppTab.history, 'HISTORY', LaneIcons.history),
-                tab(AppTab.trend, 'PROGRESS', LaneIcons.progress),
-                tab(AppTab.settings, 'SETTINGS', LaneIcons.settings),
+                Row(
+                  children: [
+                    tab(AppTab.home, LaneIcons.home, fit.scaler),
+                    tab(AppTab.history, LaneIcons.history, fit.scaler),
+                    tab(AppTab.trend, LaneIcons.progress, fit.scaler),
+                    tab(AppTab.settings, LaneIcons.settings, fit.scaler),
+                  ],
+                ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

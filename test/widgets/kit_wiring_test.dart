@@ -46,7 +46,7 @@ void main() {
     expect(icons(tester).map((i) => i.lap), everyElement(1));
     expect(icons(tester).first.accent, SupremePalette.run);
 
-    await tester.tap(find.text('PROGRESS'));
+    await tester.tap(find.text('Progress'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     final mid = icons(tester);

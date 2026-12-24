@@ -76,7 +76,7 @@ void main() {
     expect(
       find.text(
         'Next time: try a longer easy run this week, Zone 2, 60 to 75 min. '
-        'Saved to Home.',
+        'Saved to Today.',
       ),
       findsOneWidget,
     );

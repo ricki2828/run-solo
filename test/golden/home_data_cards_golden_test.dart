@@ -21,7 +21,7 @@ void main() {
     String name,
   ) async {
     await pumpHome(tester, services);
-    await tester.tap(find.text('PROGRESS'));
+    await tester.tap(find.text('Progress'));
     // The nav pill starts on the next frame and takes 220 ms to land.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
