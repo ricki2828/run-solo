@@ -1172,10 +1172,15 @@ class CompanionController extends ChangeNotifier {
   int _sportsRead = 0;
 
   /// One settings call at a time, so an off never overtakes a later yes.
-  Future<void> _sportsLine = Future.value();
+  Future<void>? _sportsLine;
   Future<T> _inSportsLine<T>(Future<T> Function() job) {
-    final r = _sportsLine.then((_) => job());
-    _sportsLine = r.then<void>((_) {}, onError: (_) {});
+    final before = _sportsLine;
+    final r = before == null ? job() : before.then((_) => job());
+    late final Future<void> mine;
+    mine = r.then<void>((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_sportsLine, mine)) _sportsLine = null;
+    });
+    _sportsLine = mine;
     return r;
   }
 
@@ -1218,6 +1223,8 @@ class CompanionController extends ChangeNotifier {
     // Noted as off until the server has said on: if its answer is lost, or the
     // app is closed, it is told off. It must never be on behind his back.
     if (!await _noteSportsOff()) {
+      // Nothing was asked, so what the server holds still counts.
+      if (ask == _sportsAsk) _otherOff = false;
       problem = 'Your other sports are still off. Try again later.';
       notifyListeners();
       return false;
