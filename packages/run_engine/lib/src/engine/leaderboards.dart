@@ -34,6 +34,7 @@ class BoardInput {
     this.trailMovingMs,
     this.runDistanceM = 0,
     this.runElapsedMs = 0,
+    this.eventClockMs = 0,
     this.onBelt = false,
     this.goalEased = false,
     this.eventTagged = false,
@@ -113,6 +114,11 @@ class BoardInput {
   /// at this time ([Leaderboards.eventShortMinM]).
   final int runElapsedMs;
 
+  /// The start-to-finish time of an event run of about 5 km whose trace has a
+  /// break in it (`EventClock.brokenMs`); 0 otherwise. Pauses and gaps are in
+  /// it, so it is never faster than the runner was.
+  final int eventClockMs;
+
   /// Run on a treadmill: a free treadmill run, or a session on the belt.
   final bool onBelt;
 
@@ -136,6 +142,7 @@ class BoardRun {
     this.adjMetric,
     this.official = false,
     this.isEvent = false,
+    this.byClock = false,
     this.officialMetric,
   });
 
@@ -157,6 +164,10 @@ class BoardRun {
 
   /// An event run (K1, the Saturday 5 km) sitting on the 5K board.
   final bool isEvent;
+
+  /// An event run placed at its start-to-finish time because its trace has a
+  /// break (pause, gap, GPS loss or jump, noise). The boards say so.
+  final bool byClock;
 
   /// On the 5K board, an event run's watch (GPS / elapsed) time is the
   /// [metric] and the results page's official time rides here, in seconds:
@@ -468,11 +479,24 @@ abstract final class Leaderboards {
   /// under-reads.
   static const double eventShortMinM = 4900;
 
+  /// ... and one with a break in its trace counts at its start-to-finish time
+  /// up to this far: a jump or noise makes GPS over-read. Farther than this it
+  /// is not plainly the 5 km event, and needs its official time.
+  static const double eventClockMaxM = 5250;
+
+  /// An event run's 5 km time as the 5K board has it, seconds; null when it
+  /// has no place there. Every other reader (age band, coach PB, Counted
+  /// runs) takes this one, so they never disagree with the board.
+  static double? event5kS(BoardInput r) =>
+      r.isEvent ? membership(r)[BestEffortDistance.k5.key]?.metric : null;
+
   /// The event run's place on `be:5000` (K1; Ricki 19-Dec): the watch time
   /// ranks, the official time is carried beside it.
   /// - a GPS 5K effort: that time (as for any run), official beside it;
   /// - no effort, but 4.90 km or more on a clean GPS run: its elapsed time;
-  /// - otherwise an official time on its own, if there is one.
+  /// - otherwise an official time on its own, if there is one;
+  /// - otherwise its start-to-finish time ([BoardInput.eventClockMs]), marked
+  ///   [BoardRun.byClock]: about 5 km with a break in the trace.
   /// An event run's watch time: its GPS 5K effort, else the whole run's
   /// elapsed time when GPS read 4.90 to 5 km. The app sets
   /// [BoardInput.runElapsedMs] only for a clean whole-run event (no warm-up,
@@ -503,6 +527,16 @@ abstract final class Leaderboards {
         : null;
   }
 
+  /// The start-to-finish time to fall back on, 0 for none. A clean run of
+  /// 5 km or more that still has no window (the finder's jump caps are a hair
+  /// stricter than the clean check) falls back too.
+  static int _clockMs(BoardInput r) => r.eventClockMs > 0
+      ? r.eventClockMs
+      : r.runDistanceM >= BestEffortDistance.k5.metres &&
+            r.runDistanceM <= eventClockMaxM
+      ? r.runElapsedMs
+      : 0;
+
   static void _eventOn5k(
     BoardInput r,
     Map<String, BoardRun> out,
@@ -513,9 +547,15 @@ abstract final class Leaderboards {
     final watch = _watchS(r);
     final double? grade = eff?.gradeFactor;
     final official = _validOfficialMs(r, watch);
-    final metric = watch ?? (official == null ? null : official / 1000);
+    final byOfficial = watch == null && official != null;
+    final clock = _clockMs(r);
+    final byClock = watch == null && official == null && clock > 0;
+    final metric = byOfficial
+        ? official / 1000
+        : byClock
+        ? clock / 1000
+        : watch;
     if (metric == null) return;
-    final byOfficial = watch == null;
     out[k] = BoardRun(
       runId: r.runId,
       date: r.date,
@@ -523,6 +563,7 @@ abstract final class Leaderboards {
       adjMetric: adj(metric, grade),
       official: byOfficial,
       isEvent: true,
+      byClock: byClock,
       officialMetric: byOfficial || official == null ? null : official / 1000,
     );
   }

@@ -235,10 +235,10 @@ abstract final class IdentityScores {
               );
             }
           }
-          // An event run with no GPS 5K window but 4.90 km or more on a clean
-          // GPS run counts at its elapsed time, as on the 5K board.
+          // An event run with no GPS 5K window counts at the time the 5K
+          // board has for it.
           if (input.isEvent && efforts.efforts[BestEffortDistance.k5] == null) {
-            final watch = Leaderboards.eventWatchS(input);
+            final watch = Leaderboards.event5kS(input);
             if (watch != null) {
               add(
                 5000,

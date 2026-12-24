@@ -11,7 +11,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 
-import '../platform/gateway.dart' show RecordMode;
+import '../app/event_names.dart';
+import '../app/format.dart';
+import '../platform/gateway.dart' show RecordMode, Units;
 import 'history_store.dart';
 
 abstract class CourseNamesStore {
@@ -364,19 +366,80 @@ bool startedAsEvent(RunDetail detail) =>
 
 /// The watch time the 5K board ranks a tagged run by (and the official time
 /// is checked against), seconds: its GPS 5K window, else the whole elapsed
-/// time of a 4.9 to 5 km run; null when neither stands.
-double? eventWatchSeconds(RunDetail detail) {
-  final eff = const engine.BestEffortFinder()
-      .find(detail.run, detail.analysis)
-      .efforts[engine.BestEffortDistance.k5];
-  if (eff != null) return eff.elapsedMs / 1000;
-  final m = detail.run.distanceM;
-  // The board's own gate for an elapsed time: a clean whole run.
-  return m >= engine.Leaderboards.eventShortMinM &&
-          m < engine.BestEffortDistance.k5.metres &&
-          !detail.analysis.indoor &&
-          !detail.analysis.noisy &&
-          engine.BestEffortFinder.cleanWholeRun(detail.run)
-      ? detail.run.elapsedMs / 1000
-      : null;
+/// time of a clean 4.9 to 5 km run; null when neither stands.
+double? eventWatchSeconds(RunDetail detail) =>
+    engine.Leaderboards.eventWatchS(_eventInput(detail));
+
+/// [detail] as the 5K board folds it in, tagged or started as the event.
+engine.BoardInput _eventInput(RunDetail d) {
+  final a = d.analysis;
+  final clock = _eventClock(d);
+  final official = d.sidecar.parkrun?.officialTimeSeconds;
+  return engine.BoardInput(
+    runId: d.run.id,
+    date: d.summary.start,
+    mode: a.mode,
+    comparisonKey: a.comparisonKey,
+    efforts: const engine.BestEffortFinder().find(d.run, a).efforts,
+    officialTimeMs: official == null ? null : official * 1000,
+    runDistanceM: d.run.distanceM,
+    runElapsedMs: clock.cleanMs,
+    eventClockMs: clock.brokenMs,
+    eventTagged: eventTagged(d),
+  );
+}
+
+engine.EventClock _eventClock(RunDetail d) => engine.EventClock.of(
+  d.run,
+  indoor: d.analysis.indoor,
+  noisy: d.analysis.noisy,
+  warmUp: startedAsEvent(d) && d.run.session?.warmupSeconds != 0,
+);
+
+/// Kept per loaded run: the page rebuilds often and the search reads the
+/// whole trace.
+final _fiveKLines = Expando<Map<bool, String?>>();
+
+/// Where this run stands on the 5K board, for the run page: its time there,
+/// or why it has none and what puts it there. An event run (started or
+/// tagged) always gets a line; any other run only when it could be tagged,
+/// went about 5 km and is missing from the board. Null when there is nothing
+/// to say.
+String? fiveKBoardLine(RunDetail d, {required Units units}) =>
+    (_fiveKLines[d] ??= {}).putIfAbsent(
+      units == Units.mi,
+      () => _fiveKBoardLine(d, units),
+    );
+
+String? _fiveKBoardLine(RunDetail d, Units units) {
+  final event = eventTagged(d) || startedAsEvent(d);
+  final m = d.run.distanceM;
+  final near = m <= engine.Leaderboards.eventClockMaxM;
+  if (!event && !(canTagAsEvent(d) && near)) return null;
+  final input = _eventInput(d);
+  final reason = _eventClock(d).miss
+      ?.reasonIn(units == Units.mi ? engine.Units.mi : engine.Units.km);
+  if (!event) {
+    if (input.efforts.containsKey(engine.BestEffortDistance.k5)) return null;
+    return 'Not on the 5K board: '
+        '${reason ?? 'GPS read ${Fmt.distance(m, units)}'}. '
+        'If this was ${kEventNames.parkrun}, tag it to add it.';
+  }
+  final row = engine.Leaderboards.membership(
+    input,
+  )[engine.BestEffortDistance.k5.key];
+  if (row == null) {
+    final why = d.analysis.indoor
+        ? 'no GPS track'
+        : m < engine.Leaderboards.eventShortMinM || !near
+        ? 'GPS read ${Fmt.distance(m, units)}'
+        : reason ?? 'no clean 5K in the GPS';
+    return 'Not on the 5K board: $why. Enter your official time to add it.';
+  }
+  final at = 'On the 5K board at ${Fmt.clock((row.metric * 1000).round())}';
+  if (row.official) return '$at, your official time.';
+  if (!row.byClock) return '$at.';
+  return '$at, start to finish'
+      '${reason == null ? '' : ' ($reason)'}. '
+      'An official time replaces it.';
 }

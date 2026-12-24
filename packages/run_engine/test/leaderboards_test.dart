@@ -328,9 +328,15 @@ void main() {
         expect(m.containsKey('parkrun:albert'), isFalse);
       });
 
-      test('5 km or more with no effort is not the short-run rule', () {
+      test('5 km or more with no effort counts start to finish, up to '
+          '5.25 km', () {
+        final r = Leaderboards.membership(
+          ev(distM: 5200, elapsedMs: 1700000),
+        )['be:5000']!;
+        expect(r.metric, 1700);
+        expect(r.byClock, isTrue);
         expect(
-          Leaderboards.membership(ev(distM: 5200, elapsedMs: 1700000)).keys,
+          Leaderboards.membership(ev(distM: 5300, elapsedMs: 1700000)).keys,
           isNot(contains('be:5000')),
         );
       });

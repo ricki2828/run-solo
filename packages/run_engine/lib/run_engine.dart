@@ -40,6 +40,7 @@ export 'src/engine/identity_scores.dart';
 export 'src/engine/friend_fitness_norms.dart';
 export 'src/engine/progress_math.dart';
 export 'src/engine/quests.dart';
+export 'src/engine/event_clock.dart';
 export 'src/engine/leaderboards.dart';
 export 'src/engine/live_card.dart';
 export 'src/engine/live_plan.dart';

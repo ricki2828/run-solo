@@ -92,7 +92,27 @@ class CountedRun {
         );
       }
     }
+    // An event run with no GPS window counts at its time on the 5K board.
+    final event = efforts.containsKey(engine.BestEffortDistance.k5)
+        ? null
+        : engine.Leaderboards.membership(i)[engine.BestEffortDistance.k5.key];
+    if (usable && event != null) {
+      windows.insert(
+        0,
+        CountedWindow(
+          label: '5K',
+          elapsedMs: (event.metric * 1000).round(),
+          hillsAdjusted: false,
+        ),
+      );
+    }
     final notes = <String>[
+      if (event != null && usable)
+        event.official
+            ? 'Official time'
+            : event.byClock
+            ? 'Start to finish, the GPS trace has a break'
+            : 'Whole run, GPS read just under 5 km',
       for (final w
           in windows.isEmpty
               ? const <engine.BestEffort>[]

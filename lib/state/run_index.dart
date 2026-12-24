@@ -155,6 +155,7 @@ class RunIndexEntry {
       trailMovingMs: trailMovingMs,
       runDistanceM: distanceM,
       runElapsedMs: row?.eventWholeRun == true ? durationMs : 0,
+      eventClockMs: row?.eventClockMs ?? 0,
       goalEased: row?.goalEased ?? false,
       eventTagged: row?.eventTagged == true,
       onBelt:
@@ -399,6 +400,7 @@ class IndexRow {
     this.treadmillInclinePct,
     this.eventOfficialS,
     this.eventWholeRun = false,
+    this.eventClockMs,
     this.goalEased = false,
     this.eventTagged = false,
   });
@@ -430,7 +432,9 @@ class IndexRow {
   /// 21: [eventWholeRun] also needs no no-fix patch inside the run, and
   /// [eventTagged] (a finished run tagged as the event); rebuilds old rows.
   /// 22: [goalEased] (an eased goal run is an easy run: no Age Norms).
-  static const int currentVersion = 22;
+  /// 23: [eventClockMs] (an event run with a break in its trace keeps a place
+  /// on the 5K board); rebuilds old rows.
+  static const int currentVersion = 23;
 
   final int version;
   final int lapCount;
@@ -445,6 +449,10 @@ class IndexRow {
   /// An event run with no warm-up that is one clean GPS stretch: its whole
   /// elapsed time may stand in for a 5K the GPS read just short.
   final bool eventWholeRun;
+
+  /// An event run of about 5 km with a break in its trace: its start-to-finish
+  /// time (engine `EventClock.brokenMs`); null otherwise.
+  final int? eventClockMs;
 
   /// The runner chose ease off on this goal run (sidecar `goal_target.eased`):
   /// an easy run, never a fitness reading.
@@ -600,6 +608,14 @@ class IndexRow {
     final started = run.session?.templateId == engine.SessionSpec.parkrunId;
     final tagged = sidecar?.parkrun?.eventTagged == true;
     final isEvent = started || tagged;
+    final clock = !isEvent || a == null
+        ? engine.EventClock.none
+        : engine.EventClock.of(
+            run,
+            indoor: a.indoor,
+            noisy: a.noisy,
+            warmUp: started && run.session?.warmupSeconds != 0,
+          );
     double dp4(double v) => (v * 1e4).round() / 1e4;
     final m = a?.intervals;
     final start = run.session?.templateId == engine.SessionSpec.parkrunId
@@ -681,13 +697,8 @@ class IndexRow {
       eventOfficialS: isEvent ? sidecar?.parkrun?.officialTimeSeconds : null,
       goalEased: sidecar?.goalTarget?.eased ?? false,
       eventTagged: tagged,
-      eventWholeRun:
-          isEvent &&
-          (tagged && !started || run.session?.warmupSeconds == 0) &&
-          a != null &&
-          !a.indoor &&
-          !a.noisy &&
-          engine.BestEffortFinder.cleanWholeRun(run),
+      eventWholeRun: clock.cleanMs > 0,
+      eventClockMs: clock.brokenMs > 0 ? clock.brokenMs : null,
     );
   }
 
@@ -737,6 +748,7 @@ class IndexRow {
     'tm_incline': ?treadmillInclinePct,
     'ev_off': ?eventOfficialS,
     if (eventWholeRun) 'ev_whole': true,
+    'ev_clock': ?eventClockMs,
     if (goalEased) 'goal_eased': true,
     if (eventTagged) 'ev_tag': true,
   };
@@ -807,6 +819,7 @@ class IndexRow {
         treadmillInclinePct: d('tm_incline'),
         eventOfficialS: j['ev_off'] as int?,
         eventWholeRun: j['ev_whole'] == true,
+        eventClockMs: j['ev_clock'] as int?,
         goalEased: j['goal_eased'] == true,
         eventTagged: j['ev_tag'] == true,
       );

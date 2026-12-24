@@ -773,10 +773,11 @@ class BestEffortFinder {
     RunFile run,
     List<_Pt> pts,
     double? goalM,
-    Map<BestEffortDistance, BestEffort> efforts,
-  ) {
-    final need = goalM ?? BestEffortDistance.k5.metres;
+    Map<BestEffortDistance, BestEffort> efforts, {
+    bool anyLength = false,
+  }) {
     final total = pts.last.d - pts.first.d;
+    final need = anyLength ? total : goalM ?? BestEffortDistance.k5.metres;
     if (total < need) return null;
     if (goalM != null
         ? efforts.containsKey(
@@ -886,6 +887,24 @@ class BestEffortFinder {
       goalM: goalM,
       durationMs: b.ms,
       drops: b.n,
+    );
+  }
+
+  /// What broke [run]'s trace, whatever its length: the break nearest its
+  /// middle. Null for a clean trace.
+  EffortMiss? breakIn(RunFile run) {
+    final pts = [for (final s in run.samples) _Pt(s.tMs.toDouble(), s.distM)];
+    if (pts.length < 2 || pts.last.d <= pts.first.d) return null;
+    final found = _miss(run, pts, null, const {}, anyLength: true);
+    if (found != null) return found;
+    // Losses short enough to bridge explain a run just under 5 km.
+    final drops = _dropouts(run);
+    if (drops.isEmpty) return null;
+    return EffortMiss(
+      EffortMissKind.gpsDropped,
+      atM: drops.length > 1 ? null : drops.first.fromD - pts.first.d,
+      durationMs: drops.fold<int>(0, (a, d) => a + d.ms),
+      drops: drops.length,
     );
   }
 

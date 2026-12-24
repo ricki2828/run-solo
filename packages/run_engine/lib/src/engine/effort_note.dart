@@ -2,6 +2,7 @@ import '../model/run_file.dart' show Units;
 import '../model/session_spec.dart';
 import '../run_mode.dart';
 import 'best_efforts.dart';
+import 'leaderboards.dart';
 import 'live_plan.dart';
 import 'run_identity.dart';
 
@@ -100,6 +101,8 @@ class EffortNote {
       return note('trail run', 'no elevation data to adjust for hills');
     }
     if (counts) return null;
+    // An event run on the 5K board counts at its time there.
+    if (Leaderboards.event5kS(i) != null) return null;
     final miss = efforts.miss;
     if (miss == null) return null;
     final goal = miss.goalM;
