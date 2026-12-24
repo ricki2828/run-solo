@@ -398,7 +398,7 @@ class Overlay:
         """Delete every overlay row and switch off. Works with the flag off too (switching off must always work)."""
         with db.tx(self.s.db_path) as c:
             self.delete_rows(c, uid)
-            c.execute("UPDATE users SET overlay_optin=0 WHERE id=?", (uid,))
+            c.execute("UPDATE users SET overlay_optin=0, sports_optin=0 WHERE id=?", (uid,))
         db.checkpoint_truncate(self.s.db_path)
         log.info("overlay off user=%s", uid)
 

@@ -305,7 +305,13 @@ accepted but not stored; the routes below are `404`.
 - `POST /v1/overlay/coach-week/undo` (Run) `{"monday": "2026-11-23", "type": "quality" | "long"}` -> `applied`, or `rejected`, `nothing | over`
   (its day has gone by or has a run). A run that was put back is not moved again.
 - The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the overlay
-  and when Health or Gym is unlinked. The reasons are for the runner's own app: never in `next-session`, a log or a model prompt.
+  and when Health or Gym is unlinked. The reasons are for the runner's own app: never in `next-session` or a log, and in a model
+  prompt only with the switch below.
+- **"The coach may see my other sports"** (`PUT /v1/me/settings {"other_sports": true}`, off by default; `profile.other_sports_to_coach` in
+  `GET /v1/me`). Only with it on, the overlay on and the coach allowed does the coach model get, in `get_plan`: this and last week's
+  sessions and the coming seven days' fixed days (sport, day, minutes, hard, legs) and why a run moved. Never heart rate, strain, a title or
+  an id. `true` is ignored while the coach does not plan around sports. It goes off with the overlay and when the coach is turned off,
+  and does not come back by itself. Turning it off stops new use; what was already said in the chat stays there for the chat's own 30 days.
 - An app deletes only its own rows: `DELETE /v1/overlay/app` with Gym's token removes the Gym sessions (`gym_sessions` count), with the
   hub's token everything of the hub's (`slots_missed` count added) but no Gym session. `DELETE /v1/overlay` removes all.
 
@@ -326,7 +332,8 @@ accepted but not stored; the routes below are `404`.
 purge, are in the nightly backup, and are exported as `measured`, `activities`, `fixed_slots` (`overlay_slot_missed` likewise, as
 `slots_missed`). Measured and activity writes do
 **not** count as overlay use for the idle purge. A client that gets the gate's 404 drops its queue and does not backfill by
-itself when the overlay is switched on again. These values are never logged or put in a model prompt.
+itself when the overlay is switched on again. These values are never logged or put in a model prompt
+(one exception, off by default: "The coach may see my other sports" above).
 
 `overlay_progress` (the daily Progress score, see below) goes the same ways and is exported as `progress`
 (`[{day, score, parts, of, formula_v, computed_at}]`).

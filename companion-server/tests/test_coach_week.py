@@ -344,3 +344,85 @@ def test_only_the_run_app_gets_the_reasons(wk, monkeypatch):
     get = lambda tok: wk.get("/v1/overlay", headers=auth(tok)).json()   # noqa: E731
     assert [w["monday"] for w in get(wk.token)["coach_week"]["weeks"]] == [MON.isoformat(), (MON + timedelta(days=7)).isoformat()]
     assert "coach_week" not in get(wk.hub)
+
+
+# ---------------------------------------------------------------- "The coach may see my other sports"
+def plan(c, now):
+    return tools.ReadTools(c.svc, [], c.uid, now).get_plan()
+
+
+def allow(c, value=True):
+    assert c.put("/v1/me/settings", json={"other_sports": value}, headers=auth(c.token)).status_code == 200
+
+
+def optin(c):
+    return q(c, "SELECT sports_optin FROM users")[0]["sports_optin"]
+
+
+@pytest.fixture
+def cl(wk, monkeypatch):
+    """The coach is allowed for this runner, there are fixed days, and one swim with a heart rate was done on Sunday."""
+    monkeypatch.setattr(wk.svc.coach, "gate", lambda c, uid: None)
+    fixed(wk, LEGS_MON, HOCKEY_WED)
+    start = at(MON - timedelta(days=1), 9)
+    r = wk.post("/v1/overlay/activities", headers=auth(wk.hub), json={
+        "op_id": "op-secret-1", "start": iso(start), "end": iso(start + timedelta(minutes=45)), "kind": "swim", "source": "manual",
+        "estimated": False, "avg_hr": 151, "strain": 9.7, "hard": False})
+    assert r.json() == {"status": "applied"}
+    return wk
+
+
+def test_claude_gets_other_sports_only_after_a_yes(cl):
+    assert "other_sports" not in plan(cl, at(MON)) and optin(cl) == 0
+    allow(cl)
+    got = plan(cl, at(MON))["other_sports"]
+    assert got["days"] == [
+        {"date": "2026-11-22", "weekday": "Sunday", "sport": "swim", "state": "done", "minutes": 45, "hard": False},
+        {"date": "2026-11-23", "weekday": "Monday", "sport": "gym", "state": "fixed day", "legs": True},
+        {"date": "2026-11-25", "weekday": "Wednesday", "sport": "hockey", "state": "fixed day"},
+        {"date": "2026-11-30", "weekday": "Monday", "sport": "gym", "state": "fixed day", "legs": True}]
+    assert got["run_changes"][0] == {"date": "2026-11-23", "run": "quality", "why": "Tuesday is the day after legs and the day before hockey."}
+    assert all(x["why"] for x in got["run_changes"])                              # an unchanged run is no change
+    text = json.dumps(got)
+    assert not [w for w in ("151", "9.7", "op-secret", "Secret club", "fx-") if w in text]
+    allow(cl, False)
+    assert "other_sports" not in plan(cl, at(MON))
+
+
+def test_only_get_plan_carries_them(cl):
+    allow(cl)
+    rt = tools.ReadTools(cl.svc, [], cl.uid, at(MON))
+    for f in (rt.get_runner, rt.get_recent_runs, rt.get_stats, rt.get_checkins):
+        assert not [w for w in SPORT if w in json.dumps(f(), default=str).lower()]
+    assert "hockey" not in json.dumps(cl.svc.next_session(cl.uid, at(MON)))
+
+
+@pytest.mark.parametrize("stop", ["overlay", "coach", "flag", "allowlist"])
+def test_the_yes_ends_with_what_it_belongs_to(cl, monkeypatch, stop):
+    allow(cl)
+    if stop == "overlay":
+        cl.delete("/v1/overlay", headers=auth(cl.token))
+        cl.put("/v1/overlay", headers=auth(cl.token))
+        fixed(cl, HOCKEY_WED)
+        assert optin(cl) == 0                                                     # back on: it has to be given again
+    elif stop == "coach":
+        with db.tx(cl.svc.s.db_path) as con:
+            cl.svc.coach.withdraw(con, cl.uid)
+        assert optin(cl) == 0
+    elif stop == "flag":
+        object.__setattr__(cl.svc.s, "coach_sports", False)
+    else:
+        monkeypatch.setattr(cl.svc.coach, "gate", lambda c, uid: "allowlist")
+    assert "other_sports" not in plan(cl, at(MON))
+
+
+def test_a_yes_is_ignored_while_the_coach_does_not_plan_around_sports(off, monkeypatch):   # noqa: F811
+    allow(off)
+    assert optin(off) == 0 and "other_sports_to_coach" not in off.svc.get_me(off.uid)["profile"]
+
+
+def test_the_runners_data_page_says_so(cl):
+    line = lambda: [x for x in cl.svc.get_me(cl.uid)["goes_to"] if "other sports" in x]   # noqa: E731
+    assert line() == [] and cl.svc.get_me(cl.uid)["profile"]["other_sports_to_coach"] is False
+    allow(cl)
+    assert len(line()) == 1 and cl.svc.get_me(cl.uid)["profile"]["other_sports_to_coach"] is True

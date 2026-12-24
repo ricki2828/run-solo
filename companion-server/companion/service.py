@@ -448,6 +448,9 @@ NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message con
 # goes_to line while the overlay is on and the coach is on: the coach model reads the habit answers (decision A2).
 HABITS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your daily habit answers "
                    "(food, sleep, drinks) for the last 28 days, kept while the fitness overlay is on")
+# goes_to line while the runner's own switch for it is on (coach_week.for_coach).
+SPORTS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your other sports of this and last week and "
+                   "your fixed days (which sport, day, length, hard or not, legs or not) and why a run was moved for them")
 
 
 class RateLimited(Exception):
@@ -1162,6 +1165,7 @@ class Service(CheckinMixin, MeasureMixin):
             coach_on = self.coach.gate(c, uid) in (None, "paused")
             overlay_rows = self.overlay.export(c, uid)
             overlay_on = self.overlay.gate(c, uid) is None
+            sports_on = coach_on and self.coach_week.active(c, uid) and bool(u["sports_optin"])
             shapes = [{"run_id": r["run_id"], "route": json.loads(r["route_json"]) if r["route_json"] else None,
                        "splits": json.loads(r["splits_json"]) if r["splits_json"] else None,
                        "reps": json.loads(r["reps_json"]) if r["reps_json"] else None,
@@ -1176,13 +1180,13 @@ class Service(CheckinMixin, MeasureMixin):
                 "coach_consent_at": u["coach_consent_at"], "coach_available": self.coach_available_for(dict(u)),
                 "coach_link": (f"https://t.me/{self.s.telegram_bot}" if self.s.telegram_bot and u["channel"] == "telegram" else None),
                 "memory_health_notes": bool(u["memory_health_optin"]), "memory_training_sync": bool(u["memory_sync_optin"]), "paused": bool(u["paused"]),
-                "zone_id": u["zone_id"], "tz_set_at": u["tz_set_at"], "weather_in_suggestions": optin, "route_shape_on_cards": bool(u["route_optin"]), "place_names_on_cards": bool(u["place_optin"]), "heart_rate_on_cards": bool(u["hr_optin"]), "quiet_start_min": u["quiet_start"], "quiet_end_min": u["quiet_end"],
+                "zone_id": u["zone_id"], "tz_set_at": u["tz_set_at"], "weather_in_suggestions": optin, "route_shape_on_cards": bool(u["route_optin"]), "place_names_on_cards": bool(u["place_optin"]), "heart_rate_on_cards": bool(u["hr_optin"]), **({"other_sports_to_coach": bool(u["sports_optin"])} if self.s.coach_sports else {}), "quiet_start_min": u["quiet_start"], "quiet_end_min": u["quiet_end"],
             },
             "runs_received": runs, "run_shapes": shapes, "run_notes": run_notes, "feedback": feedback, "activity": activity, "survey_answers": survey, "memory": memory, "suggestion_outcomes": outcomes,
             "messages_sent_30d": msgs, "areas": areas, "conversation_log": convo, "checkins": checkins, "quests": quests, "ops_messages": ops_msgs,
             "coach_chat_30d": coach_chat, "health_flags": flags, "coach_memory": coach_mem, "coach_proposals": coach_props,
             **overlay_rows,
-            "goes_to": [*self._model_recipients(coach_on, overlay_on),
+            "goes_to": [*self._model_recipients(coach_on, overlay_on), *([SPORTS_TO_COACH] if sports_on else []),
                         "Telegram" if u["channel"] == "telegram" else "Meta (WhatsApp Cloud API, keeps messages up to 30 days)",
                         *(["Open-Meteo (a location rounded to about 11 km and a timezone, no identifier)"]
                           if self.s.weather_enabled else [])],
@@ -1216,9 +1220,11 @@ class Service(CheckinMixin, MeasureMixin):
 
     def set_settings(self, uid: str, quiet_start: int | None, quiet_end: int | None, zone_id: str | None,
                      weather: bool | None = None, route_shape: bool | None = None,
-                     place_names: bool | None = None, heart_rate: bool | None = None) -> None:
+                     place_names: bool | None = None, heart_rate: bool | None = None, other_sports: bool | None = None) -> None:
         wipe_wal = False
         with db.tx(self.s.db_path) as c:
+            if other_sports is not None and (not other_sports or self.coach_week.active(c, uid)):
+                c.execute("UPDATE users SET sports_optin=? WHERE id=?", (int(other_sports), uid))
             if route_shape is not None:  # "Show route shape on cards"; off forgets every stored shape, now
                 c.execute("UPDATE users SET route_optin=? WHERE id=?", (int(route_shape), uid))
                 if not route_shape:

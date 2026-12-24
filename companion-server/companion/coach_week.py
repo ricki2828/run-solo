@@ -5,7 +5,8 @@ Run app and the undo. One rule holds it together: a reader (next session, week c
 writes; only `refresh`, `undo` and `runner_changed` write, on the real clock. Off (flag, or no overlay): nothing is read or
 stored and every caller gets the week it always got.
 
-The reasons name a sport. They leave this module only through `view`, for the runner's own app: no prompt, no log.
+The reasons name a sport. They leave this module through `view`, for the runner's own app, and through `for_coach`, for the coach
+model, only while the runner's own switch for that is on. Never in a log.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from . import checkins as ci
 from . import db
 from . import default_week as dw
 from . import plan_around as pa
-from .timeutil import iso, now_utc, to_local
+from .timeutil import iso, now_utc, parse_iso, to_local
 
 log = logging.getLogger("companion")
 
@@ -102,6 +103,32 @@ class CoachWeek:
             return None
         memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
         return today, around, dw.build_week(hist, memory=memory, zone_id=zone_id, today=today, now=now, **around), hist
+
+    def for_coach(self, c, uid: str, now: datetime) -> dict | None:
+        """What the coach model may know, and only with the runner's own switch on (sports_optin), the overlay on and the coach
+        allowed: kind, day, length, hard, legs, and why a run moved. No heart rate, strain, title or id. None otherwise."""
+        if not self.active(c, uid) or self.svc.coach.gate(c, uid) is not None:
+            return None
+        u = c.execute("SELECT zone_id, sports_optin FROM users WHERE id=?", (uid,)).fetchone()
+        if not u["sports_optin"]:
+            return None
+        today = to_local(now, u["zone_id"]).date()
+        first, days = monday_of(today) - timedelta(days=7), []
+        for s in act.sessions(c, uid, u["zone_id"], first, today):
+            if s["kind"] != "run":
+                minutes = round((parse_iso(s["end"]) - parse_iso(s["start"])).total_seconds() / 60)
+                days.append({"date": s["day"].isoformat(), "weekday": f"{s['day']:%A}", "sport": s["kind"], "state": "done", "minutes": minutes,
+                             **({"hard": bool(s["hard"])} if s["hard"] is not None else {}), **({"legs": True} if s["legs"] else {})})
+        for o in other_sports(c, uid, u["zone_id"], today):
+            if o.planned and today <= o.day <= today + timedelta(days=7):
+                days.append({"date": o.day.isoformat(), "weekday": f"{o.day:%A}", "sport": o.kind, "state": "fixed day",
+                             **({"hard": True} if o.hard else {}), **({"legs": True} if o.legs else {})})
+        view = self.view(c, uid, now) or {"weeks": []}
+        changes = [{"date": d["date"], "run": d["type"], "why": d["why"]} for w in view["weeks"] for d in w["days"]
+                   if d["why"] and d["date"] >= today.isoformat()]
+        return {"days": sorted(days, key=lambda d: d["date"]), "run_changes": changes,
+                "meaning": "The runner lets you see their other sports. Fixed rules already planned the runs around them; run_changes says "
+                           "where and why. Explain it when asked; do not move runs again for the same reason. A fixed day may be cancelled."}
 
     # ---- writing
     @staticmethod

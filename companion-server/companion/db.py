@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
   coach_consent_at TEXT,                           -- when the runner agreed to the coach chat in the app (consent 3); NULL = never, or withdrawn
   memory_health_optin INTEGER NOT NULL DEFAULT 0,  -- consent v4 "Keep health notes too" tick (default off); only meaningful at consent >= 4
   memory_sync_optin INTEGER NOT NULL DEFAULT 1,    -- consent v4 training-numbers sync switch (default on); only meaningful at consent >= 4
+  sports_optin INTEGER NOT NULL DEFAULT 0,         -- "The coach may see my other sports": the coach model gets them only while 1
   overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT/DELETE /v1/overlay)
   last_overlay_at TEXT,                            -- last overlay write; the idle purge counts it as activity (B5b)
   UNIQUE (channel, chat_ref)
@@ -728,7 +729,7 @@ def init(path: str) -> None:
                     raise
         for col, typ in (("tester_no", "INTEGER"), ("ops_paused", "INTEGER NOT NULL DEFAULT 0"), ("ops_paused_reason", "TEXT"),
                          ("coach_consent_at", "TEXT"), ("memory_health_optin", "INTEGER NOT NULL DEFAULT 0"), ("memory_sync_optin", "INTEGER NOT NULL DEFAULT 1"),
-                         ("overlay_optin", "INTEGER NOT NULL DEFAULT 0"), ("last_overlay_at", "TEXT")):
+                         ("overlay_optin", "INTEGER NOT NULL DEFAULT 0"), ("last_overlay_at", "TEXT"), ("sports_optin", "INTEGER NOT NULL DEFAULT 0")):
             if col not in cols:  # databases created before the tester rails
                 try:
                     c.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")

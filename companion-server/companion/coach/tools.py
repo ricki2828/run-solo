@@ -311,8 +311,13 @@ class ReadTools:
                     "plan_week": s.get("week"), "plan_weeks": s.get("weeks"),
                     "source": "default coach week" if s.get("derived") else "app plan"}
             sessions.append({k: v for k, v in item.items() if v is not None})
-        return {"source": "app_next_only", "sessions": sessions,
-                "note": "Only the next session is visible to the coach; the full plan lives in the app."}
+        out = {"source": "app_next_only", "sessions": sessions,
+               "note": "Only the next session is visible to the coach; the full plan lives in the app."}
+        with db.ro(self.svc.s.db_path) as c:
+            sports = self.svc.coach_week.for_coach(c, self.uid, self.now)
+        if sports is not None:   # only with the runner's own switch on
+            out["other_sports"] = sports
+        return out
 
     def get_checkins(self) -> dict:
         cut = iso(self.now - timedelta(days=14))
