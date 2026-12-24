@@ -6,6 +6,7 @@ import pytest
 
 from render import brand
 from render import protocol as PR
+from render.cards import coach
 from render.cards import fixtures as F
 from render.cards.coach import (build_moved_html, build_pinned_week_html, build_today_html, build_today_verdict_html)
 
@@ -156,6 +157,19 @@ def test_an_easy_card_shows_the_sessions_own_guide_in_the_lower_plate():
     assert "KEEP IT UNDER" in hr and ">148<" in hr and "BPM" in hr and "ZONE" not in hr      # a measured ceiling wins
     v = _body(build_today_verdict_html(F.today_easy_no_target() | {"result_pace_s": 330}, {}))
     assert "YOU RAN" in v and "FASTER" not in v and "SLOWER" not in v      # no band to judge against: no verdict colour invented
+
+
+def test_a_long_run_card_says_zone_2_steady_and_no_guide_label_is_cut():
+    long_run = {"type": "long", "session": "Long run", "distance_km": 12, "date_local": "2026-10-25", "guide": "steady", "units": "km"}
+    PR.check_request(_req("today", long_run))
+    t = _body(build_today_html(long_run, {}))
+    assert ">ZONE 2<" in t and ">STEADY<" in t and "ZONE 3" not in t
+    for guide in ("chatty", "recovery", "steady"):
+        big, label = coach.GUIDE_WORDS[guide]
+        t = _body(build_today_html(F.today_easy_no_target() | {"guide": guide}, {}))
+        assert f">{big}<" in t
+        if guide != "recovery":     # "SLOW AND LOOSE" is still cut; the server never sends that guide
+            assert f">{label}<" in t, guide
 
 
 def test_a_bare_card_with_no_target_or_guide_keeps_one_block_and_no_placeholder():
