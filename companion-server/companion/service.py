@@ -2406,8 +2406,8 @@ class Service(CheckinMixin, MeasureMixin):
         try:
             with db.tx(self.s.db_path) as c:
                 add_alert(c, f"card-fallback:{now.strftime('%Y-%m-%d')}", "Run Supreme coach: a card could not be drawn",
-                          f"The '{kind}' picture could not be drawn. The text goes alone; the week card has no text and is "
-                          "not sent. Look at companion-render.service and its browser first. Told once a day, however many cards fail.", now)
+                          f"The '{kind}' picture could not be drawn, so the message went without it or was not sent. "
+                          "Look at companion-render.service and its browser first. Told once a day, however many cards fail.", now)
         except Exception as e:
             log.warning("card fallback alert not queued: %s", type(e).__name__)
 
