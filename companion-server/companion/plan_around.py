@@ -10,14 +10,15 @@ The rules, rules of thumb and not measured on anyone:
 - A blocked session swaps with another run of the same week. A swap never puts the hard and the long run on neighbouring
   days when they were not already. No swap that works: it becomes an easy run. The number of runs never changes.
 
-Nothing is stored, so the week is REPLAYED: placed whole on the evening before Monday, then day by day up to today, each
-time with only what was known then and only towards later days. A session on a day that has passed or already has its run
-stays there, run or missed; it is never planned a second time. Once a hard run was done in the week,
-on any day, the week's hard run is behind the runner. A session the runner put back is not touched.
+The week is REMEMBERED (`Week`, stored by the caller): what the runner was shown is the starting point, and `step` changes
+it only for something new, only towards today or later. So a session on a day that has passed, or that already had its run,
+stays there, run or missed, and is never planned a second time; a record that arrives late cannot rewrite the past. The
+plain week is remembered too: it does not change shape under the runner midweek. Before its Monday a week is placed afresh.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+import json
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 from itertools import product
 from typing import Collection, Iterable, Sequence
@@ -35,18 +36,11 @@ class Other:
     hard: bool = False               # the runner marked it hard (hockey always counts as hard)
     legs: bool = False               # gym only
     planned: bool = False            # a fixed day
-    known_from: date | None = None   # the day a fixed day was set up; None: before this week
     done: bool = False               # it has happened
 
     @property
     def heavy(self) -> bool:
         return self.hard or self.kind in HARD_KINDS
-
-    def on(self, today: date) -> Other | None:
-        """This session as the runner's data had it on `today`; None when it was not known yet."""
-        done = self.done and self.day <= today
-        planned = self.planned and (self.known_from is None or self.known_from <= today)
-        return replace(self, done=done, planned=planned) if done or planned else None
 
 
 @dataclass(frozen=True)
@@ -76,62 +70,119 @@ def _neighbours(a: date | None, b: date | None) -> bool:
     return a is not None and b is not None and abs((a - b).days) == 1
 
 
-def place(plain: Sequence[tuple[date, str]], others: Collection[Other], *, today: date,
-          keep: Collection[tuple[date, str]] = (), hard_done: Collection[date] = (),
-          ran: Collection[date] = (), no_hard: Collection[date] = ()) -> dict[date, Placed]:
-    """`plain` is one week's runs, (day, type), at most one quality and one long. `keep`: the (day, type) of plain sessions
-    the runner put back. `hard_done`: days with a hard run; `ran`: with any run. `no_hard`: days too close to a hard run
-    of the week before, never a target. -> every day of `plain`, with what to run on it."""
-    days = [d for d, _t in plain]
-    monday = days[0] - timedelta(days=days[0].weekday())
-    sunday = monday + timedelta(days=6)
-    home = {t: d for d, t in plain if t in KEY_TYPES}
+@dataclass(frozen=True)
+class Week:
+    """One week as the runner was last shown it. `at`: the day of the hard and of the long run (None: made easy)."""
+    plain: tuple[tuple[date, str], ...]
+    at: dict[str, date | None]
+    moved: dict[str, Placed] = field(default_factory=dict)            # why a session is not on its plain day
+    lost: dict[date, tuple[str, tuple[Other, ...]]] = field(default_factory=dict)
+    keep: frozenset[str] = frozenset()                                # the sessions the runner put back
+
+    @property
+    def monday(self) -> date:
+        d = self.plain[0][0]
+        return d - timedelta(days=d.weekday())
+
+    @property
+    def home(self) -> dict[str, date]:
+        return {t: d for d, t in self.plain if t in KEY_TYPES}
+
+    def days(self) -> dict[date, Placed]:
+        """Every run day of the week, with what to run on it."""
+        out = {d: Placed("easy") for d, _t in self.plain}
+        for t, d in self.at.items():
+            if d is not None:
+                out[d] = self.moved.get(t) or Placed(t)
+        for d, (t, why) in self.lost.items():      # its day may meanwhile hold the other one
+            out[d] = replace(out[d], eased_from=t, eased_why=why)
+        return out
+
+    def dumps(self) -> str:
+        return json.dumps({"plain": self.plain, "at": self.at, "moved": {t: asdict(p) for t, p in self.moved.items()},
+                           "lost": [[d, t, [asdict(o) for o in why]] for d, (t, why) in self.lost.items()],
+                           "keep": sorted(self.keep)}, default=date.isoformat)
+
+
+def loads(text: str) -> Week:
+    x = json.loads(text)
+    day = lambda v: date.fromisoformat(v) if v else None                   # noqa: E731
+    sport = lambda v: tuple(Other(**{**o, "day": day(o["day"])}) for o in v)   # noqa: E731
+    return Week(plain=tuple((day(d), t) for d, t in x["plain"]), at={t: day(d) for t, d in x["at"].items()},
+                moved={t: Placed(**{**p, "source_day": day(p["source_day"]), "why_day": day(p["why_day"]), "why": sport(p["why"]),
+                                    "eased_why": sport(p["eased_why"])}) for t, p in x["moved"].items()},
+                lost={day(d): (t, sport(why)) for d, t, why in x["lost"]}, keep=frozenset(x["keep"]))
+
+
+def new_week(plain: Sequence[tuple[date, str]]) -> Week:
+    """`plain`: one week's runs, (day, type), at most one quality and one long."""
+    return Week(tuple(plain), {t: d for d, t in plain if t in KEY_TYPES})
+
+
+def step(week: Week, others: Collection[Other], *, today: date, ran: Collection[date] = (), hard_done: Collection[date] = (),
+         no_hard: Collection[date] = ()) -> Week:
+    """The week, brought up to date. `ran`: days with a run; `hard_done`: days with a hard run that was not the long run;
+    `no_hard`: days too close to a hard run already done, never a target. Calling it twice changes nothing."""
+    home, monday = week.home, week.monday
+    if today < monday:                            # nothing of it has been lived yet
+        week = replace(new_week(week.plain), keep=week.keep)
+    at = dict(week.at)
+    days = [d for d, _t in week.plain]
+    free = [t for t in home if t not in week.keep and at[t] is not None and at[t] >= today and at[t] not in ran]
+    hit = {t: blockers(t, at[t], others) for t in free}
+    if "quality" in free and (hit["quality"] or at["quality"] != home["quality"]) and any(monday <= h <= today for h in hard_done):
+        # A hard run on a day of the runner's own choosing: the week needs no second one on a day it would be moved to. A
+        # hard run still on its plain day is left alone, as in a week without other sports (the 48 h rule looks after it).
+        week = replace(week, at={**at, "quality": None}, moved={t: p for t, p in week.moved.items() if t != "quality"})
+        return step(week, others, today=today, ran=ran, hard_done=hard_done, no_hard=no_hard)
+    if not any(hit.values()):
+        return week
+    today_open = today not in ran and not any(o.done and o.day == today for o in others)
+    targets = [d for d in days if d > today or (d == today and today_open)]
     close_already = _neighbours(home.get("quality"), home.get("long"))
-    at: dict[str, date | None] = dict(home)
-    note: dict[str, dict] = {t: {} for t in home}
-    lost: dict[date, tuple[str, tuple[Other, ...]]] = {}
-
-    def behind(t: str, now: date) -> bool:
-        return at[t] is None or at[t] < now or (at[t] == now and now in ran) or (t == "quality" and any(monday <= h <= now for h in hard_done))
-
-    for k in range(-1, (min(today, sunday) - monday).days + 1 if today >= monday else 0):
-        now = monday + timedelta(days=k)
-        known = [o for o in (x.on(now) for x in others) if o]
-        free = [t for t in home if not behind(t, now) and (home[t], t) not in keep]
-        hit = {t: blockers(t, at[t], known) for t in free}
-        if not any(hit.values()):
+    best = None
+    for combo in product(*([*dict.fromkeys([at[t], *targets]), None] for t in free)):
+        new = {**at, **dict(zip(free, combo))}
+        q, lo = new.get("quality"), new.get("long")
+        if q is not None and q == lo:
             continue
-        best = None
-        for combo in product(*([*(d for d in days if d > now or d == at[t]), None] for t in free)):
-            new = {**at, **dict(zip(free, combo))}
-            q, lo = new.get("quality"), new.get("long")
-            if q is not None and q == lo or (_neighbours(q, lo) and not close_already and (q, lo) != (at.get("quality"), at.get("long"))):
-                continue
-            if any(d is not None and (blockers(t, d, known) or (t == "quality" and d != at[t] and d in no_hard))
-                   for t, d in zip(free, combo)):
-                continue
-            gone = [abs((d - at[t]).days) for t, d in zip(free, combo) if d is not None and d != at[t]]
-            cost = (sum(d is None for d in combo), len(gone), sum(gone), [d.toordinal() if d else 0 for d in combo])
-            if best is None or cost < best[0]:
-                best = (cost, new)
-        for t in free:                        # best always exists: every session dropped fits
-            new_day, here = best[1][t], at[t]
-            if new_day is None:
-                lost[here] = (t, hit[t])
-            elif new_day != here:
-                other = next((x for x in home if x != t), None)
-                note[t] = {"why_day": here, "why": hit[t], "room_for": None if hit[t] else other}
-        at = best[1]
+        if _neighbours(q, lo) and not close_already and (q, lo) != (at.get("quality"), at.get("long")):
+            continue
+        if any(d is not None and (blockers(t, d, others) or (t == "quality" and d != at[t] and d in no_hard))
+               for t, d in zip(free, combo)):
+            continue
+        gone = [abs((d - at[t]).days) for t, d in zip(free, combo) if d is not None and d != at[t]]
+        cost = (sum(d is None for d in combo), len(gone), sum(gone), [d.toordinal() if d else 0 for d in combo])
+        if best is None or cost < best[0]:
+            best = (cost, new)
+    new = best[1]                                 # always there: with every session dropped it fits
+    moved, lost = dict(week.moved), dict(week.lost)
+    for t in free:
+        if new[t] == at[t]:
+            continue
+        moved.pop(t, None)
+        if new[t] is None:
+            lost[at[t]] = (t, hit[t])
+        elif new[t] != home[t]:
+            other = next((x for x in home if x != t), None)
+            moved[t] = Placed(t, source_day=home[t], why_day=at[t], why=hit[t], room_for=None if hit[t] else other)
+    return replace(week, at=new, moved=moved, lost=lost)
 
-    if any(monday <= h <= today for h in hard_done) and "quality" in at and at["quality"] not in hard_done:
-        at["quality"] = None                  # done on another day: this week holds no second one
-    out = {d: Placed("easy") for d in days}
-    for t, d in at.items():
-        if d is not None:
-            out[d] = Placed(t, source_day=home[t], **note[t]) if d != home[t] else Placed(t)
-    for d, (t, why) in lost.items():          # its day may meanwhile hold the other one
-        out[d] = replace(out[d], eased_from=t, eased_why=why)
-    return out
+
+def put_back(week: Week, typ: str, *, today: date, ran: Collection[date] = ()) -> Week | None:
+    """The undo: this session returns to its plain day and stays there. None when that is no longer possible: its plain day
+    is over or already has its run, or the session itself has been run."""
+    day, now = week.home.get(typ), week.at.get(typ)
+    if day is None or day < today or day in ran or (now is not None and (now < today or now in ran)):
+        return None
+    at = {**week.at, typ: day}
+    moved = {t: p for t, p in week.moved.items() if t != typ}
+    lost = {d: v for d, v in week.lost.items() if v[0] != typ}
+    for t, d in at.items():                       # the other one was there: it goes home too, or is made easy
+        if t != typ and d == day:
+            at[t] = week.home[t] if week.home[t] >= today and week.home[t] not in ran else None
+            moved.pop(t, None)
+    return replace(week, at=at, moved=moved, lost=lost, keep=week.keep | {typ})
 
 
 _WORD = {"hockey": "hockey", "gym": "a hard gym session", "swim": "a hard swim", "football": "football"}
