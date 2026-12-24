@@ -222,6 +222,15 @@ const String kCompanionCoachBody =
     'Turn the coach off in Settings, Companion, and your chats and '
     'coach memory are deleted.';
 
+/// "Coach may use my other sports" (off until the runner turns it on). Said
+/// where it is turned on; the privacy page says the same.
+const String kCompanionSportsBlurb =
+    'Off until you turn it on. Claude, who writes the coach\'s chat, then gets '
+    'the sport, day, length and how hard it was, for gym also legs or not. No '
+    'heart rate, no notes. Turning it off stops this. What was already said '
+    'stays in the chat for up to 30 days, and in the coach\'s memory if you '
+    'use that.';
+
 /// The coach memory sheet (consent version 4). Title and body together stay
 /// under 90 words; a test counts them. Plain words, no em dashes.
 const String kCompanionMemoryTitle = 'Let the coach remember you';
@@ -1181,6 +1190,12 @@ class _CompanionCoachSettingsState extends State<CompanionCoachSettings> {
 
   CompanionController get c => widget.controller;
 
+  Future<void> _sports(bool on) async {
+    setState(() => _busy = true);
+    await c.setOtherSports(on);
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _off() async {
     setState(() => _busy = true);
     await c.turnOffCoach();
@@ -1219,6 +1234,14 @@ class _CompanionCoachSettingsState extends State<CompanionCoachSettings> {
                       .openUrl(Uri.parse(c.coachLink!)),
             ),
           ],
+          if (c.otherSportsToCoach case final sports?)
+            _SwitchRow(
+              title: 'Coach may use my other sports',
+              blurb: kCompanionSportsBlurb,
+              switchKey: const ValueKey('companion-sports-switch'),
+              on: sports,
+              onChanged: _busy ? null : _sports,
+            ),
           const SizedBox(height: Space.x8),
           _ChoiceButton(
             key: const ValueKey('companion-coach-off'),
