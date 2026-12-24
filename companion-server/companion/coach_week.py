@@ -35,8 +35,9 @@ def monday_of(d: date) -> date:
 
 
 def other_sports(c, uid: str, zone_id: str, today: date) -> list[pa.Other]:
-    """What the coach plans around: of all other sports the hard ones and legs."""
-    return [o for o in all_sports(c, uid, zone_id, today) if o.heavy or o.legs]
+    """What the coach plans around: of all other sports the hard ones and legs, from the day before this week.
+    Older ones move nothing, and with only those there is no coach card."""
+    return [o for o in all_sports(c, uid, zone_id, today) if (o.heavy or o.legs) and o.day >= monday_of(today) - timedelta(days=1)]
 
 
 def all_sports(c, uid: str, zone_id: str, today: date) -> list[pa.Other]:

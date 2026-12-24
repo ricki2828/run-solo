@@ -531,6 +531,26 @@ def test_signing_in_to_run_again_ends_it(cl):
     assert optin(cl) == 0
 
 
+def test_a_sport_of_last_week_alone_gives_no_card(wk):
+    with db.tx(wk.svc.s.db_path) as con:
+        t = at(MON - timedelta(days=5), 18)
+        con.execute("INSERT INTO overlay_activities (user_id, op_id, start_utc, end_utc, kind, source, strain, estimated, created_at) "
+                    "VALUES (?,'op-last-week',?,?,'hockey','manual',12,0,'t')", (wk.uid, iso(t), iso(t + timedelta(hours=1))))
+    assert shown(wk, at(MON)) == {} and q(wk, "SELECT 1 FROM overlay_coach_weeks") == []
+
+
+def test_unlinking_health_leaves_what_gym_sent_with_the_coach(cl):
+    allow(cl)
+    fixed(cl, HOCKEY_WED)
+    with db.tx(cl.svc.s.db_path) as con:
+        t = at(MON, 6)
+        con.execute("INSERT INTO overlay_activities (user_id, op_id, start_utc, end_utc, kind, source, strain, estimated, created_at, legs, owner_app) "
+                    "VALUES (?,'op-gym-legs',?,?,'gym','gym',8,1,'t',1,'gym')", (cl.uid, iso(t), iso(t + timedelta(hours=1))))
+    assert cl.delete("/v1/overlay/app", headers=auth(cl.hub)).status_code == 200
+    assert optin(cl) == 1
+    assert [d["sport"] for d in plan(cl, at(MON, 9))["other_sports"]["days"]] == ["gym"]
+
+
 def test_a_light_fixed_day_is_told_and_a_long_list_is_cut(cl):
     allow(cl)
     fixed(cl, {"weekday": 3, "kind": "swim"})

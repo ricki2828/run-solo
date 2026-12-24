@@ -315,10 +315,12 @@ Gym keeps a delete queued until it gets a `200`.
 - **"The coach may see my other sports"** (`PUT /v1/me/settings {"other_sports": true}`, off by default; `profile.other_sports_to_coach` in
   `GET /v1/me`). Only with it on, the overlay on and the coach allowed does the coach model get, in `get_plan`: this and last week's
   sessions and the coming seven days' fixed days (sport, day, minutes, hard, legs) and why a run moved. Never heart rate, strain, a title or
-  an id. `true` is ignored while
-  the coach does not plan around sports or the runner has not agreed to the coach. At most the 20 newest sessions.
+  an id. `true` is ignored (the reply
+  is still `ok`: read `profile.other_sports_to_coach` back) while the server's switch or list is off, the overlay is off, the operator has paused
+  the coach, or the runner has not agreed to the coach. At most the 20 newest sessions.
   - It goes off, and stays off until a new yes, when the overlay or the coach is turned off or Run is signed in again.
-  - It is only out of use, and works again afterwards, while the coach is paused (STOP), the server's switch or list is off, or Health is unlinked.
+  - It is only out of use, and works again afterwards, while the coach is paused (STOP), or the server's switch or list is off.
+  - Unlinking Health or Gym removes what that app sent; the yes stays, and what the other app sent is still told.
   - Turning it off stops the server from handing out the sports. It does not take back what was said: the chat keeps its messages up to 30 days
     and later answers can build on them, the coach's memory (its own switch) may hold a note for longer, and an answer being written may still use them.
 - An app deletes only its own rows: `DELETE /v1/overlay/app` with Gym's token removes the Gym sessions (`gym_sessions` count), with the
