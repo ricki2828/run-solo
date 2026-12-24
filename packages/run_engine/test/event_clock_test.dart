@@ -301,19 +301,66 @@ void main() {
       );
     }
 
-    List<int>? ghost(List<LiveCandidate> runs) => LivePlanner.plan(
+    LiveBoardPlan plan(List<LiveCandidate> runs) => LivePlanner.plan(
       mode: RunMode.free,
       runs: runs,
-    ).boards.firstWhere((b) => b.key == 'be:5000').pbSplitsMs;
+    ).boards.firstWhere((b) => b.key == 'be:5000');
     final plain = [
       c('a', made(5200, Fault.none)),
       c('b', made(5300, Fault.none)),
     ];
-    final before = ghost(plain);
-    expect(before, hasLength(5));
+    final before = plan(plain);
+    expect(before.pbSplitsMs, hasLength(5));
+    expect(before.pbSplitsLabel, isNull, reason: 'it is the best');
+    final tagged = c('t', made(5001, Fault.pause70s), tagged: true);
+    final after = plan([...plain, tagged]);
+    expect(after.pbSplitsMs, before.pbSplitsMs);
+    // It is not the best any more, and is not called that.
+    expect(after.pbSplitsLabel, '5K');
+    // "New best" still has to beat the tagged run.
     expect(
-      ghost([...plain, c('t', made(5001, Fault.pause70s), tagged: true)]),
-      before,
+      after.entries.map((e) => e.finalMetric).reduce((a, b) => a < b ? a : b),
+      1200000,
     );
+    // One run to race is too few, with or without the tagged one.
+    expect(
+      LivePlanner.plan(
+        mode: RunMode.free,
+        runs: [plain.first, tagged],
+      ).boards.where((b) => b.key == 'be:5000'),
+      isEmpty,
+    );
+  });
+
+  test('the typo check covers a run over 5.25 km, and never refuses a real '
+      'time for walking or jogging around the event', () {
+    bool takes(RunFile r, int s) =>
+        on5k(input(r, tagged: true, officialMs: s * 1000))?.official ?? false;
+    final long = made(5400, Fault.pause70s);
+    expect(takes(long, 843), isFalse);
+    expect(takes(long, 1390), isTrue);
+
+    /// [r] with [m] more metres at [speed] after it.
+    RunFile then(RunFile r, double m, double speed) {
+      final z = r.samples.last;
+      return r.copyWith(
+        samples: [
+          ...r.samples,
+          for (var s = 1; s * speed <= m; s++)
+            Sample(
+              tMs: z.tMs + s * 1000,
+              lat: z.lat! + s * 1e-5,
+              lon: z.lon,
+              accM: 5,
+              distM: z.distM + s * speed,
+            ),
+        ],
+      );
+    }
+
+    // GPS read the event as 4.3 km, then a 900 m walk to the car.
+    expect(takes(then(made(4300, Fault.pause70s), 900, 1.3), 1440), isTrue);
+    // The event, then 2 km of slow jogging, all in one recording.
+    expect(takes(then(made(5001, Fault.pause70s), 2000, 2.4), 1390), isTrue);
   });
 }

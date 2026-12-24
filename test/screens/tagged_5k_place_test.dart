@@ -230,4 +230,16 @@ void main() {
     expect(find.byKey(const ValueKey('event-untag')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  test('the panel after an event run speaks up only when an official time '
+      'would help', () async {
+    final broken = pausedFiveK(), fine = plainFiveK();
+    final store = MemoryRunStore(files: [broken, fine]);
+    await store.list();
+    final b = await store.setEventTag(broken.id, true);
+    final f = await store.setEventTag(fine.id, true);
+    expect(fiveKBoardNotice(b, units: Units.km), contains('start to finish'));
+    expect(fiveKBoardNotice(f, units: Units.km), isNull);
+    expect(line(f), startsWith('On the 5K board at '));
+  });
 }

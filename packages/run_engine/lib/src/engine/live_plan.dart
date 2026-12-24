@@ -169,7 +169,15 @@ abstract final class LivePlanner {
       final entries = _entries(board, byId, kind, m, goal: goal);
       // A goal board needs one entry: GoalCoach only checks "beats every
       // entry" and nothing races it, so a second Half can hear "new best".
-      if (entries.length < (goal ? 1 : minEntries)) return;
+      // An event run with no km splits is a time to beat, not one to race.
+      final raceable = goal || kind != LiveBoardPlanKind.distance
+          ? entries.length
+          : entries
+                .where(
+                  (e) => e.fromStartSplitsMs!.length >= (m! / 1000).round(),
+                )
+                .length;
+      if (raceable < (goal ? 1 : minEntries)) return;
       final own = kind == LiveBoardPlanKind.distance
           ? _pbSplits(board, byId)
           : null;
@@ -186,7 +194,13 @@ abstract final class LivePlanner {
           targetM: m,
           entries: entries,
           pbSplitsMs: own ?? proxy?.$2,
-          pbSplitsLabel: own == null ? proxy?.$1 : null,
+          // Not the board's best (that one has no GPS window): worded "your
+          // 5K pace", never "your best".
+          pbSplitsLabel: own == null
+              ? proxy?.$1
+              : _raced(board, byId)?.runId == board.pb?.runId
+              ? null
+              : label,
         ),
       );
     }
@@ -398,11 +412,7 @@ abstract final class LivePlanner {
   ) {
     final d = BestEffortDistance.ofKey(board.key);
     if (d == null) return null;
-    // An event run placed by its clock or official time has no GPS window to
-    // race: the best run that has one is raced instead.
-    final pb = board.ranked
-        .where((r) => !r.isEvent || byId[r.runId]?.input.efforts[d] != null)
-        .firstOrNull;
+    final pb = _raced(board, byId);
     if (pb == null) return null;
     final e = byId[pb.runId]?.input.efforts[d];
     if (e == null) return null;
@@ -416,6 +426,20 @@ abstract final class LivePlanner {
     }
     return out;
   }
+
+  /// The run whose window is raced: the board's best, but for an event run
+  /// placed by its clock or official time. That one has no GPS window, so the
+  /// best run that has one is raced instead.
+  static BoardRun? _raced(Leaderboard board, Map<String, LiveCandidate> byId) =>
+      board.ranked.where((r) => !_noWindow(board, r, byId)).firstOrNull;
+
+  static bool _noWindow(
+    Leaderboard board,
+    BoardRun r,
+    Map<String, LiveCandidate> byId,
+  ) =>
+      r.isEvent &&
+      byId[r.runId]?.input.efforts[BestEffortDistance.ofKey(board.key)] == null;
 
   static List<LiveEntryPlan> _entries(
     Leaderboard board,
@@ -434,7 +458,10 @@ abstract final class LivePlanner {
           final splits = c.derived.bestEfforts.fromStartSplitsMs;
           // A goal board keeps every entry (a short ghost is fine, nothing
           // races it): dropping the PB would let "new best" lie.
-          if (splits.length < km && !goal) return null;
+          // Nor does the 5K board drop an event run with no window.
+          if (splits.length < km && !goal && !_noWindow(board, r, byId)) {
+            return null;
+          }
           return LiveEntryPlan(
             runId: r.runId,
             date: r.date,

@@ -24,9 +24,10 @@ class EventClock {
   /// slower than the runner was, never faster.
   final int brokenMs;
 
-  /// Time seen running, for a run with no GPS 5K: an official time far below
-  /// it is a typo. Standing about (a watch nobody stopped) is not in it, so a
-  /// real official time is never refused for that. 0 when not known.
+  /// Time seen running 5 km (or what GPS read of it), for a run with no GPS
+  /// 5K: an official time far below it is a typo. Standing and walking (a
+  /// watch nobody stopped, the walk back to the car) are not in it, so a real
+  /// official time is not refused for those. 0 when not known.
   final int movingMs;
 
   /// What broke the trace, for the run page; null on a clean one or when the
@@ -59,7 +60,7 @@ class EventClock {
       brokenMs: near && !counts && m >= Leaderboards.eventShortMinM
           ? _finishMs(run)
           : 0,
-      movingMs: near ? _movingMs(run) : 0,
+      movingMs: _runningMs(run),
       miss: clean
           ? null
           : noisy
@@ -88,24 +89,29 @@ class EventClock {
     return out;
   }
 
-  static int _movingMs(RunFile run) {
+  /// Of a longer recording, 5 km at its average running pace, less
+  /// [warmUpSlack]: jogging there and back is slower than the event was.
+  static int _runningMs(RunFile run) {
     final s = run.samples;
     final stops = [...run.pauses, ...run.gaps];
-    var ms = 0;
+    var ms = 0, m = 0.0;
     for (var i = 1; i < s.length; i++) {
       final a = s[i - 1], b = s[i];
       final dt = b.tMs - a.tMs;
       if (dt <= 0 || (b.distM - a.distM) * 1000 / dt < movingMps) continue;
       if (stops.any((p) => p.t0Ms < b.tMs && p.t1Ms > a.tMs)) continue;
       ms += dt;
+      m += b.distM - a.distM;
     }
-    return ms;
+    if (m <= Leaderboards.eventClockMaxM) return ms;
+    return (ms * BestEffortDistance.k5.metres / m * (1 - warmUpSlack)).round();
   }
 
   /// After a pause at the finish: this little distance and time.
   static const double trailM = 5;
   static const int trailMs = 15000;
 
-  /// Slower than this is standing.
-  static const double movingMps = 0.7;
+  /// Slower than this is standing or walking (about 9:15 per km).
+  static const double movingMps = 1.8;
+  static const double warmUpSlack = 0.125;
 }
