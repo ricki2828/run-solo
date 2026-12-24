@@ -243,3 +243,23 @@ def test_an_old_activity_table_is_widened_once_and_keeps_its_rows(tmp_path):
             c.execute("INSERT INTO overlay_activities (user_id, op_id, created_at) VALUES ('u_old','op-new-02','t')")
         c.execute("DELETE FROM users")
         assert c.execute("SELECT COUNT(*) FROM overlay_activities").fetchone()[0] == 0           # the cascade survived the rebuild
+
+
+def test_the_hub_reads_its_fixed_days_back_as_it_sent_them(sc):
+    slots = [{"slot_id": "legs", "weekday": 0, "time": "07:00", "title": "Gym", "match": False, "kind": "gym", "hard": False, "legs": True},
+             {"slot_id": "match", "weekday": 6, "time": "11:00", "title": "Hockey match", "match": True, "kind": "hockey"},
+             {"slot_id": "old", "weekday": 6, "time": "12:00", "title": "No sport said"}]
+    assert sc.put("/v1/overlay/fixed-slots", json={"slots": slots}, headers=auth(sc.hub)).status_code == 200
+    assert missed(sc, SUN)["status"] == "applied"
+    got = sc.get("/v1/overlay", headers=auth(sc.hub)).json()["fixed_slots"]
+    assert [{k: v for k, v in s.items() if k != "missed" and v is not None} for s in got] == [
+        slots[0], slots[1], {**slots[2], "match": False}]
+    assert [s["missed"] for s in got] == [[], ["2026-11-22"], []]
+    body = [{k: v for k, v in s.items() if k != "missed" and v is not None} for s in got]
+    assert sc.put("/v1/overlay/fixed-slots", json={"slots": body}, headers=auth(sc.hub)).status_code == 200      # and back unchanged
+    assert sc.get("/v1/overlay", headers=auth(sc.hub)).json()["fixed_slots"] == got
+    assert "fixed_slots" not in sc.get("/v1/overlay", headers=auth(sc.token)).json()                              # not for Run
+
+
+def test_switched_off_the_hub_reply_has_no_fixed_days(off):
+    assert "fixed_slots" not in off.get("/v1/overlay", headers=auth(off.hub)).json()

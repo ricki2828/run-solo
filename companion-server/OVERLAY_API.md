@@ -293,6 +293,9 @@ accepted but not stored; `slot-missed` is `rejected`, `off` (never `404`: the hu
 Gym keeps a delete queued until it gets a `200`.
 - Activity: optional `hard` (true/false: the runner's own word; left out = not asked) and `legs` (`kind: gym` only, else `422`).
 - Fixed slot: optional `kind` (as an activity's), `hard`, `legs` (`kind: gym` only). No `kind` = the coach does not plan around it.
+- `GET /v1/overlay` with the hub's token also has `fixed_slots`: `[{"slot_id": "match", "weekday": 6, "time": "11:00", "title": "Hockey match",
+  "match": true, "kind": "hockey", "hard": null, "legs": null, "missed": ["2026-11-29"]}]`, what was sent (without `fx-`) plus the dates answered
+  "did not happen". A hub shows and changes these, never its own copy: the PUT replaces all. Leave `missed` and nulls out of the PUT.
 - `PUT /v1/overlay/slot-missed` (hub) `{"slot_id": "fx-match-20261129", "missed": true}`: that date did not or will not happen.
   `false` takes it back. 35 days back to 14 days ahead (`rejected`, `time`); an unknown slot, a wrong weekday or a date that is already
   confirmed is `rejected`, `slot`. A later confirm of that date removes the answer. Replacing the slots drops the answers of a slot that

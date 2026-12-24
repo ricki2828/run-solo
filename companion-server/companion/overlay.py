@@ -833,6 +833,19 @@ class Overlay:
         return len(body.slots)
 
     # ---- read
+    @staticmethod
+    def _fixed_as_sent(c, uid: str) -> list[dict]:
+        """The fixed days as PUT /v1/overlay/fixed-slots takes them, plus `missed`: the dates answered with "did not happen"."""
+        missed: dict[str, list[str]] = {}
+        for r in c.execute("SELECT slot_id FROM overlay_slot_missed WHERE user_id=? ORDER BY slot_id", (uid,)):
+            sid, day = r["slot_id"].rsplit("-", 1)
+            missed.setdefault(sid, []).append(f"{day[:4]}-{day[4:6]}-{day[6:]}")
+        return [{"slot_id": r["slot_id"].removeprefix("fx-"), "weekday": r["weekday"], "time": r["time"], "title": r["title"],
+                 "match": bool(r["is_match"]), "kind": r["kind"], "hard": None if r["hard"] is None else bool(r["hard"]),
+                 "legs": None if r["legs"] is None else bool(r["legs"]), "missed": missed.get(r["slot_id"], [])}
+                for r in c.execute("SELECT slot_id, weekday, time, title, is_match, kind, hard, legs FROM overlay_fixed_slots "
+                                   "WHERE user_id=? ORDER BY weekday, time, slot_id", (uid,))]
+
     def get(self, uid: str, now: datetime | None = None, app: str = "run", others: bool = False) -> dict | None:
         """GET /v1/overlay. None = gate miss (404). Computes today's Health Age first if it is not stored yet."""
         from . import health_age as ha
@@ -849,7 +862,9 @@ class Overlay:
             today = local_today(zone_id, now)
             tile, why = ha.tile(c, uid, today)
             coach_week = self.svc.coach_week.view(c, uid, now) if app == "run" else None
-            return {**({"coach_week": coach_week} if coach_week else {}), "v": 1, "generated_at": iso(now), "today": today.isoformat(),
+            # the hub's own settings, so a new phone can show and change them: its PUT replaces all of them
+            fixed = {"fixed_slots": self._fixed_as_sent(c, uid)} if app == "health" and self.s.coach_sports else {}
+            return {**({"coach_week": coach_week} if coach_week else {}), **fixed, "v": 1, "generated_at": iso(now), "today": today.isoformat(),
                     "editable_days": [d.isoformat() for d in editable_days(today)],
                     "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now, app, others),
                     "next_week": self._next_week(c, uid, today, app, others), "caps": {"plan_ownership": True, **({"coach_sports": True} if self.s.coach_sports else {})},
