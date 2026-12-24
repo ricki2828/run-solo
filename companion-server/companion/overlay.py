@@ -201,6 +201,8 @@ class ActivityIn(BaseModel):
             raise ValueError("start and end need a timezone")
         if not timedelta(0) < self.end - self.start <= timedelta(hours=24):
             raise ValueError("end must be after start, within 24 h")
+        if self.start.year < 2000:   # the years at the edge of the calendar overflow in another zone
+            raise ValueError("start is out of range")
         if (self.slot_id is None) == (self.source == "slot_confirm"):
             raise ValueError("slot_id goes with source slot_confirm, and only with it")
         if self.legs is not None and self.kind != "gym":
@@ -222,6 +224,8 @@ class GymSessionIn(BaseModel):
             raise ValueError("start and end need a timezone")
         if not timedelta(0) < self.end - self.start <= timedelta(hours=24):
             raise ValueError("end must be after start, within 24 h")
+        if self.start.year < 2000:   # the years at the edge of the calendar overflow in another zone
+            raise ValueError("start is out of range")
         return self
 
 
@@ -683,7 +687,9 @@ class Overlay:
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
                 return None
-            known = c.execute("SELECT deleted_at FROM overlay_activities WHERE user_id=? AND op_id=?", (uid, body.op_id)).fetchone()
+            known = c.execute("SELECT deleted_at, owner_app FROM overlay_activities WHERE user_id=? AND op_id=?", (uid, body.op_id)).fetchone()
+            if known is not None and known["owner_app"] != "health":
+                return {"status": "rejected", "reason": "op_id"}
             if known is not None:
                 return {"status": "deleted" if known["deleted_at"] else "applied"}
             zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
@@ -721,7 +727,7 @@ class Overlay:
         """A tombstone, also for an op_id not seen yet (its POST may still be queued). Another app's row is left alone."""
         now = now or now_utc()
         with db.tx(self.s.db_path) as c:
-            if self.gate(c, uid) is not None or (app == "gym" and not self.s.coach_sports):
+            if self.gate(c, uid) is not None:   # also with coach_sports off: a delete must never be lost
                 return None
             c.execute("INSERT INTO overlay_activities (user_id, op_id, deleted_at, created_at, owner_app) VALUES (?,?,?,?,?) "
                       "ON CONFLICT(user_id, op_id) DO UPDATE SET start_utc=NULL, end_utc=NULL, kind=NULL, source=NULL, "
@@ -759,8 +765,10 @@ class Overlay:
         """The answer to "Did you play?" for one date of a fixed slot. A confirmed one is not marked missed."""
         now = now or now_utc()
         with db.tx(self.s.db_path) as c:
-            if self.gate(c, uid) is not None or not self.s.coach_sports:
+            if self.gate(c, uid) is not None:
                 return None
+            if not self.s.coach_sports:   # not a 404: the hub reads that as "overlay off" and drops everything it has queued
+                return {"status": "rejected", "reason": "off"}
             _, sid, day = body.slot_id.split("-")
             today = local_today(c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"], now)
             slot = c.execute("SELECT weekday FROM overlay_fixed_slots WHERE user_id=? AND slot_id=?", (uid, f"fx-{sid}")).fetchone()

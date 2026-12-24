@@ -25,11 +25,16 @@ def estimate_strain(kind: str, seconds: float) -> float:
 
 
 def dedupe(items: Iterable[Mapping[str, Any]]) -> list[dict]:
-    """items carry start, end (ISO UTC, same format) and source. An item overlapping a better one is dropped."""
+    """items carry start, end (ISO UTC, same format) and source. An item overlapping a better one is dropped. A run and a Gym
+    session both count: each app names its own, and a run on the treadmill is often inside the gym hour. A fixed day's confirm
+    that gives way to the Gym session leaves its ids there (`confirm`), so the hub can still take it back."""
     kept: list[dict] = []
     for x in sorted(items, key=lambda x: (PRECEDENCE[x["source"]], x["start"], x["end"])):
-        if not any(x["start"] < k["end"] and k["start"] < x["end"] for k in kept):
+        over = [k for k in kept if x["start"] < k["end"] and k["start"] < x["end"] and {x["source"], k["source"]} != {"run", "gym"}]
+        if not over:
             kept.append(dict(x))
+        elif x["source"] == "slot_confirm" and over[0]["source"] == "gym":
+            over[0]["confirm"] = {"op_id": x["op_id"], "slot_id": x["slot_id"]}
     return sorted(kept, key=lambda x: x["start"])
 
 

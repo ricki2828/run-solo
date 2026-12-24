@@ -271,8 +271,9 @@ One day from one source per call:
  "weeks": [{"monday": "2026-11-23", "strain": 8.0, "estimated_strain": 8.0, "sessions": 1, "estimated_sessions": 1}]}
 ```
 - Fixture of this reply: `tests/fixtures/overlay_activities_reply.json`.
-- Run's uploaded runs plus the activities. A session the Gym app sent has `source: "gym"`, `kind: "gym"` and `op_id: null`: the hub cannot delete it.
-- One session per overlapping window: `run`, `gym` > `slot_confirm` > `manual` > `strap_auto`.
+- Run's uploaded runs plus the activities. A session the Gym app sent has `source: "gym"`, `kind: "gym"` and `op_id: null`: the hub cannot delete it. When it covers a confirmed fixed day it carries
+  `"confirm": {"op_id": "...", "slot_id": "..."}`, so the confirm can be deleted.
+- One session per overlapping window, except that a run and a Gym session both count: `run`, `gym` > `slot_confirm` > `manual` > `strap_auto`.
 - `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
 
 ### `PUT /v1/overlay/fixed-slots` (hub token only, else `404`; was `422`)
@@ -288,7 +289,7 @@ Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default s
 ### Other sports (switched off: `COMPANION_COACH_SPORTS`)
 What the coach's fixed rules plan runs around. `GET /v1/overlay` says `caps.coach_sports: true` when the server takes this (the key is
 absent otherwise); a client sends none of it without that. Gym cannot read that reply: a `404` on its PUT means "not taken". While it is off: `gym | swim | football` are `rejected`, `kind`; `hard`, `legs` and a slot's `kind` are
-accepted but not stored; the routes below are `404`.
+accepted but not stored; `slot-missed` is `rejected`, `off` (never `404`: the hub would drop its queue) and Gym's `PUT` is `404`. Gym's `DELETE` always works.
 - Activity: optional `hard` (true/false: the runner's own word; left out = not asked) and `legs` (`kind: gym` only, else `422`).
 - Fixed slot: optional `kind` (as an activity's), `hard`, `legs` (`kind: gym` only). No `kind` = the coach does not plan around it.
 - `PUT /v1/overlay/slot-missed` (hub) `{"slot_id": "fx-match-20261129", "missed": true}`: that date did not or will not happen.
@@ -297,7 +298,8 @@ accepted but not stored; the routes below are `404`.
   is gone or has another weekday.
 - `PUT /v1/gym/session/{op_id}` (Gym's token only) `{"start": "...", "end": "...", "legs": true, "hard": false}`: a finished Gym session.
   No set, weight, note or heart rate. Sent again it replaces the row. Reply `applied`, `deleted` (deleted earlier: drop it) or
-  `rejected`, `time | op_id`. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
+  `rejected`, `time | op_id`. It has its own 120 calls an hour. Before Gym calls `DELETE /v1/overlay/app` it drops what it has queued: a late
+  `PUT` would store the session again. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
 - An app deletes only its own rows: `DELETE /v1/overlay/app` with Gym's token removes the Gym sessions (`gym_sessions` count), with the
   hub's token everything of the hub's (`slots_missed` count added) but no Gym session. `DELETE /v1/overlay` removes all.
 
