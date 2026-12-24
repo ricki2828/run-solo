@@ -230,8 +230,9 @@ const String kCompanionSportsBlurb =
     'your other sports of this week and last week (also from before you turned '
     'it on), your fixed days, and why a run was moved. Per sport: the day, the '
     'length, hard or not, and for gym legs or not. No heart rate, no notes. '
-    'Turning it off stops this. What was already said stays in the chat for up '
-    'to 30 days, and in the coach\'s memory if you use that.';
+    'Turning it off stops this. What was already said stays on our server for '
+    'up to 30 days, in Telegram until you delete it, and in the coach\'s '
+    'memory if you use that.';
 
 /// The coach memory sheet (consent version 4). Title and body together stay
 /// under 90 words; a test counts them. Plain words, no em dashes.
