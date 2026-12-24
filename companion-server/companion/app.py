@@ -342,12 +342,12 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     # --- fitness overlay (OVERLAY_API.md). Every gate miss is a 404, never 403 (B6: the app wipes its token on 401/403). ---
     overlay_limiter = UserLimiter()
 
-    def overlay_scope(group: str):
+    def overlay_scope(group: str, limiter: UserLimiter = overlay_limiter):
         """Dependency: (user id, app) for an overlay call whose token's app is in SCOPE[group]; the app also decides a habit
         row's source. The scope is checked before the rate limit, so a refused app never spends the runner's calls."""
         def dep(authorization: str | None = Header(default=None)) -> tuple[str, str]:
             found = in_scope(device(authorization), group)
-            if not overlay_limiter.allow(found[0]):
+            if not limiter.allow(found[0]):
                 raise HTTPException(429, "slow down", headers=NO_STORE)
             return found
         return dep
@@ -356,7 +356,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     overlay_write = overlay_scope("overlay_write")
     overlay_week_plan_dev = overlay_scope("week_plan")
     overlay_hub = overlay_scope("hub")
-    overlay_gym = overlay_scope("gym_session")
+    overlay_gym = overlay_scope("gym_session", UserLimiter())   # its own: Gym never spends the hub's calls
 
     def _404():
         return HTTPException(404, "not found", headers=NO_STORE)

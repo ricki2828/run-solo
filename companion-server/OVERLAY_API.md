@@ -271,8 +271,9 @@ One day from one source per call:
  "weeks": [{"monday": "2026-11-23", "strain": 8.0, "estimated_strain": 8.0, "sessions": 1, "estimated_sessions": 1}]}
 ```
 - Fixture of this reply: `tests/fixtures/overlay_activities_reply.json`.
-- Run's uploaded runs plus the activities. A session the Gym app sent has `source: "gym"`, `kind: "gym"` and `op_id: null`: the hub cannot delete it.
-- One session per overlapping window: `run`, `gym` > `slot_confirm` > `manual` > `strap_auto`.
+- Run's uploaded runs plus the activities. A session the Gym app sent has `source: "gym"`, `kind: "gym"` and `op_id: null`: the hub cannot delete it. When it covers a confirmed fixed day it carries
+  `"confirms": [{"op_id": "...", "slot_id": "..."}]`, so they can be deleted.
+- One session per overlapping window, except that a run and a Gym session both count: `run`, `gym` > `slot_confirm` > `manual` > `strap_auto`.
 - `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
 
 ### `PUT /v1/overlay/fixed-slots` (hub token only, else `404`; was `422`)
@@ -288,7 +289,8 @@ Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default s
 ### Other sports (switched off: `COMPANION_COACH_SPORTS`)
 What the coach's fixed rules plan runs around. `GET /v1/overlay` says `caps.coach_sports: true` when the server takes this (the key is
 absent otherwise); a client sends none of it without that. Gym cannot read that reply: a `404` on its PUT means "not taken". While it is off: `gym | swim | football` are `rejected`, `kind`; `hard`, `legs` and a slot's `kind` are
-accepted but not stored; the routes below are `404`.
+accepted but not stored; `slot-missed` is `rejected`, `off` (never `404`: the hub would drop its queue) and Gym's `PUT` is `404`. Gym's `DELETE` works then too. With the overlay itself off it is `404`:
+Gym keeps a delete queued until it gets a `200`.
 - Activity: optional `hard` (true/false: the runner's own word; left out = not asked) and `legs` (`kind: gym` only, else `422`).
 - Fixed slot: optional `kind` (as an activity's), `hard`, `legs` (`kind: gym` only). No `kind` = the coach does not plan around it.
 - `PUT /v1/overlay/slot-missed` (hub) `{"slot_id": "fx-match-20261129", "missed": true}`: that date did not or will not happen.
@@ -297,21 +299,24 @@ accepted but not stored; the routes below are `404`.
   is gone or has another weekday.
 - `PUT /v1/gym/session/{op_id}` (Gym's token only) `{"start": "...", "end": "...", "legs": true, "hard": false}`: a finished Gym session.
   No set, weight, note or heart rate. Sent again it replaces the row. Reply `applied`, `deleted` (deleted earlier: drop it) or
-  `rejected`, `time | op_id`. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
+  `rejected`, `time | op_id`. It has its own 120 calls an hour. Before Gym calls `DELETE /v1/overlay/app` it drops what it has queued: a late
+  `PUT` would store the session again. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
 - **The coach's week** (`coach_week` in `GET /v1/overlay`, Run's token only; absent when there is nothing to plan around or the runner has a
   4-week plan in the app): `{"weeks": [{"monday": "2026-11-23", "days": [{"date": "2026-11-23", "type": "quality", "title": "Tempo",
   "size": "8 km", "state": "planned" | "done" | "past", "from": "2026-11-24", "why": "Tuesday is the day after legs.", "undo": ["quality"]}]}]}`,
   this week and the next. `from`: its own day, when it moved. `why`: ready to show, English. `undo`: what can be put back on its own day.
 - `POST /v1/overlay/coach-week/undo` (Run) `{"monday": "2026-11-23", "type": "quality" | "long"}` -> `applied`, or `rejected`, `nothing | over`
   (its day has gone by or has a run). A run that was put back is not moved again.
-- The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the overlay
-  and when Health or Gym is unlinked. The reasons are for the runner's own app: never in `next-session` or a log, and in a model
-  prompt only with the switch below.
+- The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the
+  overlay. When Health or Gym is unlinked, the server's switch goes off or an app plan takes over, only what the runner chose stays. A change
+  confirmed in the chat goes into it, for the run it was about, also before any sport is known. It must stay in that week and
+  off the day of the other key run, else the coach is told to pick another day.
+  The reasons are for the runner's own app: never in `next-session` or a log, and in a model prompt only with the switch below.
 - **"The coach may see my other sports"** (`PUT /v1/me/settings {"other_sports": true}`, off by default; `profile.other_sports_to_coach` in
   `GET /v1/me`). Only with it on, the overlay on and the coach allowed does the coach model get, in `get_plan`: this and last week's
   sessions and the coming seven days' fixed days (sport, day, minutes, hard, legs) and why a run moved. Never heart rate, strain, a title or
-  an id. `true` is ignored
-  while the coach does not plan around sports or the runner has not agreed to the coach. At most the 20 newest sessions.
+  an id. `true` is ignored while
+  the coach does not plan around sports or the runner has not agreed to the coach. At most the 20 newest sessions.
   - It goes off, and stays off until a new yes, when the overlay or the coach is turned off or Run is signed in again.
   - It is only out of use, and works again afterwards, while the coach is paused (STOP), the server's switch or list is off, or Health is unlinked.
   - Turning it off stops the server from handing out the sports. It does not take back what was said: the chat keeps its messages up to 30 days

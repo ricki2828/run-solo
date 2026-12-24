@@ -622,6 +622,15 @@ def connect(path: str) -> sqlite3.Connection:
     return c
 
 
+def _add_in_week(c: sqlite3.Connection) -> None:
+    if "in_week" not in {r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")}:
+        try:
+            c.execute("ALTER TABLE coach_proposals ADD COLUMN in_week INTEGER NOT NULL DEFAULT 0")   # 1: written into the stored coach week
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e):
+                raise
+
+
 def migrate_week_slots_ownership(c: sqlite3.Connection) -> None:
     """S5: per-app ownership of week-plan slots. One transaction, idempotent: add owner_app / effort (duplicate-column safe), then
     give every legacy app_plan row (all Run's before Gym existed) owner_app='run' and the 'run:' slot_id prefix. A row that
@@ -753,6 +762,7 @@ def init(path: str) -> None:
         c.commit()
         migrate_week_slots_ownership(c)
         widen_app_checks(c)
+        _add_in_week(c)
         for tbl, new in (("overlay_activities", (("hard", "INTEGER"), ("legs", "INTEGER"), ("owner_app", "TEXT NOT NULL DEFAULT 'health'"))),
                          ("overlay_fixed_slots", (("kind", "TEXT"), ("hard", "INTEGER"), ("legs", "INTEGER")))):
             have = {r["name"] for r in c.execute(f"PRAGMA table_info({tbl})")}

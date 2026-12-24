@@ -98,7 +98,8 @@ class CheckinMixin:
             dflt = self._ci_default_planned(c, user, today, now, around)
             if dflt is not None:
                 res = self.coach_week.ease_blocked(ci.resolve(dflt, ans, today, usual), around)
-                planned, res = dflt, coach_actions.apply_overrides(c, uid, dflt, res, today)
+                planned, res = dflt, coach_actions.apply_overrides(c, uid, dflt, res, today,
+                                                                        lambda day: self.coach_week.holds(c, uid, day))
         return ans, planned, usual, today, res
 
     @staticmethod
