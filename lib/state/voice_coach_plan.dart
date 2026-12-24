@@ -36,7 +36,7 @@ abstract final class VoiceCoachPlan {
   ///
   /// Target status: a goal's pace, or a plan session's True Pace estimate
   /// (interval reps, goal, easy, long). Easy and long paces are "or slower",
-  /// so slow counts as on target there. Zone drift: plan easy sessions only,
+  /// so slow counts as on target there. Zone drift: plan easy and long sessions,
   /// planned zone 2 (and Home's warned "Start Easy run", [warnedEasy]).
   ///
   /// Planned time: an easy or long plan session with minutes also carries
@@ -110,11 +110,19 @@ abstract final class VoiceCoachPlan {
       full: full,
       slowerIsFine: goalPaceSecPerKm == null && _ceiling(kind),
       targetPaceSecPerKm: on && full ? pace : null,
-      // Every full-detail run gets the zones, for the first-time zone-up line; only an easy run gets drift.
+      // Every full-detail run gets the zones, for the first-time zone-up line; only an easy or long run gets drift.
       zoneBottomsBpm: on && full
           ? [for (var z = 2; z <= 5; z++) zones.bottom(z).toDouble()]
           : null,
-      plannedMaxZone: on && full && easy ? 2 : null,
+      // A plan long run too: its card and the plan's own text say zone 2. Not the
+      // week-4 re-measure, which is a long run by kind only.
+      plannedMaxZone:
+          on &&
+              full &&
+              (easy ||
+                  (kind == engine.BlockKind.long && !(planned?.isTest ?? false)))
+          ? 2
+          : null,
       plannedKind: on && full && timed ? kind!.name : null,
       // Intervals carry their minutes too, for the briefing's {minutes}: with no plannedKind the recorder
       // has no planned-time lines for them.
