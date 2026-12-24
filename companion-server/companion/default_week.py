@@ -18,6 +18,7 @@ The rules, all explainable:
 - The quality day is a named session with a pace from the runner's own runs: a tempo at the median True Pace of their
   recent tempo runs (+-5 s), else the newest built-in interval session they ran with its work pace ("Norwegian 4x4"),
   else a tempo with no pace (never a made-up number).
+- Other sports (only when the caller hands them in): plan_around.py moves or eases the hard and the long run.
 - A week with its runs already done waits for next Monday. Today does not count when a run is already done today.
 """
 from __future__ import annotations
@@ -27,9 +28,10 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
-from typing import Any, Mapping, Sequence
+from typing import Any, Collection, Mapping, Sequence
 
 from .checkins import Planned, at_local, usual_weekdays
+from . import plan_around as pa
 from .facts import counts_as_hard, fmt_pace, is_goal_run, is_hard_run, known_session
 from .timeutil import parse_iso, to_local
 
@@ -42,6 +44,7 @@ HARD_GAP_H = 48
 MAX_RUNS_PER_WEEK = 4
 NEW_RUNNER_DAYS = 14    # as the evening suggestion: no push in a runner's first fortnight
 PACE_BAND_S = 5
+LONG_DONE_SHARE = 0.9   # a day with this share of the long run's distance had the long run
 REGULAR_SHARE = 0.6     # a weekday is a usual one when they ran on it at least this share as often as on their busiest
 TEMPO = "Tempo"
 
@@ -54,6 +57,7 @@ class DaySession:
     name: str | None = None          # the quality session's name ("Tempo", "Norwegian 4x4")
     pace_lo_s: float | None = None   # its target pace (True Pace s/km), when the runner's runs give one
     pace_hi_s: float | None = None
+    around: pa.Placed | None = None  # set when another sport moved or eased this session
 
 
 @dataclass(frozen=True)
@@ -138,9 +142,11 @@ def week_template(recent: Sequence[Mapping[str, Any]], n: int, usual: frozenset[
 
 
 def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str], zone_id: str, today: date,
-               now: datetime, horizon_days: int = 14) -> list[DaySession]:
+               now: datetime, horizon_days: int = 14, others: Sequence[pa.Other] = (),
+               keep: Collection[date] = ()) -> list[DaySession]:
     """The runner's coming sessions, oldest first, from today. [] when there is no habit to build from.
-    `history` is the runner's runs, newest first."""
+    `history` is the runner's runs, newest first. `others`: other sports to plan around; `keep`: plain days the runner put
+    back. With no `others` the week is exactly what it was before they existed."""
     recent = [r for r in history if 0 <= (now - parse_iso(r["start_utc"])).days <= WINDOW_DAYS]
     if len(recent) < MIN_RUNS:
         return []
@@ -154,6 +160,9 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
     hards = [parse_iso(r["start_utc"]) for r in history if counts_as_hard(r)]
     monday = today - timedelta(days=today.weekday())
     done_this_week = sum(1 for d in ran_days if monday <= d <= monday + timedelta(days=6))
+    dist_of = {typ: dist for _wd, typ, dist in tmpl}
+    run_done = _key_runs_done(history, dist_of.get("long"), zone_id) if others else set()
+    placed: dict[date, dict[date, pa.Placed]] = {}
     out: list[DaySession] = []
     for off in range(horizon_days):
         d = today + timedelta(days=off)
@@ -165,15 +174,33 @@ def build_week(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str
         for wd, typ, dist in tmpl:
             if wd != d.weekday():
                 continue
+            around = None
+            if others:
+                if wk_monday not in placed:
+                    plain = [(wk_monday + timedelta(days=w), t) for w, t, _d in tmpl]
+                    placed[wk_monday] = pa.place(plain, others, keep=keep, run_done=run_done)
+                p = placed[wk_monday][d]
+                typ, dist = p.type, dist_of.get(p.type, dist_of.get("easy", dist))
+                around = p if p.source_day or p.eased_from else None
             if typ == "quality":
                 start = at_local(d, 0, zone_id)
                 if any(abs((start - h).total_seconds()) < HARD_GAP_H * 3600 for h in hards):
                     typ = "easy"
             if typ == "quality" and q is not None:
-                out.append(DaySession(d, typ, q.distance_m or dist, q.name, q.pace_lo_s, q.pace_hi_s))
+                out.append(DaySession(d, typ, q.distance_m or dist, q.name, q.pace_lo_s, q.pace_hi_s, around))
             else:
-                out.append(DaySession(d, typ, dist))
+                out.append(DaySession(d, typ, dist, around=around))
     return out
+
+
+def _key_runs_done(history: Sequence[Mapping[str, Any]], long_m: int | None,
+                   zone_id: str) -> set[tuple[date, str]]:
+    """The days a hard or a long run was really done: that session is behind the runner and is not placed again."""
+    out = {(_local_day(r, zone_id), "quality") for r in history if counts_as_hard(r)}
+    km: Counter = Counter()
+    for r in history:
+        km[_local_day(r, zone_id)] += r.get("distance_m") or 0
+    return out | ({(d, "long") for d, m in km.items() if m >= LONG_DONE_SHARE * long_m} if long_m else set())
 
 
 def next_planned(history: Sequence[Mapping[str, Any]], *, memory: Mapping[str, str], zone_id: str, today: date,
