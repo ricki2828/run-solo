@@ -1165,93 +1165,143 @@ class CompanionController extends ChangeNotifier {
   /// Turned off here; the server may not know yet.
   bool _otherOff = false;
 
+  /// The runner's newest choice; an older one that ends later is ignored.
+  int _sportsAsk = 0;
+
+  /// Raised by every change: a profile read that began before it is too old.
+  int _sportsRead = 0;
+
+  /// One settings call at a time, so an off never overtakes a later yes.
+  Future<void> _sportsLine = Future.value();
+  Future<T> _inSportsLine<T>(Future<T> Function() job) {
+    final r = _sportsLine.then((_) => job());
+    _sportsLine = r.then<void>((_) {}, onError: (_) {});
+    return r;
+  }
+
   /// On counts only when the server says so. Off counts here at once and is
   /// told to the server until it has it.
   Future<bool> setOtherSports(bool on) async {
+    final ask = ++_sportsAsk;
     problem = null;
-    if (!on) {
-      _otherOff = true;
-      try {
-        await store.write(otherSportsForgetName, '1');
-      } catch (e) {
-        companionLog('could not keep the sports switch (${e.runtimeType})');
-      }
-      notifyListeners();
-      await syncOtherSports();
+    if (on) return _inSportsLine(() => _sportsOn(ask));
+    await _noteSportsOff();
+    notifyListeners();
+    await syncOtherSports();
+    return true;
+  }
+
+  Future<bool> _noteSportsOff() async {
+    _otherOff = true;
+    try {
+      await store.write(otherSportsForgetName, '1');
       return true;
+    } catch (e) {
+      companionLog('could not keep the sports switch (${e.runtimeType})');
+      return false;
     }
+  }
+
+  Future<void> _clearSportsOff() async {
+    _otherOff = false;
+    try {
+      await store.delete(otherSportsForgetName);
+    } catch (e) {
+      companionLog('could not keep the sports switch (${e.runtimeType})');
+    }
+  }
+
+  Future<bool> _sportsOn(int ask) async {
+    if (ask != _sportsAsk) return false;
     final t = await token();
     if (t == null) return false;
+    // Noted as off until the server has said on: if its answer is lost, or the
+    // app is closed, it is told off. It must never be on behind his back.
+    if (!await _noteSportsOff()) {
+      problem = 'Your other sports are still off. Try again later.';
+      notifyListeners();
+      return false;
+    }
     try {
       final r = await client.putOtherSports(t, true);
       if (r.status == 401 || r.status == 403) {
         await _wipe();
         return false;
       }
-      if (r.ok) {
-        // The server answers ok and leaves it off when it may not go on.
-        final me = await fetchMe();
-        if (me?.otherSports == true) {
-          _otherOff = false;
-          try {
-            await store.delete(otherSportsForgetName);
-          } catch (e) {
-            companionLog('could not keep the sports switch (${e.runtimeType})');
-          }
-          notifyListeners();
-          return true;
-        }
+      // The server answers ok and leaves it off when it may not go on.
+      final me = r.ok ? await fetchMe() : null;
+      // Turned off, or unlinked, meanwhile: that one counts.
+      if (ask != _sportsAsk) return false;
+      if (me != null) {
+        _sportsRead++;
+        _otherSports = me.otherSports;
+        await _clearSportsOff();
+        final held = me.otherSports == true;
+        problem = held
+            ? null
+            : 'Your other sports are still off. Try again later.';
+        notifyListeners();
+        return held;
       }
-      problem = 'Your other sports are still off. Try again later.';
     } on CompanionNetworkError {
-      problem = 'No network. Your other sports are still off. Try again.';
+      // As unclear as a lost answer.
     }
+    final told = await _tellSportsOff();
+    if (ask != _sportsAsk) return false;
+    problem = told
+        ? 'Your other sports are still off. Try again later.'
+        : 'Not turned on. $_otherSportsPending';
     notifyListeners();
     return false;
   }
 
   /// The coach or the overlay was turned off: the server took the yes with it.
   void sportsWentOff() {
+    _sportsRead++;
     if (_otherSports != true) return;
     _otherSports = false;
     notifyListeners();
   }
 
   /// Tells the server about an off that has not landed yet.
-  Future<void> syncOtherSports() async {
+  Future<void> syncOtherSports() => _inSportsLine(_tellSportsOff);
+
+  /// True when the server has it.
+  Future<bool> _tellSportsOff() async {
     try {
-      if (await store.read(otherSportsForgetName) != '1') return;
+      if (await store.read(otherSportsForgetName) == '1') _otherOff = true;
     } catch (_) {
-      if (!_otherOff) return;
+      // What is known here has to do.
     }
-    _otherOff = true;
+    if (!_otherOff) return true;
+    final attempt = _attempt;
     final t = await token();
-    if (t == null) return;
+    if (t == null) return false;
+    var done = false;
     try {
       final r = await client.putOtherSports(t, false);
+      if (attempt != _attempt) return false;
       if (r.status == 401 || r.status == 403) {
         await _wipe();
-        return;
+        return false;
       }
-      if (r.ok) {
-        if (_otherSports != null) _otherSports = false;
-        await store.delete(otherSportsForgetName);
-        _otherOff = false;
-        problem = null;
-      } else {
-        problem = _otherSportsPending;
-      }
+      done = r.ok;
     } on CompanionNetworkError {
-      problem = _otherSportsPending;
-    } catch (e) {
-      companionLog('sports switch sync failed (${e.runtimeType})');
+      // Told later.
     }
+    if (done) {
+      _sportsRead++;
+      if (_otherSports != null) _otherSports = false;
+      await _clearSportsOff();
+    }
+    problem = done ? null : _otherSportsPending;
     notifyListeners();
+    return done;
   }
 
   static const String _otherSportsPending =
-      'Off on your phone. The server still has it on and will be told when you '
-      'are back online.';
+      'Off on your phone. The server may still have it on, and is told when '
+      'you are back online.';
 
   /// The Telegram link that opens the coach, when the server gave one.
   String? get coachLink => _coachLink;
@@ -2442,20 +2492,23 @@ class CompanionController extends ChangeNotifier {
   Future<CompanionMe?> fetchMe() async {
     final t = await token();
     if (t == null) return null;
+    final read = _sportsRead;
     try {
       final r = await client.getMe(t);
       if (r.reply.status == 401 || r.reply.status == 403) {
         await _wipe();
         return null;
       }
+      // Read before the last change of the switch: no news about it.
+      final sports = read == _sportsRead ? r.me?.otherSports : _otherSports;
       if (r.me == null) {
         problem = 'The companion is busy. Try again.';
         notifyListeners();
       } else if (r.me!.serverConsent != _serverConsent ||
           r.me!.coachAvailable != _coachAvailable ||
           r.me!.coachLink != _coachLink ||
-          r.me!.otherSports != _otherSports) {
-        _otherSports = r.me!.otherSports;
+          sports != _otherSports) {
+        _otherSports = sports;
         _serverConsent = r.me!.serverConsent;
         _coachAvailable = r.me!.coachAvailable;
         _coachLink = r.me!.coachLink;
@@ -2536,6 +2589,8 @@ class CompanionController extends ChangeNotifier {
     _coachLink = null;
     _otherSports = null;
     _otherOff = false;
+    _sportsAsk++;
+    _sportsRead++;
     _coachNext = null;
     _briefing = null;
     problem = null;

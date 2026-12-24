@@ -29,8 +29,15 @@ class CompanionOverlayTransport implements OverlayTransport {
   final CompanionClient client;
 
   /// The whole `GET /v1/overlay` reply, for what the shared package does not
-  /// read: the coach's week. Null when the server says the overlay is off.
+  /// read: the coach's week. Null when the server says the overlay is off. It
+  /// is taken out of what the package gets, which keeps replies on disk.
   final void Function(Object? reply)? onOverlay;
+
+  int _asked = 0;
+  int _seen = 0;
+
+  /// Reads still out began before a change made here: too old to show.
+  void dropEarlier() => _seen = _asked;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
@@ -38,6 +45,8 @@ class CompanionOverlayTransport implements OverlayTransport {
       ...client.base.pathSegments.where((s) => s.isNotEmpty),
       ...request.path.split('/').where((s) => s.isNotEmpty),
     ];
+    final read = request.method == 'GET' && request.path.endsWith('/overlay');
+    final n = read ? ++_asked : 0;
     try {
       final r = await client.http.send(
         CompanionRequest(
@@ -48,11 +57,14 @@ class CompanionOverlayTransport implements OverlayTransport {
         ),
       );
       final reply = OverlayReply(r.status, r.body);
-      if (request.method == 'GET' && request.path.endsWith('/overlay')) {
-        if (reply.ok) onOverlay?.call(reply.json);
-        if (r.status == 404) onOverlay?.call(null);
+      if (!read || (!reply.ok && r.status != 404)) return reply;
+      final j = reply.ok ? reply.json : null;
+      if (n > _seen) {
+        _seen = n;
+        onOverlay?.call(j);
       }
-      return reply;
+      if (j is! Map || !j.containsKey('coach_week')) return reply;
+      return OverlayReply(r.status, jsonEncode({...j}..remove('coach_week')));
     } on CompanionNetworkError {
       throw const OverlayNetworkError();
     }
@@ -71,14 +83,15 @@ class OverlayHost extends ChangeNotifier {
     OverlayStateStore? stateStore,
   }) : _now = now ?? DateTime.now,
        _settings = settingsOf {
+    _transport = CompanionOverlayTransport(
+      companion.client,
+      onOverlay: _readCoachWeek,
+    );
     this.overlay =
         overlay ??
         OverlayController(
           client: OverlayClient(
-            transport: CompanionOverlayTransport(
-              companion.client,
-              onOverlay: _readCoachWeek,
-            ),
+            transport: _transport,
             token: companion.token,
             onUnauthorized: companion.handleUnauthorized,
           ),
@@ -91,6 +104,7 @@ class OverlayHost extends ChangeNotifier {
 
   final CompanionController companion;
   late final OverlayController overlay;
+  late final CompanionOverlayTransport _transport;
   final DateTime Function() _now;
   final AppSettings Function()? _settings;
 
@@ -120,7 +134,9 @@ class OverlayHost extends ChangeNotifier {
 
   void _readCoachWeek(Object? reply) {
     // A reply that lands after the switch went off must not come back.
-    final next = _switch ? _coachChangesOf(reply) : const <CoachDay>[];
+    final next = _switch || _turningOn
+        ? _coachChangesOf(reply)
+        : const <CoachDay>[];
     if (next.isEmpty && _changes.isEmpty) return;
     _changes = next;
     notifyListeners();
@@ -151,12 +167,16 @@ class OverlayHost extends ChangeNotifier {
     final j = r.ok ? r.json : null;
     if (j is! Map) return CoachUndo.failed;
     // Either way what is on screen is not true any more.
+    _transport.dropEarlier();
     await overlay.refresh();
     await companion.refreshNext(now: true);
     return j['status'] == 'applied' ? CoachUndo.done : CoachUndo.over;
   }
 
   bool _switch = false;
+
+  /// Its first reply comes before the switch counts as on.
+  bool _turningOn = false;
   bool _ageSex = false;
   bool _loaded = false;
   bool _busy = false;
@@ -235,6 +255,7 @@ class OverlayHost extends ChangeNotifier {
     notifyListeners();
     try {
       if (value) {
+        _turningOn = true;
         final o = await overlay.turnOn();
         if (o != OverlayOutcome.ok) {
           problem = o == OverlayOutcome.off
@@ -259,6 +280,7 @@ class OverlayHost extends ChangeNotifier {
       _apply();
       return true;
     } finally {
+      _turningOn = false;
       _busy = false;
       notifyListeners();
     }

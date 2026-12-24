@@ -1,10 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/companion.dart';
+import 'package:run_solo/state/overlay_host.dart';
 import 'package:run_solo/widgets/home_b/coach_next_card.dart';
+import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../helpers.dart';
+import '../state/companion_test.dart' show FakeCompanionHttp;
 import 'overlay_support.dart';
 
 Map<String, Object?> coachDay(
@@ -44,6 +51,17 @@ final movedDay = coachDay(
   why: kWhy,
   undo: ['quality'],
 );
+
+class _HeldHttp extends FakeCompanionHttp {
+  _HeldHttp(this.out);
+  final List<Completer<CompanionReply>> out;
+
+  @override
+  Future<CompanionReply> send(CompanionRequest req) {
+    out.add(Completer());
+    return out.last.future;
+  }
+}
 
 void main() {
   group('reading the week', () {
@@ -175,6 +193,67 @@ void main() {
       final rig = await rigWith(() => [movedDay]);
       expect(await rig.host.setOn(false), isTrue);
       expect(rig.host.coachChanges, isEmpty);
+    });
+
+    test('the reasons never reach the disk', () async {
+      final rig = await overlayRig(
+        server: FakeOverlayServer(
+          reply: () => {
+            ...overlayReply(),
+            'coach_week': coachWeek([movedDay]),
+          },
+        ),
+        switchedOn: true,
+      );
+      addTearDown(rig.dispose);
+      expect(rig.host.coachChanges.single.why, kWhy);
+      final files = rig.dir.listSync(recursive: true).whereType<File>();
+      expect(files, isNotEmpty);
+      for (final f in files) {
+        expect(f.readAsStringSync(), isNot(contains('hockey.')));
+        expect(f.readAsStringSync(), isNot(contains('coach_week')));
+      }
+    });
+
+    test('there at once when the daily check-in is turned on', () async {
+      final rig = await overlayRig(
+        server: FakeOverlayServer(
+          reply: () => {
+            ...overlayReply(),
+            'coach_week': coachWeek([movedDay]),
+          },
+        ),
+        memoryStore: true,
+      );
+      addTearDown(rig.dispose);
+      expect(rig.host.coachChanges, isEmpty);
+      expect(await rig.host.setOn(true), isTrue);
+      expect(rig.host.coachChanges, hasLength(1));
+    });
+
+    test('an older read that ends last does not bring it back', () async {
+      final out = <Completer<CompanionReply>>[];
+      final seen = <int>[];
+      final tap = CompanionOverlayTransport(
+        CompanionClient(baseUrl: 'https://c.test', http: _HeldHttp(out)),
+        onOverlay: (r) => seen.add(coachChanges(r).length),
+      );
+      const get = OverlayRequest(method: 'GET', path: '/v1/overlay');
+      CompanionReply reply(List<Map<String, Object?>> days) =>
+          CompanionReply(200, jsonEncode({'coach_week': coachWeek(days)}));
+      final a = tap.send(get), b = tap.send(get);
+      await pumpEventQueue();
+      out[1].complete(reply([]));
+      await b;
+      out[0].complete(reply([movedDay]));
+      await a;
+      expect(seen, [0]);
+      final c = tap.send(get);
+      await pumpEventQueue();
+      tap.dropEarlier();
+      out[2].complete(reply([movedDay]));
+      await c;
+      expect(seen, [0]);
     });
 
     test('a server without it changes nothing', () async {

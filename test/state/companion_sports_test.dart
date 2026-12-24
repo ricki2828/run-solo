@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/transfer_gateway.dart';
@@ -8,9 +10,30 @@ import 'package:run_solo/state/intervals_icu.dart';
 import '../helpers.dart';
 import 'companion_test.dart' show FakeCompanionHttp, enrolNow;
 
+/// The server has handled the call; its answer is late or lost.
+class _LateHttp extends FakeCompanionHttp {
+  Future<void> Function(CompanionRequest r)? answer;
+
+  @override
+  Future<CompanionReply> send(CompanionRequest req) async {
+    final r = await super.send(req);
+    await answer?.call(req);
+    return r;
+  }
+}
+
+/// A store that refuses to keep the off.
+class _FullStore extends MemorySecretStore {
+  @override
+  Future<void> write(String name, String value) async {
+    if (name == CompanionController.otherSportsForgetName) throw 'full';
+    return super.write(name, value);
+  }
+}
+
 /// "Coach may use my other sports": the server holds the answer.
 void main() {
-  late FakeCompanionHttp http;
+  late _LateHttp http;
   late MemorySecretStore secrets;
   late CompanionController ctl;
 
@@ -33,7 +56,7 @@ void main() {
     allowed = true;
     consent = 3;
     final plain = FakeCompanionHttp();
-    http = FakeCompanionHttp();
+    http = _LateHttp();
     http.handler = (r) {
       if (r.uri.path == '/v1/me/settings' && r.method == 'PUT') {
         final v = http.bodyOf(r)['other_sports'];
@@ -88,7 +111,7 @@ void main() {
     http.offline = true;
     expect(await ctl.setOtherSports(true), isFalse);
     expect(ctl.otherSportsToCoach, isFalse);
-    expect(ctl.problem, contains('No network'));
+    expect(ctl.problem, contains('Not turned on'));
   });
 
   test('off without a network is off here, and told later', () async {
@@ -112,6 +135,104 @@ void main() {
     );
   });
 
+  bool put(CompanionRequest r) => r.uri.path == '/v1/me/settings';
+
+  test('a yes whose answer is lost is taken back', () async {
+    await start();
+    // The server took it, then the line dropped.
+    http.answer = (r) async {
+      if (put(r)) {
+        http.offline = true;
+        throw const CompanionNetworkError();
+      }
+    };
+    expect(await ctl.setOtherSports(true), isFalse);
+    expect(held, isTrue);
+    expect(ctl.otherSportsToCoach, isFalse);
+    http
+      ..answer = null
+      ..offline = false;
+    await make().load();
+    expect(held, isFalse);
+  });
+
+  test('a yes that cannot be read back is taken back at once', () async {
+    await start();
+    final plain = http.handler!;
+    http.handler = (r) => r.uri.path == '/v1/me' && r.method == 'GET'
+        ? const CompanionReply(503)
+        : plain(r);
+    expect(await ctl.setOtherSports(true), isFalse);
+    expect(held, isFalse);
+    expect(ctl.otherSportsToCoach, isFalse);
+  });
+
+  test('a late off never wipes a newer yes', () async {
+    await start();
+    await ctl.setOtherSports(true);
+    final slow = Completer<void>();
+    http.answer = (r) async {
+      if (put(r) && http.bodyOf(r)['other_sports'] == false) await slow.future;
+    };
+    final off = ctl.setOtherSports(false);
+    await pumpEventQueue();
+    final on = ctl.setOtherSports(true);
+    await pumpEventQueue();
+    expect(held, isFalse); // the yes waits for its turn
+    slow.complete();
+    await off;
+    expect(await on, isTrue);
+    expect([held, ctl.otherSportsToCoach], [true, true]);
+    expect(
+      secrets.values.containsKey(CompanionController.otherSportsForgetName),
+      isFalse,
+    );
+  });
+
+  test('an off while the yes is on its way wins', () async {
+    await start();
+    final slow = Completer<void>();
+    http.answer = (r) async {
+      if (put(r) && http.bodyOf(r)['other_sports'] == true) await slow.future;
+    };
+    final on = ctl.setOtherSports(true);
+    await pumpEventQueue();
+    final off = ctl.setOtherSports(false);
+    slow.complete();
+    expect(await on, isFalse);
+    await off;
+    expect([held, ctl.otherSportsToCoach], [false, false]);
+  });
+
+  test('a profile read from before the off says nothing about it', () async {
+    await start();
+    await ctl.setOtherSports(true);
+    final slow = Completer<void>();
+    http.answer = (r) async {
+      if (r.uri.path == '/v1/me' && r.method == 'GET') await slow.future;
+    };
+    final read = ctl.fetchMe();
+    await pumpEventQueue();
+    await ctl.setOtherSports(false);
+    slow.complete();
+    await read;
+    expect([held, ctl.otherSportsToCoach], [false, false]);
+  });
+
+  test('storage full: an off is still sent, a yes is not', () async {
+    secrets = _FullStore();
+    ctl = make();
+    await start();
+    expect(await ctl.setOtherSports(true), isFalse);
+    expect(held, isFalse);
+    expect(http.requests.where(put), isEmpty);
+    held = true;
+    await ctl.fetchMe();
+    expect(ctl.otherSportsToCoach, isTrue);
+    await ctl.setOtherSports(false);
+    expect([held, ctl.otherSportsToCoach], [false, false]);
+  });
+
   test('the server turned it off by itself: the phone follows', () async {
     await start();
     await ctl.setOtherSports(true);
@@ -130,9 +251,43 @@ void main() {
     expect(ctl.otherSportsToCoach, isFalse);
   });
 
-  testWidgets('the switch sits under the coach chat, off at first', (
+  testWidgets('no daily check-in: nothing to turn on, but on can go off', (
     tester,
   ) async {
+    await tester.runAsync(start);
+    Future<void> show(bool overlayOn) async {
+      await pumpApp(
+        tester,
+        fakeServices(companion: ctl),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: ctl,
+              builder: (_, _) =>
+                  CompanionCoachSettings(controller: ctl, overlayOn: overlayOn),
+            ),
+          ),
+        ),
+      );
+      await pumpTimes(tester, 3);
+    }
+
+    final sw = find.byKey(const ValueKey('companion-sports-switch'));
+    await show(false);
+    expect(sw, findsNothing);
+    await show(true);
+    expect(sw, findsOneWidget);
+    expect(find.text(kCompanionSportsBlurb), findsOneWidget);
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await pumpTimes(tester, 6);
+    expect(held, isTrue);
+  });
+
+  testWidgets('on without the daily check-in still shows, to turn off', (
+    tester,
+  ) async {
+    held = true;
     await tester.runAsync(start);
     await pumpApp(
       tester,
@@ -147,11 +302,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Coach may use my other sports'), findsOneWidget);
-    expect(find.text(kCompanionSportsBlurb), findsOneWidget);
     await tester.ensureVisible(sw);
     await pumpTimes(tester, 2);
     await tester.tap(sw);
     await pumpTimes(tester, 6);
-    expect(held, isTrue);
+    expect(held, isFalse);
   });
 }
