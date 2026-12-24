@@ -188,15 +188,16 @@ class CoachWeek:
         log.info("coach week undo user=%s", uid)
         return {"status": "applied"}
 
-    def runner_change(self, c, uid: str, planned: ci.Planned, to: date | None, now: datetime, *, save: bool) -> bool | None:
-        """The runner's change to the run `planned` (moved, or `to` None: made easy), written into their week, also when no other
+    def runner_change(self, c, uid: str, planned: ci.Planned, shown: str, to: date | None, now: datetime, *, save: bool) -> bool | None:
+        """The runner's change to the run `planned` (moved, or `to` None: made easy). They saw it as `shown`: an answer may have made
+        a hard run easy, and then it is an easy run that moves. Written into their week, also when no other
         sport is known yet: no sport moves that run again. True: the week holds it. False: it cannot (see plan_around). None: not
         ours (switched off, an app plan, a replay): the caller's own override applies, as before."""
         built = self._build(c, uid, now, force=True) if planned.derived and not self._pretend(c, uid, now) else None
         if built is None or not built[2]:
             return None
         week = built[1]["weeks"].get(monday_of(planned.day))
-        changed = pa.runner_change(week, planned.day, to, planned.type) if week else None
+        changed = pa.runner_change(week, planned.day, to, shown) if week else None
         if changed is None:
             return False
         if save:

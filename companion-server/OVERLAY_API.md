@@ -310,7 +310,8 @@ Gym keeps a delete queued until it gets a `200`.
 - The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the
   overlay. When Health or Gym is unlinked, the server's switch goes off or an app plan takes over, only what the runner chose stays. A change
   confirmed in the chat goes into it, for the run it was about, also before any sport is known. It must stay in that week and
-  off the day of the other key run, else the coach is told to pick another day. The reasons are for the runner's own app: never in `next-session`, a log or a model prompt.
+  off the day of the other key run, else the coach is told to pick another day. A suggestion is about the kind
+  of run the runner was shown (an answer may have made a hard run easy): if that day now has another kind, it expires. The reasons are for the runner's own app: never in `next-session`, a log or a model prompt.
 - An app deletes only its own rows: `DELETE /v1/overlay/app` with Gym's token removes the Gym sessions (`gym_sessions` count), with the
   hub's token everything of the hub's (`slots_missed` count added) but no Gym session. `DELETE /v1/overlay` removes all.
 

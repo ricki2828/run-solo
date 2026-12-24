@@ -621,10 +621,14 @@ def connect(path: str) -> sqlite3.Connection:
     return c
 
 
-def _add_in_week(c: sqlite3.Connection) -> None:
-    if "in_week" not in {r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")}:
+def _add_proposal_columns(c: sqlite3.Connection) -> None:
+    have = {r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")}
+    for col, decl in (("in_week", "INTEGER NOT NULL DEFAULT 0"),   # 1: written into the stored coach week
+                      ("shown_type", "TEXT")):                     # the kind of run it was about; NULL = from before this column
+        if col in have:
+            continue
         try:
-            c.execute("ALTER TABLE coach_proposals ADD COLUMN in_week INTEGER NOT NULL DEFAULT 0")   # 1: written into the stored coach week
+            c.execute(f"ALTER TABLE coach_proposals ADD COLUMN {col} {decl}")
         except sqlite3.OperationalError as e:
             if "duplicate column" not in str(e):
                 raise
@@ -761,7 +765,7 @@ def init(path: str) -> None:
         c.commit()
         migrate_week_slots_ownership(c)
         widen_app_checks(c)
-        _add_in_week(c)
+        _add_proposal_columns(c)
         for tbl, new in (("overlay_activities", (("hard", "INTEGER"), ("legs", "INTEGER"), ("owner_app", "TEXT NOT NULL DEFAULT 'health'"))),
                          ("overlay_fixed_slots", (("kind", "TEXT"), ("hard", "INTEGER"), ("legs", "INTEGER")))):
             have = {r["name"] for r in c.execute(f"PRAGMA table_info({tbl})")}
