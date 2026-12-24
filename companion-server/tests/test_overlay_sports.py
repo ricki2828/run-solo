@@ -132,9 +132,18 @@ def test_a_confirm_under_a_gym_session_can_still_be_taken_back(sc):
     add(sc, entry("op-slot-01", 16, source="slot_confirm", kind="gym", legs=True, slot_id=MON))
     gym(sc, hours_ago=16)
     s = read(sc)["sessions"]
-    assert [(x["source"], x["op_id"], x["confirm"]) for x in s] == [("gym", None, {"op_id": "op-slot-01", "slot_id": MON})]
+    assert [(x["source"], x["op_id"], x["confirms"]) for x in s] == [("gym", None, [{"op_id": "op-slot-01", "slot_id": MON}])]
+    add_run(sc, "r-warmup", 16.2, minutes=30)                                      # starts before the gym session
+    assert [("confirms" in x) for x in read(sc)["sessions"]] == [False, True]
     sc.delete("/v1/overlay/activities/op-slot-01", headers=auth(sc.hub))
-    assert "confirm" not in read(sc)["sessions"][0]
+    assert not any("confirms" in x for x in read(sc)["sessions"])
+
+
+def test_two_confirms_under_one_gym_session_both_stay():
+    from companion.activities import dedupe
+    row = lambda src, a, b, op: {"source": src, "start": a, "end": b, "op_id": op, "slot_id": op}   # noqa: E731
+    got = dedupe([row("slot_confirm", "10", "11", "a"), row("slot_confirm", "12", "13", "b"), row("gym", "09", "14", None)])
+    assert [(x["source"], [k["op_id"] for k in x["confirms"]]) for x in got] == [("gym", ["a", "b"])]
 
 
 def test_a_start_at_the_edge_of_the_calendar_is_refused(sc):

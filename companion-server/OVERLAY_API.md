@@ -272,7 +272,7 @@ One day from one source per call:
 ```
 - Fixture of this reply: `tests/fixtures/overlay_activities_reply.json`.
 - Run's uploaded runs plus the activities. A session the Gym app sent has `source: "gym"`, `kind: "gym"` and `op_id: null`: the hub cannot delete it. When it covers a confirmed fixed day it carries
-  `"confirm": {"op_id": "...", "slot_id": "..."}`, so the confirm can be deleted.
+  `"confirms": [{"op_id": "...", "slot_id": "..."}]`, so they can be deleted.
 - One session per overlapping window, except that a run and a Gym session both count: `run`, `gym` > `slot_confirm` > `manual` > `strap_auto`.
 - `weeks` always totals whole Monday-Sunday weeks, even when `from..to` cuts one.
 
@@ -289,7 +289,8 @@ Replaces all (at most 7). `weekday` 0 = Monday. `match` only picks the default s
 ### Other sports (switched off: `COMPANION_COACH_SPORTS`)
 What the coach's fixed rules plan runs around. `GET /v1/overlay` says `caps.coach_sports: true` when the server takes this (the key is
 absent otherwise); a client sends none of it without that. Gym cannot read that reply: a `404` on its PUT means "not taken". While it is off: `gym | swim | football` are `rejected`, `kind`; `hard`, `legs` and a slot's `kind` are
-accepted but not stored; `slot-missed` is `rejected`, `off` (never `404`: the hub would drop its queue) and Gym's `PUT` is `404`. Gym's `DELETE` always works.
+accepted but not stored; `slot-missed` is `rejected`, `off` (never `404`: the hub would drop its queue) and Gym's `PUT` is `404`. Gym's `DELETE` works then too. With the overlay itself off it is `404`:
+Gym keeps a delete queued until it gets a `200`.
 - Activity: optional `hard` (true/false: the runner's own word; left out = not asked) and `legs` (`kind: gym` only, else `422`).
 - Fixed slot: optional `kind` (as an activity's), `hard`, `legs` (`kind: gym` only). No `kind` = the coach does not plan around it.
 - `PUT /v1/overlay/slot-missed` (hub) `{"slot_id": "fx-match-20261129", "missed": true}`: that date did not or will not happen.
