@@ -257,6 +257,26 @@ void main() {
     expect([held, ctl.otherSportsToCoach], [false, false]);
   });
 
+  test(
+    'storage full: a refused yes does not forget an off not yet sent',
+    () async {
+      secrets = _FullStore();
+      ctl = make();
+      held = true;
+      await start();
+      expect(ctl.otherSportsToCoach, isTrue);
+      http.offline = true;
+      await ctl.setOtherSports(false);
+      expect(held, isTrue, reason: 'not sent');
+      expect(await ctl.setOtherSports(true), isFalse);
+      expect(ctl.otherSportsToCoach, isFalse);
+      http.offline = false;
+      await ctl.syncOtherSports();
+      expect(held, isFalse);
+      expect(ctl.otherSportsToCoach, isFalse);
+    },
+  );
+
   test('the server turned it off by itself: the phone follows', () async {
     await start();
     await ctl.setOtherSports(true);

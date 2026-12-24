@@ -1222,9 +1222,11 @@ class CompanionController extends ChangeNotifier {
     if (t == null) return false;
     // Noted as off until the server has said on: if its answer is lost, or the
     // app is closed, it is told off. It must never be on behind his back.
+    final wasOff = _otherOff;
     if (!await _noteSportsOff()) {
-      // Nothing was asked, so what the server holds still counts.
-      if (ask == _sportsAsk) _otherOff = false;
+      // Nothing was asked, so what the server holds still counts, and so does
+      // an off it has not had yet.
+      if (ask == _sportsAsk) _otherOff = wasOff;
       problem = 'Your phone could not save that. Nothing was changed.';
       notifyListeners();
       return false;
