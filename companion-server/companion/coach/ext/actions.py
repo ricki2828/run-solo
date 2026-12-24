@@ -35,6 +35,7 @@ RULES = ("- propose_plan_change: the plan-change line above no longer applies to
          "move to another day (change move, to_day a weekday or a date) or be made easy (change easier). Say what you proposed "
          "and that it is theirs to confirm; never say it has happened. It refuses while the runner has pain or an injury "
          "being looked at: then suggest nothing about the plan. A tool that refuses is final. "
+         "A move may be refused: call the tool before you offer one in words or as a button. "
          "find_care returning need_place: ask for their suburb, and tell them they can also tap the Share location button.")
 
 PROPOSAL_TTL = timedelta(hours=24)
