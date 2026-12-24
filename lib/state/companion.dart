@@ -1225,7 +1225,7 @@ class CompanionController extends ChangeNotifier {
     if (!await _noteSportsOff()) {
       // Nothing was asked, so what the server holds still counts.
       if (ask == _sportsAsk) _otherOff = false;
-      problem = 'Your other sports are still off. Try again later.';
+      problem = 'Your phone could not save that. Nothing was changed.';
       notifyListeners();
       return false;
     }
