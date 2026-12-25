@@ -489,12 +489,23 @@
     enough, and how much alcohol (none, a few, a lot). You can fill in the last three days. Nothing is typed.</li>
     <li><strong>What else it sends.</strong> The week of runs planned in the app (day, title and size), and your VO2 estimate with its date,
     so the app can show your week and a Health Age. Your birth year and sex are sent only while you turn on "Health Age uses my birth year and sex" in Settings. When you turn it off, the app tells your server to delete them, and Health Age is deleted with them.</li>
+    <li><strong>What Health Supreme sends.</strong> If you also link Health Supreme, a separate app by the same owner, it sends these to the
+    same server: for each night, your resting heart rate, heart rate variability, sleep length, the middle time of your sleep, and how much of the
+    night was measured; your step count for each finished day, unless your band counted some of its steps live or an import fills that day; each activity's start, end and kind, how it was recorded, the weekly slot it
+    confirms, and its average heart rate and strain when known; your check-in answers, if you give them there; and a daily Progress score, with how many parts made it up but not their values. It starts with the
+    night before you link. Earlier nights go only if you tap Send. The Progress score draws on up to 40 earlier days. It does not send this server your heart rate recordings. Imported nights and workouts are not sent. They can still affect figures through older days. If an import already fills a day, or overlaps a workout your band detected, the band's version may not be sent.</li>
+    <li><strong>What it is used for.</strong> The nights and steps go into Health Age. The activities show in your timeline and weekly load in
+    Health Supreme. Run Supreme can show today's Progress score. Apart from your check-in answers, the coach is not given any of this, and
+    it does not go to Claude.</li>
     <li><strong>Where it lives.</strong> Your daily answers, the week plan and your Health Age live on the companion server, and a copy on
-    your phone, until you delete them or switch this off. They are not removed by the 14-day clean-up that applies to check-ins.</li>
+    your phone, until you delete them or switch this off. They are not removed by the 14-day clean-up that applies to check-ins.
+    The same goes for what Health Supreme sends. All of it is included in the server's encrypted nightly backup, which is deleted within 15 days.</li>
     <li><strong>Who sees it.</strong> The coach, which is written by Claude, can read your daily answers when you chat
     with it or when it messages you first. It is not given your Health Age. Health Age itself is worked out by plain arithmetic on the server, not by a model. It is a wellness estimate and not a medical device.</li>
-    <li><strong>Switching off.</strong> Turning the switch off, or choosing Delete everything, deletes your daily answers, week plan and Health Age
-    from the server and the copy on your phone.</li>
+    <li><strong>Switching off.</strong> Turning the switch off, or choosing Delete everything, deletes your daily answers, week plan, Health Age
+    and everything Health Supreme sent from the server, and Run Supreme's copy on your phone. Unlinking in Health Supreme deletes what that app sent from the server, except check-in answers. Those, and any Health Age
+    already worked out, stay until you switch off or choose Delete everything in Run Supreme.
+    Copies in backups are gone within 15 days.</li>
   </ul>
 
   <h2>3. Weather from Open-Meteo</h2>
