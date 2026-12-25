@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_solo/platform/health_app.dart';
+import 'package:run_solo/platform/hs_brief.dart';
 import 'package:run_solo/widgets/home_b/home_b.dart';
 import 'package:supreme_overlay/supreme_overlay.dart';
 
@@ -156,6 +157,74 @@ void main() {
     await tester.tap(chip);
     await tester.pump();
     expect(calls, contains('open'));
+  });
+
+  group("from Health on this phone", () {
+    HsBrief local({String? day = '2026-09-24', int? score = 71, int? delta}) =>
+        HsBrief(
+          asOf: now().millisecondsSinceEpoch ~/ 1000,
+          deriveVersion: 142,
+          scoreDay: day,
+          score: score,
+          scoreDelta: delta,
+        );
+
+    Future<void> pumpLocal(WidgetTester tester, HsBrief? brief) async {
+      await pump(tester, () => with_(progress(score: 60, delta: 1)));
+      await pumpApp(
+        tester,
+        fakeServices(companion: rig.companion, overlay: rig.host),
+        home: Scaffold(
+          body: HealthScoreChip(host: rig.host, now: now, brief: brief),
+        ),
+      );
+      await pumpTimes(tester, 4);
+    }
+
+    testWidgets('wins over the server copy', (tester) async {
+      await pumpLocal(tester, local(delta: 3));
+      expect(find.text('71'), findsOneWidget);
+      expect(find.text('+3 vs last week'), findsOneWidget);
+      expect(find.text('60'), findsNothing);
+    });
+
+    testWidgets("none today is a dash, not the server's number", (
+      tester,
+    ) async {
+      await pumpLocal(tester, local(score: null));
+      expect(dash, findsOneWidget);
+      expect(find.text('60'), findsNothing);
+    });
+
+    testWidgets("yesterday's gives way to the server's today", (tester) async {
+      await pumpLocal(tester, local(day: '2026-09-23'));
+      expect(find.text('60'), findsOneWidget);
+      expect(find.text('71'), findsNothing);
+    });
+
+    testWidgets('works with no server at all', (tester) async {
+      await pump(tester, () => with_(progress()));
+      Future<void> alone(HsBrief? brief) async {
+        await pumpApp(
+          tester,
+          fakeServices(),
+          home: Scaffold(
+            body: HealthScoreChip(host: null, now: now, brief: brief),
+          ),
+        );
+        await pumpTimes(tester, 4);
+      }
+
+      await alone(local());
+      expect(find.text('71'), findsOneWidget);
+      await alone(local(day: '2026-09-23'));
+      expect(dash, findsOneWidget);
+      expect(find.text('71'), findsNothing);
+      await alone(local(day: null, score: null));
+      expect(chip, findsNothing);
+      await alone(null);
+      expect(chip, findsNothing);
+    });
   });
 
   testWidgets("the server's own reply shape parses", (tester) async {

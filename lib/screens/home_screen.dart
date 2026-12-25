@@ -52,6 +52,7 @@ import '../widgets/home_motion/last_run_card.dart';
 import '../widgets/home_b/home_b.dart';
 import '../widgets/pace_nudge_line.dart';
 import '../widgets/readiness_line.dart';
+import '../widgets/rebuild_at_midnight.dart';
 import '../widgets/load_warning.dart';
 import '../widgets/section_card.dart';
 import 'companion_screen.dart';
@@ -1143,11 +1144,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             // The daily check-in (about yesterday) and the week
                             // strip sit above the coach's card; nothing at all
                             // unless the overlay is on (opt-in, owner-only).
-                            if (services.overlay != null) ...[
-                              HealthScoreChip(
-                                host: services.overlay!,
+                            FutureBuilder<HsBrief?>(
+                              future: _brief,
+                              builder: (context, brief) => HealthScoreChip(
+                                host: services.overlay,
                                 now: widget.now ?? DateTime.now,
+                                brief: brief.data,
                               ),
+                            ),
+                            if (services.overlay != null) ...[
                               OverlayHomeSlot(
                                 host: services.overlay!,
                                 part: OverlayPart.checkin,
@@ -1321,10 +1326,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             PaceNudgeLine(runs: runs, now: _now),
                             FutureBuilder<HsBrief?>(
                               future: _brief,
-                              builder: (context, brief) => ReadinessLine(
-                                runs: runs,
-                                now: _now,
-                                brief: brief.data,
+                              builder: (context, brief) => RebuildAtMidnight(
+                                now: () => _now,
+                                builder: (_) => ReadinessLine(
+                                  runs: runs,
+                                  now: _now,
+                                  brief: brief.data,
+                                ),
                               ),
                             ),
                             CooperHomeLine(runs: runs, onOpen: _openRun),

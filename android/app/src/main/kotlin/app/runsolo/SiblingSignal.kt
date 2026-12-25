@@ -1,7 +1,6 @@
 package app.runsolo
 
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import java.util.concurrent.Executors
 
@@ -37,7 +36,9 @@ object SiblingSignal {
         val resolver = context.applicationContext.contentResolver
         io.execute {
             try {
-                resolver.call(Uri.parse("content://$AUTHORITY"), METHOD, null, extras)
+                // UNSTABLE client: with a stable one Android kills this process (the recorder)
+                // when Health dies during the call.
+                resolver.acquireUnstableContentProviderClient(AUTHORITY)?.use { it.call(METHOD, null, extras) }
             } catch (_: Throwable) {
                 // Not installed, killed mid-call, or refused: nothing to do.
             }

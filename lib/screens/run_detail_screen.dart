@@ -775,16 +775,15 @@ class _HeaderState extends State<_Header> {
                             case final strain?) ...[
                           const SizedBox(width: Space.x16),
                           Expanded(
-                            child: Semantics(
-                              label: strainSpoken(strain),
-                              child: ExcludeSemantics(
-                                child: StatTile(
-                                  label: 'strain',
-                                  value: strainText(strain),
-                                  size: 36,
-                                  valueColor: ink,
-                                  labelColor: ink,
-                                ),
+                            child: OpenRunInHealth(
+                              runId: d.run.id,
+                              record: strain,
+                              child: StatTile(
+                                label: 'strain',
+                                value: strainText(strain),
+                                size: 36,
+                                valueColor: ink,
+                                labelColor: ink,
                               ),
                             ),
                           ),
