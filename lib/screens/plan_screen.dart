@@ -6,7 +6,6 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/block_plan.dart';
-import '../state/load_guard.dart';
 import '../state/home_progress.dart';
 import '../theme/supreme.dart';
 import '../theme/lanes.dart';
@@ -79,10 +78,7 @@ class _PlanScreenState extends State<PlanScreen> {
               final plan = services.plans.plan;
               final view = ctx.view(
                 plan,
-                loadDismissed: LoadDismissal.dismissed(
-                  services.settings.settings,
-                  ctx.now,
-                ),
+                dismissedWeek: services.settings.settings.loadDismissedWeek,
               );
               if (plan == null || view == null || _building) {
                 return _CreateForm(

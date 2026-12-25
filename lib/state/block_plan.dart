@@ -213,21 +213,34 @@ class PlanContext {
     vdot: vdot,
   );
 
+  /// The load warning as it stood when a run started: from the runs before it.
+  engine.LoadFlag? _loadAt(DateTime at) => LoadInputs.check(
+    [
+      for (final r in runs)
+        if (PlanInputs.wallClock(r).isBefore(at)) r,
+    ],
+    now: at,
+    maxHr: maxHr,
+    vdot: vdot,
+  ).flag;
+
   /// The plan as it stands: a hot week eases the next sessions while its
-  /// warning is active. [loadDismissed] (the runner said they are fine this
-  /// week) stops the easing too, so the plan never contradicts a dismissal.
-  engine.BlockView? view(
-    engine.BlockPlan? plan, {
-    bool loadDismissed = false,
-  }) => plan == null
-      ? null
-      : engine.BlockResolver.resolve(
-          plan,
-          planRuns,
-          now: now,
-          vdot: vdot,
-          load: loadDismissed ? null : loadCheck.flag,
-        );
+  /// warning is active. In [dismissedWeek] (its week key: the runner said they
+  /// are fine) the load eases nothing, so the plan never contradicts a
+  /// dismissal.
+  engine.BlockView? view(engine.BlockPlan? plan, {String? dismissedWeek}) {
+    if (plan == null) return null;
+    bool dismissed(DateTime at) =>
+        dismissedWeek == engine.LoadGuard.weekKey(at);
+    return engine.BlockResolver.resolve(
+      plan,
+      planRuns,
+      now: now,
+      vdot: vdot,
+      load: dismissed(now) ? null : loadCheck.flag,
+      loadAt: (at) => dismissed(at) ? null : _loadAt(at),
+    );
+  }
 }
 
 /// Every line the plan shows, so the wording lives in one place.

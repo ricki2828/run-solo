@@ -260,6 +260,31 @@ void main() {
       expect(v.shifts, BlockPlanner.maxShifts);
     });
 
+    test('a week with only a parkrun or a Cooper test is not empty', () {
+      PlanRun other(PlanRunKind kind, int min, [String? template]) => PlanRun(
+        id: 'x',
+        start: start.add(const Duration(days: 5, hours: 8)),
+        movingMs: min * 60000,
+        distanceM: 5000,
+        kind: kind,
+        templateId: template,
+      );
+      BlockView after(PlanRun r) => BlockResolver.resolve(plan, [
+        r,
+      ], now: start.add(const Duration(days: 7)));
+      for (final r in [
+        other(PlanRunKind.intervals, 26, 'parkrun'),
+        other(PlanRunKind.cooper, 12),
+      ]) {
+        final v = after(r);
+        expect(v.shifts, 0, reason: r.kind.name);
+        expect(v.currentWeek, 2, reason: r.kind.name);
+        expect(v.weeks[0].every((s) => s.status == BlockStatus.missed), isTrue);
+      }
+      // Stopped after two minutes: still an empty week.
+      expect(after(other(PlanRunKind.intervals, 2, 'parkrun')).shifts, 1);
+    });
+
     test('block ends after week 4', () {
       final v = BlockResolver.resolve(
         plan,
@@ -307,6 +332,84 @@ void main() {
       expect(v.next!.softened, isTrue);
       expect(v.next!.session.kind, isNot(BlockKind.interval));
       expect(v.next!.session.reason, contains('very hard'));
+    });
+
+    group('an eased session is ticked by the easy run it asked for', () {
+      const vdot = 45.0;
+      final th = BlockPaces.threshold(vdot)!;
+      // Week 1: 4x4 on Monday, easy, long. The hard run is only 20 minutes,
+      // too short to tick the easy or the long one.
+      final hard = steady(
+        'hard',
+        start.add(const Duration(hours: 7)),
+        min: 20,
+        pace: th * 0.97,
+      );
+      PlanRun easy(String id, int day, {int min = 30}) =>
+          steady(id, start.add(Duration(days: day, hours: 7)), min: min);
+      BlockView at(List<PlanRun> runs, int day) => BlockResolver.resolve(
+        plan,
+        runs,
+        now: start.add(Duration(days: day, hours: 20)),
+        vdot: vdot,
+      );
+
+      test('after a very hard run', () {
+        final asked = at([hard], 1).next!;
+        expect(asked.softened, isTrue);
+        expect(asked.session.id, key1.id);
+        final v = at([hard, easy('easy', 1)], 1);
+        final done = v.weeks[0][0];
+        expect(done.status, BlockStatus.done);
+        expect(done.runId, 'easy');
+        // Shown as it was asked, not as a 4x4 that was never run.
+        expect(done.session.kind, BlockKind.easy);
+        expect(done.softened, isTrue);
+        expect(v.weeks[0][1].status, isNot(BlockStatus.done));
+      });
+
+      test('it stays ticked when the easing is over', () {
+        final v = at([hard, easy('easy', 1), easy('b', 4)], 6);
+        expect(v.weeks[0][0].runId, 'easy');
+        expect(v.weeks[0][1].runId, 'b');
+      });
+
+      test('an easy run when nothing was eased does not tick the 4x4', () {
+        final v = at([easy('easy', 1)], 1);
+        expect(v.weeks[0][0].runId, isNull);
+        expect(v.weeks[0][1].runId, 'easy');
+      });
+
+      test('the 4x4 run anyway ticks as the 4x4', () {
+        final v = at([
+          hard,
+          interval(
+            'full',
+            start.add(const Duration(days: 1, hours: 7)),
+            key1.presetId!,
+          ),
+        ], 1);
+        expect(v.weeks[0][0].runId, 'full');
+        expect(v.weeks[0][0].session.kind, BlockKind.interval);
+        expect(v.weeks[0][0].softened, isFalse);
+      });
+
+      test('a warning about the week counts too', () {
+        const flag = LoadFlag(
+          trigger: LoadTrigger.load,
+          loadRatio: 1.4,
+          distanceRatio: 1,
+        );
+        BlockView view(LoadFlag? Function(DateTime)? loadAt) =>
+            BlockResolver.resolve(
+              plan,
+              [easy('easy', 1)],
+              now: start.add(const Duration(days: 2)),
+              loadAt: loadAt,
+            );
+        expect(view((_) => flag).weeks[0][0].runId, 'easy');
+        expect(view(null).weeks[0][0].runId, isNull);
+      });
     });
 
     test('an easy run does not soften anything', () {

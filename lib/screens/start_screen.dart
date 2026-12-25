@@ -693,7 +693,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     if (ctx == null || services == null) return null;
     final view = ctx.view(
       services.plans.plan,
-      loadDismissed: LoadDismissal.dismissed(s, services.now()),
+      dismissedWeek: s.loadDismissedWeek,
     );
     return view == null || view.finished ? null : view.next;
   }

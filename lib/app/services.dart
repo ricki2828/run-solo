@@ -44,7 +44,6 @@ import '../state/places.dart';
 import '../state/route_library.dart';
 import '../state/recording_controller.dart';
 import '../state/intervals_icu.dart';
-import '../state/load_guard.dart';
 import '../state/load_history.dart';
 import '../state/send_runs.dart';
 import '../state/sibling_run_signals.dart';
@@ -283,10 +282,7 @@ class AppServices {
       maxHr: maxHr.maxHr,
     );
     return companionPlanFacts(
-      ctx.view(
-        plan,
-        loadDismissed: LoadDismissal.dismissed(settings.settings, at),
-      ),
+      ctx.view(plan, dismissedWeek: settings.settings.loadDismissedWeek),
       d.run.id,
       runStart: PlanInputs.wallClock(d.summary),
       paces: currentTargetPaces(),

@@ -839,6 +839,13 @@ class BlockView {
       thisWeek.where((s) => s.status != BlockStatus.missed).length;
 }
 
+/// The run that ticked a session, and the session as it was shown then.
+class _Ran {
+  const _Ran(this.runId, this.session);
+  final String runId;
+  final BlockSession session;
+}
+
 /// Turns a stored plan and the runs so far into what to show. Recomputed from
 /// the runs every time, so the same input always gives the same answer and
 /// nothing needs saving after a run.
@@ -847,15 +854,59 @@ abstract final class BlockResolver {
   static const double veryHardIntensity = 0.95;
   static const double veryHardMinutes = 20;
 
+  /// A parkrun, Cooper test or other intervals at least this long (moving) is
+  /// a run, even when it ticks no session: the week was not empty.
+  static const double structuredMinutes = 10;
+
+  /// [load] is the warning active now, [loadAt] the one that was active when a
+  /// run started, from the runs before it.
   static BlockView resolve(
     BlockPlan plan,
     List<PlanRun> runs, {
     required DateTime now,
     double? vdot,
     LoadFlag? load,
+    LoadFlag? Function(DateTime at)? loadAt,
   }) {
     final sorted = [...runs.where((r) => !r.start.isBefore(plan.start))]
       ..sort((a, b) => a.start.compareTo(b.start));
+    // What the plan had eased when each run started, oldest run first: a run
+    // that did what it asked ticks that session.
+    final eased = <String, Map<String, BlockSession>>{};
+    final last = BlockPlanner.weekEnd(
+      plan.start,
+      BlockPlanner.weeks,
+      BlockPlanner.maxShifts,
+    );
+    for (var i = 0; i < sorted.length; i++) {
+      final r = sorted[i];
+      if (!r.start.isBefore(last)) break; // after the block: nothing to tick
+      if (r.kind != PlanRunKind.other) continue;
+      final before = _resolve(
+        plan,
+        sorted.sublist(0, i),
+        eased,
+        now: r.start,
+        vdot: vdot,
+        load: loadAt?.call(r.start),
+      );
+      final open = {
+        for (final s in before.thisWeek)
+          if (s.softened) s.session.id: s.session,
+      };
+      if (open.isNotEmpty) eased[r.id] = open;
+    }
+    return _resolve(plan, sorted, eased, now: now, vdot: vdot, load: load);
+  }
+
+  static BlockView _resolve(
+    BlockPlan plan,
+    List<PlanRun> sorted,
+    Map<String, Map<String, BlockSession>> eased, {
+    required DateTime now,
+    double? vdot,
+    LoadFlag? load,
+  }) {
     final today = dateOnly(now);
     var shifts = 0;
     final byWeek = <List<BlockSession>>[
@@ -866,19 +917,20 @@ abstract final class BlockResolver {
         ],
     ];
     final starts = <DateTime>[];
-    final matches = <Map<String, String>>[];
+    final matches = <Map<String, _Ran>>[];
     final ends = <DateTime>[];
     for (var w = 1; w <= BlockPlanner.weeks; w++) {
       var ws = BlockPlanner.weekStart(plan.start, w, shifts);
       var we = BlockPlanner.weekEnd(plan.start, w, shifts);
-      var m = _match(byWeek[w - 1], sorted, ws, we);
+      var m = _match(byWeek[w - 1], sorted, eased, ws, we);
       while (!today.isBefore(we) &&
           m.isEmpty &&
+          !sorted.any((r) => _structured(r) && _inWeek(r, ws, we)) &&
           shifts < BlockPlanner.maxShifts) {
         shifts++;
         ws = BlockPlanner.weekStart(plan.start, w, shifts);
         we = BlockPlanner.weekEnd(plan.start, w, shifts);
-        m = _match(byWeek[w - 1], sorted, ws, we);
+        m = _match(byWeek[w - 1], sorted, eased, ws, we);
       }
       starts.add(ws);
       ends.add(we);
@@ -925,13 +977,15 @@ abstract final class BlockResolver {
       }
       for (final s in byWeek[w - 1]) {
         final date = addDays(ws, s.dayOffset);
-        if (m.containsKey(s.id)) {
+        final ran = m[s.id];
+        if (ran != null) {
           states.add(
             BlockSessionState(
-              session: s,
+              session: ran.session,
               status: BlockStatus.done,
               date: date,
-              runId: m[s.id],
+              runId: ran.runId,
+              softened: !identical(ran.session, s),
             ),
           );
         } else if (past) {
@@ -1071,27 +1125,46 @@ abstract final class BlockResolver {
     return null;
   }
 
+  static bool _inWeek(PlanRun r, DateTime weekStart, DateTime end) =>
+      !r.start.isBefore(weekStart) && r.start.isBefore(end);
+
+  static bool _structured(PlanRun r) =>
+      r.kind != PlanRunKind.other && r.minutes >= structuredMinutes;
+
   /// Which session each run in the week ticks: the best fit, earliest first.
-  static Map<String, String> _match(
+  /// A session that was [eased] when the run started may also be ticked as it
+  /// was shown then, and wins a tie: it is what the plan asked for.
+  static Map<String, _Ran> _match(
     List<BlockSession> sessions,
     List<PlanRun> runs,
+    Map<String, Map<String, BlockSession>> eased,
     DateTime weekStart,
     DateTime end,
   ) {
-    final out = <String, String>{};
+    final out = <String, _Ran>{};
     for (final r in runs) {
-      if (r.start.isBefore(weekStart) || !r.start.isBefore(end)) continue;
+      if (!_inWeek(r, weekStart, end)) continue;
       BlockSession? best;
       var bestScore = 0;
+      var bestEased = false;
       for (final s in sessions) {
         if (out.containsKey(s.id)) continue;
         final sc = _score(s, r);
         if (sc > bestScore) {
           best = s;
           bestScore = sc;
+          bestEased = false;
+        }
+        final e = eased[r.id]?[s.id];
+        if (e == null) continue;
+        final esc = _score(e, r);
+        if (esc > bestScore || (esc == bestScore && esc > 0 && !bestEased)) {
+          best = e;
+          bestScore = esc;
+          bestEased = true;
         }
       }
-      if (best != null) out[best.id] = r.id;
+      if (best != null) out[best.id] = _Ran(r.id, best);
     }
     return out;
   }
