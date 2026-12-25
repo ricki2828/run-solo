@@ -78,12 +78,11 @@ class CheckinMixin:
         r = c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 1", (uid,)).fetchone()
         return dict(r) if r else None
 
-    @staticmethod
-    def _ci_default_planned(c, user: dict, today: date, now: datetime) -> ci.Planned | None:
+    def _ci_default_planned(self, c, user: dict, today: date, now: datetime, around: dict) -> ci.Planned | None:
         uid = user["id"]
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
-        return dw.next_planned(hist, memory=memory, zone_id=user["zone_id"], today=today, now=now)
+        return dw.next_planned(hist, memory=memory, zone_id=user["zone_id"], today=today, now=now, **around)
 
     def _ci_state(self, c, user: dict, now: datetime, *, answers: bool = True):
         """-> (answers, planned, usual weekdays, runner's local today, resolved next session). `answers=False` leaves the
@@ -95,9 +94,12 @@ class CheckinMixin:
         today = to_local(now, user["zone_id"]).date()
         res = coach_actions.apply_overrides(c, uid, planned, ci.resolve(planned, ans, today, usual), today)   # coach PR4: confirmed proposals
         if res is None:   # no 4-week plan, or its last snapshot has gone by: the default coach week, so there is still a session
-            dflt = self._ci_default_planned(c, user, today, now)
+            around = self.coach_week.around(c, uid, user["zone_id"], today)   # other sports: {} when switched off
+            dflt = self._ci_default_planned(c, user, today, now, around)
             if dflt is not None:
-                planned, res = dflt, coach_actions.apply_overrides(c, uid, dflt, ci.resolve(dflt, ans, today, usual), today)
+                res = self.coach_week.ease_blocked(ci.resolve(dflt, ans, today, usual), around)
+                planned, res = dflt, coach_actions.apply_overrides(c, uid, dflt, res, today,
+                                                                        lambda day: self.coach_week.holds(c, uid, day))
         return ans, planned, usual, today, res
 
     @staticmethod
@@ -655,7 +657,8 @@ class CheckinMixin:
             with db.ro(self.s.db_path) as c2:
                 hist = [dict(r) for r in c2.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
                 mem = {r["key"]: r["value"] for r in c2.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
-            coming = {s_.day: s_ for s_ in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now)}
+                around = self.coach_week.around(c2, uid, zone_id, today)
+            coming = {s_.day: s_ for s_ in dw.build_week(hist, memory=mem, zone_id=zone_id, today=today, now=now, **around)}
         days = []
         for i in range(7):
             d = monday + timedelta(days=i)
@@ -858,6 +861,7 @@ class CheckinMixin:
         whether the session was moved. Shape (v1) is documented in companion-server/README.md."""
         from .service import NotFound
         now = now or now_utc()
+        self.coach_week.refresh(uid, now)
         with db.ro(self.s.db_path) as c:
             u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
             if not u:

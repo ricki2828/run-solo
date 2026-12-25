@@ -19,7 +19,7 @@ from . import db, gym_edit, logs
 from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import ActivityIn, FixedSlotsIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, UserLimiter, WeekPlanIn
+from .overlay import ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymSessionIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn, UserLimiter, WeekPlanIn
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
@@ -132,6 +132,8 @@ class SettingsIn(BaseModel):
     heart_rate: StrictBool | None = None   # "Heart rate on cards": a trail block's hr series is stored and drawn only while true; false drops stored series
     place_names: StrictBool | None = None  # the place opt-in: a trail name is stored and drawn only while true; false drops stored names
 
+    other_sports: StrictBool | None = None  # "The coach may see my other sports" (off by default); true counts only while the coach plans around them
+
     _zone = field_validator("zone_id")(_check_zone)
 
 
@@ -144,6 +146,7 @@ SCOPE: dict[str, frozenset[str]] = {
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
     "gym_edit": frozenset({"gym"}),                   # POST /v1/gym/edit (the sentence box)
+    "gym_session": frozenset({"gym"}),                # PUT, DELETE /v1/gym/session/{op_id} (its own finished sessions)
     "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots, progress
 }
 
@@ -313,7 +316,8 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     @app.put("/v1/me/settings")
     def put_settings(body: SettingsIn, uid: str = Depends(current_user)):
-        svc.set_settings(uid, body.quiet_start_min, body.quiet_end_min, body.zone_id, body.weather, body.route_shape, body.place_names, body.heart_rate)
+        svc.set_settings(uid, body.quiet_start_min, body.quiet_end_min, body.zone_id, body.weather, body.route_shape, body.place_names, body.heart_rate,
+                         other_sports=body.other_sports)
         return {"status": "ok"}
 
     @app.put("/v1/me/consent")
@@ -338,12 +342,12 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     # --- fitness overlay (OVERLAY_API.md). Every gate miss is a 404, never 403 (B6: the app wipes its token on 401/403). ---
     overlay_limiter = UserLimiter()
 
-    def overlay_scope(group: str):
+    def overlay_scope(group: str, limiter: UserLimiter = overlay_limiter):
         """Dependency: (user id, app) for an overlay call whose token's app is in SCOPE[group]; the app also decides a habit
         row's source. The scope is checked before the rate limit, so a refused app never spends the runner's calls."""
         def dep(authorization: str | None = Header(default=None)) -> tuple[str, str]:
             found = in_scope(device(authorization), group)
-            if not overlay_limiter.allow(found[0]):
+            if not limiter.allow(found[0]):
                 raise HTTPException(429, "slow down", headers=NO_STORE)
             return found
         return dep
@@ -352,6 +356,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     overlay_write = overlay_scope("overlay_write")
     overlay_week_plan_dev = overlay_scope("week_plan")
     overlay_hub = overlay_scope("hub")
+    overlay_gym = overlay_scope("gym_session", UserLimiter())   # its own: Gym never spends the hub's calls
 
     def _404():
         return HTTPException(404, "not found", headers=NO_STORE)
@@ -492,6 +497,36 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if n is None:
             raise _404()
         return JSONResponse({"status": "ok", "slots": n}, headers=NO_STORE)
+
+    @app.put("/v1/overlay/slot-missed")
+    def overlay_slot_missed(body: SlotMissedIn, dev: tuple[str, str] = Depends(overlay_hub)):
+        out = svc.overlay.put_slot_missed(dev[0], body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/coach-week/undo")
+    def coach_week_undo(body: CoachWeekUndoIn, dev: tuple[str, str] = Depends(overlay_week_plan_dev)):
+        out = svc.coach_week.undo(dev[0], body.monday, body.type)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.put("/v1/gym/session/{op_id}")
+    def gym_session_put(body: GymSessionIn, op_id: str = Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$"),
+                        dev: tuple[str, str] = Depends(overlay_gym)):
+        out = svc.overlay.put_gym_session(dev[0], op_id, body)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.delete("/v1/gym/session/{op_id}")
+    def gym_session_delete(op_id: str = Path(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$"),
+                           dev: tuple[str, str] = Depends(overlay_gym)):
+        out = svc.overlay.delete_activity(dev[0], op_id, app="gym")
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
 
     @app.put("/v1/overlay/profile")
     def overlay_profile(body: ProfileIn, dev: tuple[str, str] = Depends(overlay_write)):

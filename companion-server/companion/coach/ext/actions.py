@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from .. import redflag
 from ... import db
 from ...channels import ChannelError
-from ...checkins import Resolved
+from ...checkins import Answers, Resolved, resolve
 from ...checkin_copy import WORD
 from ...timeutil import iso, now_utc, parse_iso, to_local
 
@@ -74,7 +74,7 @@ def after_tool(svc, job_id: int | None, uid: str, name: str, result: dict, now: 
         log.warning("coach after_tool %s failed: %s", name, type(e).__name__)
 
 
-# The default week is made anew each day and forgets a run once its own day has passed, so a move could not be kept there.
+# The default week is made anew each day and forgets a run once its own day has passed, so a move is kept there only by the stored coach week (coach_week.py, switched on).
 NO_MOVE = ("this session cannot be moved here yet, and nothing was proposed. Say so, and tell the runner they can simply run it on "
            "the day that suits them. Do not say it was or will be moved.")
 
@@ -116,6 +116,17 @@ def _day_taken(c, uid: str, to: date, zone_id) -> bool:
     return False
 
 
+def _keeps(svc, c, uid: str, planned, shown: str, to: date, now: datetime) -> bool:
+    """Would a move of this default-week run to `to` be kept? The stored coach week has to hold it (switched on), and no earlier
+    check-in answer for that day may move it on."""
+    if svc.coach_week.runner_change(c, uid, planned, shown, to, now, save=False) is None:
+        return False
+    ans = svc._ci_answers(c, uid, now) if svc._ci_consented(c, uid) else Answers()
+    zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+    there = resolve(replace(planned, day=to), ans, to_local(now, zone_id).date(), svc._ci_usual(c, uid))
+    return there is not None and there.day == to
+
+
 def label_for(change: str, name: str, frm: date, to: date | None) -> str:
     if change == "move" and to is not None:
         return f"Move {_day_word(frm)}'s {name} to {_day_word(to)}"
@@ -140,8 +151,6 @@ def call(name: str, args: dict, ctx) -> dict:
         today = to_local(now, u["zone_id"]).date()
         to = None
         if change == "move":
-            if planned.derived:
-                raise ValueError(NO_MOVE)
             if not args.get("to_day"):
                 raise ValueError("a move needs to_day")
             to = _parse_day(args["to_day"], today)
@@ -151,13 +160,20 @@ def call(name: str, args: dict, ctx) -> dict:
                 raise ValueError("pick a day within the next two weeks")
         elif res.type == "easy":
             raise ValueError("that session is already easy")
+        held = svc.coach_week.runner_change(c, uid, planned, res.type, to, now, save=False)
+        if held is None and to is not None and planned.derived:
+            raise ValueError(NO_MOVE)
         if to is not None and _day_taken(c, uid, to, u["zone_id"]):
             raise ValueError("that day already has a run or a confirmed move: ask the runner whether to double up or pick another day")
+        if held is not False and to is not None and planned.derived and not _keeps(svc, c, uid, planned, res.type, to, now):
+            raise ValueError("the runner's own answer on that day's card, or for that week, moves the run off it again: ask them to change that answer first, or to pick another day")
+        if held is False:
+            raise ValueError("the week cannot hold that: pick another day of the same week that does not already have a long or hard run")
         label = label_for(change, _session_name(planned, res), res.day, to)
         c.execute("UPDATE coach_proposals SET state='superseded', decided_at=? WHERE user_id=? AND state='pending'", (iso(now), uid))
-        pid = c.execute("INSERT INTO coach_proposals (user_id, job_id, change, from_day, to_day, label, created_at, planned_day) "
-                        "VALUES (?,?,?,?,?,?,?,?)",
-                        (uid, ctx.job_id, change, res.day.isoformat(), to.isoformat() if to else None, label, iso(now),
+        pid = c.execute("INSERT INTO coach_proposals (user_id, job_id, change, from_day, to_day, label, created_at, shown_type, planned_day) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)",
+                        (uid, ctx.job_id, change, res.day.isoformat(), to.isoformat() if to else None, label, iso(now), res.type,
                          planned.day.isoformat())).lastrowid
     return {"proposal_id": pid, "proposed": label, "status": "awaiting_the_runners_confirmation",
             "note": "Nothing has changed. The runner gets Confirm and Decline buttons right after your reply. Say what you "
@@ -165,18 +181,26 @@ def call(name: str, args: dict, ctx) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ the override
-def apply_overrides(c, uid: str, planned, res, today: date):
+def apply_overrides(c, uid: str, planned, res, today: date, in_week=lambda day: False):
     """The runner's next session with their confirmed proposals applied. Read-only. `res` is what the check-in answers resolved
     (None when the app's planned day has gone by); a proposal only applies to the session that was the next one when it was made."""
-    rows = c.execute("SELECT change, from_day, to_day, planned_day FROM coach_proposals WHERE user_id=? AND state='confirmed' "
+    # in_week(day): that day's week is the stored coach week, which holds the changes marked in_week already
+    rows = c.execute("SELECT change, from_day, to_day, in_week, planned_day FROM coach_proposals WHERE user_id=? AND state='confirmed' "
                      "ORDER BY decided_at, id", (uid,)).fetchall()
+    root = {}      # a move in the stored week made its new day the plain one: the day the run was planned for before that
     for r in rows:
         try:
             frm = date.fromisoformat(r["from_day"])
             to = date.fromisoformat(r["to_day"]) if r["to_day"] else None
         except ValueError:
             continue
-        if r["planned_day"] and planned is not None and planned.day.isoformat() != r["planned_day"]:
+        was = root.get(r["planned_day"], r["planned_day"]) if r["in_week"] else r["planned_day"]   # said while off: the plain day already
+        if r["in_week"] and to is not None:
+            root[r["to_day"]] = was
+        if r["in_week"] and in_week(frm):
+            continue
+        own = planned.day.isoformat() if planned is not None else None
+        if was and own and (root.get(own, own) if in_week(planned.day) else own) != was:
             continue   # another run, on the day this one had been put off to
         base = res
         if base is None and planned is not None and planned.day == frm:
@@ -325,13 +349,19 @@ def _tap_proposal(svc, ch, inb, user: dict, now: datetime) -> None:
             toast, said = "Holding off for now.", HELD_OFF
         else:
             cur = svc._coach_next(c, user, now)
+            to = date.fromisoformat(p["to_day"]) if p["change"] == "move" and p["to_day"] else None
             other = cur is not None and (p["planned_day"] not in (None, cur[0].day.isoformat())      # another run stands on that day
-                                         or (p["change"] == "move" and cur[0].derived))       # the app's plan has run out since
+                                         or (p["shown_type"] is not None and cur[1].type != p["shown_type"] and svc.coach_week.active(c, uid))
+                                         or (to is not None and cur[0].derived and not _keeps(svc, c, uid, cur[0], cur[1].type, to, now)))
             if cur is None or cur[1].day.isoformat() != p["from_day"] or other:   # the session it was about is no longer the next one
                 c.execute("UPDATE coach_proposals SET state='expired', decided_at=? WHERE id=?", (iso(now), pid))
                 toast, said = "That session has changed.", "That session has changed since I suggested it. Ask me again if you still want it."
-            elif c.execute("UPDATE coach_proposals SET state='confirmed', decided_at=? WHERE id=? AND state='pending'",
-                           (iso(now), pid)).rowcount == 1:
+            elif (held := svc.coach_week.runner_change(
+                    c, uid, cur[0], cur[1].type, to, now, save=True)) is False:
+                c.execute("UPDATE coach_proposals SET state='expired', decided_at=? WHERE id=?", (iso(now), pid))   # a run took that day since
+                toast, said = "Your week has changed.", "Your week has changed since I suggested it. Ask me again if you still want it."
+            elif c.execute("UPDATE coach_proposals SET state='confirmed', decided_at=?, in_week=? WHERE id=? AND state='pending'",
+                           (iso(now), int(held is True), pid)).rowcount == 1:
                 toast, said = "Done.", f"Done: {p['label']}."
                 svc.coach._message(c, uid, None, "runner", f"Confirmed: {p['label']}", now)
                 svc.coach._message(c, uid, None, "coach", said, now)

@@ -57,6 +57,10 @@ MATRIX = [
     ("GET", "/v1/overlay/activities?from=2026-11-23&to=2026-11-29", None, HUB),
     ("DELETE", "/v1/overlay/activities/act-scope-gone", None, HUB),
     ("PUT", "/v1/overlay/fixed-slots", lambda c: {"slots": []}, HUB),
+    ("POST", "/v1/overlay/coach-week/undo", lambda c: {"monday": _monday(c), "type": "quality"}, {RUN}),
+    ("PUT", "/v1/overlay/slot-missed", lambda c: {"slot_id": "fx-none-20261129", "missed": True}, HUB),
+    ("PUT", "/v1/gym/session/gym-scope-01", lambda c: {k: v for k, v in _activity("x").items() if k in ("start", "end")} | {"legs": True}, {GYM}),
+    ("DELETE", "/v1/gym/session/gym-scope-gone", None, {GYM}),
     ("PUT", "/v1/overlay/progress", lambda c: {"day": today_of(c).isoformat(), "score": 70, "parts": 3, "of": 3, "formula_v": 1,
                                                "computed_at": iso(now_utc())}, HUB),
 ]
@@ -69,7 +73,8 @@ NO_TOKEN = [("POST", "/v1/enrol/start"), ("POST", "/v1/enrol/status"), ("POST", 
 
 @pytest.fixture
 def three(oc):
-    """One runner with all three apps enrolled and the overlay on."""
+    """One runner with all three apps enrolled and the overlay on, and the coach's other sports switched on."""
+    object.__setattr__(oc.svc.s, "coach_sports", True)
     on(oc)
     oc.tokens = {RUN: oc.token, HEALTH: enrol_app(oc, HEALTH), GYM: enrol_app(oc, GYM)}
     oc.n = 0
@@ -89,7 +94,8 @@ def test_every_v1_route_is_in_the_scope_table(three):
     """A new /v1 route must be added here (and to SCOPE) before it can ship."""
     covered = {(m, p.split("?")[0]) for m, p, _, _ in MATRIX} | set(DESTRUCTIVE) | set(NO_TOKEN) | set(GYM_ONLY)
     covered = {(m, "/v1/runs/{run_id}/feel" if p.startswith("/v1/runs/") and p.endswith("/feel") else
-                "/v1/overlay/activities/{op_id}" if p.startswith("/v1/overlay/activities/") else p) for m, p in covered}
+                "/v1/overlay/activities/{op_id}" if p.startswith("/v1/overlay/activities/") else
+                "/v1/gym/session/{op_id}" if p.startswith("/v1/gym/session/") else p) for m, p in covered}
     live = {(m, r.path) for r in three.app.routes if getattr(r, "path", "").startswith("/v1/") for m in r.methods}
     assert live == covered
 
@@ -228,7 +234,7 @@ def test_gym_route_is_refused_to_run_and_health_tokens_before_the_body(three):
 
 def test_a_gym_token_reaches_nothing_but_its_route_and_the_self_service_pair(three):
     """Every overlay/account route (read or write) is 404 for it; only gym/edit, DELETE /v1/overlay/app and self-revoke answer."""
-    for m, p, body, _ in MATRIX:
+    for m, p, body, _ in [m for m in MATRIX if not m[1].startswith("/v1/gym/session/")]:   # Gym may also write and delete its own sessions
         assert refused(call(three, m, p, three.tokens[GYM], body)), (m, p)
     for m, p in (("DELETE", "/v1/me"), ("DELETE", "/v1/overlay")):
         assert refused(three.request(m, p, headers=auth(three.tokens[GYM]))), (m, p)

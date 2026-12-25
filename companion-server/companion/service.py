@@ -48,6 +48,7 @@ from .timeutil import (in_quiet, iso, now_utc, parse_iso, quiet_end_utc, resolve
                        valid_zone, week_key)
 from .writer import Writer, Written, digest_lines
 from .coach.chat import COACH_PAUSED, CoachChat
+from .coach_week import CoachWeek
 from .overlay import OP_KEEP_DAYS as OVERLAY_OP_KEEP_DAYS, Overlay
 from . import health_age as cv_health_age
 from .coach.ext import actions as coach_actions
@@ -421,7 +422,7 @@ EXPORTED_TABLES = {
     "coach_memory": "coach_memory", "coach_proposals": "coach_proposals",
     "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
     "overlay_measured": "measured",
-    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_progress": "progress",
+    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_coach_weeks": "coach_weeks", "overlay_progress": "progress",
 }
 NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message content of its own
     "devices": "hashed device tokens", "enrolments": "short-lived sign-up nonces", "outbox": "send queue, ids only",
@@ -447,6 +448,10 @@ NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message con
 # goes_to line while the overlay is on and the coach is on: the coach model reads the habit answers (decision A2).
 HABITS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your daily habit answers "
                    "(food, sleep, drinks) for the last 28 days, kept while the fitness overlay is on")
+# goes_to line while the runner's own switch for it is on (coach_week.for_coach).
+SPORTS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your other sports of this and last week and "
+                   "your fixed days (which sport, day, length, hard or not, legs or not) and why a run was moved for them. What it said about them stays in "
+                   "the chat for up to 30 days, and in the coach's memory if you use that, also after you turn this off")
 
 
 class RateLimited(Exception):
@@ -475,6 +480,7 @@ class Service(CheckinMixin, MeasureMixin):
         self.media = from_settings(settings.render_socket)  # a socket client only; nothing connects unless media_enabled is on
         db.init(settings.db_path)
         self.coach = CoachChat(self)   # inert unless COMPANION_COACH_CHAT, an allowlist and a compiled skill
+        self.coach_week = CoachWeek(self)   # the default week around other sports; inert unless COMPANION_COACH_SPORTS
         self.overlay = Overlay(self)   # fitness overlay; inert unless COMPANION_OVERLAY and the overlay allowlist
         self.purge_health_when_off()   # one-off clean-up of notes saved before the health tick existed (idempotent)
 
@@ -603,7 +609,7 @@ class Service(CheckinMixin, MeasureMixin):
                 if app == "run":
                     # A fresh Run enrolment starts with weather off on the phone, so the server must match: forget the
                     # switch and any stored area (reinstall, new phone, 401 wipe of the same chat). Run's settings only.
-                    c.execute("UPDATE users SET weather_optin=0 WHERE id=?", (uid,))
+                    c.execute("UPDATE users SET weather_optin=0, sports_optin=0 WHERE id=?", (uid,))
                     c.execute("DELETE FROM convo_area WHERE user_id=?", (uid,))
                     c.execute("UPDATE users SET paused=0, checkin_consent=NULL, consent_version=?, consent_at=?, consent_msg_id=?, chat_name=? WHERE id=?",
                               (self.s.consent_version, iso(now), e["consent_msg_id"], e["chat_name"], uid))
@@ -1160,6 +1166,7 @@ class Service(CheckinMixin, MeasureMixin):
             coach_on = self.coach.gate(c, uid) in (None, "paused")
             overlay_rows = self.overlay.export(c, uid)
             overlay_on = self.overlay.gate(c, uid) is None
+            sports_on = coach_on and self.coach_week.active(c, uid) and bool(u["sports_optin"])
             shapes = [{"run_id": r["run_id"], "route": json.loads(r["route_json"]) if r["route_json"] else None,
                        "splits": json.loads(r["splits_json"]) if r["splits_json"] else None,
                        "reps": json.loads(r["reps_json"]) if r["reps_json"] else None,
@@ -1174,13 +1181,13 @@ class Service(CheckinMixin, MeasureMixin):
                 "coach_consent_at": u["coach_consent_at"], "coach_available": self.coach_available_for(dict(u)),
                 "coach_link": (f"https://t.me/{self.s.telegram_bot}" if self.s.telegram_bot and u["channel"] == "telegram" else None),
                 "memory_health_notes": bool(u["memory_health_optin"]), "memory_training_sync": bool(u["memory_sync_optin"]), "paused": bool(u["paused"]),
-                "zone_id": u["zone_id"], "tz_set_at": u["tz_set_at"], "weather_in_suggestions": optin, "route_shape_on_cards": bool(u["route_optin"]), "place_names_on_cards": bool(u["place_optin"]), "heart_rate_on_cards": bool(u["hr_optin"]), "quiet_start_min": u["quiet_start"], "quiet_end_min": u["quiet_end"],
+                "zone_id": u["zone_id"], "tz_set_at": u["tz_set_at"], "weather_in_suggestions": optin, "route_shape_on_cards": bool(u["route_optin"]), "place_names_on_cards": bool(u["place_optin"]), "heart_rate_on_cards": bool(u["hr_optin"]), **({"other_sports_to_coach": bool(u["sports_optin"])} if self.s.coach_sports else {}), "quiet_start_min": u["quiet_start"], "quiet_end_min": u["quiet_end"],
             },
             "runs_received": runs, "run_shapes": shapes, "run_notes": run_notes, "feedback": feedback, "activity": activity, "survey_answers": survey, "memory": memory, "suggestion_outcomes": outcomes,
             "messages_sent_30d": msgs, "areas": areas, "conversation_log": convo, "checkins": checkins, "quests": quests, "ops_messages": ops_msgs,
             "coach_chat_30d": coach_chat, "health_flags": flags, "coach_memory": coach_mem, "coach_proposals": coach_props,
             **overlay_rows,
-            "goes_to": [*self._model_recipients(coach_on, overlay_on),
+            "goes_to": [*self._model_recipients(coach_on, overlay_on), *([SPORTS_TO_COACH] if sports_on else []),
                         "Telegram" if u["channel"] == "telegram" else "Meta (WhatsApp Cloud API, keeps messages up to 30 days)",
                         *(["Open-Meteo (a location rounded to about 11 km and a timezone, no identifier)"]
                           if self.s.weather_enabled else [])],
@@ -1214,9 +1221,12 @@ class Service(CheckinMixin, MeasureMixin):
 
     def set_settings(self, uid: str, quiet_start: int | None, quiet_end: int | None, zone_id: str | None,
                      weather: bool | None = None, route_shape: bool | None = None,
-                     place_names: bool | None = None, heart_rate: bool | None = None) -> None:
+                     place_names: bool | None = None, heart_rate: bool | None = None, other_sports: bool | None = None) -> None:
         wipe_wal = False
         with db.tx(self.s.db_path) as c:
+            if other_sports is not None and (
+                    not other_sports or (self.coach_week.active(c, uid) and self.coach.gate(c, uid) in (None, "paused"))):
+                c.execute("UPDATE users SET sports_optin=? WHERE id=?", (int(other_sports), uid))
             if route_shape is not None:  # "Show route shape on cards"; off forgets every stored shape, now
                 c.execute("UPDATE users SET route_optin=? WHERE id=?", (int(route_shape), uid))
                 if not route_shape:
@@ -1280,6 +1290,7 @@ class Service(CheckinMixin, MeasureMixin):
                 raise NotFound()
             stored = cur["checkin_consent"]
             if coach_chat is False:
+                c.execute("UPDATE users SET sports_optin=0 WHERE id=?", (uid,))   # whatever the consent version was
                 # "Turn off the coach" (in the app): chats, briefings and memory are deleted, the runner drops to the check-ins
                 # version. Below the coach version already: nothing to turn off, consent is never raised by this.
                 if (stored or 0) >= self.s.coach_consent_required:
@@ -2018,7 +2029,8 @@ class Service(CheckinMixin, MeasureMixin):
         monday = today + timedelta(days=7 - today.weekday())
         hist = [dict(r) for r in c.execute("SELECT * FROM runs WHERE user_id=? ORDER BY start_utc DESC LIMIT 80", (uid,))]
         memory = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM memory WHERE user_id=?", (uid,))}
-        week = cv_default_week.build_week(hist, memory=memory, zone_id=user["zone_id"], today=monday, now=now)
+        week = cv_default_week.build_week(hist, memory=memory, zone_id=user["zone_id"], today=monday, now=now,
+                                          **self.coach_week.around(c, uid, zone_id, today))   # in memory: a look ahead is never stored
         return cv_default_week.shape_line(week, monday)
 
     def _build_monthly_card(self, uid: str, month_ref: str, now: datetime) -> str | None:
@@ -2765,6 +2777,7 @@ class Service(CheckinMixin, MeasureMixin):
             gone += c.execute("DELETE FROM feedback WHERE ts < ?" + held,
                               (iso(now - timedelta(days=cv_feedback.FEEDBACK_RETENTION_DAYS)),)).rowcount
             c.execute("DELETE FROM feedback_mode WHERE expires_at < ?", (iso(now - timedelta(hours=1)),))
+            self.coach_week.purge(c, now)
             c.execute("DELETE FROM habit_ops WHERE applied_at < ?", (iso(now - timedelta(days=OVERLAY_OP_KEEP_DAYS)),))
             idle = [r["id"] for r in c.execute(
                 # B5b: overlay use counts as activity. Every MAX argument is non-NULL (multi-argument MAX is NULL if any is).
@@ -2789,6 +2802,7 @@ class Service(CheckinMixin, MeasureMixin):
     def tick(self, now: datetime | None = None) -> None:
         now = now or now_utc()
         self.tick_replay_flag(now)
+        self.coach_week.tick(now) # other sports: store the week the messages below will show (inert unless COMPANION_COACH_SPORTS)
         self.plan_checkins(now)   # before the evening suggestion: a question that is due in the same window goes first
         self.plan_habits(now)     # fitness overlay: yesterday's habits, from 07:30 (inert unless COMPANION_OVERLAY)
         self.plan_evening(now)

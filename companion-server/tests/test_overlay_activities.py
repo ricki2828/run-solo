@@ -206,7 +206,7 @@ def test_the_hubs_app_delete_purges_its_rows_only(hub):
     assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
     r = hub.delete("/v1/overlay/app", headers=auth(hub.hub))
     assert r.json() == {"status": "ok", "app": "health", "slots": 0, "workout_summaries": 0, "measured": 1, "activities": 1,
-                        "fixed_slots": 2, "progress": 1}
+                        "fixed_slots": 2, "slots_missed": 1, "progress": 1}
     assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
     assert all(counts(hub, ("daily_habits", "overlay_profile", "health_age_daily")).values())
 
@@ -241,6 +241,8 @@ def fill_every_overlay_table(c):
                     "VALUES (?,'2026-11-23',2,0,'[]','t')", (c.uid,))
         con.execute("INSERT INTO overlay_progress (user_id, day, score, parts, parts_of, formula_v, computed_at) "
                     "VALUES (?,'2026-11-23',70,3,3,1,'t')", (c.uid,))
+        con.execute("INSERT INTO overlay_slot_missed (user_id, slot_id, created_at) VALUES (?,'fx-match-20261122','t')", (c.uid,))
+        con.execute("INSERT INTO overlay_coach_weeks (user_id, monday, week_json, updated_at) VALUES (?,'2026-11-23','{}','t')", (c.uid,))
 
 
 def counts(c, tables):

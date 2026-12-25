@@ -236,6 +236,9 @@ class Settings:
     # telegram:<chat>, the coach allowlist's forms; the coach allowlist itself is NOT reused) AND the runner's overlay_optin.
     overlay: bool = False
     overlay_allowlist: frozenset[str] = frozenset()
+    # Other sports for the coach (OVERLAY_API.md "Other sports"): COMPANION_COACH_SPORTS=1 on top of the overlay's own gate. Off: gym
+    # sessions, the new kinds and the new fields are not taken or stored.
+    coach_sports: bool = False
     # Gym sentence box (companion.gym_edit): COMPANION_GYM_EDIT=1 (kill switch, default OFF) AND the runner on COMPANION_GYM_EDIT_ALLOWLIST
     # (u_..., T<n> or telegram:<chat>; empty = nobody). Its own list: the overlay and coach allowlists are not reused.
     gym_edit: bool = False
@@ -377,6 +380,7 @@ class Settings:
             coach_dir=os.path.expanduser(e.get("COMPANION_COACH_DIR") or default_coach_dir()),
             overlay=_flag(e.get("COMPANION_OVERLAY")),
             overlay_allowlist=_csv(e.get("COMPANION_OVERLAY_ALLOWLIST")),
+            coach_sports=_flag(e.get("COMPANION_COACH_SPORTS")),
             gym_edit=_flag(e.get("COMPANION_GYM_EDIT")),
             gym_edit_allowlist=_csv(e.get("COMPANION_GYM_EDIT_ALLOWLIST")),
             gym_edit_backend=(e.get("COMPANION_GYM_EDIT_BACKEND") or "openrouter").strip().lower(),
