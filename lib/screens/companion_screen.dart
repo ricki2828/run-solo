@@ -165,7 +165,7 @@ const String kCompanionWeatherHowLong =
     'Our server keeps your latest area up to 30 days '
     'after its run. Turn it off any time and it is '
     'forgotten as soon as your phone can reach it. '
-    'Backups keep data up to 14 days.';
+    'Backups keep data up to 15 days.';
 
 /// "Show route shape on cards" (on until the runner turns it off). One line
 /// under the switch; same words as privacy section 2b.
@@ -205,7 +205,7 @@ const List<String> kCompanionWeatherSheet = [
   'Why: so a suggestion can say tomorrow looks hot or wet. Weather is the '
       'reason, never the suggestion.',
   'You can turn it off any time here. Our server forgets your area as soon '
-      'as your phone can reach it. Backups keep data for up to 14 days.',
+      'as your phone can reach it. Backups keep data for up to 15 days.',
 ];
 
 /// The coach chat sheet (consent version 3). Same sentences as the privacy page,
