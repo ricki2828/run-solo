@@ -72,6 +72,21 @@ void main() {
       await g.up();
     });
 
+    testWidgets('a card removed under the finger: the release is quiet', (
+      tester,
+    ) async {
+      await _app(const Pressable(child: SizedBox(width: 80, height: 80)))
+          .pumpIn(tester);
+      final g = await tester.startGesture(
+        tester.getCenter(find.byType(Pressable)),
+      );
+      await tester.pump();
+      await _app(const SizedBox()).pumpIn(tester);
+      await g.up();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('reduced motion: no scale', (tester) async {
       await _app(
         const Pressable(child: SizedBox(width: 80, height: 80)),
@@ -281,6 +296,40 @@ void main() {
       // harder than Saira; within a line is the bar here.
       expect(rolling, closeTo(settled, 60), reason: 'no big jump on settle');
     });
+
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('rolling digits are the settled size at $scale', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: runSoloTheme(),
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(800, 600),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: const Scaffold(
+                body: RollingText(
+                  '42',
+                  style: TextStyle(fontSize: 40, height: 1),
+                  textKey: ValueKey('t'),
+                  fromZero: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        // On screen, after every transform above it.
+        final cell = tester.getRect(find.byType(RollingCell).first);
+        expect(cell.height, closeTo(40 * scale, 0.5));
+        await tester.pumpAndSettle();
+        final settled = tester.getRect(find.byKey(const ValueKey('t')));
+        expect(settled.height, closeTo(40 * scale, 0.5));
+        expect(cell.width * 2, closeTo(settled.width, 1));
+      });
+    }
 
     testWidgets('reduced motion never rolls', (tester) async {
       await tester.pumpWidget(roll('7 IN 10', fromZero: true, reduced: true));
@@ -599,18 +648,25 @@ void main() {
       ),
     ];
 
-    Future<String> openFirstBoard(WidgetTester tester) async {
-      await pumpApp(
-        tester,
-        fakeServices(files: [...files()]),
-        home: const ProgressScreen(),
-      );
+    Future<String> openFirstBoard(
+      WidgetTester tester, {
+      required bool seen,
+    }) async {
+      final runs = files();
+      final services = fakeServices(files: [...runs]);
+      await pumpApp(tester, services, home: const ProgressScreen());
       await pumpTimes(tester, 6);
       await tester.tap(find.byKey(const ValueKey('progress-tab-boards')));
       await pumpTimes(tester, 6);
       await useTallPhoneView(tester);
       final hero = find.byType(BoardFigureHero).first;
       final key = tester.widget<BoardFigureHero>(hero).boardKey;
+      if (seen) {
+        services.settings.update(
+          (s) => s.copyWith(pbSeen: {key: runs.last.id as String}),
+        );
+        await tester.pump();
+      }
       await tester.ensureVisible(hero);
       await tester.tap(hero, warnIfMissed: false);
       return key;
@@ -619,7 +675,7 @@ void main() {
     testWidgets('the PB figure flies card to detail on one tag', (
       tester,
     ) async {
-      final key = await openFirstBoard(tester);
+      final key = await openFirstBoard(tester, seen: true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 120));
       final tag = boardFigureTag(key);
@@ -652,6 +708,29 @@ void main() {
         findsOneWidget,
         reason: 'landed: the real hero',
       );
+    });
+
+    testWidgets('a new PB does not fly: its replay runs after the page is in', (
+      tester,
+    ) async {
+      await openFirstBoard(tester, seen: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final figure = find.byKey(const ValueKey('board-hero'));
+      String shown() => tester.widget<Text>(figure).data!;
+      expect(
+        find.ancestor(of: figure, matching: find.byType(BoardFigureHero)),
+        findsOneWidget,
+        reason: 'the old best must not be what flies out of the card',
+      );
+      final old = shown();
+      // Past the page's own fade: the replay is only starting.
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(shown(), old);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shown(), isNot(old));
     });
 
     testWidgets('reduced motion: the board is just there, no transition', (

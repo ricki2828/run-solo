@@ -93,6 +93,11 @@ void main() {
     // The quiet replay: the gain line shows for this visit only.
     expect(find.byKey(const ValueKey('board-gain')), findsOneWidget);
     expect(find.textContaining('quicker than your old best'), findsOneWidget);
+    // The replay waits for the page's fade, and only its end marks the best
+    // seen.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(services.settings.settings.pbSeen['be:5000'], isNull);
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
     expect(services.settings.settings.pbSeen['be:5000'], isNotNull);

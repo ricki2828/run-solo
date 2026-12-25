@@ -194,10 +194,10 @@ class _RollingTextState extends State<RollingText>
         style: style,
       );
     }
-    final scaler = MediaQuery.textScalerOf(context);
-    final size = style.fontSize ?? 14;
-    final h = scaler.scale(size) * (style.height ?? 1.2);
-    final cellW = _digitWidth(style, scaler);
+    // Unscaled: Text.rich scales an inline widget by the system text size
+    // itself, so the cells inside must not.
+    final h = (style.fontSize ?? 14) * (style.height ?? 1.2);
+    final cellW = _digitWidth(style);
     final total = _c.duration!.inMilliseconds.toDouble();
     return Semantics(
       label: widget.text.replaceAll('\n', ' '),
@@ -265,11 +265,13 @@ class _RollingTextState extends State<RollingText>
             spans.add(
               WidgetSpan(
                 alignment: PlaceholderAlignment.middle,
-                child: FittedBox(
-                  // A token wider than the line (a huge text scale) shrinks
-                  // instead of overflowing.
-                  fit: BoxFit.scaleDown,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: row),
+                child: MediaQuery.withNoTextScaling(
+                  child: FittedBox(
+                    // A token wider than the line (a huge text scale) shrinks
+                    // instead of overflowing.
+                    fit: BoxFit.scaleDown,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: row),
+                  ),
                 ),
               ),
             );
@@ -284,12 +286,11 @@ class _RollingTextState extends State<RollingText>
     );
   }
 
-  /// The width of a digit in [style] at [scaler] (tabular: one width fits all).
-  static double _digitWidth(TextStyle style, TextScaler scaler) {
+  /// The unscaled width of a digit in [style] (tabular: one width fits all).
+  static double _digitWidth(TextStyle style) {
     final p = TextPainter(
       text: TextSpan(text: '0', style: style),
       textDirection: TextDirection.ltr,
-      textScaler: scaler,
     )..layout();
     final w = p.width;
     p.dispose();

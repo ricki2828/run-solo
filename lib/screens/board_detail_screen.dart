@@ -178,10 +178,24 @@ class _BoardDetailScreenState extends State<BoardDetailScreen>
     }
     _pbMoment = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _pbMoment) {
-        _pb.forward().whenComplete(() => _markSeen(pb));
-      }
+      if (!mounted) return;
+      // Not under the page's own fade, which would hide its start.
+      final page = ModalRoute.of(context)?.animation;
+      if (page == null || page.isCompleted) return _replay(pb);
+      late final AnimationStatusListener onPage;
+      onPage = (s) {
+        if (s != AnimationStatus.completed) return;
+        page.removeStatusListener(onPage);
+        _replay(pb);
+      };
+      page.addStatusListener(onPage);
     });
+  }
+
+  void _replay(engine.BoardRun pb) {
+    if (mounted && _pbMoment) {
+      _pb.forward().whenComplete(() => _markSeen(pb));
+    }
   }
 
   @override
@@ -699,15 +713,20 @@ class _Hero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  BoardFigureHero(
-                    boardKey: view.key,
-                    child: Text(
-                      view.fmt(shown, units),
-                      key: const ValueKey('board-hero'),
-                      style: RunSoloType.display96.copyWith(
-                        fontWeight: FontWeight.w600,
-                        height: 0.9,
-                        color: t.inkPrimary,
+                  // A replay starts on the old best, which must not be what
+                  // flies in from the card.
+                  HeroMode(
+                    enabled: oldBest == null || animation.isCompleted,
+                    child: BoardFigureHero(
+                      boardKey: view.key,
+                      child: Text(
+                        view.fmt(shown, units),
+                        key: const ValueKey('board-hero'),
+                        style: RunSoloType.display96.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 0.9,
+                          color: t.inkPrimary,
+                        ),
                       ),
                     ),
                   ),
