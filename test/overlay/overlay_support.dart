@@ -146,6 +146,9 @@ class FakeOverlayServer {
   bool emptyNext;
   bool overlayOn = false;
   int overlayStatus = 200;
+
+  /// `status` of a coach-week undo; null answers 503.
+  String? undo = 'applied';
   final Map<String, Map<String, Object?>> rows = {};
   final List<CompanionRequest> seen = [];
 
@@ -187,6 +190,10 @@ class FakeOverlayServer {
             200,
             jsonEncode({'results': results, 'habits': _withRows()['habits']}),
           );
+        case ('POST', '/v1/overlay/coach-week/undo'):
+          return undo == null
+              ? const CompanionReply(503)
+              : CompanionReply(200, '{"status":"$undo"}');
         case ('PUT', '/v1/overlay/week-plan'):
           return const CompanionReply(200, '{"status":"ok","slots":0}');
         case ('PUT', '/v1/overlay/profile'):

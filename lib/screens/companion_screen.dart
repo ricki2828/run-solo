@@ -222,6 +222,18 @@ const String kCompanionCoachBody =
     'Turn the coach off in Settings, Companion, and your chats and '
     'coach memory are deleted.';
 
+/// "Coach may use my other sports" (off until the runner turns it on). Said
+/// where it is turned on. The privacy page must say it too before the server
+/// offers it.
+const String kCompanionSportsBlurb =
+    'Off until you turn it on. Claude, who writes the coach\'s chat, then gets '
+    'your other sports of this week and last week (also from before you turned '
+    'it on), your fixed days, and why a run was moved. Per sport: the day, the '
+    'length, hard or not, and for gym legs or not. No heart rate, no notes. '
+    'Turning it off stops this. What was already said stays on our server for '
+    'up to 30 days, in Telegram until you delete it, and in the coach\'s '
+    'memory if you use that.';
+
 /// The coach memory sheet (consent version 4). Title and body together stay
 /// under 90 words; a test counts them. Plain words, no em dashes.
 const String kCompanionMemoryTitle = 'Let the coach remember you';
@@ -891,9 +903,11 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
           ),
         ),
         ListenableBuilder(
-          listenable: services.companion!,
-          builder: (context, _) =>
-              CompanionCoachSettings(controller: services.companion!),
+          listenable: Listenable.merge([services.companion!, services.overlay]),
+          builder: (context, _) => CompanionCoachSettings(
+            controller: services.companion!,
+            overlayOn: services.overlay?.on ?? false,
+          ),
         ),
         ListenableBuilder(
           listenable: services.companion!,
@@ -1169,8 +1183,15 @@ class _CompanionCoachOfferState extends State<CompanionCoachOffer> {
 /// Settings > Companion > Coach chat: Turn off (the server deletes the chats and
 /// any memory), or Review after a no. Hidden until the runner is linked.
 class CompanionCoachSettings extends StatefulWidget {
-  const CompanionCoachSettings({super.key, required this.controller});
+  const CompanionCoachSettings({
+    super.key,
+    required this.controller,
+    this.overlayOn = false,
+  });
   final CompanionController controller;
+
+  /// The server takes a yes to other sports only with the daily check-in on.
+  final bool overlayOn;
 
   @override
   State<CompanionCoachSettings> createState() => _CompanionCoachSettingsState();
@@ -1180,6 +1201,12 @@ class _CompanionCoachSettingsState extends State<CompanionCoachSettings> {
   bool _busy = false;
 
   CompanionController get c => widget.controller;
+
+  Future<void> _sports(bool on) async {
+    setState(() => _busy = true);
+    await c.setOtherSports(on);
+    if (mounted) setState(() => _busy = false);
+  }
 
   Future<void> _off() async {
     setState(() => _busy = true);
@@ -1219,6 +1246,15 @@ class _CompanionCoachSettingsState extends State<CompanionCoachSettings> {
                       .openUrl(Uri.parse(c.coachLink!)),
             ),
           ],
+          if (c.otherSportsToCoach case final sports?
+              when sports || widget.overlayOn)
+            _SwitchRow(
+              title: 'Coach may use my other sports',
+              blurb: kCompanionSportsBlurb,
+              switchKey: const ValueKey('companion-sports-switch'),
+              on: sports,
+              onChanged: _busy ? null : _sports,
+            ),
           const SizedBox(height: Space.x8),
           _ChoiceButton(
             key: const ValueKey('companion-coach-off'),

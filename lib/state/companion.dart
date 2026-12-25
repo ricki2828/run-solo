@@ -431,6 +431,16 @@ class CompanionClient {
     ),
   );
 
+  /// `PUT /v1/me/settings {other_sports}`: "Coach may use my other sports".
+  Future<CompanionReply> putOtherSports(String token, bool on) => http.send(
+    CompanionRequest(
+      method: 'PUT',
+      uri: _uri(['v1', 'me', 'settings']),
+      headers: _headers(token, json: true),
+      body: utf8.encode(jsonEncode({'other_sports': on})),
+    ),
+  );
+
   /// `PUT /v1/me/consent {consent_version}`: the consent version the runner
   /// agreed to. The server sends no check-in until it is at least the version
   /// it requires; the latest value wins, so it is safe to repeat.
@@ -805,7 +815,12 @@ class CompanionMe {
     this.serverConsent,
     this.coachAvailable,
     this.coachLink,
+    this.otherSports,
   });
+
+  /// `profile.other_sports_to_coach`: Claude may see his other sports. Null
+  /// where the coach does not plan around them.
+  final bool? otherSports;
 
   /// `profile.coach_available`: the server has a coach for this runner (the coach
   /// is on and open to them). Null from an older server, which means "do not
@@ -914,6 +929,9 @@ class CompanionMe {
           ? profile['coach_available'] as bool
           : null,
       coachLink: s(profile['coach_link']),
+      otherSports: profile['other_sports_to_coach'] is bool
+          ? profile['other_sports_to_coach'] as bool
+          : null,
       checkins: checkins,
       chatName:
           s(j['chat_name']) ??
@@ -1057,6 +1075,9 @@ class CompanionController extends ChangeNotifier {
   /// Set while the server has not yet confirmed "forget my heart-rate series".
   static const String heartRateForgetName = 'companion_heart_rate_forget';
 
+  /// '1' while a "Coach may use my other sports" off has not reached the server.
+  static const String otherSportsForgetName = 'companion_other_sports_forget';
+
   /// "Show route shape on cards" is ON unless this holds '1'.
   static const String routeOffName = 'companion_route_off';
 
@@ -1134,6 +1155,165 @@ class CompanionController extends ChangeNotifier {
   /// The server says it has a coach for this runner. False until it says so.
   bool get coachAvailable => _coachAvailable == true;
   bool? _coachAvailable;
+
+  /// "Coach may use my other sports", as the SERVER holds it: it turns it off
+  /// by itself (the coach or the overlay went off). Null: not on offer.
+  bool? get otherSportsToCoach =>
+      coachOn && _otherSports != null ? _otherSports! && !_otherOff : null;
+  bool? _otherSports;
+
+  /// Turned off here; the server may not know yet.
+  bool _otherOff = false;
+
+  /// The runner's newest choice; an older one that ends later is ignored.
+  int _sportsAsk = 0;
+
+  /// Raised by every change: a profile read that began before it is too old.
+  int _sportsRead = 0;
+
+  /// One settings call at a time, so an off never overtakes a later yes.
+  Future<void>? _sportsLine;
+  Future<T> _inSportsLine<T>(Future<T> Function() job) {
+    final before = _sportsLine;
+    final r = before == null ? job() : before.then((_) => job());
+    late final Future<void> mine;
+    mine = r.then<void>((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_sportsLine, mine)) _sportsLine = null;
+    });
+    _sportsLine = mine;
+    return r;
+  }
+
+  /// On counts only when the server says so. Off counts here at once and is
+  /// told to the server until it has it.
+  Future<bool> setOtherSports(bool on) async {
+    final ask = ++_sportsAsk;
+    problem = null;
+    if (on) return _inSportsLine(() => _sportsOn(ask));
+    await _noteSportsOff();
+    notifyListeners();
+    await syncOtherSports();
+    return true;
+  }
+
+  Future<bool> _noteSportsOff() async {
+    _otherOff = true;
+    try {
+      await store.write(otherSportsForgetName, '1');
+      return true;
+    } catch (e) {
+      companionLog('could not keep the sports switch (${e.runtimeType})');
+      return false;
+    }
+  }
+
+  Future<void> _clearSportsOff() async {
+    _otherOff = false;
+    try {
+      await store.delete(otherSportsForgetName);
+    } catch (e) {
+      companionLog('could not keep the sports switch (${e.runtimeType})');
+    }
+  }
+
+  Future<bool> _sportsOn(int ask) async {
+    if (ask != _sportsAsk) return false;
+    final t = await token();
+    if (t == null) return false;
+    // Noted as off until the server has said on: if its answer is lost, or the
+    // app is closed, it is told off. It must never be on behind his back.
+    final wasOff = _otherOff;
+    if (!await _noteSportsOff()) {
+      // Nothing was asked, so what the server holds still counts, and so does
+      // an off it has not had yet.
+      if (ask == _sportsAsk) _otherOff = wasOff;
+      problem = 'Your phone could not save that. Nothing was changed.';
+      notifyListeners();
+      return false;
+    }
+    try {
+      final r = await client.putOtherSports(t, true);
+      if (r.status == 401 || r.status == 403) {
+        await _wipe();
+        return false;
+      }
+      // The server answers ok and leaves it off when it may not go on.
+      final me = r.ok ? await fetchMe() : null;
+      // Turned off, or unlinked, meanwhile: that one counts.
+      if (ask != _sportsAsk) return false;
+      // Without the field nobody can say what it holds: told off below.
+      if (me != null && me.otherSports != null) {
+        _sportsRead++;
+        final held = me.otherSports!;
+        _otherSports = held;
+        await _clearSportsOff();
+        problem = held
+            ? null
+            : 'Your other sports are still off. Try again later.';
+        notifyListeners();
+        return held;
+      }
+    } on CompanionNetworkError {
+      // As unclear as a lost answer.
+    }
+    final told = await _tellSportsOff();
+    if (ask != _sportsAsk) return false;
+    problem = told
+        ? 'Your other sports are still off. Try again later.'
+        : 'Not turned on. $_otherSportsPending';
+    notifyListeners();
+    return false;
+  }
+
+  /// The coach or the overlay was turned off: the server took the yes with it.
+  void sportsWentOff() {
+    // Also for a yes that is still on its way.
+    _sportsAsk++;
+    _sportsRead++;
+    if (_otherSports != true) return;
+    _otherSports = false;
+    notifyListeners();
+  }
+
+  /// Tells the server about an off that has not landed yet.
+  Future<void> syncOtherSports() => _inSportsLine(_tellSportsOff);
+
+  /// True when the server has it.
+  Future<bool> _tellSportsOff() async {
+    try {
+      if (await store.read(otherSportsForgetName) == '1') _otherOff = true;
+    } catch (_) {
+      // What is known here has to do.
+    }
+    if (!_otherOff) return true;
+    final attempt = _attempt;
+    final t = await token();
+    if (t == null) return false;
+    var done = false;
+    try {
+      final r = await client.putOtherSports(t, false);
+      if (attempt != _attempt) return false;
+      if (r.status == 401 || r.status == 403) {
+        await _wipe();
+        return false;
+      }
+      done = r.ok;
+    } on CompanionNetworkError {
+      // Told later.
+    }
+    if (done) {
+      _sportsRead++;
+      if (_otherSports != null) _otherSports = false;
+      await _clearSportsOff();
+    }
+    problem = done ? null : _otherSportsPending;
+    notifyListeners();
+    return done;
+  }
+
+  static const String _otherSportsPending =
+      'Off on your phone. The server may still have it on, and is told when '
+      'you are back online.';
 
   /// The Telegram link that opens the coach, when the server gave one.
   String? get coachLink => _coachLink;
@@ -1227,6 +1407,7 @@ class CompanionController extends ChangeNotifier {
     _trainingSync = true;
     _memoryDismissed = false;
     _coachDismissed = true;
+    sportsWentOff();
     try {
       await store.write(consentName, '$_consent');
       await store.delete(healthNotesName);
@@ -1634,6 +1815,7 @@ class CompanionController extends ChangeNotifier {
       await syncWeather();
       await syncPlaceNames();
       await syncHeartRate();
+      await syncOtherSports();
       await syncRouteShape();
       await syncConsent();
     }
@@ -2183,10 +2365,13 @@ class CompanionController extends ChangeNotifier {
   /// when the companion is on, linked and agreed; offline or an error keeps
   /// the last good reply; a 404 (a server without check-ins) or a bad token
   /// clears it. Never sets [problem]. At most one call a minute.
-  Future<void> refreshNext() async {
+  /// [now]: ask again even so, after a change made here.
+  Future<void> refreshNext({bool now = false}) async {
     if (!enrolled || !consentCurrent || _nextBusy) return;
     final at = _nextAt;
-    if (at != null && _now().difference(at) < const Duration(minutes: 1)) {
+    if (!now &&
+        at != null &&
+        _now().difference(at) < const Duration(minutes: 1)) {
       return;
     }
     final t = await token();
@@ -2319,18 +2504,23 @@ class CompanionController extends ChangeNotifier {
   Future<CompanionMe?> fetchMe() async {
     final t = await token();
     if (t == null) return null;
+    final read = _sportsRead;
     try {
       final r = await client.getMe(t);
       if (r.reply.status == 401 || r.reply.status == 403) {
         await _wipe();
         return null;
       }
+      // Read before the last change of the switch: no news about it.
+      final sports = read == _sportsRead ? r.me?.otherSports : _otherSports;
       if (r.me == null) {
         problem = 'The companion is busy. Try again.';
         notifyListeners();
       } else if (r.me!.serverConsent != _serverConsent ||
           r.me!.coachAvailable != _coachAvailable ||
-          r.me!.coachLink != _coachLink) {
+          r.me!.coachLink != _coachLink ||
+          sports != _otherSports) {
+        _otherSports = sports;
         _serverConsent = r.me!.serverConsent;
         _coachAvailable = r.me!.coachAvailable;
         _coachLink = r.me!.coachLink;
@@ -2386,6 +2576,7 @@ class CompanionController extends ChangeNotifier {
       await store.delete(placeNamesForgetName);
       await store.delete(heartRateName);
       await store.delete(heartRateForgetName);
+      await store.delete(otherSportsForgetName);
       await store.delete(nextName);
       await store.delete(briefingName);
       // The route choice is the runner's and survives a wipe (a 401, a
@@ -2408,6 +2599,10 @@ class CompanionController extends ChangeNotifier {
     _serverConsent = null;
     _coachAvailable = null;
     _coachLink = null;
+    _otherSports = null;
+    _otherOff = false;
+    _sportsAsk++;
+    _sportsRead++;
     _coachNext = null;
     _briefing = null;
     problem = null;
@@ -2939,6 +3134,7 @@ class CompanionTarget extends ExportTarget {
       await controller.syncWeather();
       await controller.syncPlaceNames();
       await controller.syncHeartRate();
+      await controller.syncOtherSports();
       await controller.syncRouteShape();
       await controller.syncConsent();
       final hide = controller.routeShapeOn

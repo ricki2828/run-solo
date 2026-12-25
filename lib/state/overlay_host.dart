@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:supreme_overlay/supreme_overlay.dart';
 
+import 'coach_week.dart';
 import 'companion.dart';
 import 'overlay_flags.dart';
 import 'settings.dart';
@@ -24,8 +25,19 @@ import 'settings.dart';
 /// [OverlayTransport] over the companion's own HTTP seam: the same base
 /// address, timeouts and test fakes as every other companion call.
 class CompanionOverlayTransport implements OverlayTransport {
-  CompanionOverlayTransport(this.client);
+  CompanionOverlayTransport(this.client, {this.onOverlay});
   final CompanionClient client;
+
+  /// The whole `GET /v1/overlay` reply, for what the shared package does not
+  /// read: the coach's week. Null when the server says the overlay is off. It
+  /// is taken out of what the package gets, which keeps replies on disk.
+  final void Function(Object? reply)? onOverlay;
+
+  int _asked = 0;
+  int _seen = 0;
+
+  /// Reads still out began before a change made here: too old to show.
+  void dropEarlier() => _seen = _asked;
 
   @override
   Future<OverlayReply> send(OverlayRequest request) async {
@@ -33,6 +45,8 @@ class CompanionOverlayTransport implements OverlayTransport {
       ...client.base.pathSegments.where((s) => s.isNotEmpty),
       ...request.path.split('/').where((s) => s.isNotEmpty),
     ];
+    final read = request.method == 'GET' && request.path.endsWith('/overlay');
+    final n = read ? ++_asked : 0;
     try {
       final r = await client.http.send(
         CompanionRequest(
@@ -42,12 +56,22 @@ class CompanionOverlayTransport implements OverlayTransport {
           body: request.body == null ? null : utf8.encode(request.body!),
         ),
       );
-      return OverlayReply(r.status, r.body);
+      final reply = OverlayReply(r.status, r.body);
+      if (!read || (!reply.ok && r.status != 404)) return reply;
+      final j = reply.ok ? reply.json : null;
+      if (n > _seen) {
+        _seen = n;
+        onOverlay?.call(j);
+      }
+      if (j is! Map || !j.containsKey('coach_week')) return reply;
+      return OverlayReply(r.status, jsonEncode({...j}..remove('coach_week')));
     } on CompanionNetworkError {
       throw const OverlayNetworkError();
     }
   }
 }
+
+List<CoachDay> _coachChangesOf(Object? reply) => coachChanges(reply);
 
 class OverlayHost extends ChangeNotifier {
   OverlayHost({
@@ -58,24 +82,29 @@ class OverlayHost extends ChangeNotifier {
     OverlayController? overlay,
     OverlayStateStore? stateStore,
   }) : _now = now ?? DateTime.now,
-       _settings = settingsOf,
-       overlay =
-           overlay ??
-           OverlayController(
-             client: OverlayClient(
-               transport: CompanionOverlayTransport(companion.client),
-               token: companion.token,
-               onUnauthorized: companion.handleUnauthorized,
-             ),
-             dataDir: dataDir,
-             store: stateStore,
-             now: now,
-           ) {
+       _settings = settingsOf {
+    _transport = CompanionOverlayTransport(
+      companion.client,
+      onOverlay: _readCoachWeek,
+    );
+    this.overlay =
+        overlay ??
+        OverlayController(
+          client: OverlayClient(
+            transport: _transport,
+            token: companion.token,
+            onUnauthorized: companion.handleUnauthorized,
+          ),
+          dataDir: dataDir,
+          store: stateStore,
+          now: now,
+        );
     companion.addListener(_onCompanion);
   }
 
   final CompanionController companion;
-  final OverlayController overlay;
+  late final OverlayController overlay;
+  late final CompanionOverlayTransport _transport;
   final DateTime Function() _now;
   final AppSettings Function()? _settings;
 
@@ -97,7 +126,57 @@ class OverlayHost extends ChangeNotifier {
   static const String profileNullPendingName =
       'companion_overlay_profile_null_pending';
 
+  List<CoachDay> _changes = const [];
+
+  /// Runs the coach moved or eased for another sport, still to come. Empty
+  /// until this start's first reply.
+  List<CoachDay> get coachChanges => on ? _changes : const [];
+
+  void _readCoachWeek(Object? reply) {
+    // A reply that lands after the switch went off must not come back.
+    final next = _switch || _turningOn
+        ? _coachChangesOf(reply)
+        : const <CoachDay>[];
+    if (next.isEmpty && _changes.isEmpty) return;
+    _changes = next;
+    notifyListeners();
+  }
+
+  /// Puts the hard or long run of [day]'s week back on its own day.
+  Future<CoachUndo> undoCoach(CoachDay day, String type) async {
+    final t = await companion.token();
+    if (t == null || !on) return CoachUndo.failed;
+    final OverlayReply r;
+    try {
+      r = await overlay.client.transport.send(
+        OverlayRequest(
+          method: 'POST',
+          path: '/v1/overlay/coach-week/undo',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $t',
+          },
+          body: jsonEncode({'monday': dayKey(day.monday), 'type': type}),
+        ),
+      );
+    } on OverlayNetworkError {
+      return CoachUndo.failed;
+    }
+    if (r.status == 401) await companion.handleUnauthorized();
+    final j = r.ok ? r.json : null;
+    if (j is! Map) return CoachUndo.failed;
+    // Either way what is on screen is not true any more.
+    _transport.dropEarlier();
+    await overlay.refresh();
+    await companion.refreshNext(now: true);
+    return j['status'] == 'applied' ? CoachUndo.done : CoachUndo.over;
+  }
+
   bool _switch = false;
+
+  /// Its first reply comes before the switch counts as on.
+  bool _turningOn = false;
   bool _ageSex = false;
   bool _loaded = false;
   bool _busy = false;
@@ -130,6 +209,7 @@ class OverlayHost extends ChangeNotifier {
   }
 
   void _apply() {
+    if (!on) _changes = const [];
     overlay.enabled = on;
   }
 
@@ -175,6 +255,7 @@ class OverlayHost extends ChangeNotifier {
     notifyListeners();
     try {
       if (value) {
+        _turningOn = true;
         final o = await overlay.turnOn();
         if (o != OverlayOutcome.ok) {
           problem = o == OverlayOutcome.off
@@ -194,10 +275,12 @@ class OverlayHost extends ChangeNotifier {
       }
       _switch = false;
       _ageSex = false;
+      companion.sportsWentOff();
       await _forgetLocal();
       _apply();
       return true;
     } finally {
+      _turningOn = false;
       _busy = false;
       notifyListeners();
     }

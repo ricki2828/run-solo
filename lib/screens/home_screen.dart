@@ -29,6 +29,7 @@ import '../state/history_store.dart';
 import '../state/history_weeks.dart' show groupByWeek;
 import '../state/load_guard.dart';
 import '../state/max_hr.dart';
+import '../state/overlay_host.dart' show OverlayHost;
 import '../state/sessions.dart';
 import '../state/settings.dart';
 import '../theme/caps_text.dart';
@@ -1160,9 +1161,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             // (UI review finding 11); empty when there is none.
                             if (services.companion != null)
                               ListenableBuilder(
-                                listenable: services.companion!,
+                                listenable: Listenable.merge([
+                                  services.companion!,
+                                  services.overlay,
+                                ]),
                                 builder: (context, _) => _CoachSlot(
                                   controller: services.companion!,
+                                  overlay: services.overlay,
                                   now: _now,
                                 ),
                               ),
@@ -1368,8 +1373,9 @@ class _HomeData {
 /// turned the companion on before check-ins, a prompt to look and agree.
 /// Nothing at all when the companion is off, offline or has nothing to say.
 class _CoachSlot extends StatelessWidget {
-  const _CoachSlot({required this.controller, required this.now});
+  const _CoachSlot({required this.controller, required this.now, this.overlay});
   final CompanionController controller;
+  final OverlayHost? overlay;
   final DateTime now;
 
   @override
@@ -1413,7 +1419,12 @@ class _CoachSlot extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.only(top: Space.x16),
-      child: CoachNextCard(next: next, now: now),
+      child: CoachNextCard(
+        next: next,
+        now: now,
+        changes: overlay?.coachChanges ?? const [],
+        onUndo: overlay?.undoCoach,
+      ),
     );
   }
 }
