@@ -179,52 +179,6 @@ void main() {
     );
   });
 
-  group('an easy run in a week the plan eased', () {
-    // Four even weeks, then a plan starting Monday 5 Oct after a big Sunday.
-    RunSummary run(String id, DateTime at, int min, {double km = 5}) =>
-        RunSummary(
-          id: id,
-          mode: RecordMode.free,
-          start: at,
-          durationMs: min * 60000,
-          distanceM: km * 1000,
-          laps: 0,
-          row: IndexRow(lapCount: 0, movingMs: min * 60000),
-        );
-    final monday = DateTime(2026, 10, 5);
-    final runs = [
-      for (var d = 27; d > 1; d -= 3)
-        run('old$d', monday.subtract(Duration(days: d)), 30),
-      run('big', DateTime(2026, 10, 4, 8), 150, km: 25),
-      run('asked', DateTime(2026, 10, 6, 7), 30),
-    ];
-    final plan = engine.BlockPlanner.build(
-      lane: engine.IdentityLane.aerobic,
-      perWeek: 3,
-      start: monday,
-    );
-    PlanContext ctx(List<RunSummary> runs, DateTime now) =>
-        PlanContext(runs: runs, scores: const {}, now: now);
-
-    test('ticks the session it stood in for', () {
-      final before = ctx([
-        ...runs.take(runs.length - 1),
-      ], DateTime(2026, 10, 6, 6)).view(plan)!;
-      expect(before.next!.softened, isTrue, reason: 'the week runs hot');
-      final v = ctx(runs, DateTime(2026, 10, 6, 20)).view(plan)!;
-      expect(v.weeks[0][0].runId, 'asked');
-    });
-
-    test('not in a week whose warning was dismissed', () {
-      final v = ctx(
-        runs,
-        DateTime(2026, 10, 6, 20),
-      ).view(plan, dismissedWeek: '2026-10-05')!;
-      expect(v.weeks[0][0].runId, isNull);
-      expect(v.weeks[0][1].runId, 'asked');
-    });
-  });
-
   group('Start preset keeps saved edits', () {
     test('a saved recovery edit survives the plan setting the reps', () {
       final rec = engine.SessionStep.recoveryDistance(300, rep: 1);

@@ -448,12 +448,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       engine.BlockView? view;
       if (data != null && !data.failed) {
         final settings = services.settings.settings;
-        view = PlanContext(
-          runs: data.runs,
-          scores: data.scores,
-          now: _now,
-          maxHr: services.maxHr.maxHr,
-        ).view(services.plans.plan, dismissedWeek: settings.loadDismissedWeek);
+        view =
+            PlanContext(
+              runs: data.runs,
+              scores: data.scores,
+              now: _now,
+              maxHr: services.maxHr.maxHr,
+            ).view(
+              services.plans.plan,
+              loadDismissed: LoadDismissal.dismissed(settings, _now),
+            );
       }
       // No data (or a failed read) with a plan on file is not "no plan":
       // leave the server's week as it is.
@@ -975,7 +979,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           maxHr: services.maxHr.maxHr,
                         ).view(
                           services.plans.plan,
-                          dismissedWeek: settings.loadDismissedWeek,
+                          loadDismissed: LoadDismissal.dismissed(
+                            settings,
+                            _now,
+                          ),
                         );
                   return Text(
                     view == null ? Fmt.dayDate(_now) : PlanText.barLine(view),
@@ -1023,7 +1030,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               );
                         final planView = planCtx?.view(
                           services.plans.plan,
-                          dismissedWeek: settings.loadDismissedWeek,
+                          loadDismissed: LoadDismissal.dismissed(
+                            settings,
+                            _now,
+                          ),
                         );
                         final next = planView?.finished == false
                             ? planView!.next
