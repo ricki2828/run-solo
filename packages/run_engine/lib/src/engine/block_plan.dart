@@ -847,6 +847,10 @@ abstract final class BlockResolver {
   static const double veryHardIntensity = 0.95;
   static const double veryHardMinutes = 20;
 
+  /// A parkrun, Cooper test or other intervals at least this long (moving) is
+  /// a run, even when it ticks no session: the week was not empty.
+  static const double structuredMinutes = 10;
+
   static BlockView resolve(
     BlockPlan plan,
     List<PlanRun> runs, {
@@ -874,6 +878,7 @@ abstract final class BlockResolver {
       var m = _match(byWeek[w - 1], sorted, ws, we);
       while (!today.isBefore(we) &&
           m.isEmpty &&
+          !sorted.any((r) => _structured(r) && _inWeek(r, ws, we)) &&
           shifts < BlockPlanner.maxShifts) {
         shifts++;
         ws = BlockPlanner.weekStart(plan.start, w, shifts);
@@ -1071,6 +1076,12 @@ abstract final class BlockResolver {
     return null;
   }
 
+  static bool _inWeek(PlanRun r, DateTime weekStart, DateTime end) =>
+      !r.start.isBefore(weekStart) && r.start.isBefore(end);
+
+  static bool _structured(PlanRun r) =>
+      r.kind != PlanRunKind.other && r.minutes >= structuredMinutes;
+
   /// Which session each run in the week ticks: the best fit, earliest first.
   static Map<String, String> _match(
     List<BlockSession> sessions,
@@ -1080,7 +1091,7 @@ abstract final class BlockResolver {
   ) {
     final out = <String, String>{};
     for (final r in runs) {
-      if (r.start.isBefore(weekStart) || !r.start.isBefore(end)) continue;
+      if (!_inWeek(r, weekStart, end)) continue;
       BlockSession? best;
       var bestScore = 0;
       for (final s in sessions) {

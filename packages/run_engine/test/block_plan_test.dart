@@ -260,6 +260,31 @@ void main() {
       expect(v.shifts, BlockPlanner.maxShifts);
     });
 
+    test('a week with only a parkrun or a Cooper test is not empty', () {
+      PlanRun other(PlanRunKind kind, int min, [String? template]) => PlanRun(
+        id: 'x',
+        start: start.add(const Duration(days: 5, hours: 8)),
+        movingMs: min * 60000,
+        distanceM: 5000,
+        kind: kind,
+        templateId: template,
+      );
+      BlockView after(PlanRun r) => BlockResolver.resolve(plan, [
+        r,
+      ], now: start.add(const Duration(days: 7)));
+      for (final r in [
+        other(PlanRunKind.intervals, 26, 'parkrun'),
+        other(PlanRunKind.cooper, 12),
+      ]) {
+        final v = after(r);
+        expect(v.shifts, 0, reason: r.kind.name);
+        expect(v.currentWeek, 2, reason: r.kind.name);
+        expect(v.weeks[0].every((s) => s.status == BlockStatus.missed), isTrue);
+      }
+      // Stopped after two minutes: still an empty week.
+      expect(after(other(PlanRunKind.intervals, 2, 'parkrun')).shifts, 1);
+    });
+
     test('block ends after week 4', () {
       final v = BlockResolver.resolve(
         plan,
