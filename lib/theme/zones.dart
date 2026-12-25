@@ -88,6 +88,11 @@ abstract final class HrZones {
   /// Empty gauge segment.
   static const Color gaugeEmpty = Color(0x33FFFFFF);
 
+  /// How much of its hue an unlit rung of the zone ladder shows over the
+  /// flood: under white, and under ink (a whisper, D1 11-Oct).
+  static const double rungAlpha = 0.30;
+  static const double rungAlphaOnInk = 0.06;
+
   /// Title-case zone name for rows ("Tempo").
   static String name(int zone) {
     final w = words[zone.clamp(1, count)];
@@ -205,6 +210,40 @@ class RunFlood {
       if (HrZones.contrast(c, bg) >= minContrast + 0.2) return c;
     }
     return fg;
+  }
+
+  /// The outgoing flood [old] as painted while this one runs in over it. This
+  /// flood's foreground is on the screen from the first frame, so where the
+  /// two floods carry different foregrounds [old] is shaded (darker under
+  /// white, lighter under ink) just until that foreground reads on it and on
+  /// the zone ladder's tinted rungs over it. Same
+  /// foreground: [old] itself.
+  Color leaving(Color old) {
+    // Already readable: the same foreground, leave the colour alone.
+    if (HrZones.contrast(primary, old) >= minContrast &&
+        HrZones.contrast(secondary, old) >= minContrast) {
+      return old;
+    }
+    final towards = ink ? _white : HrZones.floodInk;
+    final tint = ink ? HrZones.rungAlphaOnInk : HrZones.rungAlpha;
+    bool reads(Color c) =>
+        HrZones.contrast(primary, c) >= minContrast &&
+        HrZones.contrast(secondary, c) >= minContrast &&
+        HrZones.distributionLight
+            .skip(1)
+            .every(
+              (hue) =>
+                  HrZones.contrast(
+                    primary,
+                    Color.alphaBlend(hue.withValues(alpha: tint), c),
+                  ) >=
+                  minContrast,
+            );
+    for (var a = 0.0; a < 1.0; a += 0.02) {
+      final c = Color.alphaBlend(towards.withValues(alpha: a), old);
+      if (reads(c)) return c;
+    }
+    return background;
   }
 
   /// The theme tokens for everything drawn on this flood. Plates (banners,

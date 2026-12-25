@@ -190,6 +190,13 @@ abstract final class LaneIcons {
     ],
   );
 
+  static const LaneIconData bluetooth = LaneIconData(
+    'bluetooth',
+    parts: [
+      IconPart(IconPartKind.lane1, [0, 6.6, 7.4, 1, 16.8, 16.6, 1, 12, 21, 1, 12, 3, 1, 16.8, 7.4, 1, 6.6, 16.6]),
+    ],
+  );
+
   static const LaneIconData boat = LaneIconData(
     'boat',
     parts: [
@@ -1050,10 +1057,10 @@ abstract final class LaneIcons {
   static const LaneIconData offRoute = LaneIconData(
     'offRoute',
     parts: [
-      IconPart(IconPartKind.lane1, [0, 4.6, 21.6, 1, 4.6, 2.4]),
-      IconPart(IconPartKind.lane2, [0, 7.6, 21.6, 1, 7.6, 19, 2, 3.4, 0, 1, 11, 15.6, 1, 14, 15.6, 2, 3.4, 0, 0, 17.4, 12.2, 1, 17.4, 11.6]),
-      IconPart(IconPartKind.lane2, [0, 14.4, 3.2, 1, 20.4, 9.2]),
-      IconPart(IconPartKind.lane2, [0, 20.4, 3.2, 1, 14.4, 9.2]),
+      IconPart(IconPartKind.lane1, [0, 2.9, 21.6, 1, 2.9, 17.073, 2, 5.5, 0, 1, 4.879, 12.848, 1, 8, 10.247, 2, 2.5, 0, 0, 8.9, 8.327, 1, 8.9, 2.4]),
+      IconPart(IconPartKind.lane2, [0, 5.9, 21.6, 1, 5.9, 17.073, 2, 2.5, 0, 1, 6.8, 15.153, 1, 9.921, 12.552, 2, 5.5, 0, 0, 11.9, 8.327, 1, 11.9, 2.4]),
+      IconPart(IconPartKind.lane2, [0, 15, 13.4, 1, 21, 19.4]),
+      IconPart(IconPartKind.lane2, [0, 21, 13.4, 1, 15, 19.4]),
     ],
   );
 
@@ -1961,6 +1968,7 @@ abstract final class LaneIcons {
     bike,
     block,
     blocks,
+    bluetooth,
     boat,
     body,
     bodyClock,

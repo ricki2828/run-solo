@@ -279,7 +279,7 @@ class _Pieces extends StatelessWidget {
       _Piece(
         look: look,
         name: 'Zone change',
-        note: 'Five lanes of the new colour close into one.',
+        note: 'The new colour runs in behind one clean edge.',
         builder: (run) => _Zone(look, key: ValueKey(run), play: run > 0),
       ),
       _Piece(

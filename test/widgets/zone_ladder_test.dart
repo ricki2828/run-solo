@@ -4,8 +4,12 @@ import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/theme/zones.dart';
 import 'package:run_solo/widgets/zone_ladder.dart';
 
-Widget host(int zone, {double position = 0.5}) => MaterialApp(
+Widget host(int zone, {double position = 0.5, double scale = 1}) => MaterialApp(
   theme: runSoloTheme(brightness: Brightness.dark),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+    child: child!,
+  ),
   home: Scaffold(
     body: Align(
       alignment: Alignment.centerRight,
@@ -102,7 +106,11 @@ void main() {
           .getSize(find.byKey(const ValueKey('ladder-pointer')))
           .height;
       final painter = paint.painter as dynamic;
-      return (5 + (1 - (painter.position as double)) * (h - 10));
+      return ZoneLadder.tickY(
+        painter.position as double,
+        h,
+        painter.numeral as double,
+      );
     }
 
     final bottom = await tickY(0);
@@ -111,9 +119,13 @@ void main() {
     final h = tester
         .getSize(find.byKey(const ValueKey('ladder-pointer')))
         .height;
-    expect(bottom, closeTo(h - 5, 1e-6), reason: 'zone floor');
+    expect(
+      bottom,
+      closeTo(h - ZoneLadder.tickFloor(16), 1e-6),
+      reason: 'zone floor, just above the number',
+    );
     expect(top, closeTo(5, 1e-6), reason: 'zone ceiling');
-    expect(mid, closeTo(h / 2, 1e-6), reason: 'mid zone');
+    expect(mid, closeTo((top + bottom) / 2, 1e-6), reason: 'mid zone');
   });
 
   testWidgets('the tick spans the whole rung and the ladder keeps 32 dp', (
@@ -127,34 +139,39 @@ void main() {
     expect(ZoneLadder.reserve, 32);
   });
 
-  testWidgets('the lit numeral is painted above the tick, with a halo not a '
-      'backing', (tester) async {
-    await tester.pumpWidget(host(3, position: 0.5));
-    final stack = find.byKey(const ValueKey('ladder-lit-stack'));
-    final kids = tester.widget<Stack>(stack).children;
-    final tick = kids.indexWhere(
-      (w) => find
-          .descendant(
-            of: find.byWidget(w),
-            matching: find.byKey(const ValueKey('ladder-pointer')),
-          )
-          .evaluate()
-          .isNotEmpty,
-    );
-    final numeral = kids.indexWhere(
-      (w) => find
-          .descendant(of: find.byWidget(w), matching: find.text('3'))
-          .evaluate()
-          .isNotEmpty,
-    );
-    expect(tick, isNonNegative);
-    expect(numeral, greaterThan(tick), reason: 'later in the stack = on top');
-    expect(
-      find.ancestor(of: find.text('3'), matching: find.byType(DecoratedBox)),
-      findsNothing,
-      reason: 'a backing would hide the tick at mid-zone',
-    );
-    final style = tester.widget<Text>(find.text('3')).style!;
-    expect(style.shadows, hasLength(8), reason: 'the halo');
-  });
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('the tick never touches the number, which never moves '
+        '(text $scale)', (tester) async {
+      Rect number() => tester.getRect(find.text('3'));
+      await tester.pumpWidget(host(2, scale: scale));
+      final unlit = number();
+      for (final position in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        await tester.pumpWidget(host(3, position: position, scale: scale));
+        await tester.pumpAndSettle();
+        final rung = tester.getRect(
+          find.byKey(const ValueKey('ladder-pointer')),
+        );
+        final painter =
+            tester
+                    .widget<CustomPaint>(
+                      find.byKey(const ValueKey('ladder-pointer')),
+                    )
+                    .painter
+                as dynamic;
+        expect(painter.numeral as double, closeTo(number().height, 0.5));
+        final centre =
+            rung.top +
+            ZoneLadder.tickY(position, rung.height, painter.numeral as double);
+        final low =
+            centre + ZoneLadder.tickThickness / 2 + ZoneLadder.tickOutline;
+        expect(
+          number().top - low,
+          greaterThanOrEqualTo(ZoneLadder.numeralGap - 0.5),
+          reason: 'at $position',
+        );
+        expect(number().center.dy, closeTo(unlit.center.dy, 0.01));
+        expect(number().bottom, lessThan(rung.bottom));
+      }
+    });
+  }
 }

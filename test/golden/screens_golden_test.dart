@@ -213,7 +213,7 @@ void main() {
     fake.strapDropped = true;
     fake.advance(const Duration(seconds: 1));
     await pumpTimes(tester, 5);
-    // Let the flood finish its 720 ms wipe (the foreground flips at once).
+    // Let the flood finish its 400 ms wipe (the foreground flips at once).
     await tester.pump(const Duration(milliseconds: 800));
     await golden(tester, 'record_faults');
     await fake.pause();
@@ -232,7 +232,7 @@ void main() {
     await pumpTimes(tester, 4);
     fake.advance(const Duration(seconds: 95));
     await pumpTimes(tester, 5);
-    await tester.pump(const Duration(milliseconds: 800)); // the 720 ms wipe
+    await tester.pump(const Duration(milliseconds: 800)); // the 400 ms wipe
     await golden(tester, 'record_laps_text13_360x640');
     await tester.tap(find.byType(LapButton));
     await tester.pump(const Duration(milliseconds: 400));
