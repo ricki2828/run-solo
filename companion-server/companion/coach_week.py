@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import date, datetime, timedelta
+from statistics import median
 from typing import Any
 
 from . import activities as act
@@ -32,6 +33,10 @@ WORD = {"easy": "Easy run", "long": "Long run", "quality": "Hard run"}
 
 def monday_of(d: date) -> date:
     return d - timedelta(days=d.weekday())
+
+
+# the usual week: the mean of up to this many weeks before this one, and from how many it is told
+USUAL_WEEKS, USUAL_MIN_WEEKS = 4, 3
 
 
 def other_sports(c, uid: str, zone_id: str, today: date) -> list[pa.Other]:
@@ -142,6 +147,67 @@ class CoachWeek:
         return {"days": sorted(days, key=lambda d: d["date"]), "run_changes": changes, **({"older_sessions_left_out": more} if more else {}),
                 "meaning": "The runner lets you see their other sports. Fixed rules already planned the runs around them; run_changes says "
                            "where and why. Explain it when asked; do not move runs again for the same reason. A fixed day may be cancelled."}
+
+    # ---- the whole week, every sport, on one scale
+    def training_week(self, uid: str, now: datetime | None = None) -> dict | None:
+        """Reads only, and never raises for what is in the runs: None is "nothing to show"."""
+        with db.ro(self.s.db_path) as c:
+            return self.training(c, uid, now or now_utc())
+
+    def training(self, c, uid: str, now: datetime) -> dict | None:
+        """This Monday-to-Sunday week for the Run app: each session done or planned with its strain (activities.py's 0-21 scale, the
+        only one every sport has), and the runner's usual week. A strain nobody knows is None, never a guess."""
+        if not self.active(c, uid):
+            return None
+        zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+        today = to_local(now, zone_id).date()
+        monday = monday_of(today)
+        past = act.sessions(c, uid, zone_id, monday - timedelta(days=7 * USUAL_WEEKS), monday + timedelta(days=6))
+        items = [{"date": x["day"].isoformat(), "kind": x["kind"], "state": "done", "strain": x["strain"], "estimated": x["estimated"],
+                  "minutes": round((parse_iso(x["end"]) - parse_iso(x["start"])).total_seconds() / 60)}
+                 for x in past if x["day"] >= monday]
+        ran = {x["day"] for x in past if x["kind"] == "run"}
+        built = self._build(c, uid, now, force=True)
+        if built is None:   # a plan in the app: its own days, as it sent them; how long they take is not in them
+            for r in c.execute("SELECT date FROM week_slots WHERE user_id=? AND week_monday=? AND kind='run' AND state='planned' AND date>=?",
+                               (uid, monday.isoformat(), today.isoformat())):
+                if date.fromisoformat(r["date"]) not in ran:
+                    items.append({"date": r["date"], "kind": "run", "state": "planned", "estimated": True, "strain": None, "minutes": None})
+        else:
+            pace = self._pace(built[3])
+            for s in built[2]:
+                if today <= s.day <= monday + timedelta(days=6) and s.day not in ran:
+                    secs = s.distance_m / 1000 * pace if pace else None
+                    items.append({"date": s.day.isoformat(), "kind": "run", "state": "planned", "estimated": True, "type": s.type,
+                                  "strain": act.estimate_strain("run", secs) if secs else None, "minutes": round(secs / 60) if secs else None})
+        for o in all_sports(c, uid, zone_id, today):
+            if o.planned and today <= o.day <= monday + timedelta(days=6):   # how long it takes is not known
+                items.append({"date": o.day.isoformat(), "kind": o.kind, "state": "planned", "strain": None, "estimated": True, "minutes": None})
+        usual, weeks = self._usual(c, uid, zone_id, monday, past)
+        return {"v": 1, "monday": monday.isoformat(), "today": today.isoformat(), "sessions": sorted(items, key=lambda x: x["date"]), "usual": usual, "usual_weeks": weeks,
+                "usual_needs": USUAL_MIN_WEEKS}
+
+    @staticmethod
+    def _pace(hist: list[dict]) -> float | None:
+        """Seconds per km of the last runs, for how long a planned one takes. None under three."""
+        got = [r["duration_s"] / (r["distance_m"] / 1000) for r in hist[:10] if r.get("duration_s") and (r.get("distance_m") or 0) >= 1000]
+        return median(got) if len(got) >= 3 else None
+
+    @staticmethod
+    def _usual(c, uid: str, zone_id: str, monday: date, past: list[dict]) -> tuple[float | None, int]:
+        """(the mean of the last weeks that had a session, how many). Only whole weeks after the other apps began to send: before
+        that a week holds runs alone, and against it every week with a gym session would look heavy."""
+        first = c.execute("SELECT MIN(start_utc) AS t FROM overlay_activities WHERE user_id=? AND deleted_at IS NULL", (uid,)).fetchone()["t"]
+        since = date.min
+        if first is not None:
+            day = to_local(parse_iso(first), zone_id).date()
+            since = day if day.weekday() == 0 else monday_of(day) + timedelta(days=7)
+        sums: dict[date, float] = {}
+        for x in past:
+            if since <= monday_of(x["day"]) < monday:
+                sums[monday_of(x["day"])] = sums.get(monday_of(x["day"]), 0.0) + x["strain"]
+        n = len(sums)
+        return (round(sum(sums.values()) / n, 1) if n >= USUAL_MIN_WEEKS else None), n
 
     # ---- writing
     @staticmethod

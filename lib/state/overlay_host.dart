@@ -21,6 +21,7 @@ import 'coach_week.dart';
 import 'companion.dart';
 import 'overlay_flags.dart';
 import 'settings.dart';
+import 'training_week.dart';
 
 /// [OverlayTransport] over the companion's own HTTP seam: the same base
 /// address, timeouts and test fakes as every other companion call.
@@ -142,6 +143,46 @@ class OverlayHost extends ChangeNotifier {
     notifyListeners();
   }
 
+  TrainingWeek? _week;
+  int _weekAsked = 0;
+
+  /// This week with every sport in it; null when the server has none (off, or
+  /// an older one), before the first reply, and for a week that is over.
+  TrainingWeek? get trainingWeek {
+    final w = _week;
+    if (!on || w == null) return null;
+    final today = engine.dateOnly(_now());
+    return w.monday == engine.addDays(today, 1 - today.weekday) ? w : null;
+  }
+
+  /// Never on disk, and never through the shared package. Offline or a server
+  /// fault keeps what is on screen; a 404 is the server's "no".
+  Future<void> _readTrainingWeek() async {
+    final t = await companion.token();
+    if (t == null || !on) return;
+    final n = ++_weekAsked;
+    final OverlayReply r;
+    try {
+      r = await _transport.send(
+        OverlayRequest(
+          method: 'GET',
+          path: '/v1/overlay/training-week',
+          headers: {'Accept': 'application/json', 'Authorization': 'Bearer $t'},
+        ),
+      );
+    } on OverlayNetworkError {
+      return;
+    }
+    // A newer read, or the switch went off meanwhile.
+    if (n != _weekAsked || !on) return;
+    if (r.status == 401) return companion.handleUnauthorized();
+    if (!r.ok && r.status != 404) return;
+    final next = r.ok ? TrainingWeek.fromJson(r.json) : null;
+    if (next == null && _week == null) return;
+    _week = next;
+    notifyListeners();
+  }
+
   /// Puts the hard or long run of [day]'s week back on its own day.
   Future<CoachUndo> undoCoach(CoachDay day, String type) async {
     final t = await companion.token();
@@ -170,6 +211,7 @@ class OverlayHost extends ChangeNotifier {
     _transport.dropEarlier();
     await overlay.refresh();
     await companion.refreshNext(now: true);
+    await _readTrainingWeek();
     return j['status'] == 'applied' ? CoachUndo.done : CoachUndo.over;
   }
 
@@ -209,7 +251,11 @@ class OverlayHost extends ChangeNotifier {
   }
 
   void _apply() {
-    if (!on) _changes = const [];
+    if (!on) {
+      _changes = const [];
+      _week = null;
+      _weekAsked++;
+    }
     overlay.enabled = on;
   }
 
@@ -266,6 +312,7 @@ class OverlayHost extends ChangeNotifier {
         _switch = true;
         await companion.store.write(switchName, '1');
         _apply();
+        await _readTrainingWeek();
         return true;
       }
       final o = await overlay.turnOff();
@@ -328,6 +375,8 @@ class OverlayHost extends ChangeNotifier {
     if (planKnown) await syncPlan(plan);
     await syncVo2(hero);
     await syncProfile();
+    // After the plan: its days are the plan's in this reply.
+    await _readTrainingWeek();
   }
 
   static String _sha(String s) => sha256.convert(utf8.encode(s)).toString();
