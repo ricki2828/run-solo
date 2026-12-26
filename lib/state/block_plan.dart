@@ -12,7 +12,6 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
-import 'coach_week.dart';
 import 'history_store.dart';
 import 'load_guard.dart';
 import 'sessions.dart';
@@ -237,27 +236,6 @@ class PlanContext {
         );
 }
 
-/// The coach's change to a planned session, when the server's own words say
-/// so: its day (the one it moved from, or its day now) and its type are the
-/// session's, and no other change fits. Null otherwise: no reason is made up.
-CoachDay? coachChangeOf(engine.BlockSessionState st, List<CoachDay> changes) {
-  if (st.status != engine.BlockStatus.next &&
-      st.status != engine.BlockStatus.planned) {
-    return null;
-  }
-  final type = switch (st.session.kind) {
-    engine.BlockKind.easy => 'easy',
-    engine.BlockKind.long => 'long',
-    engine.BlockKind.interval || engine.BlockKind.goal => 'quality',
-  };
-  final day = engine.dateOnly(st.date);
-  final fits = [
-    for (final c in changes)
-      if (c.type == type && engine.dateOnly(c.from ?? c.date) == day) c,
-  ];
-  return fits.length == 1 ? fits.single : null;
-}
-
 /// Every line the plan shows, so the wording lives in one place.
 abstract final class PlanText {
   static String dayWord(DateTime date, DateTime now) =>
@@ -349,10 +327,49 @@ abstract final class PlanText {
     ].join(', ');
   }
 
-  /// Under the count, for a session that was eased.
-  static const String easedRule =
-      'An easy or long run counts from half its planned time. Under 85% it is '
-      'marked eased.';
+  /// For a session that was eased: what counts, and from when it is not
+  /// called eased ([engine.EasedRun]).
+  static String easedRule(engine.BlockSession s) => [
+    'An easy or long run counts from half its planned time, and at least '
+        '${engine.EasedRun.minMinutes.round()} min.',
+    if (s.kind == engine.BlockKind.long)
+      'A long run must also be longer than the week\'s easy run.',
+    'Under ${engine.EasedRun.fullMinutes(s)} min this one is marked eased.',
+  ].join(' ');
+
+  /// The day a session stands on: the day it was run, else its suggested day.
+  /// Null when that day went by and it is still open: any day left this week.
+  static DateTime? rowDate(
+    engine.BlockSessionState s,
+    List<engine.PlanRun> runs,
+    DateTime now,
+  ) {
+    final ran = _runOf(s, runs);
+    if (ran != null) return engine.dateOnly(ran.start);
+    final open =
+        s.status == engine.BlockStatus.next ||
+        s.status == engine.BlockStatus.planned;
+    return open && s.date.isBefore(engine.dateOnly(now)) ? null : s.date;
+  }
+
+  /// A week's sessions by [rowDate]; one that is overdue stands at today.
+  static List<engine.BlockSessionState> weekRows(
+    engine.BlockView v,
+    int week,
+    List<engine.PlanRun> runs,
+    DateTime now,
+  ) {
+    final all = v.weeks[week - 1];
+    final at = [
+      for (final s in all) rowDate(s, runs, now) ?? engine.dateOnly(now),
+    ];
+    final order = [for (var i = 0; i < all.length; i++) i]
+      ..sort((a, b) {
+        final c = at[a].compareTo(at[b]);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    return [for (final i in order) all[i]];
+  }
 
   /// The three weeks shown at once: the one before [now], [now] and the one
   /// after, moved along when [open] is the week left out.
@@ -413,31 +430,25 @@ abstract final class PlanText {
     return null;
   }
 
-  /// The line under a session: the run that did it, what changed it, or how
+  /// The line under a session: the run that did it, why it is easier, or how
   /// hard to run it ([target]). Null when there is nothing to say.
   static String? rowLine(
     engine.BlockSessionState s,
     List<engine.PlanRun> runs,
     Units units, {
-    CoachDay? change,
     String? target,
   }) {
     final run = _runOf(s, runs);
     if (run != null) {
-      final min = run.minutes.round();
+      // Never rounded up to a time that is not called eased.
+      final min = s.eased ? run.minutes.floor() : run.minutes.round();
       return [
         s.eased ? '$min of ${s.session.minutes} min' : '$min min',
         if (run.distanceM > 0) Fmt.distance(run.distanceM, units),
         if (s.eased) 'counts for the week',
       ].join(' · ');
     }
-    final from = change?.from;
     final lines = [
-      if (change != null)
-        [
-          if (from != null) 'Your coach moved it from ${Fmt.dayDate(from)}.',
-          ?change.why,
-        ].join(' '),
       if (s.softened) s.session.reason,
       ?target,
     ].where((l) => l.isNotEmpty);

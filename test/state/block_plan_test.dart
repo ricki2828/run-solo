@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/block_plan.dart';
-import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/state/sessions.dart';
@@ -275,47 +274,50 @@ void main() {
     });
   });
 
-  group('coachChangeOf', () {
-    engine.BlockSessionState st(
-      engine.BlockKind kind, {
-      engine.BlockStatus status = engine.BlockStatus.planned,
-    }) => engine.BlockSessionState(
-      session: engine.BlockSession(
-        id: 'w2s1',
-        week: 2,
-        dayOffset: 0,
-        role: engine.BlockRole.key,
-        kind: kind,
-        reason: '',
-        presetId: kind == engine.BlockKind.interval ? '400s' : null,
-      ),
-      status: status,
-      date: DateTime(2026, 10, 12),
-    );
-    CoachDay day(String type, int date, {int? from}) => CoachDay(
-      date: DateTime(2026, 10, date),
-      monday: DateTime(2026, 10, 12),
-      title: 'x',
-      type: type,
-      planned: true,
-      from: from == null ? null : DateTime(2026, 10, from),
-      why: 'why',
-    );
+  test('the eased rule says every condition that applies', () {
+    final p = plan0();
+    engine.BlockSession of(engine.BlockKind kind, int minutes) =>
+        p.sessions.firstWhere((s) => s.kind == kind).copyWith(minutes: minutes);
+    final easy = PlanText.easedRule(of(engine.BlockKind.easy, 30));
+    expect(easy, contains('at least 15 min'));
+    expect(easy, contains('Under 25 min'));
+    expect(easy, isNot(contains('A long run must')));
+    final long = PlanText.easedRule(of(engine.BlockKind.long, 60));
+    expect(long, contains('longer than the week\'s easy run'));
+    expect(long, contains('Under 50 min'));
+  });
 
-    test('by its own day and type, never a guess', () {
-      final hard = st(engine.BlockKind.interval);
-      final moved = day('quality', 14, from: 12);
-      expect(coachChangeOf(hard, [moved]), same(moved));
-      expect(coachChangeOf(hard, [day('easy', 14, from: 12)]), isNull);
-      expect(coachChangeOf(hard, [day('quality', 14, from: 13)]), isNull);
-      expect(coachChangeOf(hard, [moved, day('quality', 12)]), isNull);
-      expect(coachChangeOf(st(engine.BlockKind.easy), [moved]), isNull);
-      final done = st(
-        engine.BlockKind.interval,
-        status: engine.BlockStatus.done,
-      );
-      expect(coachChangeOf(done, [moved]), isNull);
-    });
+  test('a row stands on the day it was run; an overdue one on no past day', () {
+    final p = engine.BlockPlanner.build(
+      lane: engine.IdentityLane.aerobic,
+      perWeek: 3,
+      start: DateTime(2026, 10, 5),
+    );
+    final runs = [
+      engine.PlanRun(
+        id: 'a',
+        start: DateTime(2026, 10, 6, 7),
+        movingMs: 31 * 60000,
+        distanceM: 5000,
+        kind: engine.PlanRunKind.other,
+        plain: true,
+      ),
+    ];
+    // Thursday: Monday's hard session is still to do, and Wednesday's easy
+    // run was done on Tuesday.
+    final now = DateTime(2026, 10, 8, 10);
+    final v = engine.BlockResolver.resolve(p, runs, now: now);
+    expect(
+      [
+        for (final s in PlanText.weekRows(v, 1, runs, now))
+          (s.status, PlanText.rowDate(s, runs, now)),
+      ],
+      [
+        (engine.BlockStatus.done, DateTime(2026, 10, 6)),
+        (engine.BlockStatus.next, null),
+        (engine.BlockStatus.planned, DateTime(2026, 10, 9)),
+      ],
+    );
   });
 
   test('three weeks at once, moved along for the one left out', () {

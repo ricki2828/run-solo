@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/plan_screen.dart';
-import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/theme/lanes.dart';
@@ -183,41 +182,45 @@ void main() {
     expect(find.text('Nothing done yet'), findsOneWidget);
   });
 
-  testWidgets('a run the coach moved: its new day, from when and why', (
+  testWidgets('a session whose day went by is next this week, not on it', (
     tester,
   ) async {
-    final services = fakeServices(plan: planAt(DateTime(2026, 9, 21)));
-    // Week 2 begins on Mon 28 Sep with the 4x4.
+    // Thursday, with Monday's 4x4 still to do.
     await pumpApp(
       tester,
-      services,
-      home: PlanScreen(
-        now: now,
-        coachChanges: [
-          CoachDay(
-            date: DateTime(2026, 9, 30),
-            monday: DateTime(2026, 9, 28),
-            title: 'Norwegian 4x4',
-            type: 'quality',
-            planned: true,
-            from: DateTime(2026, 9, 28),
-            why: 'Busy Monday.',
-          ),
+      fakeServices(plan: planAt(DateTime(2026, 9, 21))),
+      home: PlanScreen(now: now),
+    );
+    final row = find.byKey(const ValueKey('plan-row-w1s1'));
+    Finder inRow(String text) => find.descendant(
+      of: row,
+      matching: find.textContaining(text, findRichText: true),
+    );
+    expect(inRow('NEXT'), findsOneWidget);
+    expect(inRow('This week'), findsOneWidget);
+    expect(inRow('Mon 21'), findsNothing);
+    await tester.tap(row);
+    await pumpTimes(tester, 6);
+    expect(
+      find.textContaining('Still open this week, planned for Mon 21 Sep'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the test says so when it is next', (tester) async {
+    // Week 4 begins today, with a 4x4 done in each week before it.
+    await pumpApp(
+      tester,
+      fakeServices(
+        plan: planAt(DateTime(2026, 8, 31)),
+        runs: [
+          for (final d in [31, 38, 45]) fourRun('r$d', DateTime(2026, 8, d, 7)),
         ],
       ),
+      home: PlanScreen(now: () => DateTime(2026, 9, 21, 9)),
     );
-    expect(find.text('MOVED'), findsOneWidget);
-    expect(
-      find.textContaining('Your coach moved it from Mon 28 Sep. Busy Monday.'),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('plan-row-w2s1')),
-        matching: find.textContaining('Wed 30', findRichText: true),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('NEXT · TEST'), findsOneWidget);
+    expect(find.text('NEXT'), findsNothing);
   });
 
   testWidgets('a missed session is skipped, and says no more until asked', (

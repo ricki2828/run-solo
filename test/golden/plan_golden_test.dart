@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/plan_screen.dart';
-import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/run_index.dart';
@@ -128,20 +127,7 @@ void main() {
             run('c', DateTime(2026, 9, 22, 7), RecordMode.free, 31),
           ],
         ),
-        home: PlanScreen(
-          now: now,
-          coachChanges: [
-            CoachDay(
-              date: DateTime(2026, 9, 26),
-              monday: DateTime(2026, 9, 21),
-              title: 'Long run',
-              type: 'long',
-              planned: true,
-              from: DateTime(2026, 9, 25),
-              why: 'Busy Friday.',
-            ),
-          ],
-        ),
+        home: PlanScreen(now: now),
       );
       tester.view.physicalSize = Size(1080, h * 3.0);
       await pumpTimes(tester, 8);

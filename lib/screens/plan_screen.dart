@@ -6,7 +6,6 @@ import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../state/block_plan.dart';
-import '../state/coach_week.dart';
 import '../state/load_guard.dart';
 import '../state/home_progress.dart';
 import '../theme/supreme.dart';
@@ -19,12 +18,8 @@ import '../widgets/section_card.dart';
 /// The 4-week block: build one, see every session with its reason, swap a
 /// session or end the plan. Never blocks a run; Home's Start is what runs it.
 class PlanScreen extends StatefulWidget {
-  const PlanScreen({super.key, this.now, this.coachChanges});
+  const PlanScreen({super.key, this.now});
   final DateTime Function()? now;
-
-  /// Tests; the app's own come from the overlay.
-  @visibleForTesting
-  final List<CoachDay>? coachChanges;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -73,11 +68,7 @@ class _PlanScreenState extends State<PlanScreen> {
       appBar: const RunAppBar(title: 'PLAN'),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([
-            services.plans,
-            services.settings,
-            services.overlay,
-          ]),
+          listenable: Listenable.merge([services.plans, services.settings]),
           builder: (context, _) => FutureBuilder<PlanContext>(
             future: _ctx,
             builder: (context, snap) {
@@ -102,10 +93,6 @@ class _PlanScreenState extends State<PlanScreen> {
               return _PlanBody(
                 view: view,
                 ctx: ctx,
-                changes:
-                    widget.coachChanges ??
-                    services.overlay?.coachChanges ??
-                    const [],
                 onBuildNext: () => setState(() => _building = true),
               );
             },
@@ -318,14 +305,10 @@ class _PlanBody extends StatefulWidget {
   const _PlanBody({
     required this.view,
     required this.ctx,
-    required this.changes,
     required this.onBuildNext,
   });
   final engine.BlockView view;
   final PlanContext ctx;
-
-  /// What the coach moved or eased, still to come.
-  final List<CoachDay> changes;
   final VoidCallback onBuildNext;
 
   @override
@@ -387,7 +370,6 @@ class _PlanBodyState extends State<_PlanBody> {
               week: w,
               open: w == open,
               ctx: widget.ctx,
-              changes: widget.changes,
               onOpen: () => setState(() => _picked = w),
             ),
           ],
@@ -709,14 +691,12 @@ class _WeekCard extends StatelessWidget {
     required this.week,
     required this.open,
     required this.ctx,
-    required this.changes,
     required this.onOpen,
   });
   final engine.BlockView view;
   final int week;
   final bool open;
   final PlanContext ctx;
-  final List<CoachDay> changes;
   final VoidCallback onOpen;
 
   @override
@@ -778,14 +758,8 @@ class _WeekCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Space.x4),
-          for (final s in view.weeks[week - 1])
-            _SessionRow(
-              state: s,
-              ctx: ctx,
-              units: units,
-              open: open,
-              change: coachChangeOf(s, changes),
-            ),
+          for (final s in PlanText.weekRows(view, week, ctx.planRuns, ctx.now))
+            _SessionRow(state: s, ctx: ctx, units: units, open: open),
         ],
       ),
     );
@@ -793,14 +767,13 @@ class _WeekCard extends StatelessWidget {
 }
 
 /// One session: its day, what it is and where it stands. A tap opens the
-/// rest: why it is there, the pace, what changed it, and the swap.
+/// rest: why it is there, the pace and the swap.
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.state,
     required this.ctx,
     required this.units,
     required this.open,
-    this.change,
   });
   final engine.BlockSessionState state;
   final PlanContext ctx;
@@ -808,7 +781,6 @@ class _SessionRow extends StatelessWidget {
 
   /// In the open week: also the pace, and the swap at hand.
   final bool open;
-  final CoachDay? change;
 
   @override
   Widget build(BuildContext context) {
@@ -818,7 +790,6 @@ class _SessionRow extends StatelessWidget {
     final toDo =
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
     final swaps = toDo && !s.isTest;
-    final moved = change?.from != null;
     final (icon, tag, tagColor) = switch (st) {
       engine.BlockStatus.done => (
         LaneIcons.checkCircle,
@@ -830,20 +801,18 @@ class _SessionRow extends StatelessWidget {
         'SKIPPED',
         t.inkSecondary,
       ),
-      _ when s.isTest => (LaneIcons.target, 'TEST', t.inkPrimary),
-      engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),
-      engine.BlockStatus.planned when moved => (
-        LaneIcons.forward,
-        'MOVED',
-        t.inkSecondary,
+      _ when s.isTest => (
+        LaneIcons.target,
+        st == engine.BlockStatus.next ? 'NEXT · TEST' : 'TEST',
+        t.inkPrimary,
       ),
+      engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),
       engine.BlockStatus.planned => (LaneIcons.ring, '', t.inkSecondary),
     };
     final second = PlanText.rowLine(
       state,
       ctx.planRuns,
       units,
-      change: change,
       // A softened session says why instead.
       target: toDo && (open || s.isTest) && !state.softened
           ? PlanText.rowTarget(
@@ -855,7 +824,7 @@ class _SessionRow extends StatelessWidget {
           : null,
     );
     final quiet = st == engine.BlockStatus.missed;
-    final date = change?.date ?? state.date;
+    final date = PlanText.rowDate(state, ctx.planRuns, ctx.now);
     // Its own Material, or the press highlight paints under the week card.
     return Material(
       type: MaterialType.transparency,
@@ -881,9 +850,10 @@ class _SessionRow extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text:
-                                '${engine.BlockResolver.dayName(date)} '
-                                '${date.day}  ',
+                            text: date == null
+                                ? 'This week  '
+                                : '${engine.BlockResolver.dayName(date)} '
+                                      '${date.day}  ',
                             style: TextStyle(
                               fontWeight: quiet ? null : FontWeight.w700,
                             ),
@@ -949,8 +919,8 @@ class _SessionRow extends StatelessWidget {
         state.status == engine.BlockStatus.planned ||
         state.status == engine.BlockStatus.next;
     final lines = [
-      ?PlanText.rowLine(state, ctx.planRuns, units, change: change),
-      if (state.eased) PlanText.easedRule,
+      ?PlanText.rowLine(state, ctx.planRuns, units),
+      if (state.eased) PlanText.easedRule(s),
       ?state.note,
       // A softened session's own reason says why; the row shows it already.
       if (!state.softened) s.reason,
@@ -962,6 +932,10 @@ class _SessionRow extends StatelessWidget {
           paces: AppServices.of(context).currentTargetPaces(),
         ),
     ];
+    final date = PlanText.rowDate(state, ctx.planRuns, ctx.now);
+    final day = date == null
+        ? 'Still open this week, planned for ${Fmt.dayDate(state.date)}'
+        : Fmt.dayDate(date);
     final swap = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -982,7 +956,7 @@ class _SessionRow extends StatelessWidget {
               children: [
                 RunSheetHeader(title: s.name),
                 Text(
-                  '${Fmt.dayDate(change?.date ?? state.date)} · ${s.size}',
+                  '$day · ${s.size}',
                   style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                 ),
                 for (final l in lines) ...[
