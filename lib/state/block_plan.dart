@@ -312,7 +312,8 @@ abstract final class PlanText {
     return switch (s.kind) {
       engine.BlockKind.easy ||
       engine.BlockKind.long => 'Easy pace: $p or slower (True Pace estimate).',
-      engine.BlockKind.goal => 'Aim for about $p (True Pace estimate).',
+      engine.BlockKind.goal =>
+        'About ${Fmt.clock((pace * 5000).round())} at $p (True Pace estimate).',
       engine.BlockKind.interval =>
         'Work reps at about $p (True Pace estimate).',
     };
@@ -328,6 +329,122 @@ abstract final class PlanText {
       if (v.easedCount > 0) '${v.easedCount} eased',
       if (skipped > 0) '$skipped skipped',
     ].join(', ');
+  }
+
+  /// Under the count, for a session that was eased.
+  static const String easedRule =
+      'An easy or long run counts from half its planned time. Under 85% it is '
+      'marked eased.';
+
+  /// The three weeks shown at once: the one before [now], [now] and the one
+  /// after, moved along when [open] is the week left out.
+  static List<int> threeWeeks(int now, int open) {
+    final first = (now - 1).clamp(1, engine.BlockPlanner.weeks - 2);
+    final start = open < first
+        ? open
+        : open > first + 2
+        ? open - 2
+        : first;
+    return [start, start + 1, start + 2];
+  }
+
+  /// "21 Sep to 27 Sep".
+  static String weekRange(engine.BlockView v, int week) {
+    final start = v.plan.start;
+    final from = engine.BlockPlanner.weekStart(start, week, v.shifts);
+    final end = engine.BlockPlanner.weekEnd(start, week, v.shifts);
+    return '${Fmt.dayMonth(from)} to ${Fmt.dayMonth(engine.addDays(end, -1))}';
+  }
+
+  /// "2 of 3 done", or "3 runs" before the first.
+  static String weekCount(engine.BlockView v, int week) {
+    final all = v.weeks[week - 1];
+    final done = all.where((s) => s.status == engine.BlockStatus.done).length;
+    final over = all.every((s) => s.status == engine.BlockStatus.missed);
+    if (done > 0 || over) return '$done of ${all.length} done';
+    return '${all.length} run${all.length == 1 ? '' : 's'}';
+  }
+
+  /// [weekCount] with the distance and moving time of the runs that counted.
+  static String weekTotals(
+    engine.BlockView v,
+    int week,
+    List<engine.PlanRun> runs,
+    Units units,
+  ) {
+    var metres = 0.0, ms = 0;
+    for (final s in v.weeks[week - 1]) {
+      final r = _runOf(s, runs);
+      metres += r?.distanceM ?? 0;
+      ms += r?.movingMs ?? 0;
+    }
+    return [
+      weekCount(v, week),
+      if (metres > 0) Fmt.distance(metres, units),
+      if (ms > 0) '${(ms / 60000).round()} min',
+    ].join(' · ');
+  }
+
+  static engine.PlanRun? _runOf(
+    engine.BlockSessionState s,
+    List<engine.PlanRun> runs,
+  ) {
+    for (final r in runs) {
+      if (r.id == s.runId) return r;
+    }
+    return null;
+  }
+
+  /// The line under a session: the run that did it, what changed it, or how
+  /// hard to run it ([target]). Null when there is nothing to say.
+  static String? rowLine(
+    engine.BlockSessionState s,
+    List<engine.PlanRun> runs,
+    Units units, {
+    CoachDay? change,
+    String? target,
+  }) {
+    final run = _runOf(s, runs);
+    if (run != null) {
+      final min = run.minutes.round();
+      return [
+        s.eased ? '$min of ${s.session.minutes} min' : '$min min',
+        if (run.distanceM > 0) Fmt.distance(run.distanceM, units),
+        if (s.eased) 'counts for the week',
+      ].join(' · ');
+    }
+    final from = change?.from;
+    final lines = [
+      if (change != null)
+        [
+          if (from != null) 'Your coach moved it from ${Fmt.dayDate(from)}.',
+          ?change.why,
+        ].join(' '),
+      if (s.softened) s.session.reason,
+      ?target,
+    ].where((l) => l.isNotEmpty);
+    return lines.isEmpty ? null : lines.join('\n');
+  }
+
+  /// "Norwegian 4x4 target 4:38/km": the pace of the block's main session.
+  /// Null for a block without one, and with no estimate.
+  static String? blockTarget(
+    engine.BlockPlan plan,
+    double? vdot,
+    Units units, {
+    engine.TargetPaces? paces,
+  }) {
+    for (final s in plan.sessions) {
+      if (s.role != engine.BlockRole.key ||
+          s.kind != engine.BlockKind.interval) {
+        continue;
+      }
+      final pace = paces?.sessionPace(s) ?? engine.BlockPaces.target(s, vdot);
+      if (pace == null) return null;
+      final name = engine.SessionCatalogue.byId(s.presetId!)?.name ?? s.name;
+      return '$name target ${Fmt.paceUnit(pace, units)}';
+    }
+    return null;
   }
 
   static String? weekTag(engine.BlockPlan plan, int week) {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/state/block_plan.dart';
+import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/state/sessions.dart';
@@ -250,5 +251,84 @@ void main() {
       expect(PlanText.shiftLine(1), isNot(contains('—')));
       expect(PlanText.shiftLine(2), contains('2 weeks'));
     });
+  });
+
+  group('coachChangeOf', () {
+    engine.BlockSessionState st(
+      engine.BlockKind kind, {
+      engine.BlockStatus status = engine.BlockStatus.planned,
+    }) => engine.BlockSessionState(
+      session: engine.BlockSession(
+        id: 'w2s1',
+        week: 2,
+        dayOffset: 0,
+        role: engine.BlockRole.key,
+        kind: kind,
+        reason: '',
+        presetId: kind == engine.BlockKind.interval ? '400s' : null,
+      ),
+      status: status,
+      date: DateTime(2026, 10, 12),
+    );
+    CoachDay day(String type, int date, {int? from}) => CoachDay(
+      date: DateTime(2026, 10, date),
+      monday: DateTime(2026, 10, 12),
+      title: 'x',
+      type: type,
+      planned: true,
+      from: from == null ? null : DateTime(2026, 10, from),
+      why: 'why',
+    );
+
+    test('by its own day and type, never a guess', () {
+      final hard = st(engine.BlockKind.interval);
+      final moved = day('quality', 14, from: 12);
+      expect(coachChangeOf(hard, [moved]), same(moved));
+      expect(coachChangeOf(hard, [day('easy', 14, from: 12)]), isNull);
+      expect(coachChangeOf(hard, [day('quality', 14, from: 13)]), isNull);
+      expect(coachChangeOf(hard, [moved, day('quality', 12)]), isNull);
+      expect(coachChangeOf(st(engine.BlockKind.easy), [moved]), isNull);
+      final done = st(
+        engine.BlockKind.interval,
+        status: engine.BlockStatus.done,
+      );
+      expect(coachChangeOf(done, [moved]), isNull);
+    });
+  });
+
+  test('three weeks at once, moved along for the one left out', () {
+    expect(PlanText.threeWeeks(1, 1), [1, 2, 3]);
+    expect(PlanText.threeWeeks(2, 2), [1, 2, 3]);
+    expect(PlanText.threeWeeks(3, 3), [2, 3, 4]);
+    expect(PlanText.threeWeeks(4, 4), [2, 3, 4]);
+    expect(PlanText.threeWeeks(1, 4), [2, 3, 4]);
+    expect(PlanText.threeWeeks(4, 1), [1, 2, 3]);
+  });
+
+  test('only a free run with nothing on it can be an eased one', () {
+    RunSummary run(RecordMode mode, {engine.ParkrunInfo? parkrun}) =>
+        RunSummary(
+          id: 'a',
+          mode: mode,
+          start: DateTime(2026, 10, 5),
+          durationMs: 1200000,
+          distanceM: 3000,
+          laps: 0,
+          parkrun: parkrun,
+        );
+    bool plain(RunSummary r) => PlanInputs.runs([r]).single.plain;
+    for (final mode in RecordMode.values) {
+      expect(
+        plain(run(mode)),
+        const {
+          RecordMode.free,
+          RecordMode.trail,
+          RecordMode.treadmill,
+        }.contains(mode),
+        reason: mode.name,
+      );
+    }
+    const tagged = engine.ParkrunInfo(eventTagged: true);
+    expect(plain(run(RecordMode.free, parkrun: tagged)), isFalse);
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/plan_screen.dart';
+import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/theme/lanes.dart';
@@ -75,7 +76,8 @@ void main() {
     expect(plan.lane, engine.IdentityLane.long);
     expect(plan.perWeek, 5);
     expect(find.text('LONG BLOCK'), findsOneWidget);
-    expect(find.text('WEEK 4'), findsOneWidget);
+    expect(find.text('WEEK 3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-other-week-4')), findsOneWidget);
   });
 
   testWidgets('runs a week stays between 2 and 6', (tester) async {
@@ -92,7 +94,7 @@ void main() {
     expect(find.text('6'), findsOneWidget);
   });
 
-  testWidgets('lists 4 weeks with done, next and a reason on every row', (
+  testWidgets('three weeks at once, the fourth as a line that opens', (
     tester,
   ) async {
     // Monday of this week: weeks run Monday to Sunday.
@@ -104,14 +106,123 @@ void main() {
     await pumpApp(tester, services, home: PlanScreen(now: now));
     expect(find.text('21 Sep to 27 Sep'), findsOneWidget);
     expect(find.text('AEROBIC BLOCK'), findsOneWidget);
-    expect(find.textContaining('Week 1 of 4 · 1 of 12 done'), findsOneWidget);
+    expect(find.text('Week 1 of 4 · 3 runs a week'), findsOneWidget);
+    expect(find.text('1/12 counted', findRichText: true), findsOneWidget);
+    expect(find.text('1 done'), findsOneWidget);
+    expect(find.text('11 left, 1 test'), findsOneWidget);
     expect(find.text('DONE'), findsOneWidget);
     expect(find.text('NEXT'), findsOneWidget);
+    // The reasons wait behind a tap.
+    expect(find.textContaining('4x4 is the session that moves'), findsNothing);
+    expect(find.text('WEEK 4'), findsNothing);
+    final four = find.byKey(const ValueKey('plan-other-week-4'));
+    await tester.ensureVisible(four);
+    await tester.tap(four);
+    await pumpTimes(tester, 2);
+    expect(find.text('WEEK 4'), findsOneWidget);
     expect(find.text('TEST WEEK'), findsOneWidget);
-    expect(find.text('LIGHTER WEEK'), findsNothing);
+    expect(find.text('TEST'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-other-week-1')), findsOneWidget);
   });
 
-  testWidgets('a missed session reads as missed, not added on top', (
+  testWidgets('a tap on a session says why it is there', (tester) async {
+    await pumpApp(
+      tester,
+      fakeServices(plan: planAt(testNow)),
+      home: PlanScreen(now: now),
+    );
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s1')));
+    await pumpTimes(tester, 6);
+    expect(find.textContaining('4x4 is the session that moves'), findsOne);
+    expect(find.byKey(const ValueKey('plan-details-swap')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('plan-details-swap')));
+    await pumpTimes(tester, 8);
+    expect(find.textContaining('SWAP'), findsOneWidget);
+  });
+
+  RunSummary easyRun(
+    String id,
+    DateTime start,
+    int min, {
+    RecordMode mode = RecordMode.free,
+    engine.SessionSpec? spec,
+  }) => RunSummary(
+    id: id,
+    mode: mode,
+    start: start,
+    durationMs: min * 60000,
+    distanceM: min * 160.0,
+    laps: 0,
+    spec: spec,
+    row: IndexRow(lapCount: 0, movingMs: min * 60000),
+  );
+
+  testWidgets('a short easy run counts, as eased, and says how short', (
+    tester,
+  ) async {
+    final services = fakeServices(
+      plan: planAt(DateTime(2026, 9, 21)),
+      runs: [easyRun('a', DateTime(2026, 9, 23, 7), 20)],
+    );
+    await pumpApp(tester, services, home: PlanScreen(now: now));
+    expect(find.text('EASED'), findsOneWidget);
+    expect(find.text('1 eased'), findsOneWidget);
+    expect(
+      find.text('20 of 30 min · 3.20 km · counts for the week'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('laps on it: not an eased easy run', (tester) async {
+    final services = fakeServices(
+      plan: planAt(DateTime(2026, 9, 21)),
+      runs: [easyRun('a', DateTime(2026, 9, 23, 7), 20, mode: RecordMode.laps)],
+    );
+    await pumpApp(tester, services, home: PlanScreen(now: now));
+    expect(find.text('EASED'), findsNothing);
+    expect(find.text('Nothing done yet'), findsOneWidget);
+  });
+
+  testWidgets('a run the coach moved: its new day, from when and why', (
+    tester,
+  ) async {
+    final services = fakeServices(plan: planAt(DateTime(2026, 9, 21)));
+    // Week 2 begins on Mon 28 Sep with the 4x4.
+    await pumpApp(
+      tester,
+      services,
+      home: PlanScreen(
+        now: now,
+        coachChanges: [
+          CoachDay(
+            date: DateTime(2026, 9, 30),
+            monday: DateTime(2026, 9, 28),
+            title: 'Norwegian 4x4',
+            type: 'quality',
+            planned: true,
+            from: DateTime(2026, 9, 28),
+            why: 'Hockey on Sunday.',
+          ),
+        ],
+      ),
+    );
+    expect(find.text('MOVED'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Your coach moved it from Mon 28 Sep. Hockey on Sunday.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('plan-row-w2s1')),
+        matching: find.textContaining('Wed 30', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a missed session is skipped, and says no more until asked', (
     tester,
   ) async {
     final start = DateTime(2026, 9, 14);
@@ -120,8 +231,12 @@ void main() {
       runs: [fourRun('a', DateTime(2026, 9, 14, 7))],
     );
     await pumpApp(tester, services, home: PlanScreen(now: now));
-    expect(find.text('MISSED'), findsNWidgets(2));
-    expect(find.textContaining('not added on top'), findsNWidgets(2));
+    expect(find.text('MISSED'), findsNothing);
+    expect(find.text('SKIPPED'), findsNWidgets(2));
+    expect(find.textContaining('not added on top'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s2')));
+    await pumpTimes(tester, 6);
+    expect(find.textContaining('not added on top'), findsOneWidget);
   });
 
   testWidgets('swap a session for another and the plan keeps it', (
@@ -129,7 +244,7 @@ void main() {
   ) async {
     final services = fakeServices(plan: planAt(testNow));
     await pumpApp(tester, services, home: PlanScreen(now: now));
-    await tester.tap(find.byKey(const ValueKey('plan-row-w1s1')));
+    await tester.tap(find.byKey(const ValueKey('plan-swap-w1s1')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.textContaining('SWAP'), findsOneWidget);
@@ -143,6 +258,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(services.plans.plan!.sessions.first.presetId, 'tempo');
     expect(services.plans.plan!.sessions.first.swapped, isTrue);
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s1')));
+    await pumpTimes(tester, 6);
     expect(find.textContaining('You swapped this in.'), findsOneWidget);
   });
 
@@ -169,7 +286,17 @@ void main() {
     final services = fakeServices(plan: planAt(testNow));
     await pumpApp(tester, services, home: PlanScreen(now: now));
     final test = services.plans.plan!.sessions.firstWhere((s) => s.isTest);
-    expect(find.byKey(ValueKey('plan-row-${test.id}')), findsNothing);
+    final four = find.byKey(const ValueKey('plan-other-week-4'));
+    await tester.ensureVisible(four);
+    await tester.tap(four);
+    await pumpTimes(tester, 2);
+    expect(find.byKey(ValueKey('plan-swap-${test.id}')), findsNothing);
+    final row = find.byKey(ValueKey('plan-row-${test.id}'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await pumpTimes(tester, 6);
+    expect(find.byKey(const ValueKey('plan-details')), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-details-swap')), findsNothing);
   });
 
   testWidgets('end plan asks first, keeps it on Keep, drops it on End', (
