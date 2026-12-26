@@ -243,6 +243,28 @@ void main() {
       expect(line, contains('/km'));
     });
 
+    test('a row and the hero show the pace alone, or nothing', () {
+      final rep = p.sessions.first;
+      final goal = p.sessions.firstWhere((s) => s.isTest);
+      expect(PlanText.rowTarget(rep, null, Units.km), isNull);
+      expect(PlanText.blockTarget(p, null, Units.km), isNull);
+      final pace = PlanText.rowTarget(rep, 45, Units.km)!;
+      expect(pace, matches(RegExp(r'^\d:\d\d/km target$')));
+      expect(
+        PlanText.blockTarget(p, 45, Units.km),
+        endsWith('target ${pace.split(' ').first}'),
+      );
+      // A test names the time its pace gives over 5 km.
+      final row = PlanText.rowTarget(goal, 45, Units.km);
+      if (goal.kind == engine.BlockKind.goal) {
+        final m = RegExp(r'^About (\d+):(\d\d), (\d):(\d\d)/km$')
+            .firstMatch(row!)!;
+        final total = int.parse(m[1]!) * 60 + int.parse(m[2]!);
+        final perKm = int.parse(m[3]!) * 60 + int.parse(m[4]!);
+        expect(total, closeTo(perKm * 5, 3));
+      }
+    });
+
     test('week tags and no em dashes anywhere', () {
       expect(PlanText.weekTag(p, 4), 'TEST WEEK');
       expect(PlanText.weekTag(p, 2), isNull);
@@ -250,5 +272,87 @@ void main() {
       expect(PlanText.shiftLine(1), isNot(contains('—')));
       expect(PlanText.shiftLine(2), contains('2 weeks'));
     });
+  });
+
+  test('the eased rule says every condition that applies', () {
+    final p = plan0();
+    engine.BlockSession of(engine.BlockKind kind, int minutes) =>
+        p.sessions.firstWhere((s) => s.kind == kind).copyWith(minutes: minutes);
+    final easy = PlanText.easedRule(of(engine.BlockKind.easy, 30));
+    expect(easy, contains('at least 15 min'));
+    expect(easy, contains('Under 25 min'));
+    expect(easy, isNot(contains('A long run must')));
+    final long = PlanText.easedRule(of(engine.BlockKind.long, 60));
+    expect(long, contains('longer than the week\'s easy run'));
+    expect(long, contains('Under 50 min'));
+  });
+
+  test('a row stands on the day it was run; an overdue one on no past day', () {
+    final p = engine.BlockPlanner.build(
+      lane: engine.IdentityLane.aerobic,
+      perWeek: 3,
+      start: DateTime(2026, 10, 5),
+    );
+    final runs = [
+      engine.PlanRun(
+        id: 'a',
+        start: DateTime(2026, 10, 6, 7),
+        movingMs: 31 * 60000,
+        distanceM: 5000,
+        kind: engine.PlanRunKind.other,
+        plain: true,
+      ),
+    ];
+    // Thursday: Monday's hard session is still to do, and Wednesday's easy
+    // run was done on Tuesday.
+    final now = DateTime(2026, 10, 8, 10);
+    final v = engine.BlockResolver.resolve(p, runs, now: now);
+    expect(
+      [
+        for (final s in PlanText.weekRows(v, 1, runs, now))
+          (s.status, PlanText.rowDate(s, runs, now)),
+      ],
+      [
+        (engine.BlockStatus.done, DateTime(2026, 10, 6)),
+        (engine.BlockStatus.next, null),
+        (engine.BlockStatus.planned, DateTime(2026, 10, 9)),
+      ],
+    );
+  });
+
+  test('three weeks at once, moved along for the one left out', () {
+    expect(PlanText.threeWeeks(1, 1), [1, 2, 3]);
+    expect(PlanText.threeWeeks(2, 2), [1, 2, 3]);
+    expect(PlanText.threeWeeks(3, 3), [2, 3, 4]);
+    expect(PlanText.threeWeeks(4, 4), [2, 3, 4]);
+    expect(PlanText.threeWeeks(1, 4), [2, 3, 4]);
+    expect(PlanText.threeWeeks(4, 1), [1, 2, 3]);
+  });
+
+  test('only a free run with nothing on it can be an eased one', () {
+    RunSummary run(RecordMode mode, {engine.ParkrunInfo? parkrun}) =>
+        RunSummary(
+          id: 'a',
+          mode: mode,
+          start: DateTime(2026, 10, 5),
+          durationMs: 1200000,
+          distanceM: 3000,
+          laps: 0,
+          parkrun: parkrun,
+        );
+    bool plain(RunSummary r) => PlanInputs.runs([r]).single.plain;
+    for (final mode in RecordMode.values) {
+      expect(
+        plain(run(mode)),
+        const {
+          RecordMode.free,
+          RecordMode.trail,
+          RecordMode.treadmill,
+        }.contains(mode),
+        reason: mode.name,
+      );
+    }
+    const tagged = engine.ParkrunInfo(eventTagged: true);
+    expect(plain(run(RecordMode.free, parkrun: tagged)), isFalse);
   });
 }

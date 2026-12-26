@@ -75,7 +75,8 @@ void main() {
     expect(plan.lane, engine.IdentityLane.long);
     expect(plan.perWeek, 5);
     expect(find.text('LONG BLOCK'), findsOneWidget);
-    expect(find.text('WEEK 4'), findsOneWidget);
+    expect(find.text('WEEK 3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-other-week-4')), findsOneWidget);
   });
 
   testWidgets('runs a week stays between 2 and 6', (tester) async {
@@ -92,7 +93,7 @@ void main() {
     expect(find.text('6'), findsOneWidget);
   });
 
-  testWidgets('lists 4 weeks with done, next and a reason on every row', (
+  testWidgets('three weeks at once, the fourth as a line that opens', (
     tester,
   ) async {
     // Monday of this week: weeks run Monday to Sunday.
@@ -104,14 +105,125 @@ void main() {
     await pumpApp(tester, services, home: PlanScreen(now: now));
     expect(find.text('21 Sep to 27 Sep'), findsOneWidget);
     expect(find.text('AEROBIC BLOCK'), findsOneWidget);
-    expect(find.textContaining('Week 1 of 4 · 1 of 12 done'), findsOneWidget);
+    expect(find.text('Week 1 of 4 · 3 runs a week'), findsOneWidget);
+    expect(find.text('1/12'), findsOneWidget);
+    expect(find.text('1 done'), findsOneWidget);
+    expect(find.text('11 left, 1 test'), findsOneWidget);
     expect(find.text('DONE'), findsOneWidget);
     expect(find.text('NEXT'), findsOneWidget);
+    // The reasons wait behind a tap.
+    expect(find.textContaining('4x4 is the session that moves'), findsNothing);
+    expect(find.text('WEEK 4'), findsNothing);
+    final four = find.byKey(const ValueKey('plan-other-week-4'));
+    await tester.ensureVisible(four);
+    await tester.tap(four);
+    await pumpTimes(tester, 2);
+    expect(find.text('WEEK 4'), findsOneWidget);
     expect(find.text('TEST WEEK'), findsOneWidget);
-    expect(find.text('LIGHTER WEEK'), findsNothing);
+    expect(find.text('TEST'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-other-week-1')), findsOneWidget);
   });
 
-  testWidgets('a missed session reads as missed, not added on top', (
+  testWidgets('a tap on a session says why it is there', (tester) async {
+    await pumpApp(
+      tester,
+      fakeServices(plan: planAt(testNow)),
+      home: PlanScreen(now: now),
+    );
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s1')));
+    await pumpTimes(tester, 6);
+    expect(find.textContaining('4x4 is the session that moves'), findsOne);
+    expect(find.byKey(const ValueKey('plan-details-swap')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('plan-details-swap')));
+    await pumpTimes(tester, 8);
+    expect(find.textContaining('SWAP'), findsOneWidget);
+  });
+
+  RunSummary easyRun(
+    String id,
+    DateTime start,
+    int min, {
+    RecordMode mode = RecordMode.free,
+    engine.SessionSpec? spec,
+  }) => RunSummary(
+    id: id,
+    mode: mode,
+    start: start,
+    durationMs: min * 60000,
+    distanceM: min * 160.0,
+    laps: 0,
+    spec: spec,
+    row: IndexRow(lapCount: 0, movingMs: min * 60000),
+  );
+
+  testWidgets('a short easy run counts, as eased, and says how short', (
+    tester,
+  ) async {
+    final services = fakeServices(
+      plan: planAt(DateTime(2026, 9, 21)),
+      runs: [easyRun('a', DateTime(2026, 9, 23, 7), 20)],
+    );
+    await pumpApp(tester, services, home: PlanScreen(now: now));
+    expect(find.text('EASED'), findsOneWidget);
+    expect(find.text('1 eased'), findsOneWidget);
+    expect(
+      find.text('20 of 30 min · 3.20 km · counts for the week'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('laps on it: not an eased easy run', (tester) async {
+    final services = fakeServices(
+      plan: planAt(DateTime(2026, 9, 21)),
+      runs: [easyRun('a', DateTime(2026, 9, 23, 7), 20, mode: RecordMode.laps)],
+    );
+    await pumpApp(tester, services, home: PlanScreen(now: now));
+    expect(find.text('EASED'), findsNothing);
+    expect(find.text('Nothing done yet'), findsOneWidget);
+  });
+
+  testWidgets('a session whose day went by is next this week, not on it', (
+    tester,
+  ) async {
+    // Thursday, with Monday's 4x4 still to do.
+    await pumpApp(
+      tester,
+      fakeServices(plan: planAt(DateTime(2026, 9, 21))),
+      home: PlanScreen(now: now),
+    );
+    final row = find.byKey(const ValueKey('plan-row-w1s1'));
+    Finder inRow(String text) => find.descendant(
+      of: row,
+      matching: find.textContaining(text, findRichText: true),
+    );
+    expect(inRow('NEXT'), findsOneWidget);
+    expect(inRow('This week'), findsOneWidget);
+    expect(inRow('Mon 21'), findsNothing);
+    await tester.tap(row);
+    await pumpTimes(tester, 6);
+    expect(
+      find.textContaining('Still open this week, planned for Mon 21 Sep'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the test says so when it is next', (tester) async {
+    // Week 4 begins today, with a 4x4 done in each week before it.
+    await pumpApp(
+      tester,
+      fakeServices(
+        plan: planAt(DateTime(2026, 8, 31)),
+        runs: [
+          for (final d in [31, 38, 45]) fourRun('r$d', DateTime(2026, 8, d, 7)),
+        ],
+      ),
+      home: PlanScreen(now: () => DateTime(2026, 9, 21, 9)),
+    );
+    expect(find.text('NEXT · TEST'), findsOneWidget);
+    expect(find.text('NEXT'), findsNothing);
+  });
+
+  testWidgets('a missed session is skipped, and says no more until asked', (
     tester,
   ) async {
     final start = DateTime(2026, 9, 14);
@@ -120,8 +232,12 @@ void main() {
       runs: [fourRun('a', DateTime(2026, 9, 14, 7))],
     );
     await pumpApp(tester, services, home: PlanScreen(now: now));
-    expect(find.text('MISSED'), findsNWidgets(2));
-    expect(find.textContaining('not added on top'), findsNWidgets(2));
+    expect(find.text('MISSED'), findsNothing);
+    expect(find.text('SKIPPED'), findsNWidgets(2));
+    expect(find.textContaining('not added on top'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s2')));
+    await pumpTimes(tester, 6);
+    expect(find.textContaining('not added on top'), findsOneWidget);
   });
 
   testWidgets('swap a session for another and the plan keeps it', (
@@ -129,7 +245,7 @@ void main() {
   ) async {
     final services = fakeServices(plan: planAt(testNow));
     await pumpApp(tester, services, home: PlanScreen(now: now));
-    await tester.tap(find.byKey(const ValueKey('plan-row-w1s1')));
+    await tester.tap(find.byKey(const ValueKey('plan-swap-w1s1')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.textContaining('SWAP'), findsOneWidget);
@@ -143,6 +259,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(services.plans.plan!.sessions.first.presetId, 'tempo');
     expect(services.plans.plan!.sessions.first.swapped, isTrue);
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s1')));
+    await pumpTimes(tester, 6);
     expect(find.textContaining('You swapped this in.'), findsOneWidget);
   });
 
@@ -169,7 +287,17 @@ void main() {
     final services = fakeServices(plan: planAt(testNow));
     await pumpApp(tester, services, home: PlanScreen(now: now));
     final test = services.plans.plan!.sessions.firstWhere((s) => s.isTest);
-    expect(find.byKey(ValueKey('plan-row-${test.id}')), findsNothing);
+    final four = find.byKey(const ValueKey('plan-other-week-4'));
+    await tester.ensureVisible(four);
+    await tester.tap(four);
+    await pumpTimes(tester, 2);
+    expect(find.byKey(ValueKey('plan-swap-${test.id}')), findsNothing);
+    final row = find.byKey(ValueKey('plan-row-${test.id}'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await pumpTimes(tester, 6);
+    expect(find.byKey(const ValueKey('plan-details')), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-details-swap')), findsNothing);
   });
 
   testWidgets('end plan asks first, keeps it on Keep, drops it on End', (

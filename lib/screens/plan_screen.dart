@@ -299,7 +299,9 @@ class _LaneChip extends StatelessWidget {
   }
 }
 
-class _PlanBody extends StatelessWidget {
+/// The plan as it stands: the count, three weeks at once with one of them
+/// open, and the week left over as a line.
+class _PlanBody extends StatefulWidget {
   const _PlanBody({
     required this.view,
     required this.ctx,
@@ -310,84 +312,99 @@ class _PlanBody extends StatelessWidget {
   final VoidCallback onBuildNext;
 
   @override
+  State<_PlanBody> createState() => _PlanBodyState();
+}
+
+class _PlanBodyState extends State<_PlanBody> {
+  /// The week picked by hand; null follows the current one.
+  int? _picked;
+
+  @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final services = AppServices.of(context);
-    final units = services.settings.settings.units;
-    final plan = view.plan;
-    final lane = plan.lane.name.toUpperCase();
-    final laneFill = t.laneFill(plan.lane);
-    final laneText = t.laneText(plan.lane);
+    final view = widget.view;
+    final now = view.currentWeek ?? engine.BlockPlanner.weeks;
+    final open = _picked ?? now;
+    final weeks = PlanText.threeWeeks(now, open);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.screenGutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '$lane BLOCK',
-            // 44 sp: the bright fill clears 3:1.
-            style: RunSoloType.display44.copyWith(color: laneFill),
-          ),
-          Text(
-            view.finished
-                ? 'Done: ${view.doneCount} of ${view.totalCount} sessions.'
-                : 'Week ${view.currentWeek} of 4 · ${view.doneCount} of '
-                      '${view.totalCount} done · ${plan.perWeek} a week',
-            key: const ValueKey('plan-summary'),
-            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-          ),
-          if (view.shifts > 0) ...[
-            const SizedBox(height: Space.x4),
-            Text(
-              PlanText.shiftLine(view.shifts),
-              style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-            ),
-          ],
+          _PlanHero(view: view, ctx: widget.ctx),
           if (view.finished) ...[
             const SizedBox(height: Space.x12),
             RunButton(
               key: const ValueKey('plan-build-next'),
               label: 'Build the next 4 weeks',
-              onPressed: onBuildNext,
+              onPressed: widget.onBuildNext,
             ),
           ],
-          for (var w = 1; w <= engine.BlockPlanner.weeks; w++) ...[
+          const SizedBox(height: Space.x12),
+          Row(
+            children: [
+              for (final w in weeks) ...[
+                if (w != weeks.first) const SizedBox(width: Space.x8),
+                Expanded(
+                  child: _WeekTab(
+                    key: ValueKey('plan-tab-$w'),
+                    label: [
+                      'Week $w',
+                      if (w == view.currentWeek)
+                        'now'
+                      else if (view.weeks[w - 1].any((s) => s.session.isTest))
+                        'test',
+                    ],
+                    selected: w == open,
+                    onTap: () => setState(() => _picked = w),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          for (final w in weeks) ...[
             const SizedBox(height: Space.x12),
-            SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+            _WeekCard(
+              view: view,
+              week: w,
+              open: w == open,
+              ctx: widget.ctx,
+              onOpen: () => setState(() => _picked = w),
+            ),
+          ],
+          for (var w = 1; w <= engine.BlockPlanner.weeks; w++)
+            if (!weeks.contains(w))
+              InkWell(
+                key: ValueKey('plan-other-week-$w'),
+                onTap: () => setState(() => _picked = w),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(vertical: Space.x12),
+                  child: Row(
                     children: [
-                      Text(
-                        'WEEK $w',
-                        // The block's lane colour, kept at full strength for 4.5:1.
-                        style: RunSoloType.heading19.copyWith(color: laneText),
-                      ),
-                      if (PlanText.weekTag(plan, w) != null) ...[
-                        const SizedBox(width: Space.x8),
-                        Text(
-                          PlanText.weekTag(plan, w)!,
-                          style: RunSoloType.micro11.copyWith(
+                      Expanded(
+                        child: Text(
+                          [
+                            'Week $w',
+                            PlanText.weekRange(view, w),
+                            PlanText.weekCount(view, w),
+                          ].join(' · '),
+                          style: RunSoloType.label13.copyWith(
                             color: t.inkSecondary,
                           ),
                         ),
-                      ],
+                      ),
+                      LaneIcon(
+                        LaneIcons.chevronRight,
+                        size: 20,
+                        color: t.inkSecondary,
+                      ),
                     ],
                   ),
-                  Text(
-                    '${Fmt.dayMonth(engine.BlockPlanner.weekStart(plan.start, w, view.shifts))}'
-                    ' to ${Fmt.dayMonth(engine.addDays(engine.BlockPlanner.weekEnd(plan.start, w, view.shifts), -1))}',
-                    key: ValueKey('plan-week-$w-range'),
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-                  for (final s in view.weeks[w - 1])
-                    _SessionRow(state: s, ctx: ctx, units: units),
-                ],
+                ),
               ),
-            ),
-          ],
-          const SizedBox(height: Space.x24),
+          const SizedBox(height: Space.x12),
           Text(
             'Paces are True Pace estimates from your recent runs: flat ground, '
             'cool day.',
@@ -429,98 +446,541 @@ class _PlanBody extends StatelessWidget {
   }
 }
 
+/// The block's name, how many sessions counted, a mark for each, and the pace
+/// its main session aims at.
+class _PlanHero extends StatelessWidget {
+  const _PlanHero({required this.view, required this.ctx});
+  final engine.BlockView view;
+  final PlanContext ctx;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = AppServices.of(context);
+    final plan = view.plan;
+    final muted = RunSoloType.body15.copyWith(color: Ledger.heroInkMuted);
+    final counts = PlanText.countLine(view);
+    final tests = view.all
+        .where(
+          (s) =>
+              s.session.isTest &&
+              (s.status == engine.BlockStatus.next ||
+                  s.status == engine.BlockStatus.planned),
+        )
+        .length;
+    final left = view.all
+        .where(
+          (s) =>
+              s.status == engine.BlockStatus.next ||
+              s.status == engine.BlockStatus.planned,
+        )
+        .length;
+    final target = PlanText.blockTarget(
+      plan,
+      ctx.vdot,
+      services.settings.settings.units,
+      paces: services.currentTargetPaces(),
+    );
+    return Container(
+      key: const ValueKey('plan-hero'),
+      padding: const EdgeInsets.all(Ledger.cardPad),
+      decoration: BoxDecoration(
+        color: Ledger.hero,
+        borderRadius: BorderRadius.circular(Ledger.radiusHero),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${plan.lane.name.toUpperCase()} BLOCK',
+                    style: RunSoloType.display44.copyWith(
+                      fontSize: 36,
+                      color: Ledger.heroInk,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.x16),
+              Text(
+                '${view.doneCount}/${view.totalCount}',
+                key: const ValueKey('plan-count'),
+                semanticsLabel:
+                    '${view.doneCount} of ${view.totalCount} counted',
+                style: RunSoloType.display44.copyWith(
+                  fontSize: 36,
+                  color: Ledger.heroInk,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  view.finished
+                      ? 'Done: ${view.doneCount} of ${view.totalCount} '
+                            'sessions.'
+                      : 'Week ${view.currentWeek} of 4 · ${plan.perWeek} runs '
+                            'a week',
+                  key: const ValueKey('plan-summary'),
+                  style: muted,
+                ),
+              ),
+              const SizedBox(width: Space.x8),
+              ExcludeSemantics(child: Text('counted', style: muted)),
+            ],
+          ),
+          const SizedBox(height: Space.x12),
+          ExcludeSemantics(child: _Marks(view: view)),
+          const SizedBox(height: Space.x8),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: Space.x12,
+            children: [
+              Text(
+                counts.isEmpty ? 'Nothing done yet' : counts,
+                key: const ValueKey('plan-counts'),
+                style: muted,
+              ),
+              if (left > 0)
+                Text(
+                  '$left left${tests > 0 ? ', $tests test' : ''}',
+                  style: muted,
+                ),
+            ],
+          ),
+          if (view.shifts > 0) ...[
+            const SizedBox(height: Space.x8),
+            Text(
+              PlanText.shiftLine(view.shifts),
+              style: RunSoloType.body15.copyWith(color: Ledger.heroInk),
+            ),
+          ],
+          if (target != null && !view.finished) ...[
+            const SizedBox(height: Space.x12),
+            const Divider(height: 1, color: Ledger.heroInkMuted),
+            const SizedBox(height: Space.x12),
+            Row(
+              children: [
+                const LaneIcon(
+                  LaneIcons.timer,
+                  size: 20,
+                  color: Ledger.heroInk,
+                ),
+                const SizedBox(width: Space.x8),
+                Expanded(
+                  child: Text(
+                    target,
+                    key: const ValueKey('plan-target'),
+                    style: RunSoloType.body15.copyWith(
+                      color: Ledger.heroInk,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One mark a session, week by week: filled is done, an outline in the same
+/// green is eased, a thin outline is skipped, ink outline is the test.
+class _Marks extends StatelessWidget {
+  const _Marks({required this.view});
+  final engine.BlockView view;
+
+  @override
+  Widget build(BuildContext context) {
+    BoxDecoration mark(engine.BlockSessionState s) {
+      final (Color? fill, Color? line) = switch (s.status) {
+        engine.BlockStatus.done when s.eased => (null, Ledger.success),
+        engine.BlockStatus.done => (Ledger.success, null),
+        engine.BlockStatus.missed => (null, Ledger.heroInkMuted),
+        _ when s.session.isTest => (null, Ledger.heroInk),
+        _ => (Ledger.heroInkMuted.withValues(alpha: 0.55), null),
+      };
+      return BoxDecoration(
+        color: fill,
+        border: line == null
+            ? null
+            : Border.all(
+                color: line,
+                width: s.status == engine.BlockStatus.missed ? 1 : 2,
+              ),
+        borderRadius: BorderRadius.circular(4),
+      );
+    }
+
+    return Row(
+      children: [
+        for (final (i, week) in view.weeks.indexed) ...[
+          if (i > 0) const SizedBox(width: Space.x8),
+          for (final (k, s) in week.indexed) ...[
+            if (k > 0) const SizedBox(width: 3),
+            Expanded(
+              child: SizedBox(
+                height: 8,
+                child: DecoratedBox(decoration: mark(s)),
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _WeekTab extends StatelessWidget {
+  const _WeekTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final List<String> label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        borderRadius: SupremeTheme.pill(context, Radii.chip),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.x4,
+            vertical: Space.x8,
+          ),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? t.inkPrimary : t.bgSunken,
+            borderRadius: SupremeTheme.pill(context, Radii.chip),
+          ),
+          child: Text(
+            label.join(' · '),
+            textAlign: TextAlign.center,
+            style: RunSoloType.label13.copyWith(
+              color: selected ? t.bgBase : t.inkPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekCard extends StatelessWidget {
+  const _WeekCard({
+    required this.view,
+    required this.week,
+    required this.open,
+    required this.ctx,
+    required this.onOpen,
+  });
+  final engine.BlockView view;
+  final int week;
+  final bool open;
+  final PlanContext ctx;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final units = AppServices.of(context).settings.settings.units;
+    final tag = PlanText.weekTag(view.plan, week);
+    final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: ValueKey('plan-week-$week'),
+            onTap: open ? null : onOpen,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'WEEK $week',
+                      // The block's lane colour, kept at full strength for
+                      // 4.5:1.
+                      style: RunSoloType.heading19.copyWith(
+                        color: t.laneText(view.plan.lane),
+                      ),
+                    ),
+                    if (tag != null) ...[
+                      const SizedBox(width: Space.x8),
+                      Expanded(
+                        child: Text(
+                          tag,
+                          style: RunSoloType.micro11.copyWith(
+                            color: t.inkSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: Space.x12,
+                  children: [
+                    Text(
+                      PlanText.weekRange(view, week),
+                      key: ValueKey('plan-week-$week-range'),
+                      style: small,
+                    ),
+                    Text(
+                      PlanText.weekTotals(view, week, ctx.planRuns, units),
+                      key: ValueKey('plan-week-$week-totals'),
+                      style: small,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Space.x4),
+          for (final s in PlanText.weekRows(view, week, ctx.planRuns, ctx.now))
+            _SessionRow(state: s, ctx: ctx, units: units, open: open),
+        ],
+      ),
+    );
+  }
+}
+
+/// One session: its day, what it is and where it stands. A tap opens the
+/// rest: why it is there, the pace and the swap.
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.state,
     required this.ctx,
     required this.units,
+    required this.open,
   });
   final engine.BlockSessionState state;
   final PlanContext ctx;
   final Units units;
+
+  /// In the open week: also the pace, and the swap at hand.
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final s = state.session;
     final st = state.status;
-    final open =
+    final toDo =
         st == engine.BlockStatus.planned || st == engine.BlockStatus.next;
-    final swaps = open && !s.isTest;
+    final swaps = toDo && !s.isTest;
     final (icon, tag, tagColor) = switch (st) {
       engine.BlockStatus.done => (
         LaneIcons.checkCircle,
-        'DONE',
+        state.eased ? 'EASED' : 'DONE',
         t.semImproving,
       ),
-      engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),
-      engine.BlockStatus.missed => (LaneIcons.minusRing, 'MISSED', t.semWarn),
-      engine.BlockStatus.planned => (LaneIcons.ring, '', t.inkMuted),
-    };
-    final target = open
-        ? PlanText.targetLine(
-            s,
-            ctx.vdot,
-            units,
-            paces: AppServices.of(context).currentTargetPaces(),
-          )
-        : null;
-    final body = Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.x8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LaneIcon(icon, size: 20, color: tagColor),
-          const SizedBox(width: Space.x12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${s.name} · ${s.size}',
-                  style: RunSoloType.body15.copyWith(
-                    color: st == engine.BlockStatus.missed
-                        ? t.inkSecondary
-                        : t.inkPrimary,
-                  ),
-                ),
-                Text(
-                  '${engine.BlockResolver.dayName(state.date)} '
-                  '${Fmt.dayMonth(state.date)}',
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                ),
-                Text(
-                  state.note ?? s.reason,
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                ),
-                if (target != null)
-                  Text(
-                    target,
-                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-                  ),
-              ],
-            ),
-          ),
-          if (tag.isNotEmpty) ...[
-            // 8 in all beside the tag, shared when the swap icon follows it.
-            SizedBox(width: swaps ? Space.x4 : Space.x8),
-            Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
-            if (swaps) const SizedBox(width: Space.x4),
-          ],
-          if (swaps) LaneIcon(LaneIcons.swap, size: 20, color: t.inkMuted),
-        ],
+      engine.BlockStatus.missed => (
+        LaneIcons.ringDashed,
+        'SKIPPED',
+        t.inkSecondary,
       ),
+      _ when s.isTest => (
+        LaneIcons.target,
+        st == engine.BlockStatus.next ? 'NEXT · TEST' : 'TEST',
+        t.inkPrimary,
+      ),
+      engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),
+      engine.BlockStatus.planned => (LaneIcons.ring, '', t.inkSecondary),
+    };
+    final second = PlanText.rowLine(
+      state,
+      ctx.planRuns,
+      units,
+      // A softened session says why instead.
+      target: toDo && (open || s.isTest) && !state.softened
+          ? PlanText.rowTarget(
+              s,
+              ctx.vdot,
+              units,
+              paces: AppServices.of(context).currentTargetPaces(),
+            )
+          : null,
     );
-    if (!swaps) return body;
+    final quiet = st == engine.BlockStatus.missed;
+    final date = PlanText.rowDate(state, ctx.planRuns, ctx.now);
     // Its own Material, or the press highlight paints under the week card.
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
         key: ValueKey('plan-row-${s.id}'),
-        onTap: () => _swap(context),
-        child: body,
+        onTap: () => _details(context),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: Space.x8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: LaneIcon(icon, size: 20, color: tagColor),
+              ),
+              const SizedBox(width: Space.x12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: date == null
+                                ? 'This week  '
+                                : '${engine.BlockResolver.dayName(date)} '
+                                      '${date.day}  ',
+                            style: TextStyle(
+                              fontWeight: quiet ? null : FontWeight.w700,
+                            ),
+                          ),
+                          TextSpan(text: '${s.name} · ${s.size}'),
+                        ],
+                      ),
+                      style: RunSoloType.body15.copyWith(
+                        color: quiet ? t.inkSecondary : t.inkPrimary,
+                      ),
+                    ),
+                    if (second != null)
+                      Text(
+                        second,
+                        style: RunSoloType.label13.copyWith(
+                          color: t.inkSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.x8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (tag.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        tag,
+                        style: RunSoloType.micro11.copyWith(color: tagColor),
+                      ),
+                    ),
+                  if (open && swaps)
+                    IconButton(
+                      key: ValueKey('plan-swap-${s.id}'),
+                      tooltip: 'Swap ${s.name}',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.centerRight,
+                      onPressed: () => _swap(context),
+                      icon: LaneIcon(
+                        LaneIcons.swap,
+                        size: 20,
+                        color: t.inkSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
+  }
+
+  Future<void> _details(BuildContext context) async {
+    final s = state.session;
+    final toDo =
+        state.status == engine.BlockStatus.planned ||
+        state.status == engine.BlockStatus.next;
+    final lines = [
+      ?PlanText.rowLine(state, ctx.planRuns, units),
+      if (state.eased) PlanText.easedRule(s),
+      ?state.note,
+      // A softened session's own reason says why; the row shows it already.
+      if (!state.softened) s.reason,
+      if (toDo)
+        PlanText.targetLine(
+          s,
+          ctx.vdot,
+          units,
+          paces: AppServices.of(context).currentTargetPaces(),
+        ),
+    ];
+    final date = PlanText.rowDate(state, ctx.planRuns, ctx.now);
+    final day = date == null
+        ? 'Still open this week, planned for ${Fmt.dayDate(state.date)}'
+        : Fmt.dayDate(date);
+    final swap = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final t = Theme.of(sheet).extension<RunSoloTokens>()!;
+        return SafeArea(
+          child: SingleChildScrollView(
+            key: const ValueKey('plan-details'),
+            padding: const EdgeInsets.fromLTRB(
+              Space.screenGutter,
+              Space.x16,
+              Space.screenGutter,
+              Space.x24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RunSheetHeader(title: s.name),
+                Text(
+                  '$day · ${s.size}',
+                  style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+                ),
+                for (final l in lines) ...[
+                  const SizedBox(height: Space.x12),
+                  Text(
+                    l,
+                    style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+                  ),
+                ],
+                if (toDo && !s.isTest) ...[
+                  const SizedBox(height: Space.x12),
+                  RunButton.tertiary(
+                    key: const ValueKey('plan-details-swap'),
+                    label: 'Swap this session',
+                    onPressed: () => Navigator.of(sheet).pop(true),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (swap == true && context.mounted) await _swap(context);
   }
 
   Future<void> _swap(BuildContext context) async {
