@@ -281,6 +281,7 @@ class PlanRun {
     required this.kind,
     this.templateId,
     this.truePaceSecPerKm,
+    this.plain = false,
   });
   final String id;
   final DateTime start;
@@ -290,7 +291,52 @@ class PlanRun {
   final String? templateId;
   final double? truePaceSecPerKm;
 
+  /// A run with nothing set on it: no reps, laps, goal, test or event. Only
+  /// such a run can count as an eased one ([EasedRun]).
+  final bool plain;
+
   double get minutes => movingMs / 60000.0;
+}
+
+/// A planned easy or long run that was done shorter: it counts for the week,
+/// and says so.
+///
+/// Judged on two stored things only: the session as planned and how long the
+/// run took. What the plan would ease today (a hot week, a hard run
+/// yesterday) is not stored, so it is never asked: a tick made from it could
+/// come and go. A hard session, a test and a distance have no eased form; an
+/// easy run in place of a 4x4 is not a 4x4 done easier.
+abstract final class EasedRun {
+  /// Share of the planned time that counts.
+  static const double from = 0.5;
+
+  /// From here it is simply done.
+  static const double fullFrom = 0.85;
+
+  /// Shorter than this is no session, whatever the plan said.
+  static const double minMinutes = 15;
+
+  static bool _judged(BlockSession s) =>
+      (s.kind == BlockKind.easy || s.kind == BlockKind.long) &&
+      s.minutes != null &&
+      s.minDistanceM == null &&
+      !s.isTest;
+
+  /// Whether [r] is short of [s]'s time.
+  static bool shortOf(BlockSession s, PlanRun r) =>
+      _judged(s) && r.plain && r.minutes < s.minutes! * fullFrom;
+
+  /// Whether [r] is [s] done shorter. [week] is the sessions of the same
+  /// week: a run no longer than one of its easy runs is an easy run, not a
+  /// short long one.
+  static bool counts(BlockSession s, PlanRun r, List<BlockSession> week) {
+    if (!shortOf(s, r)) return false;
+    if (r.minutes < math.max(minMinutes, s.minutes! * from)) return false;
+    return s.kind != BlockKind.long ||
+        week.every(
+          (o) => o.kind != BlockKind.easy || r.minutes > (o.minutes ?? 0),
+        );
+  }
 }
 
 abstract final class BlockPlanner {
@@ -785,6 +831,7 @@ class BlockSessionState {
     this.runId,
     this.note,
     this.softened = false,
+    this.eased = false,
   });
 
   /// As shown and started: after any softening.
@@ -797,7 +844,12 @@ class BlockSessionState {
 
   /// Why a session is missed or changed, when it is.
   final String? note;
+
+  /// The plan made it easier than it was stored.
   final bool softened;
+
+  /// Done, by a run shorter than planned ([EasedRun]).
+  final bool eased;
 }
 
 class BlockView {
@@ -827,6 +879,7 @@ class BlockView {
 
   Iterable<BlockSessionState> get all => weeks.expand((w) => w);
   int get doneCount => all.where((s) => s.status == BlockStatus.done).length;
+  int get easedCount => all.where((s) => s.eased).length;
   int get totalCount => all.length;
 
   List<BlockSessionState> get thisWeek =>
@@ -937,6 +990,10 @@ abstract final class BlockResolver {
               status: BlockStatus.done,
               date: date,
               runId: m[s.id],
+              eased: EasedRun.shortOf(
+                s,
+                sorted.firstWhere((r) => r.id == m[s.id]),
+              ),
             ),
           );
         } else if (past) {
@@ -945,7 +1002,7 @@ abstract final class BlockResolver {
               session: s,
               status: BlockStatus.missed,
               date: date,
-              note: 'Missed. It is not added on top of the next week.',
+              note: 'Skipped. It is not added on top of the next week.',
             ),
           );
         } else if (dropped.contains(s.id)) {
@@ -1083,6 +1140,8 @@ abstract final class BlockResolver {
       r.kind != PlanRunKind.other && r.minutes >= structuredMinutes;
 
   /// Which session each run in the week ticks: the best fit, earliest first.
+  /// The runs that fit nothing are then tried as an eased session, so an eased
+  /// one never takes the place of a better run.
   static Map<String, String> _match(
     List<BlockSession> sessions,
     List<PlanRun> runs,
@@ -1103,6 +1162,14 @@ abstract final class BlockResolver {
         }
       }
       if (best != null) out[best.id] = r.id;
+    }
+    for (final r in runs) {
+      if (!_inWeek(r, weekStart, end) || out.containsValue(r.id)) continue;
+      for (final s in sessions) {
+        if (out.containsKey(s.id) || !EasedRun.counts(s, r, sessions)) continue;
+        out[s.id] = r.id;
+        break;
+      }
     }
     return out;
   }

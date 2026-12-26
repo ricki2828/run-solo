@@ -377,6 +377,115 @@ void main() {
     });
   });
 
+  group('eased', () {
+    // Monday weeks of 4: 4x4, easy 30, tempo, long 45.
+    final plan = BlockPlanner.build(
+      lane: IdentityLane.aerobic,
+      perWeek: 4,
+      start: start,
+    );
+    final easy = plan.sessions[1], long = plan.sessions[3];
+    PlanRun run(String id, int day, int min, {bool plain = true}) => PlanRun(
+      id: id,
+      start: start.add(Duration(days: day, hours: 7)),
+      movingMs: min * 60000,
+      distanceM: min * 160.0,
+      kind: PlanRunKind.other,
+      plain: plain,
+    );
+    BlockView view(List<PlanRun> runs, {int day = 6}) => BlockResolver.resolve(
+      plan,
+      runs,
+      now: start.add(Duration(days: day, hours: 20)),
+    );
+    BlockSessionState of(BlockView v, BlockSession s) =>
+        v.all.firstWhere((st) => st.session.id == s.id);
+
+    test('the plan these tests lean on', () {
+      expect((easy.kind, easy.minutes), (BlockKind.easy, 30));
+      expect((long.kind, long.minutes), (BlockKind.long, 45));
+    });
+
+    test('half the time counts as eased, 85% is done, less is nothing', () {
+      for (final (min, status, eased) in [
+        (14, BlockStatus.planned, false),
+        (15, BlockStatus.done, true),
+        (20, BlockStatus.done, true),
+        (25, BlockStatus.done, true),
+        (26, BlockStatus.done, false),
+      ]) {
+        final st = of(view([run('a', 1, min)], day: 1), easy);
+        expect((st.status, st.eased), (status, eased), reason: '$min min');
+      }
+    });
+
+    test('it counts for the week and keeps the block where it is', () {
+      final v = view([run('a', 1, 20)], day: 8);
+      expect((v.doneCount, v.easedCount, v.shifts), (1, 1, 0));
+    });
+
+    test('a second easy run is not a short long run; a longer one is', () {
+      final two = view([run('a', 1, 30), run('b', 5, 28)]);
+      expect(of(two, long).status, isNot(BlockStatus.done));
+      final longer = view([run('a', 1, 30), run('b', 5, 34)]);
+      expect(of(longer, long).runId, 'b');
+      expect(of(longer, long).eased, isTrue);
+    });
+
+    test('never a hard session, a test or a distance', () {
+      final w4 = start.add(const Duration(days: 21));
+      for (final lane in IdentityLane.values) {
+        final p = build(lane, 6);
+        for (final s in p.sessions) {
+          if (s.kind == BlockKind.easy) continue;
+          if (s.kind == BlockKind.long && !s.isTest) continue;
+          final r = PlanRun(
+            id: 'r',
+            start: w4,
+            movingMs: 60 * 60000,
+            distanceM: 9000,
+            kind: PlanRunKind.other,
+            plain: true,
+          );
+          expect(EasedRun.counts(s, r, p.sessions), isFalse, reason: s.name);
+          expect(EasedRun.shortOf(s, r), isFalse, reason: s.name);
+        }
+      }
+    });
+
+    test('a run with reps, laps, a goal or an event on it is not one', () {
+      final v = view([run('a', 1, 20, plain: false)], day: 1);
+      expect(of(v, easy).status, isNot(BlockStatus.done));
+    });
+
+    test('a better run takes the session, the shorter one steps aside', () {
+      final v = view([run('a', 1, 18), run('b', 2, 30)]);
+      expect(of(v, easy).runId, 'b');
+      expect(of(v, easy).eased, isFalse);
+      expect(v.doneCount, 1);
+    });
+
+    test('today\'s numbers do not move a tick', () {
+      final runs = [run('a', 1, 20), run('b', 5, 34)];
+      Object ticks(BlockView v) => [
+        for (final s in v.all) '${s.session.id} ${s.runId} ${s.eased}',
+      ];
+      final now = start.add(const Duration(days: 6, hours: 20));
+      final want = ticks(BlockResolver.resolve(plan, runs, now: now));
+      for (final vdot in [null, 35.0, 60.0]) {
+        for (final day in [6, 9, 20]) {
+          final v = BlockResolver.resolve(
+            plan,
+            runs,
+            now: start.add(Duration(days: day, hours: 20)),
+            vdot: vdot,
+          );
+          expect(ticks(v), want, reason: '$vdot, day $day');
+        }
+      }
+    });
+  });
+
   group('swap', () {
     test('interval alternatives keep the slot and are marked swapped', () {
       final s = build(IdentityLane.aerobic, 3).sessions.first;

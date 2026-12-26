@@ -12,6 +12,7 @@ import 'package:run_engine/run_engine.dart' as engine;
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
+import 'coach_week.dart';
 import 'history_store.dart';
 import 'load_guard.dart';
 import 'sessions.dart';
@@ -136,6 +137,12 @@ abstract final class PlanInputs {
               ? (r.spec?.templateId ?? engine.SessionSpec.norwegian4x4Id)
               : null,
           truePaceSecPerKm: r.truePaceSecPerKm,
+          plain:
+              (r.mode == RecordMode.free ||
+                  r.mode == RecordMode.trail ||
+                  r.mode == RecordMode.treadmill) &&
+              r.spec == null &&
+              r.parkrun?.eventTagged != true,
         ),
   ];
 }
@@ -230,6 +237,27 @@ class PlanContext {
         );
 }
 
+/// The coach's change to a planned session, when the server's own words say
+/// so: its day (the one it moved from, or its day now) and its type are the
+/// session's, and no other change fits. Null otherwise: no reason is made up.
+CoachDay? coachChangeOf(engine.BlockSessionState st, List<CoachDay> changes) {
+  if (st.status != engine.BlockStatus.next &&
+      st.status != engine.BlockStatus.planned) {
+    return null;
+  }
+  final type = switch (st.session.kind) {
+    engine.BlockKind.easy => 'easy',
+    engine.BlockKind.long => 'long',
+    engine.BlockKind.interval || engine.BlockKind.goal => 'quality',
+  };
+  final day = engine.dateOnly(st.date);
+  final fits = [
+    for (final c in changes)
+      if (c.type == type && engine.dateOnly(c.from ?? c.date) == day) c,
+  ];
+  return fits.length == 1 ? fits.single : null;
+}
+
 /// Every line the plan shows, so the wording lives in one place.
 abstract final class PlanText {
   static String dayWord(DateTime date, DateTime now) =>
@@ -288,6 +316,18 @@ abstract final class PlanText {
       engine.BlockKind.interval =>
         'Work reps at about $p (True Pace estimate).',
     };
+  }
+
+  /// "2 done, 1 eased, 1 skipped"; empty before the first.
+  static String countLine(engine.BlockView v) {
+    final skipped = v.all
+        .where((s) => s.status == engine.BlockStatus.missed)
+        .length;
+    return [
+      if (v.doneCount > v.easedCount) '${v.doneCount - v.easedCount} done',
+      if (v.easedCount > 0) '${v.easedCount} eased',
+      if (skipped > 0) '$skipped skipped',
+    ].join(', ');
   }
 
   static String? weekTag(engine.BlockPlan plan, int week) {
