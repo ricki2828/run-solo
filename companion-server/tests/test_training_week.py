@@ -6,7 +6,7 @@ from companion import db
 from companion.coach_week import CoachWeek
 from companion.timeutil import iso
 from conftest import auth
-from test_coach_week import HOCKEY_SAT, MON, THU, TUE, add_run, at, clock, fixed, ready, wk  # noqa: F401
+from test_coach_week import HOCKEY_SAT, HOCKEY_WED, MON, THU, TUE, add_run, at, clock, fixed, ready, wk  # noqa: F401
 from test_overlay import frozen_clock, q  # noqa: F401  (fixture)
 from test_overlay_sports import off, sc  # noqa: F401  (fixtures)
 
@@ -80,6 +80,23 @@ def test_the_apps_plan_stays_after_a_skipped_day(wk):   # noqa: F811
                         "VALUES (?,?,?,?,'run','Run',?,?,'app_plan','t','run')", (wk.uid, f"run:{day}", MON.isoformat(), day.isoformat(), size, state))
     planned = [x for x in week(wk, at(THU))["sessions"] if x["state"] == "planned"]
     assert [(x["date"][-2:], x["minutes"], x["strain"]) for x in planned] == [("28", 45, 6.0), ("29", None, None)]
+
+
+def test_no_move_is_named_in_a_week_the_app_plans(wk):   # noqa: F811
+    """After a skipped day no run names a coming day: the coach's own week, with its moves, must not come through."""
+    fixed(wk, HOCKEY_WED)
+
+    def moves():
+        with db.ro(wk.svc.s.db_path) as con:
+            v = wk.svc.coach_week.view(con, wk.uid, at(MON)) or {"weeks": []}
+        return {w["monday"]: [d["date"] for d in w["days"] if d["from"] or d["why"]] for w in v["weeks"]}
+    before = moves()
+    assert before[MON.isoformat()]
+    with db.tx(wk.svc.s.db_path) as con:
+        con.execute("INSERT INTO week_slots (user_id, slot_id, week_monday, date, kind, title, size, state, source, updated_at, owner_app) "
+                    "VALUES (?,'run:x',?,?,'run','Run','30 min','skipped','app_plan','t','run')", (wk.uid, MON.isoformat(), MON.isoformat()))
+    before.pop(MON.isoformat())
+    assert moves() == before   # only the planned week is left out
 
 
 def test_the_usual_week_waits_for_the_app_that_began_last(wk):   # noqa: F811

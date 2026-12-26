@@ -342,7 +342,7 @@ class CoachWeek:
         weeks = []
         for monday in (monday_of(today), monday_of(today) + timedelta(days=7)):
             week = around["weeks"].get(monday)
-            if week is None:
+            if week is None or self.svc.overlay._has_own(c, uid, monday, "run"):   # the app's own plan: the coach moved none of its runs
                 continue
             undo = {t for t in (*week.moved, *week.lost) if pa.put_back(week, t, today=today, ran=ran) is not None}
             days = []
