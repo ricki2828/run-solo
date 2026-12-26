@@ -23,10 +23,10 @@ void main() {
 
   Future<SeenMomentsStore> allSeen(
     WidgetTester tester,
-    engine.RunFile run,
+    List<engine.RunFile> files,
   ) async {
     final runs = await tester.runAsync(
-      () => fakeServices(files: [run], settings: settings).history.list(),
+      () => fakeServices(files: files, settings: settings).history.list(),
     );
     final store = MemorySeenMomentsStore();
     await store.markSeen([
@@ -47,19 +47,24 @@ void main() {
     SeenMomentsStore? seen,
     engine.BlockPlan? plan,
     AppSettings settings = settings,
+    List<engine.RunFile> others = const [],
+    MemoryRunStore? history,
+    bool settle = true,
   }) async {
     await pumpApp(
       tester,
       fakeServices(
-        files: [run],
+        files: [run, ...others],
+        history: history,
         settings: settings,
         plan: plan,
-        seenMoments: seen ?? await allSeen(tester, run),
+        seenMoments: seen ?? await allSeen(tester, [run, ...others]),
       ),
       pushRoute: Routes.verdictJustFinished,
       pushArguments: run.id,
     );
     await pumpTimes(tester, 6);
+    if (!settle) return;
     // Past the reveal, its beat and the page's own way in.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(seconds: 1));
@@ -187,6 +192,65 @@ void main() {
     expect(facts([mine, row('b', 2)]).weekLoad, closeTo(alone.load! * 2, 1));
     // Last week's run is not in it.
     expect(facts([mine, row('b', 7)]).weekLoad, isNull);
+  });
+
+  testWidgets('a run that set a best: its chip says so, not this', (
+    tester,
+  ) async {
+    final prior = paceRunFile(
+      n: 2,
+      start: fresh.subtract(const Duration(days: 3)),
+      paces: [350, 350, 350, 350, 350, 350],
+    );
+    final run = paceRunFile(n: 1, start: fresh, paces: steady, hr: calm);
+    await finish(tester, run, others: [prior]);
+    expect(find.textContaining('New best'), findsWidgets);
+    expect(shown, findsNothing);
+    // The same run behind a faster one is not a best, so it can speak.
+    await tester.pumpWidget(const SizedBox());
+    await finish(
+      tester,
+      run,
+      others: [
+        paceRunFile(
+          n: 3,
+          start: fresh.subtract(const Duration(days: 3)),
+          paces: [300, 300, 300, 300, 300, 300],
+        ),
+      ],
+    );
+    expect(shown, findsOneWidget);
+  });
+
+  testWidgets('waits for the best efforts, and not for ever', (tester) async {
+    final run = paceRunFile(n: 1, start: fresh, paces: steady, hr: calm);
+    Future<MemoryRunStore> start() async {
+      final store = MemoryRunStore(files: [run])..underived.add(run.id);
+      await finish(tester, run, history: store, settle: false);
+      return store;
+    }
+
+    final soon = await start();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+    expect(shown, findsNothing);
+    soon.landDerived();
+    await pumpTimes(tester, 6);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    await pumpTimes(tester, 4);
+    expect(shown, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    final slow = await start();
+    await tester.pump(const Duration(seconds: 7));
+    await pumpTimes(tester, 4);
+    slow.landDerived();
+    await pumpTimes(tester, 6);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    await pumpTimes(tester, 4);
+    expect(shown, findsNothing);
   });
 
   testWidgets('the session it ticked, with the block count', (tester) async {

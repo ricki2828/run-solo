@@ -7,7 +7,7 @@ import 'elevation.dart';
 import 'run_clock.dart';
 
 enum RunMomentKind {
-  /// The second half stayed at one pace, no slower than the first.
+  /// The second half stayed at one pace, not measurably slower than the first.
   held,
 
   /// Most of a steady easy run was in zones 1 and 2, with little drift.
@@ -138,6 +138,8 @@ class RunMoment {
         !downhill &&
         spread <= noiseSecPerKm &&
         after <= before + noiseSecPerKm &&
+        // Not what the coach would call a fade, on a run too short for its own.
+        after < before * (1 + CoachReporter.fadeAt) &&
         rise <= maxHrRise) {
       return RunMoment._(
         kind: RunMomentKind.held,

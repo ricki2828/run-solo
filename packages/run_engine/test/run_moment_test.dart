@@ -105,6 +105,11 @@ void main() {
       expect(of(run([300, 300, 300, 330, 330, 330])), isNull);
     });
 
+    test('nor is 3% slower, on a fast run where that is under 10 s/km', () {
+      expect(of(run([240, 240, 240, 248, 248, 248])), isNull);
+      expect(of(run([240, 240, 240, 247, 247, 247])), isNotNull);
+    });
+
     test('a rising heart rate is not', () {
       expect(of(run(steady, hr: [150, 155, 158, 160, 163, 166])), isNull);
       expect(

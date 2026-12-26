@@ -40,6 +40,19 @@ void main() {
       800,
       1.3,
     ),
+    (
+      'faster',
+      withElevation(
+        paceRunFile(
+          n: 1,
+          start: start,
+          paces: [340, 338, 339, 325, 312, 305],
+          hr: [130, 135, 138, 145, 149, 152],
+        ),
+      ),
+      800,
+      1.0,
+    ),
     ('no_hr', paceRunFile(n: 1, start: start, paces: steady), 800, 1.0),
     (
       'easy_long',
@@ -72,6 +85,13 @@ void main() {
           start: DateTime(2026, 9, 21),
         ),
         settings: const AppSettings(onboardingDone: true, typedMaxHr: 188),
+        sidecars: {
+          if (name == 'faster')
+            run.id: engine.RunSidecar(
+              runId: run.id,
+              title: 'Long way round by the river and home',
+            ),
+        },
       );
       final (detail, all) = (await tester.runAsync(
         () async => (
