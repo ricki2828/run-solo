@@ -225,7 +225,8 @@ void main() {
       );
       all++;
       if (d.isEmpty) same++;
-      for (final k in d) {
+      final moved = d.contains('block shift') ? 'block moves' : 'block stays';
+      for (final k in d.map((k) => '$moved | $k')) {
         counts[k] = (counts[k] ?? 0) + 1;
         example[k] ??= '${lane.name} x$n, day ${day + 1}: ${h.join(' / ')}';
       }
