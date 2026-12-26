@@ -503,6 +503,12 @@ class RunMomentChart extends StatelessWidget {
                           ? null
                           : OverflowBox(
                               maxWidth: double.infinity,
+                              // Centred, the end ones would run over the edge.
+                              alignment: i == splits.length - 1
+                                  ? Alignment.centerRight
+                                  : i == 0
+                                  ? Alignment.centerLeft
+                                  : Alignment.center,
                               child: Text(
                                 text(i),
                                 softWrap: false,

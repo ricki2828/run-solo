@@ -146,4 +146,24 @@ void main() {
       await golden(tester, 'splits_details_360x${h.toInt()}$tag');
     });
   }
+  testWidgets('splits beside a recording gap, 360 x 800', (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final run = withStops(
+      freeRunFile(n: 85, start: DateTime.utc(2026, 10, 2, 6), seconds: 2460),
+      gaps: const [engine.Span(900000, 1000000)],
+      gapJumpM: 1200,
+    );
+    await pumpApp(
+      tester,
+      fakeServices(files: [run]),
+      home: RunDetailScreen(runId: run.id),
+    );
+    await pumpTimes(tester, 6);
+    await scrollTo(tester, find.byKey(const ValueKey('split-4')));
+    await settleAnimations(tester);
+    expect(tester.takeException(), isNull);
+    await golden(tester, 'splits_gap_360x800');
+  });
 }

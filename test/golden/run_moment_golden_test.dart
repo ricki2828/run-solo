@@ -59,7 +59,7 @@ void main() {
       paceRunFile(
         n: 1,
         start: start,
-        paces: [for (var i = 0; i < 18; i++) i.isEven ? 338 : 352],
+        paces: [for (var i = 0; i < 18; i++) 337 + 8 * (i % 3)],
         hr: [for (var i = 0; i < 18; i++) 120 + i % 5],
       ),
       800,

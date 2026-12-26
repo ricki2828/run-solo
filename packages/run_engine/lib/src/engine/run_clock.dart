@@ -29,6 +29,7 @@ class UnitSplit {
     required this.gapMs,
     required this.offM,
     required this.stops,
+    this.edgeLost = false,
     this.avgHr,
     this.zone,
   });
@@ -49,6 +50,11 @@ class UnitSplit {
 
   /// Ground that was counted while paused or not recording.
   final double offM;
+
+  /// Recording had stopped where this split begins or ends, so when that was is
+  /// not known: it has no pace and no elapsed time. Its other times are of the
+  /// part that was recorded.
+  final bool edgeLost;
 
   /// The paused parts inside this split.
   final List<RunStop> stops;
@@ -76,8 +82,10 @@ class UnitSplit {
   /// Too short for its pace to mean anything.
   static const double minPaceM = 100;
 
-  double? get movingPaceSecPerKm => _pace(movingMs, distanceM - offM);
-  double? get elapsedPaceSecPerKm => _pace(elapsedMs, distanceM);
+  double? get movingPaceSecPerKm =>
+      edgeLost ? null : _pace(movingMs, distanceM - offM);
+  double? get elapsedPaceSecPerKm =>
+      edgeLost ? null : _pace(elapsedMs, distanceM);
 
   static double? _pace(int ms, double m) =>
       m < minPaceM || ms <= 0 ? null : ms / m;
@@ -139,7 +147,7 @@ class RunClock {
 
   /// Pace over moving time, s/km, without ground counted while not moving.
   late final double? avgPaceSecPerKm = () {
-    final m = _run.distanceM - _offM(0, elapsedMs);
+    final m = _run.distanceM - _offM(0, double.infinity);
     return m <= 0 || movingMs <= 0 ? null : movingMs / m;
   }();
 
@@ -166,6 +174,7 @@ class RunClock {
     final s = _run.samples;
     if (s.length < 2 || s.last.distM <= 0) return const [];
     final cuts = <int>[0];
+    final lost = <bool>[false];
     var mark = unitM;
     for (var i = 1; i < s.length; i++) {
       final a = s[i - 1], b = s[i];
@@ -176,17 +185,34 @@ class RunClock {
         final m0 = _movingAt(a.tMs), m1 = _movingAt(b.tMs);
         final t = _clockAt((m0 + (m1 - m0) * f).round());
         cuts.add(math.max(cuts.last, t));
+        lost.add(_overGap(a, b));
         mark += unitM;
       }
     }
     final full = cuts.length - 1;
     final out = [
       for (var i = 0; i < full; i++)
-        _split(i, unitM, true, cuts[i], cuts[i + 1], zones),
+        _split(
+          i,
+          i * unitM,
+          (i + 1) * unitM,
+          (cuts[i], cuts[i + 1]),
+          zones,
+          full: true,
+          edgeLost: lost[i] || lost[i + 1],
+        ),
     ];
     final restM = s.last.distM - full * unitM;
     if (cuts.last < elapsedMs) {
-      final rest = _split(full, restM, false, cuts.last, elapsedMs, zones);
+      final rest = _split(
+        full,
+        full * unitM,
+        s.last.distM,
+        (cuts.last, elapsedMs),
+        zones,
+        full: false,
+        edgeLost: lost.last,
+      );
       if (restM >= UnitSplit.minPaceM || rest.pausedMs >= 1000) out.add(rest);
     }
     return out;
@@ -194,12 +220,14 @@ class RunClock {
 
   UnitSplit _split(
     int i,
-    double metres,
-    bool full,
-    int t0,
-    int t1,
-    HrZones? zones,
-  ) {
+    double fromM,
+    double toM,
+    (int, int) time,
+    HrZones? zones, {
+    required bool full,
+    required bool edgeLost,
+  }) {
+    final (t0, t1) = time;
     final stops = stopsWithin(t0, t1);
     final paused = stops.fold<int>(0, (a, p) => a + p.ms);
     final off = _offWithin(t0, t1);
@@ -218,15 +246,16 @@ class RunClock {
     }
     return UnitSplit(
       index: i,
-      distanceM: metres,
+      distanceM: toM - fromM,
       full: full,
       t0Ms: t0,
       t1Ms: t1,
       movingMs: moving,
       pausedMs: paused,
       gapMs: off - paused,
-      offM: _offM(t0, t1),
+      offM: _offM(fromM, toM),
       stops: stops,
+      edgeLost: edgeLost,
       avgHr: known ? beats / withHr : null,
       zone: known && zones != null ? zone : null,
     );
@@ -261,19 +290,24 @@ class RunClock {
     return ms;
   }
 
-  /// Metres the file adds on samples inside stops, and across a recording gap.
-  double _offM(int aMs, int bMs) {
+  /// Whether recording stopped somewhere between the samples [a] and [b].
+  bool _overGap(Sample a, Sample b) =>
+      _run.gaps.any((g) => g.t1Ms > g.t0Ms && a.tMs < g.t1Ms && b.tMs > g.t0Ms);
+
+  /// Metres between [fromM] and [toM] that the file added on samples inside
+  /// stops, or over a recording gap. By ground, not by time: a unit owns its
+  /// own part of a jump, on whichever side of the mark the clock stood.
+  double _offM(double fromM, double toM) {
     if (_off.isEmpty) return 0;
     final s = _run.samples;
     var m = 0.0;
     for (var i = 1; i < s.length; i++) {
       final a = s[i - 1], b = s[i];
-      if (b.tMs <= aMs || a.tMs >= bMs || b.distM <= a.distM) continue;
+      if (b.distM <= a.distM || b.distM <= fromM || a.distM >= toM) continue;
       final inOff = _off.any((p) => a.tMs >= p.$1 && b.tMs <= p.$2);
       final overGap = _run.gaps.any((g) => a.tMs <= g.t0Ms && b.tMs >= g.t1Ms);
       if (!inOff && !overGap) continue;
-      final lo = math.max(a.tMs, aMs), hi = math.min(b.tMs, bMs);
-      m += (b.distM - a.distM) * (hi - lo) / (b.tMs - a.tMs);
+      m += math.min(b.distM, toM) - math.max(a.distM, fromM);
     }
     return m;
   }
