@@ -287,6 +287,34 @@ void main() {
     expect(long, contains('Under 50 min'));
   });
 
+  test('an eased run is never rounded up to the time that is done', () {
+    final s = plan0().sessions
+        .firstWhere((s) => s.kind == engine.BlockKind.easy)
+        .copyWith(minutes: 30);
+    String? line(int seconds, {required bool eased}) => PlanText.rowLine(
+      engine.BlockSessionState(
+        session: s,
+        status: engine.BlockStatus.done,
+        date: DateTime(2026, 10, 7),
+        runId: 'a',
+        eased: eased,
+      ),
+      [
+        engine.PlanRun(
+          id: 'a',
+          start: DateTime(2026, 10, 7, 7),
+          movingMs: seconds * 1000,
+          distanceM: 4000,
+          kind: engine.PlanRunKind.other,
+          plain: true,
+        ),
+      ],
+      Units.km,
+    );
+    expect(line(24 * 60 + 50, eased: true), startsWith('24 of 30 min'));
+    expect(line(29 * 60 + 50, eased: false), startsWith('30 min'));
+  });
+
   test('a row stands on the day it was run; an overdue one on no past day', () {
     final p = engine.BlockPlanner.build(
       lane: engine.IdentityLane.aerobic,

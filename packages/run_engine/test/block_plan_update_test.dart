@@ -53,6 +53,7 @@ class _Old {
         m = match();
       }
       ticks.add(m);
+      starts.add(from);
       if (current == null && today.isBefore(to)) current = w;
     }
   }
@@ -60,6 +61,9 @@ class _Old {
   int shifts = 0;
   int? current;
   final List<Map<String, String>> ticks = [];
+
+  /// The first day of each week.
+  final List<DateTime> starts = [];
 
   static int _score(BlockSession s, PlanRun r) {
     final steady = r.kind == PlanRunKind.other;
@@ -155,9 +159,26 @@ void main() {
     final out = <String>{};
     if (v.shifts != old.shifts) out.add('block shift');
     if (v.currentWeek != old.current) out.add('current week');
+    var moved = false;
     for (final (i, week) in v.weeks.indexed) {
       final past = v.currentWeek == null || i + 1 < v.currentWeek!;
-      final when = past ? 'past week' : 'open week';
+      final from = addDays(week.first.date, -week.first.session.dayOffset);
+      final sameDates = from == old.starts[i];
+      final when =
+          '${sameDates ? 'same dates' : 'other dates'}, '
+          '${past ? 'past week' : 'open week'}';
+      if (!sameDates && !moved) {
+        // Where the two part: a week that ticks only runs the old rule gave
+        // nothing for. Nothing else in the new matching moves a block.
+        moved = true;
+        expect(from.isBefore(old.starts[i]), isTrue);
+        final ticked = week.where((s) => s.runId != null);
+        expect(ticked, isNotEmpty);
+        for (final s in ticked) {
+          final r = runs.firstWhere((r) => r.id == s.runId);
+          expect(_Old._score(s.session, r), 0);
+        }
+      }
       final done = {
         for (final s in week)
           if (s.runId != null) s.session.id: s.runId!,
@@ -225,8 +246,7 @@ void main() {
       );
       all++;
       if (d.isEmpty) same++;
-      final moved = d.contains('block shift') ? 'block moves' : 'block stays';
-      for (final k in d.map((k) => '$moved | $k')) {
+      for (final k in d) {
         counts[k] = (counts[k] ?? 0) + 1;
         example[k] ??= '${lane.name} x$n, day ${day + 1}: ${h.join(' / ')}';
       }
