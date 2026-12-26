@@ -56,7 +56,7 @@ void main() {
         home: RunDetailScreen(runId: run.id),
       );
       await pumpTimes(tester, 6);
-      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone')));
       await settleAnimations(tester);
       await golden(tester, 'time_in_zone_detail_360x$h');
     });
@@ -80,7 +80,7 @@ void main() {
         home: RunDetailScreen(runId: run.id),
       );
       await pumpTimes(tester, 6);
-      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone')));
       await settleAnimations(tester);
       await golden(tester, 'time_in_zone_no_hr_360x$h');
     });
@@ -104,7 +104,7 @@ void main() {
         home: RunDetailScreen(runId: run.id),
       );
       await pumpTimes(tester, 6);
-      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone')));
       await settleAnimations(tester);
       await golden(tester, 'what_counted_stops_360x$h');
     });

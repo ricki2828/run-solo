@@ -279,12 +279,15 @@ class _Headline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    Widget pair(String number, String word) => Text.rich(
+    Widget pair(String number, String word, double size) => Text.rich(
       TextSpan(
         children: [
           TextSpan(
             text: number,
-            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+            style: RunSoloType.display44.copyWith(
+              color: t.inkPrimary,
+              fontSize: size,
+            ),
           ),
           TextSpan(
             text: ' $word',
@@ -297,7 +300,8 @@ class _Headline extends StatelessWidget {
       key: const ValueKey('time-in-zone-headline'),
       alignment: WrapAlignment.spaceBetween,
       spacing: Space.x16,
-      children: [pair(time, zone), pair(percent, 'of moving')],
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [pair(time, zone, 44), pair(percent, 'of moving', 28)],
     );
   }
 }

@@ -140,7 +140,7 @@ class _UnitSplitsState extends State<UnitSplits> {
                   child: _SwitchHalf(
                     key: ValueKey('splits-${mode ? 'elapsed' : 'moving'}'),
                     text: text,
-                    average: '${Fmt.paceUnit(avg, widget.units)} average',
+                    average: '${Fmt.paceUnit(avg, widget.units)} avg',
                     selected: mode == elapsed,
                     onTap: () => setState(() => _elapsed = mode),
                   ),
@@ -150,7 +150,7 @@ class _UnitSplitsState extends State<UnitSplits> {
           )
         else
           Text(
-            '${Fmt.paceUnit(widget.movingAvg, widget.units)} average',
+            '${Fmt.paceUnit(widget.movingAvg, widget.units)} avg',
             key: const ValueKey('splits-average'),
             style: small,
           ),
