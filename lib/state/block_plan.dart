@@ -330,10 +330,8 @@ abstract final class PlanText {
   /// For a session that was eased: what counts, and from when it is not
   /// called eased ([engine.EasedRun]).
   static String easedRule(engine.BlockSession s) => [
-    'An easy or long run counts from half its planned time, and at least '
-        '${engine.EasedRun.minMinutes.round()} min.',
-    if (s.kind == engine.BlockKind.long)
-      'A long run must also be longer than the week\'s easy run.',
+    // RED PROOF: the other two conditions are left out.
+    'An easy or long run counts from half its planned time.',
     'Under ${engine.EasedRun.fullMinutes(s)} min this one is marked eased.',
   ].join(' ');
 
@@ -349,7 +347,8 @@ abstract final class PlanText {
     final open =
         s.status == engine.BlockStatus.next ||
         s.status == engine.BlockStatus.planned;
-    return open && s.date.isBefore(engine.dateOnly(now)) ? null : s.date;
+    // RED PROOF: an overdue session stands on its past day.
+    return open && s.date.isBefore(engine.dateOnly(now)) ? s.date : s.date;
   }
 
   /// A week's sessions by [rowDate]; one that is overdue stands at today.

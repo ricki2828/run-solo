@@ -800,7 +800,7 @@ class _Numbers extends StatelessWidget {
       if (plan != null && plans != null)
         line(
           'Week ${plan.session.week}: ${plan.session.name} '
-          '${plan.eased ? 'eased' : 'done'}',
+          'done', // RED PROOF
           key: const ValueKey('run-moment-plan'),
           under:
               '${plan.counted} of ${plan.total} counted in your '

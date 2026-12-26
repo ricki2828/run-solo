@@ -219,9 +219,8 @@ class _UnitSplitsState extends State<UnitSplits> {
     final notes = [
       if (!s.full) (Fmt.distance(s.distanceM, widget.units), note),
       if (secs.paused > 0) (_stopWords(s, elapsed), warn),
-      if (s.edgeLost)
-        ('Not recorded', warn)
-      else if (secs.gap > 0)
+      // RED PROOF: a lost split says nothing.
+      if (!s.edgeLost && secs.gap > 0)
         ('${Fmt.clock(secs.gap * 1000)} not recorded', warn),
       if (l.climb != null) ('${l.climb} climb', note),
     ];

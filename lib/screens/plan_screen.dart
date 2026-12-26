@@ -803,7 +803,7 @@ class _SessionRow extends StatelessWidget {
       ),
       _ when s.isTest => (
         LaneIcons.target,
-        st == engine.BlockStatus.next ? 'NEXT · TEST' : 'TEST',
+        'TEST', // RED PROOF
         t.inkPrimary,
       ),
       engine.BlockStatus.next => (LaneIcons.playRing, 'NEXT', t.inkPrimary),

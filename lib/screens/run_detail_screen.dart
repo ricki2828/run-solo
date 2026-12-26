@@ -1778,7 +1778,9 @@ List<SplitBar> splitBarsOf(
         final pace = free.splitsSecPerUnit[i] <= 0
             ? null
             : i < moving.length && moving[i].full
-            ? moving[i].movingPaceSecPerKm
+            // RED PROOF: a lost split shows the file's own pace.
+            ? moving[i].movingPaceSecPerKm ??
+                  free.splitsSecPerUnit[i] * 1000 / unitM
             : free.splitsSecPerUnit[i] * 1000 / unitM;
         final zone = pace == null || run == null || zones == null
             ? null
