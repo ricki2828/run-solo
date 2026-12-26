@@ -119,13 +119,17 @@ Map<String, Object?> healthAgeReply({
 
 /// The coach's `GET /v1/me/next-session` body, with or without the
 /// `"overlay": true` key.
-String nextSessionBody({required bool overlay, bool empty = false}) => empty
+String nextSessionBody({
+  required bool overlay,
+  bool empty = false,
+  bool derived = false,
+}) => empty
     ? '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":null,'
           '"coach_line":null${overlay ? ',"overlay":true' : ''}}'
     : '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":'
           '{"date":"2026-09-26","type":"quality","minutes":null,"distance_m":6000,'
           '"week":3,"weeks":4,"moved":false,"original_date":null,'
-          '"label":"Quality session, 6 km"},"coach_line":{"kind":"run",'
+          '"label":"Quality session, 6 km"${derived ? ',"derived":true' : ''}},"coach_line":{"kind":"run",'
           '"headline":"Easy run done right","body":"Your heart rate stayed low '
           'the whole way. Keep it like this.","sent_at":"2026-09-24T05:46:00Z"}'
           '${overlay ? ',"overlay":true' : ''}}';
@@ -202,6 +206,7 @@ class FakeOverlayServer {
     Map<String, Object?> Function()? reply,
     this.offered = true,
     this.emptyNext = false,
+    this.derivedNext = false,
   }) : _reply = reply ?? (() => overlayReply());
 
   final Map<String, Object?> Function() _reply;
@@ -209,6 +214,9 @@ class FakeOverlayServer {
 
   /// The coach has no session and no line today (the overlay is still offered).
   bool emptyNext;
+
+  /// The next session is from the coach's own default week.
+  bool derivedNext;
   bool overlayOn = false;
   int overlayStatus = 200;
 
@@ -226,7 +234,11 @@ class FakeOverlayServer {
     if (p == '/v1/me/next-session') {
       return CompanionReply(
         200,
-        nextSessionBody(overlay: offered, empty: emptyNext),
+        nextSessionBody(
+          overlay: offered,
+          empty: emptyNext,
+          derived: derivedNext,
+        ),
       );
     }
     if (p.startsWith('/v1/overlay')) {

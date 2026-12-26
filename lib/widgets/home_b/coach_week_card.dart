@@ -50,6 +50,7 @@ class CoachWeekBlock extends StatefulWidget {
     this.changes = const [],
     this.onUndo,
     this.runTitle,
+    this.ownPlan = false,
     this.canEdit,
     this.onEdit,
     this.ranHere,
@@ -64,6 +65,10 @@ class CoachWeekBlock extends StatefulWidget {
 
   /// What the runner's own plan calls the run of a day.
   final String? Function(DateTime day)? runTitle;
+
+  /// The app has its own plan for this week: the coach's default week
+  /// ([CoachSession.derived]) names none of its runs.
+  final bool ownPlan;
 
   /// The daily check-in of a past day, while it can still be changed.
   final bool Function(DateTime day)? canEdit;
@@ -107,6 +112,7 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
   CoachSession? get _next {
     final n = widget.next;
     final s = n == null ? null : CoachNextCard.sessionFor(n, widget.now);
+    if (s != null && s.derived && widget.ownPlan) return null;
     if (s == null || s.moved) return s;
     if (!s.date.isBefore(engine.addDays(widget.week.monday, 7))) return s;
     return widget.week.on(s.date).any((x) => x.kind == 'run') ? s : null;

@@ -1519,6 +1519,7 @@ class _CoachSlot extends StatelessWidget {
               .where((s) => s.kind == SlotKind.run && s.title.isNotEmpty)
               .firstOrNull
               ?.title,
+          ownPlan: days?.snapshot?.week?.source == 'app_plan',
           ranHere: ranHere,
           asOf: overlay?.trainingWeekAsOf,
           canEdit: days?.isEditable,

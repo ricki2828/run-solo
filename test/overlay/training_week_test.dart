@@ -211,6 +211,47 @@ void main() {
     });
   });
 
+  testWidgets("a run of the app's own plan keeps the plan's name", (
+    tester,
+  ) async {
+    Future<void> pump({required bool ownPlan}) => pumpApp(
+      tester,
+      fakeServices(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: CoachWeekBlock(
+            week: TrainingWeek.fromJson(
+              trainingReply(
+                sessions: [sportDay('2026-09-24', 'run', done: false)],
+              ),
+            )!,
+            now: DateTime(2026, 9, 24, 9),
+            next: CoachNext(
+              session: CoachSession(
+                type: 'quality',
+                name: 'Tempo',
+                date: DateTime(2026, 9, 24),
+                derived: true,
+              ),
+            ),
+            ownPlan: ownPlan,
+            runTitle: (_) => 'Plan long run',
+            onDetails: () {},
+          ),
+        ),
+      ),
+    );
+
+    await pump(ownPlan: false);
+    expect(find.textContaining('Tempo', findRichText: true), findsWidgets);
+    await pump(ownPlan: true);
+    expect(find.textContaining('Tempo', findRichText: true), findsNothing);
+    expect(
+      find.textContaining('Plan long run', findRichText: true),
+      findsWidgets,
+    );
+  });
+
   group('Home', () {
     late OverlayRig rig;
 
@@ -218,6 +259,7 @@ void main() {
       WidgetTester tester, {
       Map<String, Object?>? training,
       bool moved = false,
+      bool derivedNext = false,
     }) async {
       await tester.runAsync(() async {
         rig = await overlayRig(
@@ -226,6 +268,7 @@ void main() {
               ...overlayReply(),
               if (moved) 'coach_week': coachWeek([movedDay]),
             },
+            derivedNext: derivedNext,
           )..training = training,
           switchedOn: true,
           memoryStore: true,
@@ -347,6 +390,18 @@ void main() {
         find.textContaining('Quality session', findRichText: true),
         findsNothing,
       );
+    });
+
+    testWidgets("the coach's own week names no run of the app's plan", (
+      tester,
+    ) async {
+      // The overlay reply is an `app_plan` week.
+      await pumpHome(tester, training: trainingReply());
+      final next = find.textContaining('Sat 26 Sep', findRichText: true);
+      expect(next, findsWidgets);
+      await pumpHome(tester, training: trainingReply(), derivedNext: true);
+      expect(_key('coach-week-details'), findsOneWidget);
+      expect(next, findsNothing);
     });
 
     testWidgets('Details holds the split, the note and how it is measured', (
