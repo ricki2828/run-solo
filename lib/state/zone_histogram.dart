@@ -173,7 +173,7 @@ class ZoneShares {
     final total = hr.fold(0.0, (a, b) => a + b);
     if (total <= 0) return null;
     final moving = total + zoneSeconds[0];
-    return ZoneShares._(hr, _largestRemainder(hr, total), total / moving);
+    return ZoneShares._(hr, largestRemainder(hr, total), total / moving);
   }
 
   /// Seconds in Z1..Z5 (index 0 is Z1).
@@ -194,7 +194,7 @@ class ZoneShares {
     return pct >= 99 ? null : 'Heart rate for $pct% of the run';
   }
 
-  static List<int> _largestRemainder(List<double> parts, double total) {
+  static List<int> largestRemainder(List<double> parts, double total) {
     final exact = [for (final p in parts) p / total * 100];
     final out = [for (final e in exact) e.floor()];
     var left = 100 - out.fold(0, (a, b) => a + b);

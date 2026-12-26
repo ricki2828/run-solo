@@ -10,6 +10,7 @@ import '../app/routes.dart';
 import '../app/quest_sync.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
+import '../state/boards.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart';
 import '../state/progress_snapshot.dart';
@@ -37,6 +38,7 @@ import 'moment_screen.dart';
 import 'board_detail_screen.dart';
 import 'bronco_result_screen.dart';
 import 'run_detail_screen.dart';
+import 'run_moment_screen.dart';
 import 'cooper_suggest_card.dart';
 import 'trail_suggest_card.dart';
 import 'trail_verdict_screen.dart';
@@ -96,6 +98,46 @@ class _VerdictScreenState extends State<VerdictScreen> {
   /// A pause on the finished result before the moment covers it.
   static const Duration _afterReveal = Duration(milliseconds: 300);
 
+  /// The longest the run's own moment waits for its best efforts: later
+  /// than this it would cover a screen that is being read.
+  static const Duration _boardsWait = Duration(seconds: 6);
+  Timer? _boardsTimer;
+  VoidCallback? _stopWaiting;
+
+  /// The boards with this run's best efforts on them; null when they did not
+  /// land in time. They are built in the background after Stop.
+  Future<Boards?> _boardsWith(HistoryStore history, String runId) async {
+    var boards = await history.boards();
+    if (!boards.pendingFor(runId)) return boards;
+    var late = false;
+    var landed = Completer<void>();
+    void ping() {
+      if (!landed.isCompleted) landed.complete();
+    }
+
+    void stop() {
+      late = true;
+      ping();
+    }
+
+    if (!mounted) return null;
+    _stopWaiting = stop;
+    _boardsTimer = Timer(_boardsWait, stop);
+    history.derivedChanged.addListener(ping);
+    try {
+      while (boards.pendingFor(runId)) {
+        await landed.future;
+        if (late) return null;
+        landed = Completer<void>();
+        boards = await history.boards();
+      }
+      return boards;
+    } finally {
+      _boardsTimer?.cancel();
+      history.derivedChanged.removeListener(ping);
+    }
+  }
+
   /// The longest a moment waits on a reveal that never reports.
   static const Duration _revealFallback = Duration(seconds: 4);
 
@@ -119,6 +161,8 @@ class _VerdictScreenState extends State<VerdictScreen> {
   @override
   void dispose() {
     _momentTimer?.cancel();
+    _boardsTimer?.cancel();
+    _stopWaiting?.call();
     super.dispose();
   }
 
@@ -149,7 +193,34 @@ class _VerdictScreenState extends State<VerdictScreen> {
       questHistory: q.history,
       units: p.units,
     );
-    if (snapshot.pending.isEmpty || !mounted) return;
+    if (!mounted) return;
+    if (snapshot.pending.isEmpty) {
+      // No best and no first: the one good thing the run itself proves, or
+      // nothing at all. Whether it set a best is only known once its best
+      // efforts are built; then its chip says so and this stays away.
+      final boards = await _boardsWith(services.history, detail.run.id);
+      if (!mounted || boards == null || boards.mayBeBest(detail.run.id)) {
+        return;
+      }
+      final coaching = await services.history.coaching();
+      if (!mounted) return;
+      final facts = RunMomentFacts.of(
+        services,
+        detail,
+        all,
+        halfFade: coaching.halfFadeOf(detail.run.id),
+      );
+      if (facts == null) return;
+      return _afterResult(detail, () async {
+        // The runner has moved on (details, a board): leave them there.
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => RunMomentScreen(detail: detail, facts: facts),
+          ),
+        );
+      });
+    }
     // One moment per run: the highest priority (PB, level-up, first, then
     // the weekly story). Every other moment this run made pending is marked
     // seen with it, so a stale "your first 5K" never shows after a later
@@ -160,12 +231,19 @@ class _VerdictScreenState extends State<VerdictScreen> {
       for (final m in snapshot.pending)
         if (m.kind != MomentKind.story || m.id == moment.id) m.id,
     ];
-    Future<void> show() async {
-      _onRevealDone = null;
+    _afterResult(detail, () async {
       if (!mounted) return;
       await seen.markSeen(toMark);
       if (!mounted) return;
       await showMoment(context, moment);
+    });
+  }
+
+  /// Runs [then] a beat after the result is up and its reveal has ended.
+  void _afterResult(RunDetail detail, Future<void> Function() then) {
+    void show() {
+      _onRevealDone = null;
+      unawaited(then());
     }
 
     if (!_reveals(detail) || _still) {

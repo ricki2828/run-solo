@@ -70,6 +70,31 @@ synth.SyntheticRun fourByFourSynthetic({
   ),
 );
 
+/// [run] standing still in [stops], as the recorder writes it: the clock and
+/// the heart rate go on, the distance does not. A stop in [gaps] has no
+/// samples at all, and the distance is [gapJumpM] further on after it.
+engine.RunFile withStops(
+  engine.RunFile run, {
+  List<engine.Span> stops = const [],
+  List<engine.Span> gaps = const [],
+  double gapJumpM = 0,
+}) {
+  final off = [...stops, ...gaps];
+  var lost = 0.0;
+  var last = 0.0;
+  final samples = <engine.Sample>[];
+  for (final s in run.samples) {
+    if (off.any((p) => s.tMs > p.t0Ms && s.tMs <= p.t1Ms)) {
+      lost += s.distM - last;
+    }
+    last = s.distM;
+    if (gaps.any((g) => s.tMs > g.t0Ms && s.tMs < g.t1Ms)) continue;
+    final jumped = gaps.where((g) => s.tMs >= g.t1Ms).length * gapJumpM;
+    samples.add(s.copyWith(distM: s.distM - lost + jumped));
+  }
+  return run.copyWith(pauses: stops, gaps: gaps, samples: samples);
+}
+
 engine.RunFile freeRunFile({
   required int n,
   required DateTime start,
@@ -369,5 +394,58 @@ engine.RunFile trailLoopRun({
           );
         }(),
     ],
+  );
+}
+
+/// A free run of whole kilometres at [paces] (s/km), each with its heart rate
+/// in [hr], and [stopS] seconds of auto-pause in the middle of a kilometre.
+engine.RunFile paceRunFile({
+  required int n,
+  required DateTime start,
+  required List<int> paces,
+  List<int>? hr,
+  Map<int, int> stopS = const {},
+}) {
+  var t = 0;
+  final pauses = <engine.Span>[];
+  final samples = <engine.Sample>[];
+  void add(double distM, int k) => samples.add(
+    engine.Sample(
+      tMs: t,
+      // Due north: 1 m is about 8.99e-6 degrees of latitude.
+      lat: -33.9 + distM * 8.99e-6,
+      lon: 151.2,
+      accM: 5,
+      distM: distM,
+      hr: hr?[k],
+    ),
+  );
+  add(0, 0);
+  for (final (k, p) in paces.indexed) {
+    for (var s = 1; s <= p; s++) {
+      t += 1000;
+      add(1000.0 * k + 1000 * s / p, k);
+      if (s != p ~/ 2) continue;
+      final from = t;
+      for (var i = 0; i < (stopS[k] ?? 0); i++) {
+        t += 1000;
+        add(1000.0 * k + 1000 * s / p, k);
+      }
+      if (t > from) pauses.add(engine.Span(from, t, auto: true));
+    }
+  }
+  return engine.RunFile(
+    id: runId(n),
+    device: 'test',
+    app: 'test',
+    start: start,
+    end: start.add(Duration(milliseconds: t)),
+    tz: 'UTC',
+    mode: engine.RunMode.free,
+    units: engine.Units.km,
+    laps: const [],
+    pauses: pauses,
+    gaps: const [],
+    samples: samples,
   );
 }

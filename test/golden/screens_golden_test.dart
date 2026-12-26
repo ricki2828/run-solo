@@ -718,7 +718,7 @@ void main() {
       home: RunDetailScreen(runId: run.id),
     );
     await pumpTimes(tester, 6);
-    await scrollTo(tester, find.byKey(const ValueKey('splits-bars')));
+    await scrollTo(tester, find.byKey(const ValueKey('split-1')));
     await settleAnimations(tester);
     await golden(tester, 'detail_int_splits_360x640');
     final toggle = find.byKey(const ValueKey('all-splits-toggle'));
@@ -750,20 +750,24 @@ void main() {
       await pumpTimes(tester, 6);
       await scrollTo(
         tester,
-        find.byKey(ValueKey(mode == '4x4' ? 'rep-bars-chart' : 'splits-bars')),
+        find.byKey(
+          ValueKey(switch (mode) {
+            '4x4' => 'rep-bars-chart',
+            'free' => 'split-1',
+            _ => 'splits-bars',
+          }),
+        ),
       );
       await settleAnimations(tester);
       await golden(tester, 'detail_chart_${mode}_360x640');
-      if (mode != 'laps') {
-        final key = mode == '4x4' ? 'rep-chart-area' : 'splits-chart-area';
-        final rect = tester.getRect(find.byKey(ValueKey(key)));
-        await tester.tapAt(
-          mode == '4x4'
-              ? Offset(rect.left + 40, rect.top + 36 * 1.5)
-              : Offset(rect.left + rect.width * 2.5 / 8, rect.center.dy),
-        );
+      // Its rows open their own details; there is no table behind them.
+      if (mode == 'free') return;
+      if (mode == '4x4') {
+        final area = find.byKey(const ValueKey('rep-chart-area'));
+        final rect = tester.getRect(area);
+        await tester.tapAt(Offset(rect.left + 40, rect.top + 36 * 1.5));
         await pumpTimes(tester, 2);
-        await golden(tester, 'detail_chart_${mode}_tapped_360x640');
+        await golden(tester, 'detail_chart_4x4_tapped_360x640');
       }
       final toggle = find.byKey(const ValueKey('all-splits-toggle'));
       await scrollTo(tester, toggle);

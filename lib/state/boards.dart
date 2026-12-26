@@ -339,6 +339,19 @@ class Boards {
     ];
   }
 
+  /// Whether [runId] leads any board it shares with an earlier run. Unlike
+  /// the chips it does not wait for every other run to be built: a missing
+  /// one can only make this true too often, never miss a best.
+  bool mayBeBest(String runId) {
+    final run = _inputs[runId];
+    if (run == null) return false;
+    final then = engine.Leaderboards.fold(
+      _inputs.values.where((i) => !i.date.isAfter(run.date)),
+    );
+    return engine.Leaderboards.membership(run).keys
+        .any((k) => then[k]!.length >= 2 && then[k]!.rankOf(runId) == 1);
+  }
+
   /// A run's main board first: its own session or test board, the event
   /// course, then best efforts, longest first.
   static int _order(engine.BoardInput run, String key) {

@@ -14,7 +14,7 @@ import '../state/courses.dart';
 import '../state/history_store.dart';
 import '../state/max_hr.dart' show MaxHrSource;
 import '../state/send_runs.dart';
-import '../state/zone_histogram.dart';
+import '../state/zone_histogram.dart' show dominantZoneOf;
 import '../theme/hero_colour.dart';
 import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
@@ -38,6 +38,7 @@ import '../widgets/section_card.dart';
 import '../widgets/run_type_color.dart';
 import '../widgets/trail_runs_section.dart';
 import '../widgets/true_pace_breakdown.dart';
+import '../widgets/unit_splits.dart';
 import '../widgets/weather_chip.dart';
 import '../widgets/where_when_line.dart';
 import '../share/share_card.dart';
@@ -214,6 +215,41 @@ class RunDetailBody extends StatelessWidget {
         services.settings.settings.hrZoneMethod ==
             engine.HrZoneMethod.percentMax &&
         services.maxHr.source == MaxHrSource.fallback;
+    final clock = engine.RunClock.of(d.run);
+    final zoneParts = clock.zoneSeconds(services.hrZones);
+    final counted = _revealZones(
+      context,
+      (fill) => TimeInZone(
+        fill: fill,
+        clock: clock,
+        parts: zoneParts,
+        zones: services.hrZones,
+        maxHrLine: defaultMaxHr
+            ? 'Max HR ${services.maxHr.maxHr} is a default. Set yours'
+            : zonesSourceLine(
+                services.settings.settings.hrZoneMethod,
+                services.maxHr,
+              ),
+        onMaxHrTap: defaultMaxHr
+            ? () => Navigator.of(context).pushNamed(Routes.settings)
+            : null,
+        onPairStrap: HostCaps.strapPairing
+            ? () => Navigator.of(context).pushNamed(Routes.pairing)
+            : null,
+      ),
+    );
+    // A run read by the km: what counted leads its splits. A session reads by
+    // its reps or laps first and has it further down.
+    final byUnit = switch (d.summary.mode) {
+      RecordMode.free ||
+      RecordMode.treadmill ||
+      RecordMode.trail ||
+      RecordMode.cooper => true,
+      RecordMode.intervals || RecordMode.laps => false,
+    };
+    final markers =
+        d.summary.mode == RecordMode.treadmill &&
+        d.run.treadmillMarks.isNotEmpty;
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: Space.screenGutter),
       children: [
@@ -263,7 +299,8 @@ class RunDetailBody extends StatelessWidget {
           FollowedRouteLine(route: d.run.route!),
           const SizedBox(height: Space.x24),
         ],
-        ..._splitsChart(d, units, elev, services.hrZones),
+        if (byUnit) ...[counted, const SizedBox(height: Space.x16)],
+        ..._splitsChart(d, units, elev, services.hrZones, clock),
         if (elev != null) ...[
           SectionCard(
             child: ElevationProfile(
@@ -278,74 +315,64 @@ class RunDetailBody extends StatelessWidget {
           TrailRunsSection(runId: d.run.id)
         else if (d.summary.mode == RecordMode.free)
           TrailRunsSection(runId: d.run.id, free: true),
-        SectionCard(
-          child: switch (d.summary.mode) {
-            RecordMode.intervals => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _FourByFourTables(
-                  detail: d,
-                  units: units,
-                  trailing: _DistanceSplits(
-                    free: free,
-                    splitUnits: splitUnitsOf(d),
-                    elevation: elev,
-                    units: units,
-                  ),
-                ),
-              ],
-            ),
-            RecordMode.laps
-                when d.summary.spec?.templateId ==
-                    engine.SessionSpec.fartlekId =>
-              Column(
+        if (!byUnit || markers) ...[
+          SectionCard(
+            child: switch (d.summary.mode) {
+              RecordMode.intervals => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FartlekBlock(
-                    summary: a.fartlek,
-                    timeInBandSeconds: a.laps?.hrPresent == true
-                        ? a.laps?.timeInBandSeconds
-                        : null,
+                  _FourByFourTables(
+                    detail: d,
                     units: units,
-                  ),
-                  const SizedBox(height: Space.x24),
-                  _LapsTable(
-                    view: a.laps,
-                    units: units,
-                    elevation: elev,
-                    laps: d.run.laps,
+                    trailing: _DistanceSplits(
+                      free: free,
+                      splitUnits: splitUnitsOf(d),
+                      elevation: elev,
+                      units: units,
+                    ),
                   ),
                 ],
               ),
-            RecordMode.laps => _LapsTable(
-              view: a.laps,
-              units: units,
-              elevation: elev,
-              laps: d.run.laps,
-            ),
-            RecordMode.treadmill when d.run.treadmillMarks.isNotEmpty =>
-              MarkerSplits(marks: d.run.treadmillMarks, units: units),
-            RecordMode.free ||
-            RecordMode.treadmill ||
-            RecordMode.trail ||
-            RecordMode.cooper => _Splits(
-              free: free,
-              splitUnits: splitUnitsOf(d),
-              elevation: elev,
-              // The header already says moving time when it differs.
-              showMoving:
-                  movingGapMs(
-                    free,
-                    d.summary.durationMs,
-                    isTest: d.summary.cooper != null,
-                  ) ==
-                  null,
-              units: units,
-              heat: d.summary.mode == RecordMode.cooper ? null : a.heat,
-            ),
-          },
-        ),
-        const SizedBox(height: Space.x16),
+              RecordMode.laps
+                  when d.summary.spec?.templateId ==
+                      engine.SessionSpec.fartlekId =>
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FartlekBlock(
+                      summary: a.fartlek,
+                      timeInBandSeconds: a.laps?.hrPresent == true
+                          ? a.laps?.timeInBandSeconds
+                          : null,
+                      units: units,
+                    ),
+                    const SizedBox(height: Space.x24),
+                    _LapsTable(
+                      view: a.laps,
+                      units: units,
+                      elevation: elev,
+                      laps: d.run.laps,
+                    ),
+                  ],
+                ),
+              RecordMode.laps => _LapsTable(
+                view: a.laps,
+                units: units,
+                elevation: elev,
+                laps: d.run.laps,
+              ),
+              // Only a belt run with marks gets here: the rest read by the km.
+              RecordMode.free ||
+              RecordMode.treadmill ||
+              RecordMode.trail ||
+              RecordMode.cooper => MarkerSplits(
+                marks: d.run.treadmillMarks,
+                units: units,
+              ),
+            },
+          ),
+          const SizedBox(height: Space.x16),
+        ],
         // One list child, not two: an extra (empty) child shifts the lazy
         // list's scroll estimate and moves other runs' goldens.
         Column(
@@ -355,25 +382,7 @@ class RunDetailBody extends StatelessWidget {
             EasyDriftCard(detail: d, factors: truePaceFactorsOf(a)),
           ],
         ),
-        _revealZones(
-          context,
-          (fill) => TimeInZone(
-            fill: fill,
-            seconds: zoneSecondsOf(d.run, services.hrZones),
-            maxHrLine: defaultMaxHr
-                ? 'Max HR ${services.maxHr.maxHr} is a default. Set yours'
-                : zonesSourceLine(
-                    services.settings.settings.hrZoneMethod,
-                    services.maxHr,
-                  ),
-            onMaxHrTap: defaultMaxHr
-                ? () => Navigator.of(context).pushNamed(Routes.settings)
-                : null,
-            onPairStrap: HostCaps.strapPairing
-                ? () => Navigator.of(context).pushNamed(Routes.pairing)
-                : null,
-          ),
-        ),
+        if (!byUnit) counted,
         const SizedBox(height: Space.x24),
         _SendRow(detail: d),
         _Row(
@@ -622,6 +631,9 @@ class _HeaderState extends State<_Header> {
     final timeWord = engine.RunIdentity.timeOfDay(summary.localStart);
     final free = d.analysis.freeRun;
     final avgHr = free.avgHr;
+    final clock = engine.RunClock.of(d.run);
+    // A test's own window is its time.
+    final moving = d.summary.cooper == null ? movingLine(clock) : null;
     // The test's figures, when this is one (C1 via the index row).
     final cooper = d.summary.cooper;
     // The run banked: a teal field with white type (direction A, 14-Dec-2026),
@@ -762,7 +774,7 @@ class _HeaderState extends State<_Header> {
                             value: cooper?.primeVo2 != null
                                 ? '${cooper!.primeVo2!.round()}'
                                 : avgHr == null
-                                ? Fmt.pace(free.avgPaceSecPerKm, units)
+                                ? Fmt.pace(movingAverageOf(d, clock), units)
                                 : '${avgHr.round()}',
                             countUp: countUp,
                             size: 36,
@@ -817,16 +829,10 @@ class _HeaderState extends State<_Header> {
                     style: RunSoloType.body15.copyWith(color: ink),
                   ),
                 ],
-                if (movingGapMs(
-                      free,
-                      d.summary.durationMs,
-                      isTest: cooper != null,
-                    )
-                    case final gapMs?) ...[
+                if (moving != null) ...[
                   const SizedBox(height: Space.x8),
                   Text(
-                    'Moving ${Fmt.clock(d.summary.durationMs - gapMs)}, '
-                    'paused ${Fmt.clock(gapMs)}',
+                    moving,
                     key: const ValueKey('detail-moving'),
                     style: RunSoloType.body15.copyWith(color: ink),
                   ),
@@ -883,17 +889,23 @@ Widget _counting(BuildContext context, Widget Function(bool) row) {
   );
 }
 
-/// Elapsed minus moving time, ms, when the two differ enough to say so
-/// (stops at lights, pauses): null otherwise, and for a test, whose own
-/// window is the time. Auto-pauses and manual pauses both count.
-int? movingGapMs(
-  engine.FreeRunSummary free,
-  int durationMs, {
-  bool isTest = false,
-}) {
-  if (isTest) return null;
-  final gap = durationMs - (free.movingSeconds * 1000).round();
-  return gap >= 5000 ? gap : null;
+/// "Moving 28:15, paused 1:45" when the run has enough time that was not
+/// moving to say so; null otherwise. The same figures as "What counted".
+String? movingLine(engine.RunClock clock) {
+  if (clock.pausedMs + clock.gapMs < 5000) return null;
+  final s = clock.seconds;
+  return [
+    'Moving ${Fmt.clock(s.moving * 1000)}',
+    if (s.paused > 0) 'paused ${Fmt.clock(s.paused * 1000)}',
+    if (s.gap > 0) 'not recorded ${Fmt.clock(s.gap * 1000)}',
+  ].join(', ');
+}
+
+/// The run's average moving pace. The app's own figure, except when the
+/// recorder stopped for a while: that one counts the gap as moving.
+double? movingAverageOf(RunDetail d, engine.RunClock clock) {
+  if (clock.gapMs > 0) return clock.avgPaceSecPerKm;
+  return d.analysis.freeRun.avgPaceSecPerKm;
 }
 
 /// The 4:3 map card, or, when the map has failed to load, one line with
@@ -1518,99 +1530,6 @@ String _climbCell(engine.Climb c, Units units) {
   return c.ascentM >= 0.5 ? '+$v' : v;
 }
 
-class _Splits extends StatelessWidget {
-  const _Splits({
-    required this.free,
-    required this.splitUnits,
-    required this.units,
-    this.elevation,
-    this.heat,
-    this.showMoving = true,
-  });
-  final engine.FreeRunSummary free;
-
-  /// What one split covers (a km or a mile); [units] is only the display.
-  final Units splitUnits;
-
-  /// Fills the table's last column with each split's climb.
-  final engine.RunElevation? elevation;
-  final bool showMoving;
-  final Units units;
-  final engine.HeatAdjustment? heat;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final unit = splitUnits == Units.mi ? 'mi' : 'km';
-    final unitM = splitUnits == Units.mi ? 1609.344 : 1000.0;
-    final climbs = elevation?.unitClimbs(unitM);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: Space.x24,
-          runSpacing: Space.x12,
-          children: [
-            if (showMoving)
-              StatTile(
-                label: 'moving',
-                value: Fmt.clock((free.movingSeconds * 1000).round()),
-                size: 28,
-              ),
-            StatTile(
-              label: 'avg pace',
-              value: Fmt.paceUnit(free.avgPaceSecPerKm, units),
-              size: 28,
-            ),
-          ],
-        ),
-        const SizedBox(height: Space.x16),
-        if (free.splitsSecPerUnit.isEmpty)
-          Text(
-            'Splits appear after the first full $unit.',
-            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
-          )
-        else ...[
-          _AllSplits(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _TableHeader(
-                  cells: [
-                    unit.toUpperCase(),
-                    'Pace',
-                    heat?.adjusts == true ? 'Cool-day est.' : '',
-                    climbs == null ? '' : 'Climb',
-                  ],
-                ),
-                for (var i = 0; i < free.splitsSecPerUnit.length; i++)
-                  _TableRow(
-                    cells: [
-                      '${i + 1}',
-                      Fmt.pace(free.splitsSecPerUnit[i] * 1000 / unitM, units),
-                      heat?.adjusts == true
-                          ? Fmt.pace(
-                              heat!.paceAtDistance(
-                                free.splitsSecPerUnit[i] * 1000 / unitM,
-                                (i + 0.5) * unitM,
-                              ),
-                              units,
-                            )
-                          : '',
-                      climbs != null && i < climbs.length
-                          ? _climbCell(climbs[i], units)
-                          : '',
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// Distance splits describe the recorded run even when INT finds no reps.
 /// The engine's FreeRunSummary uses sample-crossing times, not inferred reps;
 /// this card does not claim a clean 5K for a broken GPS stretch. A table, not
@@ -1839,34 +1758,28 @@ bool _chartUsesTruePace(RecordMode mode, engine.RunAnalysis a) {
   return tp != null && !tp.factors.neutral;
 }
 
-/// Per-unit split paces (s/km) for the chart: the clock pace, or True Pace
-/// with each split's own hills and the heat ramped in by distance, the way
-/// the table's cool-day column does it.
+/// Home's per-unit bars: moving pace when the [run] is given, as run detail
+/// opens on, else the clock pace.
 List<SplitBar> splitBarsOf(
   engine.FreeRunSummary free,
   Units splitUnits,
   Units displayUnits, {
   engine.RunFile? run,
   engine.HrZones? zones,
-  engine.RunElevation? elevation,
-  engine.HeatAdjustment? heat,
-  bool truePace = false,
 }) {
   final unitM = splitUnits == Units.mi ? 1609.344 : 1000.0;
-  final climbs = elevation?.unitClimbs(unitM);
   final name = splitUnits == Units.mi ? 'mi' : 'km';
+  final moving = run == null
+      ? const <engine.UnitSplit>[]
+      : engine.RunClock.of(run).splits(unitM, null);
   return [
     for (var i = 0; i < free.splitsSecPerUnit.length; i++)
       () {
         final pace = free.splitsSecPerUnit[i] <= 0
             ? null
-            : _trueOr(
-                free.splitsSecPerUnit[i] * 1000 / unitM,
-                truePace,
-                elevation?.gradeFactorBetweenM(i * unitM, (i + 1) * unitM),
-                heat,
-                (i + 0.5) * unitM,
-              );
+            : i < moving.length && moving[i].full
+            ? moving[i].movingPaceSecPerKm
+            : free.splitsSecPerUnit[i] * 1000 / unitM;
         final zone = pace == null || run == null || zones == null
             ? null
             : dominantZoneOf(
@@ -1884,30 +1797,15 @@ List<SplitBar> splitBarsOf(
                   '$name ${i + 1}',
                   Fmt.paceUnit(pace, displayUnits),
                   if (zone != null) 'Z$zone',
-                  if (climbs != null && i < climbs.length)
-                    _climbCell(climbs[i], displayUnits),
                 ].join(' · '),
           semantics: pace == null
               ? null
               : '${splitUnits == Units.mi ? 'Mile' : 'Kilometre'} ${i + 1}, '
-                    '${_paceWords(pace, displayUnits)}'
-                    '${zone == null ? '' : ', zone $zone'}'
-                    '${climbs != null && i < climbs.length ? ', ${_climbCell(climbs[i], displayUnits)} climb' : ''}',
+                    '${paceWords(pace, displayUnits)}'
+                    '${zone == null ? '' : ', zone $zone'}',
         );
       }(),
   ];
-}
-
-/// "6 minutes 3 seconds per kilometre", for a screen reader.
-String _paceWords(double secPerKm, Units units) {
-  final parts = Fmt.pace(secPerKm, units).split(':');
-  final m = int.tryParse(parts.first) ?? 0;
-  final sec = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-  final time = [
-    '$m minute${m == 1 ? '' : 's'}',
-    if (sec > 0) '$sec second${sec == 1 ? '' : 's'}',
-  ].join(' ');
-  return '$time per ${units == Units.mi ? 'mile' : 'kilometre'}';
 }
 
 double _trueOr(
@@ -1975,7 +1873,7 @@ List<SplitBar> lapBarsOf(
                 ].join(' · '),
           semantics: pace == null
               ? null
-              : 'Lap ${r.number}, ${_paceWords(pace, displayUnits)}'
+              : 'Lap ${r.number}, ${paceWords(pace, displayUnits)}'
                     '${hr == null ? '' : ', $hr'}',
         );
       }(),
@@ -1988,6 +1886,7 @@ List<Widget> _splitsChart(
   Units units,
   engine.RunElevation? elev,
   engine.HrZones zones,
+  engine.RunClock clock,
 ) {
   final a = d.analysis;
   final mode = d.summary.mode;
@@ -2000,7 +1899,7 @@ List<Widget> _splitsChart(
         : repBarData(d, null, zones: zones);
     chart = reps.length >= 2
         ? _RepsChart(reps: reps, units: units, truePace: truePace, a: a)
-        : _kmChart(d, units, elev, zones, mode, truePace);
+        : _unitSplits(d, units, elev, zones, clock);
   } else if (mode == RecordMode.laps) {
     final view = a.laps;
     chart = view == null
@@ -2022,7 +1921,7 @@ List<Widget> _splitsChart(
             ),
           );
   } else {
-    chart = _kmChart(d, units, elev, zones, mode, truePace);
+    chart = _unitSplits(d, units, elev, zones, clock);
   }
   return [
     if (chart != null) ...[
@@ -2032,29 +1931,53 @@ List<Widget> _splitsChart(
   ];
 }
 
-Widget _kmChart(
+Widget _unitSplits(
   RunDetail d,
   Units units,
   engine.RunElevation? elev,
   engine.HrZones zones,
-  RecordMode mode,
-  bool truePace,
-) => SplitsBars(
-  title: splitUnitsOf(d) == Units.mi ? 'PACE PER MILE' : 'PACE PER KM',
-  units: units,
-  truePace: truePace,
-  noHrColor: (t) => runTypeColor(d.summary, t),
-  bars: splitBarsOf(
-    d.analysis.freeRun,
-    splitUnitsOf(d),
-    units,
-    run: d.run,
-    zones: zones,
-    elevation: elev,
-    heat: mode == RecordMode.cooper ? null : d.analysis.heat,
-    truePace: truePace,
-  ),
-);
+  engine.RunClock clock,
+) {
+  final splitUnits = splitUnitsOf(d);
+  final unitM = splitUnits == Units.mi ? 1609.344 : 1000.0;
+  final climbs = elev?.unitClimbs(unitM);
+  // A test's own result has its own heat rule.
+  final heat = d.summary.mode == RecordMode.cooper ? null : d.analysis.heat;
+  final truePace = _chartUsesTruePace(d.summary.mode, d.analysis);
+  return UnitSplits(
+    clock: clock,
+    splitUnits: splitUnits,
+    units: units,
+    movingAvg: movingAverageOf(d, clock),
+    elapsedAvg: clock.elapsedPaceSecPerKm,
+    noHrColor: (t) => runTypeColor(d.summary, t),
+    lines: [
+      for (final s in clock.splits(unitM, zones))
+        () {
+          final pace = s.movingPaceSecPerKm;
+          final from = s.index * unitM, middle = from + s.distanceM / 2;
+          return SplitLine(
+            s,
+            climb: climbs != null && s.index < climbs.length
+                ? _climbCell(climbs[s.index], units)
+                : null,
+            truePace: pace == null || !truePace
+                ? null
+                : _trueOr(
+                    pace,
+                    true,
+                    elev?.gradeFactorBetweenM(from, from + s.distanceM),
+                    heat,
+                    middle,
+                  ),
+            coolDay: pace == null || heat?.adjusts != true
+                ? null
+                : heat!.paceAtDistance(pace, middle),
+          );
+        }(),
+    ],
+  );
+}
 
 /// The session's reps as bars, the style the verdict already uses; True Pace
 /// when the work has a hills or heat effect to take out. Tap a row to read
