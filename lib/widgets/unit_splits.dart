@@ -228,7 +228,10 @@ class _UnitSplitsState extends State<UnitSplits> {
     final notes = [
       if (!s.full) (Fmt.distance(s.distanceM, widget.units), note),
       if (secs.paused > 0) (_stopWords(s, elapsed), warn),
-      if (secs.gap > 0) ('${Fmt.clock(secs.gap * 1000)} not recorded', warn),
+      if (s.edgeLost)
+        ('Not recorded', warn)
+      else if (secs.gap > 0)
+        ('${Fmt.clock(secs.gap * 1000)} not recorded', warn),
       if (l.climb != null) ('${l.climb} climb', note),
     ];
     final paceSec = elapsed ? s.elapsedPaceSecPerKm : moving;
@@ -352,7 +355,7 @@ class _UnitSplitsState extends State<UnitSplits> {
     String clock(int seconds) => Fmt.clock(seconds * 1000);
     final units = widget.units;
     final rows = <(String, String)>[
-      ('Moving', clock(secs.moving)),
+      (s.edgeLost ? 'Moving, recorded part' : 'Moving', clock(secs.moving)),
       if (secs.paused > 0)
         for (final (i, p) in s.stops.indexed)
           (
@@ -362,8 +365,14 @@ class _UnitSplitsState extends State<UnitSplits> {
                 ? clock(secs.paused)
                 : clock((p.ms / 1000).round()),
           ),
-      if (secs.gap > 0) ('Not recorded', clock(secs.gap)),
-      ('Elapsed', clock(secs.elapsed)),
+      // Recording was off where it began or ended: when that was, nobody knows.
+      if (s.edgeLost) ...[
+        ('Elapsed', 'Not recorded'),
+        ('Pace', 'Not recorded'),
+      ] else ...[
+        if (secs.gap > 0) ('Not recorded', clock(secs.gap)),
+        ('Elapsed', clock(secs.elapsed)),
+      ],
       if (!_timeIsPace(s) && s.movingPaceSecPerKm != null) ...[
         ('Moving pace', Fmt.paceUnit(s.movingPaceSecPerKm, units)),
         ('Elapsed pace', Fmt.paceUnit(s.elapsedPaceSecPerKm, units)),

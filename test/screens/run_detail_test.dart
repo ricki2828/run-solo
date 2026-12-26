@@ -383,6 +383,52 @@ void main() {
     expect(find.byKey(const ValueKey('time-in-zone-row-gap')), findsOneWidget);
   });
 
+  // About 2.5 km when recording stops, 3.7 km when it is back.
+  final jumped = withStops(
+    freeRunFile(n: 96, start: d1, seconds: 2400),
+    gaps: const [engine.Span(900000, 1000000)],
+    gapJumpM: 1200,
+  );
+
+  testWidgets('a km mark lost in a recording gap: no pace beside it', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      fakeServices(files: [jumped]),
+      home: RunDetailScreen(runId: jumped.id),
+    );
+    await pumpTimes(tester, 6);
+    for (final (n, lost) in [(2, false), (3, true), (4, true), (5, false)]) {
+      final row = find.byKey(ValueKey('split-$n'));
+      await scrollTo(tester, row);
+      Finder inRow(String text) =>
+          find.descendant(of: row, matching: find.text(text));
+      expect(inRow('Not recorded'), lost ? findsOneWidget : findsNothing);
+      expect(inRow('--'), lost ? findsOneWidget : findsNothing);
+    }
+    final third = find.byKey(const ValueKey('split-3'));
+    await scrollTo(tester, third);
+    await tester.tap(third);
+    await settleAnimations(tester);
+    expect(find.text('Moving, recorded part'), findsOneWidget);
+    expect(find.text('Moving pace'), findsNothing);
+  });
+
+  test('Home draws no bar for a split with a lost mark', () async {
+    final d = (await fakeServices(files: [jumped]).history.load(jumped.id))!;
+    final bars = splitBarsOf(
+      d.analysis.freeRun,
+      Units.km,
+      Units.km,
+      run: d.run,
+    );
+    expect(
+      [for (final b in bars.take(5)) b.paceSecPerKm == null],
+      [false, false, true, true, false],
+    );
+  });
+
   testWidgets('rep bars: tap a rep for pace, heart rate, time in band', (
     tester,
   ) async {

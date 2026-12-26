@@ -185,6 +185,70 @@ void main() {
       expect(RunClock.of(r).avgPaceSecPerKm, closeTo(250, 2));
     });
 
+    test('a gap that jumps a mark: no pace on either side of it', () {
+      // 4 m/s; recording stops at 1.8 km for 150 s and is back at 2.3 km.
+      final r = run(
+        1050,
+        gaps: const [Span(450000, 600000)],
+        samplesWhileOff: false,
+        gapJumpM: 500,
+      );
+      addsUp(r);
+      final s = RunClock.of(r).splits(1000, zones);
+      expect(
+        [
+          for (final p in s)
+            if (p.edgeLost) p.index + 1,
+        ],
+        [2, 3],
+      );
+      expect(s[0].movingPaceSecPerKm, 250);
+      for (final p in s.where((p) => p.edgeLost)) {
+        expect(p.movingPaceSecPerKm, isNull);
+        expect(p.elapsedPaceSecPerKm, isNull);
+      }
+      expect(s[3].movingPaceSecPerKm, closeTo(250, 0.01));
+      // The ground each of them ran while recording, and its time.
+      expect((s[1].offM, s[1].movingMs), (200, 200000));
+      expect((s[2].offM, s[2].movingMs), (300, 175000));
+      expect(RunClock.of(r).avgPaceSecPerKm, closeTo(250, 0.01));
+    });
+
+    test('a gap over more than one mark: every split it touches', () {
+      final r = run(
+        1050,
+        gaps: const [Span(450000, 600000)],
+        samplesWhileOff: false,
+        gapJumpM: 1500,
+      );
+      addsUp(r);
+      final s = RunClock.of(r).splits(1000, zones);
+      expect(
+        [
+          for (final p in s)
+            if (p.edgeLost) p.index + 1,
+        ],
+        [2, 3, 4],
+      );
+      expect(s[4].movingPaceSecPerKm, closeTo(250, 0.01));
+    });
+
+    test('ground walked while paused over a mark is in neither pace', () {
+      final base = run(1000, pauses: const [Span(450000, 600000)]);
+      // 300 m more while paused, from 1.8 to 2.1 km, 2 m a second.
+      double extra(int ms) => ((ms - 450000) / 500).clamp(0, 300).toDouble();
+      final r = base.copyWith(
+        samples: [
+          for (final p in base.samples)
+            Sample(tMs: p.tMs, distM: p.distM + extra(p.tMs), hr: p.hr),
+        ],
+      );
+      final s = RunClock.of(r).splits(1000, zones);
+      expect(s[1].movingPaceSecPerKm, closeTo(250, 0.01));
+      expect(s[2].movingPaceSecPerKm, closeTo(250, 0.01));
+      expect(s.any((p) => p.edgeLost), isFalse);
+    });
+
     test('the last part shows with a pace, or when it holds a stop', () {
       // 3.6 km, 3.04 km, and 3.04 km with a stop in the last 40 m.
       final long = RunClock.of(run(900)).splits(1000, zones);
