@@ -342,6 +342,20 @@ class _Pace extends StatelessWidget {
               ),
           ],
         ),
+        if (lvl.level > 0 || lvl.ageGradePct != null) ...[
+          const SizedBox(height: Space.x8),
+          Text(
+            [
+              if (lvl.level > 0) 'Level ${lvl.level}',
+              if (lvl.ageGradePct case final g?) 'Age grade ${g.round()}%',
+            ].join(' · '),
+            key: const ValueKey('pack-level-line'),
+            style: RunSoloType.body15.copyWith(
+              color: HeroColour.onField,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
         _Provenance(
           pack: pack,
           units: units,

@@ -119,16 +119,85 @@ Map<String, Object?> healthAgeReply({
 
 /// The coach's `GET /v1/me/next-session` body, with or without the
 /// `"overlay": true` key.
-String nextSessionBody({required bool overlay, bool empty = false}) => empty
+String nextSessionBody({
+  required bool overlay,
+  bool empty = false,
+  bool derived = false,
+}) => empty
     ? '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":null,'
           '"coach_line":null${overlay ? ',"overlay":true' : ''}}'
     : '{"v":1,"generated_at":"2026-09-24T09:00:00Z","next_session":'
           '{"date":"2026-09-26","type":"quality","minutes":null,"distance_m":6000,'
           '"week":3,"weeks":4,"moved":false,"original_date":null,'
-          '"label":"Quality session, 6 km"},"coach_line":{"kind":"run",'
+          '"label":"Quality session, 6 km"${derived ? ',"derived":true' : ''}},"coach_line":{"kind":"run",'
           '"headline":"Easy run done right","body":"Your heart rate stayed low '
           'the whole way. Keep it like this.","sent_at":"2026-09-24T05:46:00Z"}'
           '${overlay ? ',"overlay":true' : ''}}';
+
+/// One session of `GET /v1/overlay/training-week`.
+Map<String, Object?> sportDay(
+  String date,
+  String kind, {
+  bool done = true,
+  double? strain,
+  int? minutes,
+  String? type,
+}) => {
+  'date': date,
+  'kind': kind,
+  'state': done ? 'done' : 'planned',
+  'strain': strain,
+  'estimated': true,
+  'minutes': minutes,
+  'type': ?type,
+};
+
+/// Thu 24 Sep 2026: gym, run and hockey done, a run today, the hard run on
+/// Saturday (moved from Friday in [coachWeek] fixtures) and a long one.
+Map<String, Object?> trainingReply({
+  double? usual,
+  int usualWeeks = 1,
+  String monday = '2026-09-21',
+  List<Map<String, Object?>>? sessions,
+}) => {
+  'v': 1,
+  'monday': monday,
+  'today': '2026-09-24',
+  'sessions':
+      sessions ??
+      [
+        sportDay('2026-09-21', 'gym', strain: 3.8, minutes: 46),
+        sportDay('2026-09-22', 'run', strain: 4.0, minutes: 30),
+        sportDay('2026-09-23', 'hockey', strain: 12, minutes: 90),
+        sportDay(
+          '2026-09-24',
+          'run',
+          done: false,
+          strain: 4.4,
+          minutes: 33,
+          type: 'easy',
+        ),
+        sportDay(
+          '2026-09-26',
+          'run',
+          done: false,
+          strain: 5.6,
+          minutes: 42,
+          type: 'quality',
+        ),
+        sportDay(
+          '2026-09-27',
+          'run',
+          done: false,
+          strain: 9.1,
+          minutes: 68,
+          type: 'long',
+        ),
+      ],
+  'usual': usual,
+  'usual_weeks': usualWeeks,
+  'usual_needs': 3,
+};
 
 /// A fake companion server for the overlay routes, on top of the companion
 /// test fake. Keeps the habit rows it is sent.
@@ -137,6 +206,7 @@ class FakeOverlayServer {
     Map<String, Object?> Function()? reply,
     this.offered = true,
     this.emptyNext = false,
+    this.derivedNext = false,
   }) : _reply = reply ?? (() => overlayReply());
 
   final Map<String, Object?> Function() _reply;
@@ -144,11 +214,17 @@ class FakeOverlayServer {
 
   /// The coach has no session and no line today (the overlay is still offered).
   bool emptyNext;
+
+  /// The next session is from the coach's own default week.
+  bool derivedNext;
   bool overlayOn = false;
   int overlayStatus = 200;
 
   /// `status` of a coach-week undo; null answers 503.
   String? undo = 'applied';
+
+  /// `GET /v1/overlay/training-week`; null answers 404, as an older server.
+  Map<String, Object?>? training;
   final Map<String, Map<String, Object?>> rows = {};
   final List<CompanionRequest> seen = [];
 
@@ -158,7 +234,11 @@ class FakeOverlayServer {
     if (p == '/v1/me/next-session') {
       return CompanionReply(
         200,
-        nextSessionBody(overlay: offered, empty: emptyNext),
+        nextSessionBody(
+          overlay: offered,
+          empty: emptyNext,
+          derived: derivedNext,
+        ),
       );
     }
     if (p.startsWith('/v1/overlay')) {
@@ -190,6 +270,10 @@ class FakeOverlayServer {
             200,
             jsonEncode({'results': results, 'habits': _withRows()['habits']}),
           );
+        case ('GET', '/v1/overlay/training-week'):
+          return training == null
+              ? const CompanionReply(404, '{"detail":"not found"}')
+              : CompanionReply(200, jsonEncode(training));
         case ('POST', '/v1/overlay/coach-week/undo'):
           return undo == null
               ? const CompanionReply(503)
