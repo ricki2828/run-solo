@@ -25,7 +25,7 @@ void main() {
         hr: calm,
         stopS: {2: 70, 4: 30},
       ),
-      900,
+      1000,
       1.0,
     ),
     (
@@ -84,7 +84,21 @@ void main() {
       await pumpApp(
         tester,
         services,
-        home: RunMomentScreen(detail: detail, facts: facts!),
+        home: RunMomentScreen(
+          detail: detail,
+          // The fake history has no index rows, so no load of its own.
+          facts: RunMomentFacts(
+            moment: facts!.moment,
+            clock: facts.clock,
+            splits: facts.splits,
+            splitUnits: facts.splitUnits,
+            zoneSeconds: facts.zoneSeconds,
+            zones: facts.zones,
+            plan: facts.plan,
+            load: name == 'no_hr' ? null : 66,
+            weekLoad: name == 'no_hr' ? null : 122,
+          ),
+        ),
       );
       tester.view.physicalSize = Size(1080, h * 3.0);
       tester.view.devicePixelRatio = 3;

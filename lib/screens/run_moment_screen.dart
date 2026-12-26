@@ -159,7 +159,8 @@ abstract final class RunMomentText {
   };
 
   static String figure(engine.RunMoment m, Units units) => switch (m.kind) {
-    engine.RunMomentKind.easy => '${Fmt.clock(m.easySeconds! * 1000)} easy',
+    engine.RunMomentKind.easy =>
+      '${Fmt.clock(m.easySeconds! * 1000)} in Z1 and Z2',
     _ => [
       Fmt.paceUnit(m.paceSecPerKm, units),
       if (m.avgHr != null) '${m.avgHr} bpm',
@@ -193,7 +194,7 @@ abstract final class RunMomentText {
             'first half';
       case engine.RunMomentKind.easy:
         final share = (m.easySeconds! * 100 / f.clock.seconds.moving).round();
-        return '$share% of moving time in Z1 and Z2 · drift ${m.driftPct}%';
+        return '$share% of moving time · drift ${m.driftPct}%';
     }
   }
 }
@@ -478,7 +479,7 @@ class RunMomentChart extends StatelessWidget {
     final color = zone == null || !hr
         ? t.inkPrimary
         : HrZones.distribution(zone, brightness);
-    final step = (splits.length / 7).ceil();
+    final step = splits.length <= 7 ? 1 : (splits.length / 5).ceil();
     final stops = splits.any((s) => s.seconds.paused > 0);
     final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
     bool lit(int i) => i >= m.from && i <= m.to;
@@ -493,7 +494,7 @@ class RunMomentChart extends StatelessWidget {
           Expanded(
             flex: 1,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 1),
+              padding: const EdgeInsets.symmetric(horizontal: 3),
               child: step > 1
                   // Room of its own: the columns are narrower than the text.
                   ? SizedBox(
@@ -545,7 +546,12 @@ class RunMomentChart extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            hr ? 'Pace, and heart rate as the line' : 'Pace, faster is higher',
+            [
+              hr
+                  ? 'Pace, and heart rate as the line'
+                  : 'Pace, faster is higher',
+              if (step > 1) 'by ${unit == 'Mi' ? 'mile' : 'km'}',
+            ].join(', '),
             style: small.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: Space.x8),
@@ -620,7 +626,7 @@ class RunMomentChart extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: Space.x4),
-                        row((i) => '$unit ${i + 1}'),
+                        row((i) => step > 1 ? '${i + 1}' : '$unit ${i + 1}'),
                       ],
                     ),
                   ],
@@ -814,7 +820,7 @@ class _Numbers extends StatelessWidget {
             ]) ...[
               if (label != 'distance') const SizedBox(width: Space.x12),
               Expanded(
-                child: StatTile(label: label, value: value, size: 28),
+                child: StatTile(label: label, value: value, size: 24),
               ),
             ],
           ],

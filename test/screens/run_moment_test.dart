@@ -5,6 +5,8 @@ import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/screens/moment_screen.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/screens/run_moment_screen.dart';
+import 'package:run_solo/state/history_store.dart';
+import 'package:run_solo/state/run_index.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/progress_snapshot.dart';
 import 'package:run_solo/state/settings.dart';
@@ -92,7 +94,9 @@ void main() {
 
     final link = find.byKey(const ValueKey('run-moment-splits'));
     await tester.ensureVisible(link);
+    await pumpTimes(tester, 2);
     await tester.tap(link);
+    await settleAnimations(tester);
     await pumpTimes(tester, 8);
     expect(find.byType(RunDetailScreen), findsOneWidget);
   });
@@ -145,6 +149,44 @@ void main() {
     );
     expect(find.byType(MomentScreen), findsOneWidget);
     expect(shown, findsNothing);
+  });
+
+  testWidgets('load: this run, and the week once it has two', (tester) async {
+    final run = paceRunFile(n: 1, start: fresh, paces: steady, hr: calm);
+    final services = fakeServices(files: [run], settings: settings);
+    final d = (await tester.runAsync(() => services.history.load(run.id)))!;
+    RunSummary row(String id, int daysAgo) => RunSummary(
+      id: id,
+      mode: d.summary.mode,
+      start: fresh.subtract(Duration(days: daysAgo)),
+      durationMs: d.summary.durationMs,
+      distanceM: d.summary.distanceM,
+      laps: 0,
+      row: IndexRow(
+        lapCount: 0,
+        movingMs: d.summary.durationMs,
+        avgHr: 125,
+        hrCoverage: 1,
+      ),
+    );
+    RunMomentFacts facts(List<RunSummary> all) => RunMomentFacts.of(
+      services,
+      RunDetail(
+        run: d.run,
+        sidecar: d.sidecar,
+        analysis: d.analysis,
+        summary: all.first,
+      ),
+      all,
+    )!;
+    final mine = row(run.id, 0);
+    final alone = facts([mine]);
+    expect(alone.load, greaterThan(0));
+    expect(alone.weekLoad, isNull);
+    // Tuesday of the same week: the two add up.
+    expect(facts([mine, row('b', 2)]).weekLoad, closeTo(alone.load! * 2, 1));
+    // Last week's run is not in it.
+    expect(facts([mine, row('b', 7)]).weekLoad, isNull);
   });
 
   testWidgets('the session it ticked, with the block count', (tester) async {
