@@ -52,6 +52,8 @@ class CoachWeekBlock extends StatefulWidget {
     this.runTitle,
     this.canEdit,
     this.onEdit,
+    this.ranHere,
+    this.asOf,
   });
 
   final TrainingWeek week;
@@ -66,6 +68,13 @@ class CoachWeekBlock extends StatefulWidget {
   /// The daily check-in of a past day, while it can still be changed.
   final bool Function(DateTime day)? canEdit;
   final ValueChanged<DateTime>? onEdit;
+
+  /// Is a run of that day on this phone? The week is the server's, and may not
+  /// have it (yet).
+  final bool Function(DateTime day)? ranHere;
+
+  /// When the week was read, if a later read failed.
+  final DateTime? asOf;
 
   final VoidCallback onDetails;
 
@@ -92,9 +101,16 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
       if (CoachNextCard.upcomingDay(c.date, widget.now)) c,
   ];
 
-  CoachSession? get _next => widget.next == null
-      ? null
-      : CoachNextCard.sessionFor(widget.next!, widget.now);
+  /// The coach's next run. Not when this week has no such run and the coach did
+  /// not move it: the week follows the runner's own plan, so that is another
+  /// plan's day.
+  CoachSession? get _next {
+    final n = widget.next;
+    final s = n == null ? null : CoachNextCard.sessionFor(n, widget.now);
+    if (s == null || s.moved) return s;
+    if (!s.date.isBefore(engine.addDays(widget.week.monday, 7))) return s;
+    return widget.week.on(s.date).any((x) => x.kind == 'run') ? s : null;
+  }
 
   CoachDay? _changeOn(DateTime day) =>
       _changes.where((c) => DateUtils.isSameDay(c.date, day)).firstOrNull;
@@ -139,6 +155,7 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
         _WeekCard(
           week: widget.week,
           today: _today,
+          asOf: widget.asOf,
           selected: _day,
           moves: [
             for (final c in changes)
@@ -155,6 +172,7 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
           today: _today,
           sessions: widget.week.on(_day),
           title: _title,
+          ranHere: widget.ranHere?.call(_day) ?? false,
           next: next != null && next.date.isAfter(_today)
               ? '${CoachNextCard.dayWords(next.date, widget.now)}, '
                     '${_nextTitle(next)}'
@@ -195,6 +213,7 @@ class _WeekCard extends StatelessWidget {
   const _WeekCard({
     required this.week,
     required this.today,
+    required this.asOf,
     required this.selected,
     required this.moves,
     required this.onDay,
@@ -203,6 +222,7 @@ class _WeekCard extends StatelessWidget {
 
   final TrainingWeek week;
   final DateTime today, selected;
+  final DateTime? asOf;
   final List<_Move> moves;
   final ValueChanged<DateTime> onDay;
   final VoidCallback onDetails;
@@ -293,6 +313,13 @@ class _WeekCard extends StatelessWidget {
             key: const ValueKey('coach-week-usual'),
             style: small,
           ),
+          if (asOf case final at?)
+            Text(
+              'As of ${DateUtils.isSameDay(at, today) ? '' : '${Fmt.dayDate(at)}, '}'
+              '${Fmt.hhmm(at)}',
+              key: const ValueKey('coach-week-as-of'),
+              style: small,
+            ),
           if (week.plannedCount > 0)
             Text('Solid is done, striped is planned.', style: small),
           const SizedBox(height: Space.x12),
@@ -742,6 +769,7 @@ class _DayCard extends StatelessWidget {
     required this.today,
     required this.sessions,
     required this.title,
+    required this.ranHere,
     required this.next,
     required this.onEdit,
   });
@@ -749,6 +777,7 @@ class _DayCard extends StatelessWidget {
   final DateTime day, today;
   final List<TrainingSession> sessions;
   final String Function(TrainingSession) title;
+  final bool ranHere;
 
   /// "Sat 26 Sep, Tempo".
   final String? next;
@@ -759,6 +788,7 @@ class _DayCard extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
     final next = this.next;
+    final unsent = ranHere && !sessions.any((s) => s.kind == 'run' && s.done);
     return SectionCard(
       key: const ValueKey('coach-week-day'),
       child: Column(
@@ -772,7 +802,15 @@ class _DayCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          if (sessions.isEmpty) ...[
+          if (unsent) ...[
+            const SizedBox(height: Space.x4),
+            Text(
+              'A run of this day is on this phone, but not in these figures.',
+              key: const ValueKey('coach-week-unsent'),
+              style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            ),
+          ],
+          if (sessions.isEmpty && !unsent) ...[
             const SizedBox(height: Space.x4),
             Text(
               day.isBefore(today) ? 'Nothing recorded.' : 'No run planned.',

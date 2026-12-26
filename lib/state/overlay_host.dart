@@ -145,6 +145,17 @@ class OverlayHost extends ChangeNotifier {
 
   TrainingWeek? _week;
   int _weekAsked = 0;
+  DateTime? _weekRead;
+  bool _weekMissed = false;
+
+  /// When the week on screen was read, once a later read has failed.
+  DateTime? get trainingWeekAsOf => _weekMissed ? _weekRead : null;
+
+  void _missedWeek(int n) {
+    if (n != _weekAsked || _week == null || _weekMissed) return;
+    _weekMissed = true;
+    notifyListeners();
+  }
 
   /// This week with every sport in it; null when the server has none (off, or
   /// an older one), before the first reply, and for a week that is over.
@@ -171,12 +182,14 @@ class OverlayHost extends ChangeNotifier {
         ),
       );
     } on OverlayNetworkError {
-      return;
+      return _missedWeek(n);
     }
     // A newer read, or the switch went off meanwhile.
     if (n != _weekAsked || !on) return;
     if (r.status == 401) return companion.handleUnauthorized();
-    if (!r.ok && r.status != 404) return;
+    if (!r.ok && r.status != 404) return _missedWeek(n);
+    _weekRead = _now();
+    _weekMissed = false;
     final next = r.ok ? TrainingWeek.fromJson(r.json) : null;
     if (next == null && _week == null) return;
     _week = next;

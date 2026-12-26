@@ -1248,6 +1248,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   overlay: services.overlay,
                                   now: _now,
                                   week: week,
+                                  ranHere: (day) =>
+                                      data?.runs.any(
+                                        (r) =>
+                                            DateUtils.isSameDay(r.start, day),
+                                      ) ??
+                                      false,
                                   onDetails: () => _openWeek(
                                     week!,
                                     streak,
@@ -1450,11 +1456,13 @@ class _CoachSlot extends StatelessWidget {
     this.overlay,
     this.week,
     this.onDetails,
+    this.ranHere,
   });
 
   /// This week with every sport in it, when the server sends it.
   final TrainingWeek? week;
   final VoidCallback? onDetails;
+  final bool Function(DateTime day)? ranHere;
   final CompanionController controller;
   final OverlayHost? overlay;
   final DateTime now;
@@ -1511,6 +1519,8 @@ class _CoachSlot extends StatelessWidget {
               .where((s) => s.kind == SlotKind.run && s.title.isNotEmpty)
               .firstOrNull
               ?.title,
+          ranHere: ranHere,
+          asOf: overlay?.trainingWeekAsOf,
           canEdit: days?.isEditable,
           // The check-in card above opens on that day, as from the old strip.
           onEdit: days == null ? null : (day) => days.editingDay = day,

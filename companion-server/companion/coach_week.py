@@ -11,6 +11,7 @@ model, only while the runner's own switch for that is on. Never in a log.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -167,12 +168,16 @@ class CoachWeek:
                   "minutes": round((parse_iso(x["end"]) - parse_iso(x["start"])).total_seconds() / 60)}
                  for x in past if x["day"] >= monday]
         ran = {x["day"] for x in past if x["kind"] == "run"}
-        built = self._build(c, uid, now, force=True)
-        if built is None:   # a plan in the app: its own days, as it sent them; how long they take is not in them
-            for r in c.execute("SELECT date FROM week_slots WHERE user_id=? AND week_monday=? AND kind='run' AND state='planned' AND date>=?",
-                               (uid, monday.isoformat(), today.isoformat())):
+        # The app's own plan first, as Home's old strip does: _build asks the newest run, and that forgets the plan after a skipped day.
+        built = None if self.svc.overlay._has_own(c, uid, monday, "run") else self._build(c, uid, now, force=True)
+        if built is None:   # its days as the app sent them; the length only where its size is a time ("30 min", not "4 reps")
+            for r in c.execute("SELECT date, size FROM week_slots WHERE user_id=? AND week_monday=? AND kind='run' AND state='planned' "
+                               "AND date>=?", (uid, monday.isoformat(), today.isoformat())):
                 if date.fromisoformat(r["date"]) not in ran:
-                    items.append({"date": r["date"], "kind": "run", "state": "planned", "estimated": True, "strain": None, "minutes": None})
+                    size = re.fullmatch(r"(\d{1,3}) min", r["size"] or "")
+                    minutes = int(size[1]) if size and int(size[1]) else None
+                    items.append({"date": r["date"], "kind": "run", "state": "planned", "estimated": True, "minutes": minutes,
+                                  "strain": act.estimate_strain("run", minutes * 60) if minutes else None})
         else:
             pace = self._pace(built[3])
             for s in built[2]:
@@ -195,9 +200,10 @@ class CoachWeek:
 
     @staticmethod
     def _usual(c, uid: str, zone_id: str, monday: date, past: list[dict]) -> tuple[float | None, int]:
-        """(the mean of the last weeks that had a session, how many). Only whole weeks after the other apps began to send: before
-        that a week holds runs alone, and against it every week with a gym session would look heavy."""
-        first = c.execute("SELECT MIN(start_utc) AS t FROM overlay_activities WHERE user_id=? AND deleted_at IS NULL", (uid,)).fetchone()["t"]
+        """(the mean of the last weeks that had a session, how many). Only whole weeks after the last of the other apps began to
+        send: before that a week lacks that app's sessions, and against it every week with one would look heavy."""
+        first = c.execute("SELECT MAX(t) AS t FROM (SELECT MIN(start_utc) AS t FROM overlay_activities WHERE user_id=? AND deleted_at IS NULL "
+                          "GROUP BY owner_app)", (uid,)).fetchone()["t"]
         since = date.min
         if first is not None:
             day = to_local(parse_iso(first), zone_id).date()

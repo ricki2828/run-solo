@@ -72,6 +72,24 @@ def test_a_plan_in_the_app_shows_its_own_days_without_a_figure(wk):   # noqa: F8
     assert [(x["date"], x["strain"], x["minutes"]) for x in planned] == [(TUE.isoformat(), None, None)]
 
 
+def test_the_apps_plan_stays_after_a_skipped_day(wk):   # noqa: F811
+    """No run names a coming day, so the coach's own week would step in: the plan's days are the ones shown."""
+    with db.tx(wk.svc.s.db_path) as con:
+        for day, state, size in ((TUE, "skipped", "30 min"), (MON + timedelta(days=5), "planned", "45 min"), (MON + timedelta(days=6), "planned", "4 reps")):
+            con.execute("INSERT INTO week_slots (user_id, slot_id, week_monday, date, kind, title, size, state, source, updated_at, owner_app) "
+                        "VALUES (?,?,?,?,'run','Run',?,?,'app_plan','t','run')", (wk.uid, f"run:{day}", MON.isoformat(), day.isoformat(), size, state))
+    planned = [x for x in week(wk, at(THU))["sessions"] if x["state"] == "planned"]
+    assert [(x["date"][-2:], x["minutes"], x["strain"]) for x in planned] == [("28", 45, 6.0), ("29", None, None)]
+
+
+def test_the_usual_week_waits_for_the_app_that_began_last(wk):   # noqa: F811
+    for n in range(1, 5):
+        session(wk, MON - timedelta(days=7 * n), kind="hockey", owner="health")
+    assert week(wk, at(TUE))["usual_weeks"] == 4
+    session(wk, MON - timedelta(days=14))   # Gym began two weeks ago
+    assert week(wk, at(TUE))["usual_weeks"] == 2 and week(wk, at(TUE))["usual"] is None
+
+
 def test_done_and_planned_of_every_sport(wk):   # noqa: F811
     add_run(wk, MON)
     session(wk, MON)

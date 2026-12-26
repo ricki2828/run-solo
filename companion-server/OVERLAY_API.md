@@ -313,8 +313,9 @@ Gym keeps a delete queued until it gets a `200`.
   "strain": 4.2, "estimated": true, "minutes": 50}], "usual": 31.5, "usual_weeks": 4, "usual_needs": 3}`. It has its own address because
   installed apps keep the whole `GET /v1/overlay` reply on the phone, and this names the other sports of each day: a client keeps it in memory only.
   Every sport is on the 0..21 strain scale of the activities, which is NOT the Run app's own load: never add the two, never call it load.
-  `strain` and `minutes` are `null` when not known (a fixed day, a run from a plan in the app, a planned run before there are three runs).
-  `type` only on the server's own planned runs. `usual` is `null` under `usual_needs` whole weeks since the other apps began to send.
+  `strain` and `minutes` are `null` when not known (a fixed day, a run of the app's plan whose `size` is not "30 min", a planned run before there are three runs).
+  While the app has a plan for this week, its days are the planned runs, never the coach's own.
+  `type` only on the server's own planned runs. `usual` is `null` under `usual_needs` whole weeks since the last of the other apps began to send.
 - `POST /v1/overlay/coach-week/undo` (Run) `{"monday": "2026-11-23", "type": "quality" | "long"}` -> `applied`, or `rejected`, `nothing | over`
   (its day has gone by or has a run). A run that was put back is not moved again.
 - The week is stored as it was last shown (this and coming weeks; older ones go), exported as `coach_weeks`, and wiped with the
