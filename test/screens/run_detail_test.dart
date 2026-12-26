@@ -58,8 +58,8 @@ void main() {
     await pumpTimes(tester, 2);
     await scrollTo(tester, find.text('Rec 1'));
     expect(find.text('Rec 1'), findsOneWidget);
-    await scrollTo(tester, find.textContaining('TIME IN ZONE'));
-    expect(find.textContaining('TIME IN ZONE'), findsOneWidget);
+    await scrollTo(tester, find.textContaining('WHAT COUNTED'));
+    expect(find.textContaining('WHAT COUNTED'), findsOneWidget);
     await scrollTo(tester, find.text('HOLD TO DELETE'));
     expect(find.text('Fix laps'), findsOneWidget);
     expect(find.text('HOLD TO DELETE'), findsOneWidget);
@@ -247,10 +247,13 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('detail-moving'))).data,
       'Moving 28:15, paused 1:45',
     );
-    // The splits' own moving tile steps aside: one figure, one place.
-    expect(find.widgetWithText(StatTile, '28:15'), findsNothing);
+    // The zone card's sum is the same rule.
+    await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+    expect(find.text('28:15 moving + 1:45 paused'), findsOneWidget);
+    expect(find.text('= 30:00 elapsed'), findsOneWidget);
+    expect(find.textContaining('2 stops, not in'), findsOneWidget);
 
-    // No stops: no extra line, the splits keep their moving tile.
+    // No stops: no extra line in the header.
     await pumpApp(
       tester,
       fakeServices(files: [base]),
@@ -258,10 +261,9 @@ void main() {
     );
     await pumpTimes(tester, 6);
     expect(find.byKey(const ValueKey('detail-moving')), findsNothing);
-    // A tall view so the splits card below the head block is built.
-    tester.view.physicalSize = const Size(1080, 4000);
-    await pumpTimes(tester, 2);
-    expect(find.widgetWithText(StatTile, '30:00'), findsNWidgets(2));
+    expect(find.widgetWithText(StatTile, '30:00'), findsOneWidget);
+    await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+    expect(find.text('30:00 moving, no stops'), findsOneWidget);
   });
 
   testWidgets('INT run with no reps still shows eight KM splits', (
@@ -275,7 +277,7 @@ void main() {
       home: RunDetailScreen(runId: r.id),
     );
     await pumpTimes(tester, 6);
-    expect(find.byKey(const ValueKey('splits-bars')), findsOneWidget);
+    expect(find.byKey(const ValueKey('unit-splits')), findsOneWidget);
     await openAllSplits(tester);
     await scrollTo(tester, find.text('KM SPLITS'));
     expect(find.byKey(const ValueKey('run-distance-splits')), findsOneWidget);
@@ -283,48 +285,148 @@ void main() {
     expect(find.text('8'), findsOneWidget);
   });
 
-  testWidgets('splits chart: every bar has its pace; tap picks one', (
+  testWidgets('splits: a stop is left out, then counted; a tap says the rest', (
     tester,
   ) async {
-    final r = withElevation(freeRunFile(n: 93, start: d1, seconds: 2884));
+    // 6:00/km. 70 s in km 3, by auto-pause, then 20 s by hand in km 5.
+    final r = withElevation(
+      withStops(
+        freeRunFile(n: 93, start: d1, seconds: 2884, secPerKm: 360),
+        stops: const [
+          engine.Span(800000, 870000, auto: true),
+          engine.Span(1600000, 1620000),
+        ],
+      ),
+    );
     await pumpApp(
       tester,
       fakeServices(files: [r]),
       home: RunDetailScreen(runId: r.id),
     );
     await pumpTimes(tester, 6);
-    final area = find.byKey(const ValueKey('splits-chart-area'));
-    await scrollTo(tester, area);
-    expect(find.text('Tap a bar to see its pace'), findsOneWidget);
-    // Third of eight bars.
-    final rect = tester.getRect(area);
-    await tester.tapAt(
-      Offset(rect.left + rect.width * 2.5 / 8, rect.center.dy),
-    );
-    await pumpTimes(tester, 2);
-    final readout = tester
-        .widget<Text>(find.byKey(const ValueKey('splits-readout')))
+    await scrollTo(tester, find.byKey(const ValueKey('split-3')));
+    String pace(int km) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(ValueKey('split-$km')),
+            matching: find.byType(Text),
+          ),
+        )
+        .elementAt(1)
         .data!;
-    expect(readout, startsWith('km 3 · '));
-    expect(readout, contains('/km'));
-    expect(readout, contains(' m')); // the climb, from the elevation
-    // Tapping the same bar again clears it.
-    await tester.tapAt(
-      Offset(rect.left + rect.width * 2.5 / 8, rect.center.dy),
-    );
+    int seconds(String s) =>
+        int.parse(s.split(':')[0]) * 60 + int.parse(s.split(':')[1]);
+    final moving = seconds(pace(3));
+    expect(find.text('2 stops left out'), findsOneWidget);
+    expect(find.text('1:10 stop left out'), findsOneWidget);
+    expect((moving - seconds(pace(2))).abs(), lessThan(10));
+
+    await scrollTo(tester, find.byKey(const ValueKey('splits-elapsed')));
+    await tester.tap(find.byKey(const ValueKey('splits-elapsed')));
     await pumpTimes(tester, 2);
-    expect(find.text('Tap a bar to see its pace'), findsOneWidget);
-    // A drag across the bars follows the finger.
-    await tester.dragFrom(
-      Offset(rect.left + 10, rect.center.dy),
-      Offset(rect.width * 0.8, 0),
+    expect(find.text('2 stops counted'), findsOneWidget);
+    expect(seconds(pace(3)), moving + 70);
+
+    await scrollTo(tester, find.byKey(const ValueKey('split-3')));
+    await tester.tap(find.byKey(const ValueKey('split-3')));
+    await pumpTimes(tester, 6);
+    expect(find.text('KM 3'), findsOneWidget);
+    expect(find.text('Auto-pause at 13:20'), findsOneWidget);
+    expect(find.text('1:10'), findsOneWidget);
+    expect(find.text('Climb'), findsOneWidget);
+    expect(find.textContaining('mostly Z'), findsOneWidget);
+  });
+
+  testWidgets('a long run shows ten splits, and the rest on a tap', (
+    tester,
+  ) async {
+    final r = freeRunFile(n: 95, start: d1, seconds: 7200);
+    await pumpApp(
+      tester,
+      fakeServices(files: [r]),
+      home: RunDetailScreen(runId: r.id),
     );
+    await pumpTimes(tester, 6);
+    final all = find.byKey(const ValueKey('splits-show-all'));
+    await scrollTo(tester, all);
+    expect(find.byKey(const ValueKey('split-10')), findsOneWidget);
+    expect(find.byKey(const ValueKey('split-11')), findsNothing);
+    await tester.tap(all);
     await pumpTimes(tester, 2);
-    final dragged = tester
-        .widget<Text>(find.byKey(const ValueKey('splits-readout')))
-        .data!;
-    expect(dragged, startsWith('km '));
-    expect(dragged, isNot(startsWith('km 1 ')));
+    expect(find.byKey(const ValueKey('split-19')), findsOneWidget);
+    expect(all, findsNothing);
+  });
+
+  testWidgets('a run cut by a recording gap says so, as neither', (
+    tester,
+  ) async {
+    final r = withStops(
+      freeRunFile(n: 94, start: d1, seconds: 1800),
+      stops: const [engine.Span(300000, 330000)],
+      gaps: const [engine.Span(900000, 1000000)],
+    );
+    await pumpApp(
+      tester,
+      fakeServices(files: [r]),
+      home: RunDetailScreen(runId: r.id),
+    );
+    await pumpTimes(tester, 6);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('detail-moving'))).data,
+      'Moving 27:50, paused 0:30, not recorded 1:40',
+    );
+    await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+    expect(
+      find.text('27:50 moving + 0:30 paused + 1:40 not recorded'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('time-in-zone-row-gap')), findsOneWidget);
+  });
+
+  // About 2.5 km when recording stops, 3.7 km when it is back.
+  final jumped = withStops(
+    freeRunFile(n: 96, start: d1, seconds: 2400),
+    gaps: const [engine.Span(900000, 1000000)],
+    gapJumpM: 1200,
+  );
+
+  testWidgets('a km mark lost in a recording gap: no pace beside it', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      fakeServices(files: [jumped]),
+      home: RunDetailScreen(runId: jumped.id),
+    );
+    await pumpTimes(tester, 6);
+    for (final (n, lost) in [(2, false), (3, true), (4, true), (5, false)]) {
+      final row = find.byKey(ValueKey('split-$n'));
+      await scrollTo(tester, row);
+      Finder inRow(String text) =>
+          find.descendant(of: row, matching: find.text(text));
+      expect(inRow('Not recorded'), lost ? findsOneWidget : findsNothing);
+      expect(inRow('--'), lost ? findsOneWidget : findsNothing);
+    }
+    final third = find.byKey(const ValueKey('split-3'));
+    await scrollTo(tester, third);
+    await tester.tap(third);
+    await settleAnimations(tester);
+    expect(find.text('Moving, recorded part'), findsOneWidget);
+    expect(find.text('Moving pace'), findsNothing);
+  });
+
+  test('Home draws no bar for a split with a lost mark', () async {
+    final d = (await fakeServices(files: [jumped]).history.load(jumped.id))!;
+    final bars = splitBarsOf(
+      d.analysis.freeRun,
+      Units.km,
+      Units.km,
+      run: d.run,
+    );
+    expect(
+      [for (final b in bars.take(5)) b.paceSecPerKm == null],
+      [false, false, true, true, false],
+    );
   });
 
   testWidgets('rep bars: tap a rep for pace, heart rate, time in band', (
@@ -369,10 +471,9 @@ void main() {
       home: RunDetailScreen(runId: r.id),
     );
     await pumpTimes(tester, 6);
-    await scrollTo(tester, find.byKey(const ValueKey('splits-bars')));
-    expect(find.text('PACE PER MILE'), findsOneWidget);
-    await openAllSplits(tester);
-    await scrollTo(tester, find.text('MI'));
+    await scrollTo(tester, find.byKey(const ValueKey('split-2')));
+    expect(find.text('PER-MILE SPLITS'), findsOneWidget);
+    expect(find.text('Mile 2'), findsOneWidget);
     expect(find.text('9:39'), findsWidgets);
     expect(find.text('15:32'), findsNothing);
   });
@@ -490,8 +591,8 @@ void main() {
       findsNothing,
       reason: 'not repeated in the bar',
     );
-    await scrollTo(tester, find.text('AVG PACE'));
-    expect(find.text('AVG PACE'), findsOneWidget);
+    await scrollTo(tester, find.byKey(const ValueKey('splits-average')));
+    expect(find.text('PER-KM SPLITS'), findsOneWidget);
     expect(find.text('Fix laps', skipOffstage: false), findsNothing);
   });
 
@@ -536,18 +637,17 @@ void main() {
       expect(find.byKey(const ValueKey('elevation-card')), findsOneWidget);
       expect(find.text('${e.ascentM.round()} m'), findsWidgets);
       expect(find.textContaining('TRUE PACE (ESTIMATE)'), findsOneWidget);
-      await openAllSplits(tester);
-      await scrollTo(tester, find.text('CLIMB').last);
-      // The splits table gains a Climb column, one cell per full km.
-      final km = e.unitClimbs(1000);
-      expect(find.text('CLIMB'), findsWidgets);
+      // Each split names its climb.
+      final km = e.unitClimbs(1000).first.ascentM;
+      final row = find.byKey(const ValueKey('split-1'), skipOffstage: false);
+      await tester.ensureVisible(row);
+      await pumpTimes(tester, 2);
       expect(
-        find.text(
-          km.first.ascentM >= 0.5
-              ? '+${km.first.ascentM.round()} m'
-              : '${km.first.ascentM.round()} m',
+        find.descendant(
+          of: row,
+          matching: find.text('${km >= 0.5 ? '+' : ''}${km.round()} m climb'),
         ),
-        findsWidgets,
+        findsOneWidget,
       );
     });
 
