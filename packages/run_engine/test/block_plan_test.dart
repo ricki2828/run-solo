@@ -141,9 +141,37 @@ void main() {
   group('json', () {
     test('round trips', () {
       final p = build(IdentityLane.speed, 4);
+      expect(p.easedCounts, isTrue);
       final back = BlockPlan.tryParse(p.toJson())!;
       expect(back.toJson(), p.toJson());
+      expect(back.easedCounts, isTrue);
     });
+
+    test(
+      'easedCounts survives json and swaps; absent or non-true is false',
+      () {
+        final p = build(IdentityLane.aerobic, 3);
+        expect(p.easedCounts, isTrue);
+        final swapped = p.withSession(p.sessions.first.copyWith(swapped: true));
+        expect(swapped.easedCounts, isTrue);
+
+        final raw = p.toJson()..remove('easedCounts');
+        final legacy = BlockPlan.tryParse(raw)!;
+        expect(legacy.easedCounts, isFalse);
+        expect(legacy.toJson().containsKey('easedCounts'), isFalse);
+        expect(
+          legacy
+              .withSession(legacy.sessions.first.copyWith(swapped: true))
+              .easedCounts,
+          isFalse,
+        );
+
+        for (final bad in [false, null, 1, 'true']) {
+          final j = p.toJson()..['easedCounts'] = bad;
+          expect(BlockPlan.tryParse(j)!.easedCounts, isFalse, reason: '$bad');
+        }
+      },
+    );
 
     test('damaged or newer files read as no plan', () {
       expect(BlockPlan.tryParse(null), isNull);
@@ -172,7 +200,7 @@ void main() {
     test('a 4x4 ticks the key, an easy run ticks the easy one', () {
       final runs = [
         interval('a', start.add(const Duration(hours: 7)), key1.presetId!),
-        steady('b', start.add(const Duration(days: 1, hours: 7))),
+        steady('b', start.add(const Duration(days: 1, hours: 7)), min: 30),
       ];
       final v = BlockResolver.resolve(
         plan,
@@ -259,6 +287,30 @@ void main() {
       );
       expect(v.shifts, BlockPlanner.maxShifts);
     });
+
+    test(
+      'weekStarts and weekEnds keep earlier weeks real dates after a shift',
+      () {
+        // Week 1: Mon 5 Oct to Sun 11 Oct (4x4 on Tue 6 Oct).
+        // Week 2: nothing in 12-18 Oct -> shifts to 19-25 Oct when viewed Tue 20 Oct.
+        final v = BlockResolver.resolve(plan, [
+          interval('a', DateTime(2026, 10, 6, 7), key1.presetId!),
+        ], now: DateTime(2026, 10, 20, 10));
+        expect(v.shifts, 1);
+        expect(v.weekStarts, [
+          DateTime(2026, 10, 5),
+          DateTime(2026, 10, 19),
+          DateTime(2026, 10, 26),
+          DateTime(2026, 11, 2),
+        ]);
+        expect(v.weekEnds, [
+          DateTime(2026, 10, 12),
+          DateTime(2026, 10, 26),
+          DateTime(2026, 11, 2),
+          DateTime(2026, 11, 9),
+        ]);
+      },
+    );
 
     test('a week with only a parkrun or a Cooper test is not empty', () {
       PlanRun other(PlanRunKind kind, int min, [String? template]) => PlanRun(
@@ -560,6 +612,233 @@ void main() {
       final v = view([run('a', 1, 20, plain: false)], day: 1);
       expect(of(v, easy).status, isNot(BlockStatus.done));
     });
+
+    test(
+      'non-plain steady runs keep old credit as eased below fullMinutes',
+      () {
+        // Easy 30: old 0.7 threshold = 21, fullMinutes = 25.
+        for (final (min, status, eased) in [
+          (20, BlockStatus.planned, false),
+          (21, BlockStatus.done, true),
+          (22, BlockStatus.done, true),
+          (25, BlockStatus.done, false),
+        ]) {
+          final st = of(view([run('a', 1, min, plain: false)], day: 1), easy);
+          expect(
+            (st.status, st.eased),
+            (status, eased),
+            reason: 'easy $min min',
+          );
+        }
+        // In a week with both a 21-min non-plain run and a 23-min plain run,
+        // both are eased and the closer one wins.
+        final both = view([
+          run('laps', 1, 21, plain: false),
+          run('free', 2, 23, plain: true),
+        ]);
+        expect((of(both, easy).runId, of(both, easy).eased), ('free', true));
+
+        // Long 60: old 0.8 threshold = 48, fullMinutes = 50.
+        final longPlan = plan.withSession(long.copyWith(minutes: 60));
+        BlockSessionState longState(int min, {required bool plain}) {
+          final v = BlockResolver.resolve(longPlan, [
+            run('e', 1, 30),
+            run('l', 5, min, plain: plain),
+          ], now: start.add(const Duration(days: 6, hours: 20)));
+          return of(v, long);
+        }
+
+        expect(longState(47, plain: false).status, isNot(BlockStatus.done));
+        expect(longState(47, plain: false).eased, isFalse);
+        expect(
+          (longState(47, plain: true).status, longState(47, plain: true).eased),
+          (BlockStatus.done, true),
+        );
+        expect(
+          (
+            longState(48, plain: false).status,
+            longState(48, plain: false).eased,
+          ),
+          (BlockStatus.done, true),
+        );
+        expect(
+          (
+            longState(50, plain: false).status,
+            longState(50, plain: false).eased,
+          ),
+          (BlockStatus.done, false),
+        );
+      },
+    );
+
+    test(
+      'a long time session only counts with a run longer than every easy run',
+      () {
+        // Swapped Long shorter: Easy 30, Long 35. A 28-min run is <= 30.
+        final swapped = plan.withSession(long.copyWith(minutes: 35));
+        final v1 = BlockResolver.resolve(swapped, [
+          run('a', 1, 28),
+          run('b', 5, 28),
+        ], now: start.add(const Duration(days: 6, hours: 20)));
+        expect(of(v1, easy).status, BlockStatus.done);
+        expect(of(v1, long).status, isNot(BlockStatus.done));
+
+        // LONG block with typical 50, longest 50 -> Easy 50, Long 50.
+        final longBlock = build(
+          IdentityLane.long,
+          3,
+          b: const BlockBaseline(typicalRunMin: 50, longestRunMin: 50),
+        );
+        final w1Long = longBlock.sessions.firstWhere(
+          (s) => s.week == 1 && s.kind == BlockKind.long,
+        );
+        final v40 = BlockResolver.resolve(longBlock, [
+          run('a', 1, 40),
+        ], now: start.add(const Duration(days: 6, hours: 20)));
+        expect(of(v40, w1Long).status, isNot(BlockStatus.done));
+        final v50 = BlockResolver.resolve(longBlock, [
+          run('a', 1, 50),
+        ], now: start.add(const Duration(days: 6, hours: 20)));
+        expect(of(v50, w1Long).status, isNot(BlockStatus.done));
+        final v51 = BlockResolver.resolve(longBlock, [
+          run('a', 1, 51),
+        ], now: start.add(const Duration(days: 6, hours: 20)));
+        expect(
+          (of(v51, w1Long).status, of(v51, w1Long).eased),
+          (BlockStatus.done, false),
+        );
+      },
+    );
+
+    test('best-fit score is full only from fullMinutes, lower below it', () {
+      // Easy 40 (full 30) and Easy 30 (full 25) with 24 min and 28 min:
+      // 28 -> Easy 30 (DONE) + 24 -> Easy 40 (EASED) beats both eased.
+      final twoEasy = plan
+          .withSession(easy.copyWith(minutes: 40))
+          .withSession(
+            plan.sessions[2].copyWith(
+              kind: BlockKind.easy,
+              minutes: 30,
+              clearPreset: true,
+            ),
+          );
+      final v = BlockResolver.resolve(twoEasy, [
+        run('a', 1, 24),
+        run('b', 3, 28),
+      ], now: start.add(const Duration(days: 6, hours: 20)));
+      final e40 = v.all.firstWhere((s) => s.session.id == easy.id);
+      final e30 = v.all.firstWhere((s) => s.session.id == plan.sessions[2].id);
+      expect((e30.runId, e30.eased), ('b', false));
+      expect((e40.runId, e40.eased), ('a', true));
+
+      // Full 35-min run on Long 45 (fullMinutes = 35) beats Easy 30.
+      final fullLong = view([run('a', 1, 35)]);
+      expect(
+        (of(fullLong, long).runId, of(fullLong, long).eased),
+        ('a', false),
+      );
+      expect(of(fullLong, easy).status, isNot(BlockStatus.done));
+
+      // Easy 15 (light week of typical 20) still enforces minMinutes = 15.
+      final light = build(
+        IdentityLane.aerobic,
+        3,
+        b: const BlockBaseline(typicalRunMin: 20),
+      );
+      final e15 = light.sessions.firstWhere(
+        (s) => s.week == 4 && s.kind == BlockKind.easy,
+      );
+      expect(e15.minutes, 15);
+      expect(EasedRun.fullMinutes(e15), 15);
+      final w4 = start.add(const Duration(days: 21));
+      final v14 = BlockResolver.resolve(light, [
+        for (var w = 0; w < 3; w++)
+          steady('w$w', start.add(Duration(days: 7 * w, hours: 7)), min: 25),
+        PlanRun(
+          id: 'short',
+          start: w4.add(const Duration(hours: 7)),
+          movingMs: 14 * 60000,
+          distanceM: 2200,
+          kind: PlanRunKind.other,
+          plain: true,
+        ),
+      ], now: w4.add(const Duration(days: 2)));
+      expect(of(v14, e15).status, isNot(BlockStatus.done));
+    });
+
+    test('easedCounts false uses legacy matching and never marks eased', () {
+      final raw = plan.toJson()..remove('easedCounts');
+      final legacy = BlockPlan.tryParse(raw)!;
+      expect(legacy.easedCounts, isFalse);
+
+      // 20-min plain run: does not tick Easy 30 and shifts the block.
+      final v20 = BlockResolver.resolve(legacy, [
+        run('a', 1, 20),
+      ], now: start.add(const Duration(days: 8, hours: 10)));
+      expect((v20.doneCount, v20.easedCount, v20.shifts), (0, 0, 1));
+
+      // 22-min run: ticks Easy 30 as DONE, never eased.
+      final v22 = BlockResolver.resolve(legacy, [
+        run('a', 1, 22),
+      ], now: start.add(const Duration(days: 6, hours: 20)));
+      expect(
+        (of(v22, easy).status, of(v22, easy).eased),
+        (BlockStatus.done, false),
+      );
+    });
+
+    test(
+      'negative or zero moving time does not crash and counts for nothing',
+      () {
+        final mid = build(IdentityLane.mid, 3);
+        final w4 = start.add(const Duration(days: 21));
+        final goalTest = mid.sessions.firstWhere((s) => s.isTest);
+        expect(goalTest.kind, BlockKind.goal);
+
+        for (final ms in [-1000, 0]) {
+          final badGoal = PlanRun(
+            id: 'bad-goal',
+            start: w4.add(const Duration(hours: 7)),
+            movingMs: ms,
+            distanceM: 5500,
+            kind: PlanRunKind.other,
+            plain: true,
+          );
+          expect(EasedRun.shortOf(goalTest, badGoal), isFalse);
+          expect(EasedRun.counts(goalTest, badGoal, mid.sessions), isFalse);
+
+          final vMid = BlockResolver.resolve(mid, [
+            for (var w = 0; w < 3; w++)
+              interval(
+                'k$w',
+                start.add(Duration(days: 7 * w, hours: 7)),
+                '1km-repeats',
+              ),
+            badGoal,
+          ], now: w4.add(const Duration(days: 2)));
+          expect(of(vMid, goalTest).status, isNot(BlockStatus.done));
+
+          final badInterval = PlanRun(
+            id: 'bad-int',
+            start: start.add(const Duration(hours: 7)),
+            movingMs: ms,
+            distanceM: 6000,
+            kind: PlanRunKind.intervals,
+            templateId: SessionSpec.norwegian4x4Id,
+          );
+          final badSteady = PlanRun(
+            id: 'bad-steady',
+            start: start.add(const Duration(days: 1, hours: 7)),
+            movingMs: ms,
+            distanceM: 16000,
+            kind: PlanRunKind.other,
+            plain: true,
+          );
+          final v = view([badInterval, badSteady]);
+          expect(v.doneCount, 0);
+        }
+      },
+    );
 
     test('a better run takes the session, the shorter one steps aside', () {
       final v = view([run('a', 1, 18), run('b', 2, 30)]);

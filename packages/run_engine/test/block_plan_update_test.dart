@@ -203,12 +203,65 @@ void main() {
   BlockPlan plan(IdentityLane lane, int n) =>
       BlockPlanner.build(lane: lane, perWeek: n, start: start);
 
-  test('one finished week, every kind: before and after the update', () {
+  BlockPlan legacyOf(BlockPlan p) {
+    final j = p.toJson()..remove('easedCounts');
+    return BlockPlan.tryParse(j)!;
+  }
+
+  /// Proves that with easedCounts false, old and new give the exact same plan:
+  /// same shifts, current week, week dates, ticks, runs, statuses, and zero
+  /// eased sessions.
+  void expectSameAsOld(
+    BlockPlan legacy,
+    List<PlanRun> runs,
+    DateTime now, {
+    String? reason,
+  }) {
+    expect(legacy.easedCounts, isFalse, reason: reason);
+    final d = differences(
+      legacy,
+      runs,
+      now,
+      also: (old, v) {
+        expect(v.shifts, old.shifts, reason: reason);
+        expect(v.currentWeek, old.current, reason: reason);
+        expect(v.easedCount, 0, reason: reason);
+        expect(v.weekStarts, old.starts, reason: reason);
+        for (final (i, week) in v.weeks.indexed) {
+          final past = old.current == null || i + 1 < old.current!;
+          final ticks = {
+            for (final s in week)
+              if (s.runId != null) s.session.id: s.runId!,
+          };
+          expect(ticks, old.ticks[i], reason: '$reason week ${i + 1}');
+          for (final s in week) {
+            expect(s.eased, isFalse, reason: '$reason ${s.session.id}');
+            if (old.ticks[i].containsKey(s.session.id)) {
+              expect(s.status, BlockStatus.done, reason: reason);
+              expect(s.runId, old.ticks[i][s.session.id], reason: reason);
+            } else {
+              expect(s.runId, isNull, reason: reason);
+              expect(s.status, isNot(BlockStatus.done), reason: reason);
+              if (past) {
+                expect(s.status, BlockStatus.missed, reason: reason);
+              }
+            }
+          }
+        }
+      },
+    );
+    expect(d, isEmpty, reason: reason);
+  }
+
+  test('one finished week, every kind: easedCounts false vs true', () {
     final p = plan(IdentityLane.aerobic, 3); // hard, easy 30, long 45
+    final oldP = legacyOf(p);
     final now = start.add(const Duration(days: 8, hours: 10));
     final lines = <String>[];
+    var easedDiffs = 0;
     for (final name in weeks.keys) {
       final runs = runsOf(p, [name]);
+      expectSameAsOld(oldP, runs, now, reason: name);
       String show(int? week, int shifts, Map<String, String> ticks) =>
           'week $week, moved $shifts, ticks ${ticks.length}';
       final d = differences(
@@ -221,20 +274,29 @@ void main() {
             if (s.runId != null) s.session.id: s.runId!})}, eased ${v.weeks.first.where((s) => s.eased).length} | ',
         ),
       );
+      if (d.isNotEmpty) easedDiffs++;
       lines.last += d.isEmpty ? 'same' : d.join('; ');
     }
+    expect(easedDiffs, greaterThan(0));
     // ignore: avoid_print
     print('UPDATE one week\n${lines.join('\n')}');
   });
 
-  test('histories of up to three weeks: what an update can change', () {
+  test('histories of up to three weeks: easedCounts false matches old, true applies new', () {
     final counts = <String, int>{};
     final example = <String, String>{};
     var all = 0, same = 0;
     void check(IdentityLane lane, int n, List<String> h, int day) {
       final p = plan(lane, n);
+      final oldP = legacyOf(p);
       final runs = runsOf(p, h);
       final now = start.add(Duration(days: day, hours: 21));
+      expectSameAsOld(
+        oldP,
+        runs,
+        now,
+        reason: '${lane.name} x$n day ${day + 1}: $h',
+      );
       final d = differences(
         p,
         runs,
@@ -268,6 +330,7 @@ void main() {
         }
       }
     }
+    expect(same, lessThan(all));
     // ignore: avoid_print
     print(
       'UPDATE histories: $all, same $same\n'

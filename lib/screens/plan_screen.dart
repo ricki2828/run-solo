@@ -759,7 +759,13 @@ class _WeekCard extends StatelessWidget {
           ),
           const SizedBox(height: Space.x4),
           for (final s in PlanText.weekRows(view, week, ctx.planRuns, ctx.now))
-            _SessionRow(state: s, ctx: ctx, units: units, open: open),
+            _SessionRow(
+              plan: view.plan,
+              state: s,
+              ctx: ctx,
+              units: units,
+              open: open,
+            ),
         ],
       ),
     );
@@ -770,11 +776,13 @@ class _WeekCard extends StatelessWidget {
 /// rest: why it is there, the pace and the swap.
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
+    required this.plan,
     required this.state,
     required this.ctx,
     required this.units,
     required this.open,
   });
+  final engine.BlockPlan plan;
   final engine.BlockSessionState state;
   final PlanContext ctx;
   final Units units;
@@ -918,9 +926,10 @@ class _SessionRow extends StatelessWidget {
     final toDo =
         state.status == engine.BlockStatus.planned ||
         state.status == engine.BlockStatus.next;
+    final rule = state.eased ? PlanText.easedRule(plan, s) : null;
     final lines = [
       ?PlanText.rowLine(state, ctx.planRuns, units),
-      if (state.eased) PlanText.easedRule(s),
+      ?rule,
       ?state.note,
       // A softened session's own reason says why; the row shows it already.
       if (!state.softened) s.reason,

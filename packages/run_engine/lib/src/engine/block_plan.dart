@@ -179,6 +179,7 @@ class BlockPlan {
     required this.perWeek,
     required this.start,
     required this.sessions,
+    this.easedCounts = false,
   });
 
   static const int schema = 1;
@@ -192,11 +193,16 @@ class BlockPlan {
   /// Week by week, in the order to run them.
   final List<BlockSession> sessions;
 
+  /// True only for plans built after eased runs began counting; absent or
+  /// false keeps pre-update matching so an in-flight block never changes.
+  final bool easedCounts;
+
   BlockPlan withSession(BlockSession s) => BlockPlan(
     lane: lane,
     perWeek: perWeek,
     start: start,
     sessions: [for (final o in sessions) o.id == s.id ? s : o],
+    easedCounts: easedCounts,
   );
 
   Map<String, Object?> toJson() => {
@@ -205,6 +211,7 @@ class BlockPlan {
     'perWeek': perWeek,
     'start': _dateStr(start),
     'sessions': [for (final s in sessions) s.toJson()],
+    if (easedCounts) 'easedCounts': true,
   };
 
   /// Null for a missing, damaged or newer-schema file: no plan, never a crash.
@@ -233,6 +240,7 @@ class BlockPlan {
           for (final s in raw)
             BlockSession.fromJson(Map<String, Object?>.from(s as Map)),
         ],
+        easedCounts: json['easedCounts'] == true,
       );
     } on FormatException {
       return null;
@@ -307,8 +315,13 @@ class PlanRun {
 /// come and go. A hard session, a test and a distance have no eased form; an
 /// easy run in place of a 4x4 is not a 4x4 done easier.
 abstract final class EasedRun {
-  /// Share of the planned time that counts.
+  /// Share of the planned time that counts for a plain run.
   static const double from = 0.5;
+
+  /// Share of the planned time from which any steady run already counted under
+  /// the old rule.
+  static const double legacyEasyFrom = 0.7;
+  static const double legacyLongFrom = 0.8;
 
   /// From here it is simply done. Or from the size the plan itself asks for on
   /// a day it eases the session, when that is less: whether it did is not
@@ -328,25 +341,47 @@ abstract final class EasedRun {
   /// that has no eased form.
   static int? fullMinutes(BlockSession s) => !_judged(s)
       ? null
-      : math.min(
-          (s.minutes! * fullFrom).ceil(),
-          BlockResolver.softerMinutes(s),
+      : math.max(
+          minMinutes.round(),
+          math.min(
+            (s.minutes! * fullFrom).ceil(),
+            BlockResolver.softerMinutes(s),
+          ),
         );
 
-  /// Whether [r] is short of [s]'s time.
-  static bool shortOf(BlockSession s, PlanRun r) =>
-      r.plain && r.minutes < (fullMinutes(s) ?? 0);
+  /// Minutes from which any steady run already counted under the old rule;
+  /// null for a session that has no eased form.
+  static double? legacyMinutes(BlockSession s) => !_judged(s)
+      ? null
+      : s.kind == BlockKind.long
+      ? s.minutes! * legacyLongFrom
+      : math.max(minMinutes, s.minutes! * legacyEasyFrom);
+
+  /// Whether [r] is short of [s]'s full time.
+  static bool shortOf(BlockSession s, PlanRun r) {
+    final full = fullMinutes(s);
+    return full != null && r.movingMs > 0 && r.minutes < full;
+  }
+
+  /// Whether [r] is longer than every easy session in [week].
+  static bool longerThanEasy(PlanRun r, List<BlockSession> week) => week.every(
+    (o) => o.kind != BlockKind.easy || r.minutes > (o.minutes ?? 0),
+  );
 
   /// Whether [r] is long enough to count for [s]. [week] is the sessions of
   /// the same week: a run no longer than one of its easy runs is an easy run,
   /// not a short long one.
   static bool counts(BlockSession s, PlanRun r, List<BlockSession> week) {
-    if (!_judged(s) || !r.plain) return false;
-    if (r.minutes < math.max(minMinutes, s.minutes! * from)) return false;
-    return s.kind != BlockKind.long ||
-        week.every(
-          (o) => o.kind != BlockKind.easy || r.minutes > (o.minutes ?? 0),
-        );
+    if (!_judged(s) || r.kind != PlanRunKind.other || r.movingMs <= 0) {
+      return false;
+    }
+    final full = fullMinutes(s)!;
+    final old = legacyMinutes(s)!;
+    final floor = r.plain
+        ? math.max(minMinutes, s.minutes! * from)
+        : math.min(full.toDouble(), old);
+    if (r.minutes < floor) return false;
+    return s.kind != BlockKind.long || longerThanEasy(r, week);
   }
 }
 
@@ -426,6 +461,7 @@ abstract final class BlockPlanner {
       perWeek: n,
       start: dateOnly(start),
       sessions: sessions,
+      easedCounts: true,
     );
   }
 
@@ -867,6 +903,8 @@ class BlockView {
   const BlockView({
     required this.plan,
     required this.weeks,
+    required this.weekStarts,
+    required this.weekEnds,
     required this.currentWeek,
     required this.shifts,
     this.next,
@@ -877,6 +915,12 @@ class BlockView {
 
   /// weeks[w - 1] in running order.
   final List<List<BlockSessionState>> weeks;
+
+  /// First day of each week (weeks 1 to 4), after any shift up to that week.
+  final List<DateTime> weekStarts;
+
+  /// Day after each week ends (a Monday), after any shift up to that week.
+  final List<DateTime> weekEnds;
 
   /// 1 to 4, or null once every week is over.
   final int? currentWeek;
@@ -975,13 +1019,20 @@ abstract final class BlockResolver {
             if (s.week == w) s,
         ],
     ];
+    Map<String, String> matchWeek(
+      List<BlockSession> sessions,
+      DateTime ws,
+      DateTime we,
+    ) => plan.easedCounts
+        ? _match(sessions, sorted, ws, we)
+        : _matchLegacy(sessions, sorted, ws, we);
     final starts = <DateTime>[];
     final matches = <Map<String, String>>[];
     final ends = <DateTime>[];
     for (var w = 1; w <= BlockPlanner.weeks; w++) {
       var ws = BlockPlanner.weekStart(plan.start, w, shifts);
       var we = BlockPlanner.weekEnd(plan.start, w, shifts);
-      var m = _match(byWeek[w - 1], sorted, ws, we);
+      var m = matchWeek(byWeek[w - 1], ws, we);
       while (!today.isBefore(we) &&
           m.isEmpty &&
           !sorted.any((r) => _structured(r) && _inWeek(r, ws, we)) &&
@@ -989,7 +1040,7 @@ abstract final class BlockResolver {
         shifts++;
         ws = BlockPlanner.weekStart(plan.start, w, shifts);
         we = BlockPlanner.weekEnd(plan.start, w, shifts);
-        m = _match(byWeek[w - 1], sorted, ws, we);
+        m = matchWeek(byWeek[w - 1], ws, we);
       }
       starts.add(ws);
       ends.add(we);
@@ -1019,7 +1070,11 @@ abstract final class BlockResolver {
       ];
       final dropped = <String>{};
       if (w == current) {
-        final ranToday = sorted.any((r) => dateOnly(r.start) == today);
+        final ranToday = sorted.any(
+          (r) =>
+              (!plan.easedCounts || r.movingMs > 0) &&
+              dateOnly(r.start) == today,
+        );
         var from = today.isBefore(ws) ? ws : today;
         if (ranToday && !today.isBefore(ws)) from = addDays(today, 1);
         final room = math.max(0, calendarDays(from, ends[w - 1]));
@@ -1043,10 +1098,12 @@ abstract final class BlockResolver {
               status: BlockStatus.done,
               date: date,
               runId: m[s.id],
-              eased: EasedRun.shortOf(
-                s,
-                sorted.firstWhere((r) => r.id == m[s.id]),
-              ),
+              eased:
+                  plan.easedCounts &&
+                  EasedRun.shortOf(
+                    s,
+                    sorted.firstWhere((r) => r.id == m[s.id]),
+                  ),
             ),
           );
         } else if (past) {
@@ -1115,6 +1172,8 @@ abstract final class BlockResolver {
     return BlockView(
       plan: plan,
       weeks: out,
+      weekStarts: starts,
+      weekEnds: ends,
       currentWeek: current,
       shifts: shifts,
       next: next,
@@ -1192,42 +1251,33 @@ abstract final class BlockResolver {
   static bool _structured(PlanRun r) =>
       r.kind != PlanRunKind.other && r.minutes >= structuredMinutes;
 
-  /// Which session each run in the week ticks. Of every way to give each run
-  /// at most one session, the best one: the most sessions, then the best fit
-  /// ([_score]; a run that only counts as shorter scores nothing), then the
-  /// fewest eased, then the least time short. So the order the runs were done
-  /// in decides nothing but a tie, where the earlier run and session go first.
-  static Map<String, String> _match(
+  /// Pre-update matching (commit 89fe0a05), used when [BlockPlan.easedCounts]
+  /// is false so an in-flight block never changes on app update.
+  static Map<String, String> _matchLegacy(
     List<BlockSession> sessions,
     List<PlanRun> runs,
     DateTime weekStart,
     DateTime end,
   ) {
-    // The best way found to fill each set of sessions (a bit for each).
-    final best = <int, _Ticks>{0: const _Ticks()};
-    List<int> sets() => best.keys.toList()..sort();
+    final out = <String, String>{};
     for (final r in runs) {
       if (!_inWeek(r, weekStart, end)) continue;
-      final before = [for (final k in sets()) (k, best[k]!)];
-      for (final (i, s) in sessions.indexed) {
-        final score = _score(s, r);
-        if (score == 0 && !EasedRun.counts(s, r, sessions)) continue;
-        for (final (k, had) in before) {
-          if (k & (1 << i) != 0) continue;
-          final now = had.plus(s, r, score);
-          final old = best[k | (1 << i)];
-          if (old == null || now.beats(old)) best[k | (1 << i)] = now;
+      BlockSession? best;
+      var bestScore = 0;
+      for (final s in sessions) {
+        if (out.containsKey(s.id)) continue;
+        final sc = _scoreLegacy(s, r);
+        if (sc > bestScore) {
+          best = s;
+          bestScore = sc;
         }
       }
+      if (best != null) out[best.id] = r.id;
     }
-    var out = const _Ticks();
-    for (final k in sets()) {
-      if (best[k]!.beats(out)) out = best[k]!;
-    }
-    return out.runOf;
+    return out;
   }
 
-  static int _score(BlockSession s, PlanRun r) {
+  static int _scoreLegacy(BlockSession s, PlanRun r) {
     final steady = r.kind == PlanRunKind.other;
     switch (s.kind) {
       case BlockKind.interval:
@@ -1246,6 +1296,68 @@ abstract final class BlockResolver {
         return steady && r.minutes >= math.max(15, (s.minutes ?? 30) * 0.7)
             ? 1
             : 0;
+    }
+  }
+
+  /// Which session each run in the week ticks. Of every way to give each run
+  /// at most one session, the best one: the most sessions, then the best fit
+  /// ([_score]; a run that only counts as shorter scores nothing), then the
+  /// fewest eased, then the least time short. So the order the runs were done
+  /// in decides nothing but a tie, where the earlier run and session go first.
+  static Map<String, String> _match(
+    List<BlockSession> sessions,
+    List<PlanRun> runs,
+    DateTime weekStart,
+    DateTime end,
+  ) {
+    // The best way found to fill each set of sessions (a bit for each).
+    final best = <int, _Ticks>{0: const _Ticks()};
+    List<int> sets() => best.keys.toList()..sort();
+    for (final r in runs) {
+      if (!_inWeek(r, weekStart, end) || r.movingMs <= 0) continue;
+      final before = [for (final k in sets()) (k, best[k]!)];
+      for (final (i, s) in sessions.indexed) {
+        final score = _score(s, r, sessions);
+        if (score == 0 && !EasedRun.counts(s, r, sessions)) continue;
+        for (final (k, had) in before) {
+          if (k & (1 << i) != 0) continue;
+          final now = had.plus(s, r, score);
+          final old = best[k | (1 << i)];
+          if (old == null || now.beats(old)) best[k | (1 << i)] = now;
+        }
+      }
+    }
+    var out = const _Ticks();
+    for (final k in sets()) {
+      if (best[k]!.beats(out)) out = best[k]!;
+    }
+    return out.runOf;
+  }
+
+  static int _score(BlockSession s, PlanRun r, List<BlockSession> week) {
+    if (r.movingMs <= 0) return 0;
+    final steady = r.kind == PlanRunKind.other;
+    switch (s.kind) {
+      case BlockKind.interval:
+        return r.kind == PlanRunKind.intervals && r.templateId == s.presetId
+            ? 3
+            : 0;
+      case BlockKind.goal:
+        return steady && r.distanceM >= 5000 ? 3 : 0;
+      case BlockKind.long:
+        if (!steady) return 0;
+        if (s.minDistanceM != null) {
+          return r.distanceM >= s.minDistanceM! ? 3 : 0;
+        }
+        if (!EasedRun.longerThanEasy(r, week)) return 0;
+        final full = EasedRun.fullMinutes(s);
+        final min = full?.toDouble() ?? (s.minutes ?? 60) * 0.8;
+        return r.minutes >= min ? 2 : 0;
+      case BlockKind.easy:
+        if (!steady) return 0;
+        final full = EasedRun.fullMinutes(s);
+        final min = full?.toDouble() ?? math.max(15, (s.minutes ?? 30) * 0.7);
+        return r.minutes >= min ? 1 : 0;
     }
   }
 

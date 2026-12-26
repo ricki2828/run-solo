@@ -141,7 +141,8 @@ abstract final class PlanInputs {
                   r.mode == RecordMode.trail ||
                   r.mode == RecordMode.treadmill) &&
               r.spec == null &&
-              r.parkrun?.eventTagged != true,
+              r.parkrun?.eventTagged != true &&
+              r.row?.eventTagged != true,
         ),
   ];
 }
@@ -328,14 +329,27 @@ abstract final class PlanText {
   }
 
   /// For a session that was eased: what counts, and from when it is not
-  /// called eased ([engine.EasedRun]).
-  static String easedRule(engine.BlockSession s) => [
-    'An easy or long run counts from half its planned time, and at least '
-        '${engine.EasedRun.minMinutes.round()} min.',
-    if (s.kind == engine.BlockKind.long)
-      'A long run must also be longer than the week\'s easy run.',
-    'Under ${engine.EasedRun.fullMinutes(s)} min this one is marked eased.',
-  ].join(' ');
+  /// called eased ([engine.EasedRun]). Null for plans built before eased runs
+  /// counted, or sessions with no eased form.
+  static String? easedRule(engine.BlockPlan plan, engine.BlockSession s) {
+    final full = engine.EasedRun.fullMinutes(s);
+    if (!plan.easedCounts || full == null) return null;
+    final hasEasy = plan.sessions.any(
+      (o) => o.week == s.week && o.kind == engine.BlockKind.easy,
+    );
+    final legacy = engine.EasedRun.legacyMinutes(s);
+    final pct = s.kind == engine.BlockKind.long
+        ? (engine.EasedRun.legacyLongFrom * 100).round()
+        : (engine.EasedRun.legacyEasyFrom * 100).round();
+    return [
+      'A plain run (no laps, goal or event) counts from half the planned '
+          'time, and at least ${engine.EasedRun.minMinutes.round()} min'
+          '${legacy != null && legacy < full ? '; other steady runs count from $pct%' : ''}.',
+      if (s.kind == engine.BlockKind.long && hasEasy)
+        'A long run must also be longer than the week\'s easy run.',
+      'Under $full min this one is marked eased.',
+    ].join(' ');
+  }
 
   /// The day a session stands on: the day it was run, else its suggested day.
   /// Null when that day went by and it is still open: any day left this week.
@@ -385,9 +399,8 @@ abstract final class PlanText {
 
   /// "21 Sep to 27 Sep".
   static String weekRange(engine.BlockView v, int week) {
-    final start = v.plan.start;
-    final from = engine.BlockPlanner.weekStart(start, week, v.shifts);
-    final end = engine.BlockPlanner.weekEnd(start, week, v.shifts);
+    final from = v.weekStarts[week - 1];
+    final end = v.weekEnds[week - 1];
     return '${Fmt.dayMonth(from)} to ${Fmt.dayMonth(engine.addDays(end, -1))}';
   }
 

@@ -245,7 +245,6 @@ void main() {
 
     test('a row and the hero show the pace alone, or nothing', () {
       final rep = p.sessions.first;
-      final goal = p.sessions.firstWhere((s) => s.isTest);
       expect(PlanText.rowTarget(rep, null, Units.km), isNull);
       expect(PlanText.blockTarget(p, null, Units.km), isNull);
       final pace = PlanText.rowTarget(rep, 45, Units.km)!;
@@ -254,15 +253,20 @@ void main() {
         PlanText.blockTarget(p, 45, Units.km),
         endsWith('target ${pace.split(' ').first}'),
       );
-      // A test names the time its pace gives over 5 km.
-      final row = PlanText.rowTarget(goal, 45, Units.km);
-      if (goal.kind == engine.BlockKind.goal) {
-        final m = RegExp(r'^About (\d+):(\d\d), (\d):(\d\d)/km$')
-            .firstMatch(row!)!;
-        final total = int.parse(m[1]!) * 60 + int.parse(m[2]!);
-        final perKm = int.parse(m[3]!) * 60 + int.parse(m[4]!);
-        expect(total, closeTo(perKm * 5, 3));
-      }
+      // A 5K goal test names the time its pace gives over 5 km.
+      final mid = engine.BlockPlanner.build(
+        lane: engine.IdentityLane.mid,
+        perWeek: 4,
+        start: DateTime(2026, 10, 5),
+      );
+      final goal = mid.sessions.firstWhere((s) => s.isTest);
+      expect(goal.kind, engine.BlockKind.goal);
+      final row = PlanText.rowTarget(goal, 45, Units.km)!;
+      final m = RegExp(r'^About (\d+):(\d\d), (\d):(\d\d)/km$')
+          .firstMatch(row)!;
+      final total = int.parse(m[1]!) * 60 + int.parse(m[2]!);
+      final perKm = int.parse(m[3]!) * 60 + int.parse(m[4]!);
+      expect(total, closeTo(perKm * 5, 3));
     });
 
     test('week tags and no em dashes anywhere', () {
@@ -278,13 +282,56 @@ void main() {
     final p = plan0();
     engine.BlockSession of(engine.BlockKind kind, int minutes) =>
         p.sessions.firstWhere((s) => s.kind == kind).copyWith(minutes: minutes);
-    final easy = PlanText.easedRule(of(engine.BlockKind.easy, 30));
+    final easy = PlanText.easedRule(p, of(engine.BlockKind.easy, 30))!;
+    expect(easy, contains('plain run'));
     expect(easy, contains('at least 15 min'));
+    expect(easy, contains('70%'));
     expect(easy, contains('Under 25 min'));
     expect(easy, isNot(contains('A long run must')));
-    final long = PlanText.easedRule(of(engine.BlockKind.long, 60));
+    expect(easy, isNot(contains('—')));
+    final long = PlanText.easedRule(p, of(engine.BlockKind.long, 60))!;
+    expect(long, contains('plain run'));
+    expect(long, contains('80%'));
     expect(long, contains('longer than the week\'s easy run'));
     expect(long, contains('Under 50 min'));
+    // A 2-runs/week plan has no easy run: never mention one.
+    final two = engine.BlockPlanner.build(
+      lane: engine.IdentityLane.aerobic,
+      perWeek: 2,
+      start: DateTime(2026, 10, 5),
+    );
+    final longTwo = PlanText.easedRule(
+      two,
+      two.sessions.firstWhere((s) => s.kind == engine.BlockKind.long),
+    )!;
+    expect(longTwo, contains('plain run'));
+    expect(longTwo, isNot(contains('easy run')));
+    // A pre-update plan (easedCounts false) shows no eased rule.
+    final legacy = engine.BlockPlan.tryParse(
+      p.toJson()..remove('easedCounts'),
+    )!;
+    expect(PlanText.easedRule(legacy, of(engine.BlockKind.easy, 30)), isNull);
+  });
+
+  test('weekRange shows each week\'s real dates after a shift in week 2', () {
+    final p = engine.BlockPlanner.build(
+      lane: engine.IdentityLane.aerobic,
+      perWeek: 3,
+      start: DateTime(2026, 10, 5),
+    );
+    final v = engine.BlockResolver.resolve(p, [
+      engine.PlanRun(
+        id: 'a',
+        start: DateTime(2026, 10, 6, 7),
+        movingMs: 40 * 60000,
+        distanceM: 6000,
+        kind: engine.PlanRunKind.intervals,
+        templateId: engine.SessionSpec.norwegian4x4Id,
+      ),
+    ], now: DateTime(2026, 10, 20, 10));
+    expect(v.shifts, 1);
+    expect(PlanText.weekRange(v, 1), '5 Oct to 11 Oct');
+    expect(PlanText.weekRange(v, 2), '19 Oct to 25 Oct');
   });
 
   test('an eased run is never rounded up to the time that is done', () {
@@ -382,5 +429,23 @@ void main() {
     }
     const tagged = engine.ParkrunInfo(eventTagged: true);
     expect(plain(run(RecordMode.free, parkrun: tagged)), isFalse);
+
+    // Loaded from the store index via RunSummary.fromEntry: parkrun is null
+    // and the persisted tag lives on row.eventTagged.
+    RunSummary indexed({required bool eventTagged}) => RunSummary.fromEntry(
+      RunIndexEntry(
+        id: 'idx',
+        mode: engine.RunMode.free,
+        start: DateTime(2026, 10, 5, 7),
+        durationMs: 1200000,
+        distanceM: 3000,
+        engineVersion: 1,
+        runMtimeMs: 1,
+        runBytes: 1,
+        row: IndexRow(lapCount: 0, movingMs: 1200000, eventTagged: eventTagged),
+      ),
+    );
+    expect(plain(indexed(eventTagged: true)), isFalse);
+    expect(plain(indexed(eventTagged: false)), isTrue);
   });
 }

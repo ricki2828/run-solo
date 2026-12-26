@@ -182,6 +182,78 @@ void main() {
     expect(find.text('Nothing done yet'), findsOneWidget);
   });
 
+  testWidgets('laps run at old threshold still counts, as eased', (
+    tester,
+  ) async {
+    // 21 min (old 0.7 threshold for Easy 30) still counts, but as EASED.
+    final services = fakeServices(
+      plan: planAt(DateTime(2026, 9, 21)),
+      runs: [easyRun('a', DateTime(2026, 9, 23, 7), 21, mode: RecordMode.laps)],
+    );
+    await pumpApp(tester, services, home: PlanScreen(now: now));
+    expect(find.text('EASED'), findsOneWidget);
+    expect(find.text('DONE'), findsNothing);
+  });
+
+  testWidgets('week headings keep earlier weeks real dates after a shift', (
+    tester,
+  ) async {
+    final services = fakeServices(
+      plan: planAt(DateTime(2026, 10, 5)),
+      runs: [fourRun('a', DateTime(2026, 10, 6, 7))],
+    );
+    await pumpApp(
+      tester,
+      services,
+      home: PlanScreen(now: () => DateTime(2026, 10, 20, 10)),
+    );
+    expect(find.text('5 Oct to 11 Oct'), findsOneWidget);
+    expect(find.text('19 Oct to 25 Oct'), findsOneWidget);
+  });
+
+  testWidgets('eased rule matches the week on a 2-run plan', (tester) async {
+    // 2 runs/week: no easy run, so an eased Long run's details omit easy-run copy.
+    final two = planAt(DateTime(2026, 9, 21), n: 2);
+    await pumpApp(
+      tester,
+      fakeServices(
+        plan: two,
+        runs: [easyRun('a', DateTime(2026, 9, 23, 7), 25)],
+      ),
+      home: PlanScreen(now: now),
+    );
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s2')));
+    await pumpTimes(tester, 6);
+    expect(find.textContaining('plain run'), findsOneWidget);
+    expect(find.textContaining('Under 35 min'), findsOneWidget);
+    expect(
+      find.textContaining('longer than the week\'s easy run'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('legacy plan (easedCounts false) never eases or shows rule', (
+    tester,
+  ) async {
+    final legacy = engine.BlockPlan.tryParse(
+      planAt(DateTime(2026, 9, 21)).toJson()..remove('easedCounts'),
+    )!;
+    await pumpApp(
+      tester,
+      fakeServices(
+        plan: legacy,
+        runs: [easyRun('a', DateTime(2026, 9, 23, 7), 22)],
+      ),
+      home: PlanScreen(now: now),
+    );
+    expect(find.text('DONE'), findsOneWidget);
+    expect(find.text('EASED'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('plan-row-w1s2')));
+    await pumpTimes(tester, 6);
+    expect(find.textContaining('plain run'), findsNothing);
+    expect(find.textContaining('marked eased'), findsNothing);
+  });
+
   testWidgets('a session whose day went by is next this week, not on it', (
     tester,
   ) async {
