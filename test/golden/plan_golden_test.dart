@@ -148,12 +148,15 @@ void main() {
       if (tag == 'details') {
         final row = find.byKey(const ValueKey('plan-row-w1s2'));
         await tester.ensureVisible(row);
+        await pumpTimes(tester, 2);
         await tester.tap(row);
         await pumpTimes(tester, 8);
+        expect(find.byKey(const ValueKey('plan-details')), findsOneWidget);
       }
       if (tag == 'week4') {
         final four = find.byKey(const ValueKey('plan-other-week-4'));
         await tester.ensureVisible(four);
+        await pumpTimes(tester, 2);
         await tester.tap(four);
         await pumpTimes(tester, 4);
         await tester.ensureVisible(find.byKey(const ValueKey('plan-week-4')));
