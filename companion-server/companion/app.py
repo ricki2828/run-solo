@@ -505,6 +505,14 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
+    @app.get("/v1/overlay/training-week")
+    def training_week(dev: tuple[str, str] = Depends(overlay_week_plan_dev)):
+        """Its own address: an app that does not know it keeps the whole overlay reply on the phone, and these are the other sports."""
+        out = svc.coach_week.training_week(dev[0])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
     @app.post("/v1/overlay/coach-week/undo")
     def coach_week_undo(body: CoachWeekUndoIn, dev: tuple[str, str] = Depends(overlay_week_plan_dev)):
         out = svc.coach_week.undo(dev[0], body.monday, body.type)

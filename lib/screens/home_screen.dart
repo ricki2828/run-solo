@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_overlay/supreme_overlay.dart' show SlotKind;
 import 'package:supreme_visuals/supreme_visuals.dart'
     show
         DeltaChip,
@@ -32,6 +33,7 @@ import '../state/max_hr.dart';
 import '../state/overlay_host.dart' show OverlayHost;
 import '../state/sessions.dart';
 import '../state/settings.dart';
+import '../state/training_week.dart';
 import '../theme/caps_text.dart';
 import '../theme/hero_colour.dart';
 import '../theme/supreme.dart';
@@ -424,6 +426,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         context,
       ).push<void>(MaterialPageRoute(builder: (_) => const ProgressScreen()));
     }
+  }
+
+  /// What the coach's week took the place of, one tap away.
+  Future<void> _openWeek(
+    TrainingWeek week,
+    StreakCard streak, {
+    VoidCallback? onBuildPlan,
+  }) {
+    final next = AppServices.of(context).companion?.coachNext;
+    return showCoachWeekDetails(
+      context,
+      week: week,
+      line: next == null ? null : CoachNextCard.lineFor(next, _now),
+      onBuildPlan: onBuildPlan,
+      // The sheet holds the streak as it was: a pause closes it and says so.
+      streak: (sheet) => StreakCard(
+        bare: true,
+        streak: streak.streak,
+        firstsDone: streak.firstsDone,
+        firstsTotal: streak.firstsTotal,
+        now: streak.now,
+        undoable: streak.undoable,
+        onPause: (back) => _pauseFrom(sheet, back, paused: true),
+        onUndoPause: (back) => _pauseFrom(sheet, back, paused: false),
+      ),
+    );
+  }
+
+  Future<void> _pauseFrom(
+    BuildContext sheet,
+    int back, {
+    required bool paused,
+  }) async {
+    Navigator.of(sheet).pop();
+    await _setPause(back, paused: paused);
+    if (!mounted) return;
+    final which = back == 0 ? 'This week' : 'Last week';
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            paused
+                ? '$which is paused. Your streak is safe.'
+                : '$which counts again.',
+          ),
+        ),
+      );
   }
 
   Future<void> _openPlan() async {
@@ -958,6 +1008,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           services.settings,
           services.plans,
           services.targetPaces,
+          // Whether the coach's week is there decides what else Home shows.
+          services.overlay,
         ]),
         builder: (context, _) {
           final settings = services.settings.settings;
@@ -1080,6 +1132,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             widget.snapshot ??
                             data?.snapshot ??
                             ProgressSnapshot.empty;
+                        // The coach's week takes the place of the week strip,
+                        // the coach's card, the pack and the streak. Without
+                        // it (off, no server, an older one) all of them stand
+                        // here as before.
+                        // The coach's question to agree again comes first.
+                        final week = services.companion?.needsReconsent ?? false
+                            ? null
+                            : services.overlay?.trainingWeek;
+                        final streak = StreakCard(
+                          bare: true,
+                          streak: snap0.streak,
+                          firstsDone: snap0.firstsDone,
+                          firstsTotal: kFirstsTotal,
+                          now: _now,
+                          undoable: {
+                            for (final b in const [0, 1])
+                              if (data?.localPaused.contains(
+                                    engine.ProgressMath.weekIndex(_now) - b,
+                                  ) ??
+                                  false)
+                                b,
+                          },
+                          onPause: (back) => _setPause(back, paused: true),
+                          onUndoPause: (back) => _setPause(back, paused: false),
+                        );
                         return Column(
                           children: [
                             FutureBuilder<engine.HomeEstimates?>(
@@ -1152,10 +1229,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 host: services.overlay!,
                                 part: OverlayPart.checkin,
                               ),
-                              OverlayHomeSlot(
-                                host: services.overlay!,
-                                part: OverlayPart.week,
-                              ),
+                              if (week == null)
+                                OverlayHomeSlot(
+                                  host: services.overlay!,
+                                  part: OverlayPart.week,
+                                ),
                             ],
                             // Coach "next session" sits right under the hero
                             // (UI review finding 11); empty when there is none.
@@ -1169,6 +1247,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   controller: services.companion!,
                                   overlay: services.overlay,
                                   now: _now,
+                                  week: week,
+                                  ranHere: (day) =>
+                                      data?.runs.any(
+                                        (r) =>
+                                            DateUtils.isSameDay(r.start, day),
+                                      ) ??
+                                      false,
+                                  onDetails: () => _openWeek(
+                                    week!,
+                                    streak,
+                                    onBuildPlan:
+                                        planView == null &&
+                                            data != null &&
+                                            !data.failed
+                                        ? _openPlan
+                                        : null,
+                                  ),
                                 ),
                               ),
                             if (services.overlay != null)
@@ -1191,7 +1286,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   : null,
                               onAnyway: () => _start(plannedApply, ready: true),
                               planLabel: planView == null
-                                  ? (data == null || data.failed
+                                  ? (data == null || data.failed || week != null
                                         ? null
                                         : 'Build a plan ›')
                                   : planView.finished
@@ -1202,22 +1297,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                             const SizedBox(height: Space.x12),
                             // Where you sit in your age band.
-                            PackHero(
-                              compact: true,
-                              loaded: widget.snapshot != null || data != null,
-                              level: snap0.level,
-                              pack: snap0.pack,
-                              runCount: snap0.runCount,
-                              noNorms:
-                                  settings.profileSex == ProfileSex.preferNot,
-                              needsBirthYear: settings.birthYear == null,
-                              needsProfile:
-                                  settings.profileSex == ProfileSex.notSet ||
-                                  settings.birthYear == null,
-                              onAddProfile: () =>
-                                  Navigator.of(context)
-                                      .pushNamed(Routes.settings),
-                            ),
+                            if (week == null)
+                              PackHero(
+                                compact: true,
+                                loaded: widget.snapshot != null || data != null,
+                                level: snap0.level,
+                                pack: snap0.pack,
+                                runCount: snap0.runCount,
+                                noNorms:
+                                    settings.profileSex == ProfileSex.preferNot,
+                                needsBirthYear: settings.birthYear == null,
+                                needsProfile:
+                                    settings.profileSex == ProfileSex.notSet ||
+                                    settings.birthYear == null,
+                                onAddProfile: () =>
+                                    Navigator.of(context)
+                                        .pushNamed(Routes.settings),
+                              ),
                             const SizedBox(height: Space.x12),
                             if (data == null || data.failed) ...[
                               Text(
@@ -1231,60 +1327,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               const SizedBox(height: Space.x12),
                             ],
                             // The week and the streak, one card.
-                            SectionCard(
-                              key: const ValueKey('home-week'),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (data != null) ...[
-                                    // One week card: the overlay's, when it shows one.
-                                    ListenableBuilder(
-                                      listenable: Listenable.merge([
-                                        services.overlay,
-                                        services.overlay?.overlay,
-                                      ]),
-                                      builder: (context, _) =>
-                                          OverlayHomeSlot.hasWeek(
-                                            services.overlay,
-                                          )
-                                          ? const SizedBox.shrink()
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: Space.x12,
+                            if (week == null)
+                              SectionCard(
+                                key: const ValueKey('home-week'),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (data != null) ...[
+                                      // One week card: the overlay's, when it shows one.
+                                      ListenableBuilder(
+                                        listenable: Listenable.merge([
+                                          services.overlay,
+                                          services.overlay?.overlay,
+                                        ]),
+                                        builder: (context, _) =>
+                                            OverlayHomeSlot.hasWeek(
+                                              services.overlay,
+                                            )
+                                            ? const SizedBox.shrink()
+                                            : Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: Space.x12,
+                                                ),
+                                                child: _week(
+                                                  context,
+                                                  data,
+                                                  services,
+                                                ),
                                               ),
-                                              child: _week(
-                                                context,
-                                                data,
-                                                services,
-                                              ),
-                                            ),
-                                    ),
+                                      ),
+                                    ],
+                                    streak,
                                   ],
-                                  StreakCard(
-                                    bare: true,
-                                    streak: snap0.streak,
-                                    firstsDone: snap0.firstsDone,
-                                    firstsTotal: kFirstsTotal,
-                                    now: _now,
-                                    undoable: {
-                                      for (final b in const [0, 1])
-                                        if (data?.localPaused.contains(
-                                              engine.ProgressMath.weekIndex(
-                                                    _now,
-                                                  ) -
-                                                  b,
-                                            ) ??
-                                            false)
-                                          b,
-                                    },
-                                    onPause: (back) =>
-                                        _setPause(back, paused: true),
-                                    onUndoPause: (back) =>
-                                        _setPause(back, paused: false),
-                                  ),
-                                ],
+                                ),
                               ),
-                            ),
                             const SizedBox(height: Space.x12),
                           ],
                         );
@@ -1373,7 +1450,19 @@ class _HomeData {
 /// turned the companion on before check-ins, a prompt to look and agree.
 /// Nothing at all when the companion is off, offline or has nothing to say.
 class _CoachSlot extends StatelessWidget {
-  const _CoachSlot({required this.controller, required this.now, this.overlay});
+  const _CoachSlot({
+    required this.controller,
+    required this.now,
+    this.overlay,
+    this.week,
+    this.onDetails,
+    this.ranHere,
+  });
+
+  /// This week with every sport in it, when the server sends it.
+  final TrainingWeek? week;
+  final VoidCallback? onDetails;
+  final bool Function(DateTime day)? ranHere;
   final CompanionController controller;
   final OverlayHost? overlay;
   final DateTime now;
@@ -1414,6 +1503,31 @@ class _CoachSlot extends StatelessWidget {
       );
     }
     final next = controller.coachNext;
+    if (week case final w?) {
+      final days = overlay?.overlay;
+      return Padding(
+        padding: const EdgeInsets.only(top: Space.x16),
+        child: CoachWeekBlock(
+          week: w,
+          now: now,
+          next: next,
+          changes: overlay?.coachChanges ?? const [],
+          onUndo: overlay?.undoCoach,
+          onDetails: onDetails!,
+          runTitle: (day) => days?.snapshot?.week
+              ?.slotsOn(day)
+              .where((s) => s.kind == SlotKind.run && s.title.isNotEmpty)
+              .firstOrNull
+              ?.title,
+          ownPlan: days?.snapshot?.week?.source == 'app_plan',
+          ranHere: ranHere,
+          asOf: overlay?.trainingWeekAsOf,
+          canEdit: days?.isEditable,
+          // The check-in card above opens on that day, as from the old strip.
+          onEdit: days == null ? null : (day) => days.editingDay = day,
+        ),
+      );
+    }
     if (next == null || !CoachNextCard.visible(next, now)) {
       return const SizedBox.shrink();
     }
