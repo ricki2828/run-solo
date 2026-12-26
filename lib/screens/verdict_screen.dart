@@ -37,6 +37,7 @@ import 'moment_screen.dart';
 import 'board_detail_screen.dart';
 import 'bronco_result_screen.dart';
 import 'run_detail_screen.dart';
+import 'run_moment_screen.dart';
 import 'cooper_suggest_card.dart';
 import 'trail_suggest_card.dart';
 import 'trail_verdict_screen.dart';
@@ -149,7 +150,28 @@ class _VerdictScreenState extends State<VerdictScreen> {
       questHistory: q.history,
       units: p.units,
     );
-    if (snapshot.pending.isEmpty || !mounted) return;
+    if (!mounted) return;
+    if (snapshot.pending.isEmpty) {
+      // No best and no first: the one good thing the run itself proves, or
+      // nothing at all.
+      final coaching = await services.history.coaching();
+      if (!mounted) return;
+      final facts = RunMomentFacts.of(
+        services,
+        detail,
+        all,
+        halfFade: coaching.halfFadeOf(detail.run.id),
+      );
+      if (facts == null) return;
+      return _afterResult(detail, () async {
+        if (!mounted) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => RunMomentScreen(detail: detail, facts: facts),
+          ),
+        );
+      });
+    }
     // One moment per run: the highest priority (PB, level-up, first, then
     // the weekly story). Every other moment this run made pending is marked
     // seen with it, so a stale "your first 5K" never shows after a later
@@ -160,12 +182,19 @@ class _VerdictScreenState extends State<VerdictScreen> {
       for (final m in snapshot.pending)
         if (m.kind != MomentKind.story || m.id == moment.id) m.id,
     ];
-    Future<void> show() async {
-      _onRevealDone = null;
+    _afterResult(detail, () async {
       if (!mounted) return;
       await seen.markSeen(toMark);
       if (!mounted) return;
       await showMoment(context, moment);
+    });
+  }
+
+  /// Runs [then] a beat after the result is up and its reveal has ended.
+  void _afterResult(RunDetail detail, Future<void> Function() then) {
+    void show() {
+      _onRevealDone = null;
+      unawaited(then());
     }
 
     if (!_reveals(detail) || _still) {

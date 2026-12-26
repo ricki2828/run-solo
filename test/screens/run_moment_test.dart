@@ -1,0 +1,163 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/app/routes.dart';
+import 'package:run_solo/screens/moment_screen.dart';
+import 'package:run_solo/screens/run_detail_screen.dart';
+import 'package:run_solo/screens/run_moment_screen.dart';
+import 'package:run_solo/state/progress/seen_moments_store.dart';
+import 'package:run_solo/state/progress_snapshot.dart';
+import 'package:run_solo/state/settings.dart';
+
+import '../helpers.dart';
+import '../run_fixtures.dart';
+
+/// After a run with no best to show: the one good thing it proves, or nothing.
+void main() {
+  final fresh = testNow.subtract(const Duration(minutes: 45));
+  const settings = AppSettings(onboardingDone: true, typedMaxHr: 188);
+  const steady = [340, 332, 325, 330, 329, 330];
+  const calm = [118, 123, 126, 127, 127, 127];
+
+  Future<SeenMomentsStore> allSeen(
+    WidgetTester tester,
+    engine.RunFile run,
+  ) async {
+    final runs = await tester.runAsync(
+      () => fakeServices(files: [run], settings: settings).history.list(),
+    );
+    final store = MemorySeenMomentsStore();
+    await store.markSeen([
+      for (final m in buildProgressSnapshot(
+        runs!,
+        now: testNow,
+        sex: ProfileSex.notSet,
+        birthYear: null,
+      ).pending)
+        m.id,
+    ]);
+    return store;
+  }
+
+  Future<void> finish(
+    WidgetTester tester,
+    engine.RunFile run, {
+    SeenMomentsStore? seen,
+    engine.BlockPlan? plan,
+    AppSettings settings = settings,
+  }) async {
+    await pumpApp(
+      tester,
+      fakeServices(
+        files: [run],
+        settings: settings,
+        plan: plan,
+        seenMoments: seen ?? await allSeen(tester, run),
+      ),
+      pushRoute: Routes.verdictJustFinished,
+      pushArguments: run.id,
+    );
+    await pumpTimes(tester, 6);
+    // Past the reveal, its beat and the page's own way in.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    await pumpTimes(tester, 6);
+  }
+
+  final shown = find.byKey(const ValueKey('run-moment'));
+
+  testWidgets('a second half that held: the claim, its proof and the splits', (
+    tester,
+  ) async {
+    final run = paceRunFile(
+      n: 1,
+      start: fresh,
+      paces: steady,
+      hr: calm,
+      stopS: {2: 70, 4: 30},
+    );
+    await finish(tester, run);
+    expect(shown, findsOneWidget);
+    expect(find.text('Second half held'), findsOneWidget);
+    expect(find.text('5:30/km · 127 bpm'), findsOneWidget);
+    expect(
+      find.text('Km 4 to 6 within 1 s/km · heart rate level in Z2'),
+      findsOneWidget,
+    );
+    expect(find.text('Paused: 1:10 in km 3, 0:30 in km 5'), findsOneWidget);
+    expect(find.text('1:40 paused, left out'), findsOneWidget);
+    // The week's only run: no week line. No plan: no plan line.
+    expect(find.byKey(const ValueKey('run-moment-week')), findsNothing);
+    expect(find.byKey(const ValueKey('run-moment-plan')), findsNothing);
+
+    final link = find.byKey(const ValueKey('run-moment-splits'));
+    await tester.ensureVisible(link);
+    await tester.tap(link);
+    await pumpTimes(tester, 8);
+    expect(find.byType(RunDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('Nice goes back to the result', (tester) async {
+    await finish(
+      tester,
+      paceRunFile(n: 1, start: fresh, paces: steady, hr: calm),
+    );
+    await tester.tap(find.byKey(const ValueKey('moment-nice')));
+    await settleAnimations(tester);
+    expect(shown, findsNothing);
+    expect(find.text('DONE'), findsOneWidget);
+  });
+
+  testWidgets('no strap and a default max: the pace alone, no zone', (
+    tester,
+  ) async {
+    await finish(
+      tester,
+      paceRunFile(n: 1, start: fresh, paces: steady),
+      settings: const AppSettings(onboardingDone: true),
+    );
+    expect(find.text('5:30/km'), findsOneWidget);
+    expect(find.text('Km 4 to 6 within 1 s/km'), findsOneWidget);
+    expect(find.textContaining('bpm'), findsNothing);
+  });
+
+  testWidgets('an uneven or a short run says nothing', (tester) async {
+    await finish(
+      tester,
+      paceRunFile(n: 1, start: fresh, paces: [330, 300, 360, 310, 350, 330]),
+    );
+    expect(shown, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await finish(
+      tester,
+      paceRunFile(n: 2, start: fresh, paces: [330, 330, 330]),
+    );
+    expect(shown, findsNothing);
+  });
+
+  testWidgets('a best keeps its place: this one waits behind nothing', (
+    tester,
+  ) async {
+    await finish(
+      tester,
+      paceRunFile(n: 1, start: fresh, paces: steady, hr: calm),
+      seen: MemorySeenMomentsStore(),
+    );
+    expect(find.byType(MomentScreen), findsOneWidget);
+    expect(shown, findsNothing);
+  });
+
+  testWidgets('the session it ticked, with the block count', (tester) async {
+    await finish(
+      tester,
+      paceRunFile(n: 1, start: fresh, paces: steady, hr: calm),
+      plan: engine.BlockPlanner.build(
+        lane: engine.IdentityLane.aerobic,
+        perWeek: 3,
+        start: DateTime(2026, 9, 21),
+      ),
+    );
+    expect(find.text('Week 1: Easy run done'), findsOneWidget);
+    expect(find.text('1 of 12 done in your aerobic block'), findsOneWidget);
+  });
+}
