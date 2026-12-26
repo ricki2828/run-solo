@@ -2,17 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_engine/run_engine.dart' as engine;
 import 'package:run_solo/screens/run_detail_screen.dart';
-import 'package:run_solo/theme/theme.dart';
-import 'package:run_solo/widgets/time_in_zone.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
 
 /// "Time in zone, in colour": on the real run detail screen (`detail`, the
-/// app theme) and the bare widget. The detail
-/// goldens are named "dark", which the app is again. PNGs come from
-/// the CI goldens artifact like the others (see screens_golden_test.dart).
+/// app theme), and the splits under it. PNGs come from the CI goldens artifact like the others (see screens_golden_test.dart).
 Future<void> golden(WidgetTester tester, String name) async {
   final file = File('test/golden/goldens/$name.png');
   expect(
@@ -59,7 +56,7 @@ void main() {
         home: RunDetailScreen(runId: run.id),
       );
       await pumpTimes(tester, 6);
-      await scrollTo(tester, find.text('TIME IN ZONE'));
+      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
       await settleAnimations(tester);
       await golden(tester, 'time_in_zone_detail_360x$h');
     });
@@ -83,36 +80,70 @@ void main() {
         home: RunDetailScreen(runId: run.id),
       );
       await pumpTimes(tester, 6);
-      await scrollTo(tester, find.text('TIME IN ZONE'));
+      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
       await settleAnimations(tester);
       await golden(tester, 'time_in_zone_no_hr_360x$h');
     });
 
-    testWidgets('time in zone, bare, 360 x $h', (tester) async {
-      await loadRunSoloFonts();
+    testWidgets('what counted, with stops and a gap, 360 x $h', (tester) async {
       tester.view.physicalSize = Size(360 * 3, h * 3.0);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: runSoloTheme(),
-          home: const Scaffold(
-            body: SafeArea(
-              child: Padding(
-                padding: EdgeInsets.all(Space.screenGutter),
-                child: TimeInZone(
-                  seconds: [480, 240, 720, 760, 260, 0],
-                  maxHrLine: 'Max HR 190, entered',
-                ),
-              ),
-            ),
-          ),
-        ),
+      final run = withStops(
+        freeRunFile(n: 83, start: DateTime.utc(2026, 10, 2, 6), seconds: 2460),
+        stops: const [
+          engine.Span(800000, 870000, auto: true),
+          engine.Span(1600000, 1620000),
+        ],
+        gaps: const [engine.Span(2100000, 2145000)],
       );
-      await tester.pump();
-      await golden(tester, 'time_in_zone_bare_360x$h');
+      await pumpApp(
+        tester,
+        fakeServices(files: [run]),
+        home: RunDetailScreen(runId: run.id),
+      );
+      await pumpTimes(tester, 6);
+      await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
+      await settleAnimations(tester);
+      await golden(tester, 'what_counted_stops_360x$h');
+    });
+  }
+
+  for (final (h, scale, tag) in [(800.0, 1.0, ''), (640.0, 1.3, '_13')]) {
+    testWidgets('splits with stops, 360 x ${h.toInt()}$tag', (tester) async {
+      tester.view.physicalSize = Size(360 * 3, h * 3);
+      tester.view.devicePixelRatio = 3;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final run = withStops(
+        freeRunFile(n: 84, start: DateTime.utc(2026, 10, 2, 6), seconds: 2460),
+        stops: const [
+          engine.Span(800000, 870000, auto: true),
+          engine.Span(1600000, 1620000),
+        ],
+      );
+      await pumpApp(
+        tester,
+        fakeServices(files: [run]),
+        home: RunDetailScreen(runId: run.id),
+      );
+      await pumpTimes(tester, 6);
+      final split = find.byKey(const ValueKey('split-3'));
+      await scrollTo(tester, split);
+      await settleAnimations(tester);
+      expect(tester.takeException(), isNull);
+      await golden(tester, 'splits_stops_360x${h.toInt()}$tag');
+      await scrollTo(tester, find.byKey(const ValueKey('splits-elapsed')));
+      await tester.tap(find.byKey(const ValueKey('splits-elapsed')));
+      await settleAnimations(tester);
+      await golden(tester, 'splits_elapsed_360x${h.toInt()}$tag');
+      await scrollTo(tester, split);
+      await tester.tap(split);
+      await pumpTimes(tester, 6);
+      await settleAnimations(tester);
+      await golden(tester, 'splits_details_360x${h.toInt()}$tag');
     });
   }
 }

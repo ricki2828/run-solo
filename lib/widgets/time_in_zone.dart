@@ -1,27 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:run_engine/run_engine.dart' as engine;
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
-import '../state/zone_histogram.dart';
+import '../state/zone_histogram.dart' show ZoneShares;
 import '../theme/theme.dart';
 import '../theme/zones.dart';
 
-/// Time in zone, in colour: one stacked bar of the share of moving time per
-/// zone, then a row per zone (swatch, name, bar to scale, %, m:ss). Zones
-/// with no time stay as dimmed rows so the scale reads. Hues are for
-/// graphics only; every row says its zone in words.
+/// "What counted": where the run's time went. The time in each heart-rate
+/// zone it touched, the moving time with no reading, the stops that were left
+/// out and any time the recorder was not running, then the sum. Every figure
+/// comes from one [engine.RunClock], in whole seconds that add up.
 class TimeInZone extends StatelessWidget {
   const TimeInZone({
     super.key,
-    required this.seconds,
+    required this.clock,
+    required this.parts,
+    required this.zones,
     required this.maxHrLine,
     this.onPairStrap,
     this.onMaxHrTap,
     this.fill = 1,
   });
-  final List<double> seconds;
+  final engine.RunClock clock;
 
-  /// How full the bars are, 0 to 1 (the after-run reveal).
+  /// [clock]'s `zoneSeconds`, worked out once: the reveal redraws this.
+  final List<int> parts;
+  final engine.HrZones zones;
+
+  /// How full the bar is, 0 to 1 (the after-run reveal).
   final double fill;
   final String maxHrLine;
 
@@ -32,219 +39,390 @@ class TimeInZone extends StatelessWidget {
   /// Tap on the empty state (a run with no heart rate): the strap setting.
   final VoidCallback? onPairStrap;
 
+  /// "129-142 bpm", "under 129 bpm", "171 bpm and up".
+  static String range(engine.HrZones zones, int z) {
+    final top = zones.top(z);
+    if (z == 1) return 'under ${top! + 1} bpm';
+    final lo = zones.bottom(z).ceil();
+    return top == null ? '$lo bpm and up' : '$lo-$top bpm';
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final shares = ZoneShares.from(seconds);
-    if (shares == null) {
-      return Column(
-        key: const ValueKey('time-in-zone'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'TIME IN ZONE',
-            style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
-          ),
-          InkWell(
-            key: const ValueKey('time-in-zone-empty'),
-            onTap: onPairStrap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: Space.x8),
-                      child: Text(
-                        'No heart rate for this run. Pair a strap in Settings '
-                        'to see zones.',
-                        style: RunSoloType.body15.copyWith(
-                          color: t.inkSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (onPairStrap != null)
-                    LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    }
     final brightness = Theme.of(context).brightness;
-    final total = shares.seconds.fold(0.0, (a, b) => a + b);
-    final note = shares.partialNote;
+    final s = clock.seconds;
+    final percents = ZoneShares.largestRemainder([
+      for (final p in parts) p.toDouble(),
+    ], s.moving.toDouble());
+    final hasHr = parts.skip(1).any((p) => p > 0);
+    final elapsed = Fmt.clock(clock.elapsedMs);
+    var most = 1;
+    for (var z = 2; z <= 5; z++) {
+      if (parts[z] > parts[most]) most = z;
+    }
+    String pct(int i) => percents[i] == 0 ? '<1%' : '${percents[i]}%';
+    final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
+    final noReading = parts[0] > 0 && hasHr;
+    final stops = clock.stops.length;
+    final off = [
+      if (s.paused > 0) '${Fmt.clock(s.paused * 1000)} paused',
+      if (s.gap > 0) '${Fmt.clock(s.gap * 1000)} not recorded',
+    ];
     return Column(
       key: const ValueKey('time-in-zone'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'TIME IN ZONE',
-          style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.x12,
+          children: [
+            Text(
+              'WHAT COUNTED',
+              style: RunSoloType.heading19.copyWith(color: t.inkPrimary),
+            ),
+            Text('$elapsed elapsed', style: small),
+          ],
         ),
-        const SizedBox(height: Space.x4),
-        if (onMaxHrTap == null)
-          Text(
-            maxHrLine,
-            key: const ValueKey('time-in-zone-max-hr'),
-            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-          )
-        else
-          InkWell(
-            key: const ValueKey('time-in-zone-max-hr'),
-            onTap: onMaxHrTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
+        if (hasHr) ...[
+          const SizedBox(height: Space.x12),
+          _Headline(
+            time: Fmt.clock(parts[most] * 1000),
+            zone: 'in Z$most',
+            percent: pct(most),
+          ),
+          const SizedBox(height: Space.x4),
+          _maxHr(t),
+          const SizedBox(height: Space.x12),
+        ] else
+          _empty(t),
+        if (hasHr || off.isNotEmpty)
+          SizedBox(
+            height: 16,
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: fill,
               child: Row(
+                key: const ValueKey('time-in-zone-bar'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      maxHrLine,
-                      style: RunSoloType.label13.copyWith(
-                        color: t.inkPrimary,
-                        fontWeight: FontWeight.w600,
+                  for (var z = 1; z <= 5; z++)
+                    if (parts[z] > 0)
+                      _segment(
+                        'time-in-zone-segment-$z',
+                        parts[z],
+                        color: HrZones.distribution(z, brightness),
                       ),
+                  if (parts[0] > 0)
+                    _segment(
+                      'time-in-zone-segment-none',
+                      parts[0],
+                      color: t.inkMuted,
                     ),
-                  ),
-                  LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
+                  if (s.paused + s.gap > 0)
+                    _segment(
+                      'time-in-zone-segment-off',
+                      s.paused + s.gap,
+                      hatch: t.inkMuted,
+                    ),
                 ],
               ),
             ),
           ),
-        if (note != null) ...[
-          const SizedBox(height: Space.x4),
-          Text(
-            note,
-            key: const ValueKey('time-in-zone-partial'),
-            style: RunSoloType.label13.copyWith(color: t.inkSecondary),
-          ),
-        ],
-        const SizedBox(height: Space.x12),
-        SizedBox(
-          height: 14,
-          child: FractionallySizedBox(
-            alignment: Alignment.centerLeft,
-            widthFactor: fill,
-            child: Row(
-              key: const ValueKey('time-in-zone-bar'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var z = 1, shown = 0; z <= 5; z++)
-                  if (shares.seconds[z - 1] > 0) ...[
-                    if (shown++ > 0) const SizedBox(width: 2),
-                    Expanded(
-                      flex: (shares.seconds[z - 1] / total * 1000)
-                          .round()
-                          .clamp(1, 1000),
-                      child: DecoratedBox(
-                        key: ValueKey('time-in-zone-segment-$z'),
-                        decoration: BoxDecoration(
-                          color: HrZones.distribution(z, brightness),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: Space.x16),
+        const SizedBox(height: Space.x8),
         for (var z = 1; z <= 5; z++)
-          _ZoneRow(
-            zone: z,
-            seconds: shares.seconds[z - 1],
-            percent: shares.percents[z - 1],
-            share: shares.seconds[z - 1] / total,
-            fill: fill,
-            hue: HrZones.distribution(z, brightness),
+          if (parts[z] > 0)
+            _PartRow(
+              key: ValueKey('time-in-zone-row-$z'),
+              swatch: HrZones.distribution(z, brightness),
+              name: 'Z$z ${HrZones.name(z)}',
+              detail: range(zones, z),
+              time: Fmt.clock(parts[z] * 1000),
+              tail: pct(z),
+            ),
+        if (noReading)
+          _PartRow(
+            key: const ValueKey('time-in-zone-row-none'),
+            swatch: t.inkMuted,
+            name: 'No heart rate',
+            detail: 'moving, in no zone',
+            time: Fmt.clock(parts[0] * 1000),
+            tail: pct(0),
           ),
+        if (s.paused > 0)
+          _PartRow(
+            key: const ValueKey('time-in-zone-row-paused'),
+            hatch: t.inkMuted,
+            name: 'Paused',
+            detail:
+                '$stops stop${stops == 1 ? '' : 's'}, not in the pace or '
+                'the zones',
+            time: Fmt.clock(s.paused * 1000),
+            tail: 'Left out',
+          ),
+        if (s.gap > 0)
+          _PartRow(
+            key: const ValueKey('time-in-zone-row-gap'),
+            hatch: t.inkMuted,
+            name: 'Not recorded',
+            detail: 'the app was not recording',
+            time: Fmt.clock(s.gap * 1000),
+            tail: 'Left out',
+          ),
+        const SizedBox(height: Space.x12),
+        Wrap(
+          key: const ValueKey('time-in-zone-sum'),
+          alignment: WrapAlignment.spaceBetween,
+          spacing: Space.x12,
+          children: [
+            Text(
+              off.isEmpty
+                  ? '${Fmt.clock(s.moving * 1000)} moving, no stops'
+                  : [
+                      '${Fmt.clock(s.moving * 1000)} moving',
+                      ...off,
+                    ].join(' + '),
+              style: small,
+            ),
+            Text(
+              '= $elapsed elapsed',
+              style: RunSoloType.label13.copyWith(
+                color: t.inkPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
-}
 
-class _ZoneRow extends StatelessWidget {
-  const _ZoneRow({
-    required this.zone,
-    required this.seconds,
-    required this.percent,
-    required this.share,
-    required this.hue,
-    required this.fill,
-  });
-  final int zone;
-  final double seconds;
-  final int percent;
-  final double share;
-  final Color hue;
-  final double fill;
+  Widget _segment(String key, int seconds, {Color? color, Color? hatch}) =>
+      Expanded(
+        flex: seconds,
+        child: Padding(
+          key: ValueKey(key),
+          padding: const EdgeInsets.only(right: 2),
+          child: Swatch(color: color, hatch: hatch),
+        ),
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final name = 'Z$zone · ${HrZones.name(zone)}';
-    final time = Fmt.clock((seconds * 1000).round());
-    final pct = seconds > 0 && percent == 0 ? '<1%' : '$percent%';
-    final style = RunSoloType.label13.copyWith(color: t.inkPrimary);
-    return Semantics(
-      container: true,
-      label: '$name, $pct, $time',
-      child: ExcludeSemantics(
-        child: Opacity(
-          key: ValueKey('time-in-zone-row-$zone'),
-          opacity: seconds > 0 ? 1 : 0.45,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.x4),
-            child: Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: hue,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  child: const SizedBox(width: 12, height: 12),
+  Widget _maxHr(RunSoloTokens t) {
+    if (onMaxHrTap == null) {
+      return Text(
+        maxHrLine,
+        key: const ValueKey('time-in-zone-max-hr'),
+        style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+      );
+    }
+    return InkWell(
+      key: const ValueKey('time-in-zone-max-hr'),
+      onTap: onMaxHrTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                maxHrLine,
+                style: RunSoloType.label13.copyWith(
+                  color: t.inkPrimary,
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(width: Space.x8),
-                SizedBox(width: 84, child: Text(name, style: style)),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(Radii.pill),
-                    child: ColoredBox(
-                      color: t.bgSunken,
-                      child: SizedBox(
-                        height: 8,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            heightFactor: 1,
-                            widthFactor: seconds > 0
-                                ? share.clamp(0.02, 1.0) * fill
-                                : 0,
-                            child: ColoredBox(color: hue),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: Space.x8),
-                SizedBox(
-                  width: 36,
-                  child: Text(pct, textAlign: TextAlign.right, style: style),
-                ),
-                const SizedBox(width: Space.x8),
-                SizedBox(
-                  width: 44,
-                  child: Text(time, textAlign: TextAlign.right, style: style),
-                ),
-              ],
+              ),
             ),
-          ),
+            LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
+          ],
         ),
       ),
     );
   }
+
+  Widget _empty(RunSoloTokens t) => InkWell(
+    key: const ValueKey('time-in-zone-empty'),
+    onTap: onPairStrap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.x8),
+              child: Text(
+                'No heart rate for this run. Pair a strap in Settings '
+                'to see zones.',
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+              ),
+            ),
+          ),
+          if (onPairStrap != null)
+            LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
+        ],
+      ),
+    ),
+  );
+}
+
+/// "27:00 in Z2" and "82% of moving": the zone the run was mostly in. Only
+/// the numbers use the numeral face.
+class _Headline extends StatelessWidget {
+  const _Headline({
+    required this.time,
+    required this.zone,
+    required this.percent,
+  });
+  final String time;
+  final String zone;
+  final String percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    Widget pair(String number, String word) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: number,
+            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+          ),
+          TextSpan(
+            text: ' $word',
+            style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+          ),
+        ],
+      ),
+    );
+    return Wrap(
+      key: const ValueKey('time-in-zone-headline'),
+      alignment: WrapAlignment.spaceBetween,
+      spacing: Space.x16,
+      children: [pair(time, zone), pair(percent, 'of moving')],
+    );
+  }
+}
+
+class _PartRow extends StatelessWidget {
+  const _PartRow({
+    super.key,
+    this.swatch,
+    this.hatch,
+    required this.name,
+    required this.detail,
+    required this.time,
+    required this.tail,
+  });
+  final Color? swatch;
+  final Color? hatch;
+  final String name;
+  final String detail;
+  final String time;
+  final String tail;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final scaler = MediaQuery.textScalerOf(context);
+    final figure = RunSoloType.body15.copyWith(
+      color: t.inkPrimary,
+      fontWeight: FontWeight.w700,
+      fontFeatures: RunSoloType.tabular,
+    );
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: Space.x8),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: t.lineHair)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: Swatch(color: swatch, hatch: hatch),
+            ),
+            const SizedBox(width: Space.x12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: RunSoloType.body15.copyWith(color: t.inkPrimary),
+                  ),
+                  Text(
+                    detail,
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.x8),
+            Text(time, style: figure),
+            const SizedBox(width: Space.x8),
+            SizedBox(
+              width: scaler.scale(56),
+              child: Text(
+                tail,
+                textAlign: TextAlign.right,
+                style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A flat [color], or [hatch] lines on nothing for time that was left out.
+class Swatch extends StatelessWidget {
+  const Swatch({super.key, this.color, this.hatch});
+  final Color? color;
+  final Color? hatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = hatch;
+    if (h == null) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: CustomPaint(
+        painter: _HatchPainter(h),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _HatchPainter extends CustomPainter {
+  const _HatchPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    for (var x = -size.height; x < size.width; x += 5) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), line);
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(3)),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HatchPainter old) => old.color != color;
 }

@@ -70,6 +70,29 @@ synth.SyntheticRun fourByFourSynthetic({
   ),
 );
 
+/// [run] standing still in [stops], as the recorder writes it: the clock and
+/// the heart rate go on, the distance does not. A stop in [gaps] has no
+/// samples at all.
+engine.RunFile withStops(
+  engine.RunFile run, {
+  List<engine.Span> stops = const [],
+  List<engine.Span> gaps = const [],
+}) {
+  final off = [...stops, ...gaps];
+  var lost = 0.0;
+  var last = 0.0;
+  final samples = <engine.Sample>[];
+  for (final s in run.samples) {
+    if (off.any((p) => s.tMs > p.t0Ms && s.tMs <= p.t1Ms)) {
+      lost += s.distM - last;
+    }
+    last = s.distM;
+    if (gaps.any((g) => s.tMs > g.t0Ms && s.tMs < g.t1Ms)) continue;
+    samples.add(s.copyWith(distM: s.distM - lost));
+  }
+  return run.copyWith(pauses: stops, gaps: gaps, samples: samples);
+}
+
 engine.RunFile freeRunFile({
   required int n,
   required DateTime start,
