@@ -18,7 +18,7 @@ class RunStop {
 
 /// One kilometre or mile of a run, or what was left after the last full one.
 class UnitSplit {
-  const UnitSplit({
+  UnitSplit({
     required this.index,
     required this.distanceM,
     required this.full,
@@ -67,6 +67,17 @@ class UnitSplit {
   final int? zone;
 
   int get elapsedMs => t1Ms - t0Ms;
+
+  /// Its times in whole seconds, adding up.
+  late final ({int moving, int paused, int gap, int elapsed}) seconds = () {
+    final total = (elapsedMs / 1000).round();
+    final p = RunClock.wholeSeconds([
+      movingMs.toDouble(),
+      pausedMs.toDouble(),
+      gapMs.toDouble(),
+    ], total);
+    return (moving: p[0], paused: p[1], gap: p[2], elapsed: total);
+  }();
 
   /// Too short for its pace to mean anything.
   static const double minPaceM = 100;

@@ -30,6 +30,23 @@ class SplitLine {
   final double? coolDay;
 }
 
+bool _timeIsPace(engine.UnitSplit s, Units splitUnits, Units units) =>
+    s.full && s.offM == 0 && splitUnits == units;
+
+/// The pace of [s] as shown. A split of one display unit with no ground lost
+/// takes its own time, so a row's pace and times agree to the second.
+String splitPace(
+  engine.UnitSplit s,
+  Units splitUnits,
+  Units units, {
+  bool elapsed = false,
+}) {
+  final sec = elapsed ? s.elapsedPaceSecPerKm : s.movingPaceSecPerKm;
+  if (sec == null) return '--';
+  if (!_timeIsPace(s, splitUnits, units)) return Fmt.pace(sec, units);
+  return Fmt.clock((elapsed ? s.seconds.elapsed : s.seconds.moving) * 1000);
+}
+
 /// Run detail's splits: a row per km or mile with its pace, heart rate and
 /// any stop inside it, and "Moving only | Elapsed" over them when the run has
 /// time that was not moving. A longer bar is a slower split. Tap a row for
@@ -70,32 +87,6 @@ class _UnitSplitsState extends State<UnitSplits> {
   static const int _first = 10;
 
   bool get _mile => widget.splitUnits == Units.mi;
-
-  /// The split's own seconds, adding up. Its pace is the same figure when it
-  /// is one whole unit of the display.
-  ({int moving, int paused, int gap, int elapsed}) _seconds(
-    engine.UnitSplit s,
-  ) {
-    final total = (s.elapsedMs / 1000).round();
-    final p = engine.RunClock.wholeSeconds([
-      s.movingMs.toDouble(),
-      s.pausedMs.toDouble(),
-      s.gapMs.toDouble(),
-    ], total);
-    return (moving: p[0], paused: p[1], gap: p[2], elapsed: total);
-  }
-
-  /// A split of one display unit: its time is its pace.
-  bool _timeIsPace(engine.UnitSplit s) =>
-      s.full && s.offM == 0 && widget.splitUnits == widget.units;
-
-  String _pace(engine.UnitSplit s, {required bool elapsed}) {
-    final sec = elapsed ? s.elapsedPaceSecPerKm : s.movingPaceSecPerKm;
-    if (sec == null) return '--';
-    if (!_timeIsPace(s)) return Fmt.pace(sec, widget.units);
-    final t = _seconds(s);
-    return Fmt.clock((elapsed ? t.elapsed : t.moving) * 1000);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +183,7 @@ class _UnitSplitsState extends State<UnitSplits> {
 
   String _stopWords(engine.UnitSplit s, bool elapsed) {
     final n = s.stops.length;
-    final time = Fmt.clock(_seconds(s).paused * 1000);
+    final time = Fmt.clock(s.seconds.paused * 1000);
     return [
       n == 1 ? '$time stop' : '$n stops, $time',
       elapsed ? 'counted' : 'left out',
@@ -224,7 +215,7 @@ class _UnitSplitsState extends State<UnitSplits> {
           );
     final note = RunSoloType.label13.copyWith(color: t.inkSecondary);
     final warn = note.copyWith(color: t.semWarn, fontWeight: FontWeight.w600);
-    final secs = _seconds(s);
+    final secs = s.seconds;
     final notes = [
       if (!s.full) (Fmt.distance(s.distanceM, widget.units), note),
       if (secs.paused > 0) (_stopWords(s, elapsed), warn),
@@ -273,7 +264,12 @@ class _UnitSplitsState extends State<UnitSplits> {
                   SizedBox(
                     width: scaler.scale(46),
                     child: Text(
-                      _pace(s, elapsed: elapsed),
+                      splitPace(
+                        s,
+                        widget.splitUnits,
+                        widget.units,
+                        elapsed: elapsed,
+                      ),
                       softWrap: false,
                       style: RunSoloType.body15.copyWith(
                         color: t.inkPrimary,
@@ -351,7 +347,7 @@ class _UnitSplitsState extends State<UnitSplits> {
 
   void _details(BuildContext context, SplitLine l) {
     final s = l.split;
-    final secs = _seconds(s);
+    final secs = s.seconds;
     String clock(int seconds) => Fmt.clock(seconds * 1000);
     final units = widget.units;
     final rows = <(String, String)>[
@@ -373,7 +369,8 @@ class _UnitSplitsState extends State<UnitSplits> {
         if (secs.gap > 0) ('Not recorded', clock(secs.gap)),
         ('Elapsed', clock(secs.elapsed)),
       ],
-      if (!_timeIsPace(s) && s.movingPaceSecPerKm != null) ...[
+      if (!_timeIsPace(s, widget.splitUnits, widget.units) &&
+          s.movingPaceSecPerKm != null) ...[
         ('Moving pace', Fmt.paceUnit(s.movingPaceSecPerKm, units)),
         ('Elapsed pace', Fmt.paceUnit(s.elapsedPaceSecPerKm, units)),
       ],
