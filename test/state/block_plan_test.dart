@@ -244,6 +244,28 @@ void main() {
       expect(line, contains('/km'));
     });
 
+    test('a row and the hero show the pace alone, or nothing', () {
+      final rep = p.sessions.first;
+      final goal = p.sessions.firstWhere((s) => s.isTest);
+      expect(PlanText.rowTarget(rep, null, Units.km), isNull);
+      expect(PlanText.blockTarget(p, null, Units.km), isNull);
+      final pace = PlanText.rowTarget(rep, 45, Units.km)!;
+      expect(pace, matches(RegExp(r'^\d:\d\d/km target$')));
+      expect(
+        PlanText.blockTarget(p, 45, Units.km),
+        endsWith('target ${pace.split(' ').first}'),
+      );
+      // A test names the time its pace gives over 5 km.
+      final row = PlanText.rowTarget(goal, 45, Units.km);
+      if (goal.kind == engine.BlockKind.goal) {
+        final m = RegExp(r'^About (\d+):(\d\d), (\d):(\d\d)/km$')
+            .firstMatch(row!)!;
+        final total = int.parse(m[1]!) * 60 + int.parse(m[2]!);
+        final perKm = int.parse(m[3]!) * 60 + int.parse(m[4]!);
+        expect(total, closeTo(perKm * 5, 3));
+      }
+    });
+
     test('week tags and no em dashes anywhere', () {
       expect(PlanText.weekTag(p, 4), 'TEST WEEK');
       expect(PlanText.weekTag(p, 2), isNull);

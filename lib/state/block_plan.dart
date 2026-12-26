@@ -319,6 +319,24 @@ abstract final class PlanText {
     };
   }
 
+  /// [targetLine] short enough for a row: the figure alone. Null without a
+  /// pace estimate; the session's details then say how hard.
+  static String? rowTarget(
+    engine.BlockSession s,
+    double? vdot,
+    Units units, {
+    engine.TargetPaces? paces,
+  }) {
+    final pace = paces?.sessionPace(s) ?? engine.BlockPaces.target(s, vdot);
+    if (pace == null) return null;
+    final p = Fmt.paceUnit(pace, units);
+    return switch (s.kind) {
+      engine.BlockKind.easy || engine.BlockKind.long => '$p or slower',
+      engine.BlockKind.goal => 'About ${Fmt.clock((pace * 5000).round())}, $p',
+      engine.BlockKind.interval => '$p target',
+    };
+  }
+
   /// "2 done, 1 eased, 1 skipped"; empty before the first.
   static String countLine(engine.BlockView v) {
     final skipped = v.all

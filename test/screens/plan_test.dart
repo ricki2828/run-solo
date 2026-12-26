@@ -107,7 +107,7 @@ void main() {
     expect(find.text('21 Sep to 27 Sep'), findsOneWidget);
     expect(find.text('AEROBIC BLOCK'), findsOneWidget);
     expect(find.text('Week 1 of 4 · 3 runs a week'), findsOneWidget);
-    expect(find.text('1/12 counted', findRichText: true), findsOneWidget);
+    expect(find.text('1/12'), findsOneWidget);
     expect(find.text('1 done'), findsOneWidget);
     expect(find.text('11 left, 1 test'), findsOneWidget);
     expect(find.text('DONE'), findsOneWidget);

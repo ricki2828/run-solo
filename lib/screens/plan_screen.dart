@@ -508,41 +508,51 @@ class _PlanHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: Space.x16,
+          Row(
             children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${plan.lane.name.toUpperCase()} BLOCK',
+                    style: RunSoloType.display44.copyWith(
+                      fontSize: 36,
+                      color: Ledger.heroInk,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.x16),
               Text(
-                '${plan.lane.name.toUpperCase()} BLOCK',
+                '${view.doneCount}/${view.totalCount}',
+                key: const ValueKey('plan-count'),
+                semanticsLabel:
+                    '${view.doneCount} of ${view.totalCount} counted',
                 style: RunSoloType.display44.copyWith(
                   fontSize: 36,
                   color: Ledger.heroInk,
                 ),
               ),
-              Text.rich(
-                key: const ValueKey('plan-count'),
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${view.doneCount}/${view.totalCount}',
-                      style: RunSoloType.display44.copyWith(
-                        fontSize: 36,
-                        color: Ledger.heroInk,
-                      ),
-                    ),
-                    TextSpan(text: ' counted', style: muted),
-                  ],
-                ),
-              ),
             ],
           ),
-          Text(
-            view.finished
-                ? 'Done: ${view.doneCount} of ${view.totalCount} sessions.'
-                : 'Week ${view.currentWeek} of 4 · ${plan.perWeek} runs a week',
-            key: const ValueKey('plan-summary'),
-            style: muted,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  view.finished
+                      ? 'Done: ${view.doneCount} of ${view.totalCount} '
+                            'sessions.'
+                      : 'Week ${view.currentWeek} of 4 · ${plan.perWeek} runs '
+                            'a week',
+                  key: const ValueKey('plan-summary'),
+                  style: muted,
+                ),
+              ),
+              const SizedBox(width: Space.x8),
+              ExcludeSemantics(child: Text('counted', style: muted)),
+            ],
           ),
           const SizedBox(height: Space.x12),
           ExcludeSemantics(child: _Marks(view: view)),
@@ -811,7 +821,7 @@ class _SessionRow extends StatelessWidget {
     final moved = change?.from != null;
     final (icon, tag, tagColor) = switch (st) {
       engine.BlockStatus.done => (
-        state.eased ? LaneIcons.check : LaneIcons.checkCircle,
+        LaneIcons.checkCircle,
         state.eased ? 'EASED' : 'DONE',
         t.semImproving,
       ),
@@ -834,8 +844,9 @@ class _SessionRow extends StatelessWidget {
       ctx.planRuns,
       units,
       change: change,
-      target: toDo && (open || s.isTest)
-          ? PlanText.targetLine(
+      // A softened session says why instead.
+      target: toDo && (open || s.isTest) && !state.softened
+          ? PlanText.rowTarget(
               s,
               ctx.vdot,
               units,
@@ -855,8 +866,12 @@ class _SessionRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(vertical: Space.x8),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LaneIcon(icon, size: 20, color: tagColor),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: LaneIcon(icon, size: 20, color: tagColor),
+              ),
               const SizedBox(width: Space.x12),
               Expanded(
                 child: Column(
@@ -890,25 +905,37 @@ class _SessionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (tag.isNotEmpty) ...[
-                const SizedBox(width: Space.x8),
-                Text(tag, style: RunSoloType.micro11.copyWith(color: tagColor)),
-              ],
-              if (open && swaps)
-                IconButton(
-                  key: ValueKey('plan-swap-${s.id}'),
-                  tooltip: 'Swap ${s.name}',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  onPressed: () => _swap(context),
-                  icon: LaneIcon(
-                    LaneIcons.swap,
-                    size: 20,
-                    color: t.inkSecondary,
-                  ),
-                ),
+              const SizedBox(width: Space.x8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (tag.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        tag,
+                        style: RunSoloType.micro11.copyWith(color: tagColor),
+                      ),
+                    ),
+                  if (open && swaps)
+                    IconButton(
+                      key: ValueKey('plan-swap-${s.id}'),
+                      tooltip: 'Swap ${s.name}',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.centerRight,
+                      onPressed: () => _swap(context),
+                      icon: LaneIcon(
+                        LaneIcons.swap,
+                        size: 20,
+                        color: t.inkSecondary,
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ),

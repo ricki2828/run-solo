@@ -7,9 +7,36 @@ import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/plan_screen.dart';
 import 'package:run_solo/state/coach_week.dart';
 import 'package:run_solo/state/history_store.dart';
+import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/run_index.dart';
 
 import '../helpers.dart';
+
+/// A pace estimate for the targets: one 5K in 25:00.
+engine.LiveCandidate _fiveK(String id, int daysAgo, int ms) {
+  final best = engine.RunBestEfforts(
+    efforts: {
+      engine.BestEffortDistance.k5: engine.BestEffort(
+        distance: engine.BestEffortDistance.k5,
+        elapsedMs: ms,
+        startMs: 0,
+        startOffsetM: 0,
+        splitsMs: const [],
+        avgHr: 170,
+      ),
+    },
+    fromStartSplitsMs: const [],
+  );
+  return engine.LiveCandidate(
+    engine.BoardInput(
+      runId: id,
+      date: testNow.subtract(Duration(days: daysAgo)),
+      mode: engine.RunMode.free,
+      efforts: best.efforts,
+    ),
+    engine.RunDerived(bestEfforts: best),
+  );
+}
 
 void main() {
   for (final height in [640, 800]) {
@@ -83,6 +110,11 @@ void main() {
       await pumpApp(
         tester,
         fakeServices(
+          live: tag == '13'
+              ? null
+              : LiveContextSource.prepared([
+                  _fiveK('best', 20, 1500000),
+                ], now: now),
           plan: engine.BlockPlanner.build(
             lane: tag == 'week4'
                 ? engine.IdentityLane.mid
