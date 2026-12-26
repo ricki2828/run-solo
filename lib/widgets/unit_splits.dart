@@ -10,7 +10,7 @@ import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
 import '../theme/zones.dart';
-import 'chrome.dart' show RunSheetHeader;
+import 'chrome.dart' show RunButton, RunSheetHeader;
 import 'time_in_zone.dart' show Swatch;
 
 /// One split and what only its details say.
@@ -63,6 +63,11 @@ class UnitSplits extends StatefulWidget {
 
 class _UnitSplitsState extends State<UnitSplits> {
   bool _elapsed = false;
+  bool _all = false;
+
+  /// A marathon is not 42 rows until asked for.
+  static const int _most = 12;
+  static const int _first = 10;
 
   bool get _mile => widget.splitUnits == Units.mi;
 
@@ -172,9 +177,16 @@ class _UnitSplitsState extends State<UnitSplits> {
     // Room for the stops, but a long one does not squash every other bar.
     final full = math.max(slowest, math.min(longest, slowest * 1.3));
     final hr = lines.any((l) => l.split.avgHr != null);
+    final some = !_all && lines.length > _most;
     return [
-      for (final (i, l) in lines.indexed)
+      for (final (i, l) in lines.take(some ? _first : lines.length).indexed)
         _row(context, t, l, full, elapsed: elapsed, hr: hr, first: i == 0),
+      if (some)
+        RunButton.tertiary(
+          key: const ValueKey('splits-show-all'),
+          label: 'Show all ${lines.length} splits',
+          onPressed: () => setState(() => _all = true),
+        ),
     ];
   }
 

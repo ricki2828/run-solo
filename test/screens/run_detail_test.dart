@@ -337,6 +337,26 @@ void main() {
     expect(find.textContaining('mostly Z'), findsOneWidget);
   });
 
+  testWidgets('a long run shows ten splits, and the rest on a tap', (
+    tester,
+  ) async {
+    final r = freeRunFile(n: 95, start: d1, seconds: 7200);
+    await pumpApp(
+      tester,
+      fakeServices(files: [r]),
+      home: RunDetailScreen(runId: r.id),
+    );
+    await pumpTimes(tester, 6);
+    final all = find.byKey(const ValueKey('splits-show-all'));
+    await scrollTo(tester, all);
+    expect(find.byKey(const ValueKey('split-10')), findsOneWidget);
+    expect(find.byKey(const ValueKey('split-11')), findsNothing);
+    await tester.tap(all);
+    await pumpTimes(tester, 2);
+    expect(find.byKey(const ValueKey('split-19')), findsOneWidget);
+    expect(all, findsNothing);
+  });
+
   testWidgets('a run cut by a recording gap says so, as neither', (
     tester,
   ) async {
@@ -571,18 +591,17 @@ void main() {
       expect(find.byKey(const ValueKey('elevation-card')), findsOneWidget);
       expect(find.text('${e.ascentM.round()} m'), findsWidgets);
       expect(find.textContaining('TRUE PACE (ESTIMATE)'), findsOneWidget);
-      await openAllSplits(tester);
-      await scrollTo(tester, find.text('CLIMB').last);
-      // The splits table gains a Climb column, one cell per full km.
-      final km = e.unitClimbs(1000);
-      expect(find.text('CLIMB'), findsWidgets);
+      // Each split names its climb.
+      final km = e.unitClimbs(1000).first.ascentM;
+      final row = find.byKey(const ValueKey('split-1'), skipOffstage: false);
+      await tester.ensureVisible(row);
+      await pumpTimes(tester, 2);
       expect(
-        find.text(
-          km.first.ascentM >= 0.5
-              ? '+${km.first.ascentM.round()} m'
-              : '${km.first.ascentM.round()} m',
+        find.descendant(
+          of: row,
+          matching: find.text('${km >= 0.5 ? '+' : ''}${km.round()} m climb'),
         ),
-        findsWidgets,
+        findsOneWidget,
       );
     });
 
