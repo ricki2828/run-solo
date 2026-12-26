@@ -26,6 +26,8 @@ void main() {
         builder: (_, _, _) => RunDetailScreen(runId: run.id),
       ),
     );
+    // The card is under the splits: a view tall enough to build it.
+    tester.view.physicalSize = const Size(1080, 9000);
     await pumpTimes(tester, 8);
     expect(
       find.byKey(const ValueKey('easy-drift'), skipOffstage: false),

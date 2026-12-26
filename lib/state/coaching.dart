@@ -65,6 +65,12 @@ class Coaching {
     return _reporter.report(run: run, history: _runs);
   }
 
+  /// How much slower the run's second half was, as the coach measures it.
+  double? halfFadeOf(String runId) {
+    final run = _runs.where((r) => r.runId == runId).firstOrNull;
+    return run == null ? null : engine.CoachReporter.halfFade(run);
+  }
+
   /// How many recent runs Home looks back through for a suggestion.
   static const int lookBack = 10;
 

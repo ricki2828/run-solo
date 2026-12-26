@@ -326,15 +326,9 @@ void main() {
     await openVerdict(tester, [r], r.id, justFinished: true);
     expect(find.text('FREE RUN'), findsOneWidget);
     expect(find.byKey(const ValueKey('verdict-word')), findsNothing);
-    await scrollTo(tester, find.text('AVG PACE'));
-    expect(find.text('AVG PACE'), findsOneWidget);
-    // The km table sits behind "All splits", closed.
-    expect(find.text('KM'), findsNothing);
-    final toggle = find.byKey(const ValueKey('all-splits-toggle'));
-    await scrollTo(tester, toggle);
-    await tester.tap(toggle);
-    await pumpTimes(tester, 2);
-    expect(find.text('KM'), findsOneWidget);
+    await scrollTo(tester, find.byKey(const ValueKey('split-1')));
+    expect(find.byKey(const ValueKey('splits-average')), findsOneWidget);
+    expect(find.text('Km 1'), findsOneWidget);
   });
 
   testWidgets('DETAILS opens run detail with the map', (tester) async {

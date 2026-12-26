@@ -152,48 +152,15 @@ class _MomentScreenState extends State<MomentScreen>
               ),
             ),
             const SizedBox(height: Space.x24),
-            _buttons(ink: Ledger.text, onInk: Ledger.card, share: fill),
+            MomentButtons(
+              ink: Ledger.text,
+              onInk: Ledger.card,
+              onShare: () => _share(fill),
+            ),
           ],
         ),
       ),
     ),
-  );
-
-  Widget _buttons({
-    required Color ink,
-    required Color onInk,
-    required Color share,
-  }) => Row(
-    children: [
-      Expanded(
-        child: OutlinedButton(
-          key: const ValueKey('moment-nice'),
-          // Same height as Share, 2 dp outline, 22 sp label (ui review
-          // 24-Oct #19). Not RunButton: its raised ground would not sit on
-          // the flood.
-          style: OutlinedButton.styleFrom(
-            foregroundColor: ink,
-            minimumSize: const Size.fromHeight(RunButton.height),
-            side: BorderSide(color: ink, width: 2),
-            textStyle: RunSoloType.title28.copyWith(fontSize: 22),
-          ),
-          onPressed: () => Navigator.of(context).maybePop(),
-          child: const CapsText('Nice'),
-        ),
-      ),
-      const SizedBox(width: Space.x12),
-      Expanded(
-        child: FilledButton(
-          key: const ValueKey('moment-share'),
-          style: FilledButton.styleFrom(
-            backgroundColor: ink,
-            foregroundColor: onInk,
-          ),
-          onPressed: () => _share(share),
-          child: const CapsText('Share'),
-        ),
-      ),
-    ],
   );
 
   @override
@@ -294,7 +261,11 @@ class _MomentScreenState extends State<MomentScreen>
                   const Spacer(flex: 4),
                   FadeTransition(
                     opacity: rest,
-                    child: _buttons(ink: ink, onInk: fill, share: fill),
+                    child: MomentButtons(
+                      ink: ink,
+                      onInk: fill,
+                      onShare: () => _share(fill),
+                    ),
                   ),
                 ],
               ),
@@ -304,6 +275,53 @@ class _MomentScreenState extends State<MomentScreen>
       ),
     );
   }
+}
+
+/// "Nice" and "Share", under every moment.
+class MomentButtons extends StatelessWidget {
+  const MomentButtons({
+    super.key,
+    required this.ink,
+    required this.onInk,
+    required this.onShare,
+  });
+  final Color ink;
+  final Color onInk;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: OutlinedButton(
+          key: const ValueKey('moment-nice'),
+          // Same height as Share, 2 dp outline, 22 sp label (ui review
+          // 24-Oct #19). Not RunButton: its raised ground would not sit on
+          // the flood.
+          style: OutlinedButton.styleFrom(
+            foregroundColor: ink,
+            minimumSize: const Size.fromHeight(RunButton.height),
+            side: BorderSide(color: ink, width: 2),
+            textStyle: RunSoloType.title28.copyWith(fontSize: 22),
+          ),
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: const CapsText('Nice'),
+        ),
+      ),
+      const SizedBox(width: Space.x12),
+      Expanded(
+        child: FilledButton(
+          key: const ValueKey('moment-share'),
+          style: FilledButton.styleFrom(
+            backgroundColor: ink,
+            foregroundColor: onInk,
+          ),
+          onPressed: onShare,
+          child: const CapsText('Share'),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The entrance: a darker ground swept away by a circle of the moment's
