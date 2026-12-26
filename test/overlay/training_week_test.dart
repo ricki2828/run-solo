@@ -172,7 +172,7 @@ void main() {
       await tester.ensureVisible(_key('coach-week-details'));
       await pumpTimes(tester, 2);
       await tester.tap(_key('coach-week-details'));
-      await pumpTimes(tester, 8);
+      await settleAnimations(tester);
       expect(_key('coach-week-sheet'), findsOneWidget);
     }
 
@@ -252,6 +252,20 @@ void main() {
       );
     });
 
+    testWidgets('a moved run has one name, and it is the next one too', (
+      tester,
+    ) async {
+      await pumpHome(tester, training: trainingReply(), moved: true);
+      expect(
+        find.textContaining('Sat 26 Sep, Tempo', findRichText: true),
+        findsWidgets,
+      );
+      expect(
+        find.textContaining('Quality session', findRichText: true),
+        findsNothing,
+      );
+    });
+
     testWidgets('Details holds the split, the note and how it is measured', (
       tester,
     ) async {
@@ -272,7 +286,9 @@ void main() {
       await tester.ensureVisible(pause);
       await pumpTimes(tester, 2);
       await tester.tap(pause);
-      await pumpTimes(tester, 10);
+      await settleAnimations(tester);
+      await pumpTimes(tester, 6);
+      await settleAnimations(tester);
       expect(_key('coach-week-sheet'), findsNothing);
       expect(
         find.textContaining('is paused. Your streak is safe.'),
@@ -287,7 +303,8 @@ void main() {
       await tester.ensureVisible(_key('coach-week-plan'));
       await pumpTimes(tester, 2);
       await tester.tap(_key('coach-week-plan'));
-      await pumpTimes(tester, 10);
+      await settleAnimations(tester);
+      await settleAnimations(tester);
       expect(_key('coach-week-sheet'), findsNothing);
       expect(find.byType(HomeScreen), findsNothing);
     });
@@ -304,9 +321,11 @@ void main() {
       );
       await useTallPhoneView(tester);
       await pumpTimes(tester, 8);
-      expect(find.textContaining('5K PACK'), findsWidgets);
-      expect(find.textContaining('LEVEL'), findsWidgets);
-      expect(find.textContaining('AGE GRADE'), findsWidgets);
+      expect(_key('pack-statement'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^Level \d+ · Age grade \d+%$')),
+        findsOneWidget,
+      );
       expect(_key('progress-streak-tile'), findsOneWidget);
     });
   });

@@ -96,15 +96,24 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
       ? null
       : CoachNextCard.sessionFor(widget.next!, widget.now);
 
+  CoachDay? _changeOn(DateTime day) =>
+      _changes.where((c) => DateUtils.isSameDay(c.date, day)).firstOrNull;
+
+  /// One name for one run: the session's own, else what the moved card calls
+  /// it. The size stays with its number.
+  String _nextTitle(CoachSession s) =>
+      (s.name ?? _changeOn(s.date)?.title ?? s.title).replaceAll(
+        ' km',
+        '\u00a0km',
+      );
+
   String _title(TrainingSession s) {
     if (s.kind != 'run' || s.done) return SportLook.word(s.kind);
     final next = _next;
     if (next != null && DateUtils.isSameDay(next.date, s.date)) {
-      return next.title;
+      return _nextTitle(next);
     }
-    for (final c in _changes) {
-      if (DateUtils.isSameDay(c.date, s.date)) return c.title;
-    }
+    if (_changeOn(s.date) case final c?) return c.title;
     return switch (s.type) {
       'easy' => 'Easy run',
       'long' => 'Long run',
@@ -146,8 +155,10 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
           today: _today,
           sessions: widget.week.on(_day),
           title: _title,
-          next: next != null && next.date.isAfter(_today) ? next : null,
-          now: widget.now,
+          next: next != null && next.date.isAfter(_today)
+              ? '${CoachNextCard.dayWords(next.date, widget.now)}, '
+                    '${_nextTitle(next)}'
+              : null,
           onEdit: widget.onEdit != null && (widget.canEdit?.call(_day) ?? false)
               ? () => widget.onEdit!(_day)
               : null,
@@ -167,7 +178,7 @@ class _CoachWeekBlockState extends State<CoachWeekBlock> {
           const SizedBox(height: Space.x12),
           _MoveCard(
             key: const ValueKey('coach-week-move-next'),
-            title: next.title,
+            title: _nextTitle(next),
             date: next.date,
             from: next.originalDate,
             now: widget.now,
@@ -225,6 +236,13 @@ class _WeekCard extends StatelessWidget {
         if (at(m.from) >= 0 && at(m.to) >= 0) (from: at(m.from), to: at(m.to)),
     ];
     final small = RunSoloType.label13.copyWith(color: t.inkSecondary);
+    final doneSports = [
+      for (final s in week.split)
+        if (s.done > 0) s,
+    ]..sort((a, b) => b.done.compareTo(a.done));
+    // No empty room: for the arrow only with a move, for bars only with one.
+    final arrow = inWeek.isEmpty ? 0.0 : arrowRoom;
+    final bars = week.sessions.isEmpty ? 0.0 : barsHeight;
     return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -275,6 +293,8 @@ class _WeekCard extends StatelessWidget {
             key: const ValueKey('coach-week-usual'),
             style: small,
           ),
+          if (week.plannedCount > 0)
+            Text('Solid is done, striped is planned.', style: small),
           const SizedBox(height: Space.x12),
           Stack(
             children: [
@@ -288,6 +308,8 @@ class _WeekCard extends StatelessWidget {
                         sessions: week.on(d),
                         total: total(d),
                         top: top,
+                        above: arrow,
+                        room: bars,
                         today: d == today,
                         past: d.isBefore(today),
                         selected: d == selected,
@@ -305,7 +327,7 @@ class _WeekCard extends StatelessWidget {
                   left: 0,
                   right: 0,
                   top: 0,
-                  height: arrowRoom,
+                  height: arrow,
                   child: IgnorePointer(
                     child: CustomPaint(
                       key: const ValueKey('coach-week-arrow'),
@@ -331,7 +353,7 @@ class _WeekCard extends StatelessWidget {
                         spacing: Space.x12,
                         runSpacing: Space.x4,
                         children: [
-                          for (final s in week.split)
+                          for (final s in doneSports)
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -344,8 +366,8 @@ class _WeekCard extends StatelessWidget {
                                 ),
                               ],
                             ),
-                          if (week.sessions.isEmpty)
-                            Text('Nothing yet this week', style: small),
+                          if (doneSports.isEmpty)
+                            Text('Nothing done yet this week', style: small),
                         ],
                       ),
                     ),
@@ -396,6 +418,8 @@ class _DayColumn extends StatelessWidget {
     required this.sessions,
     required this.total,
     required this.top,
+    required this.above,
+    required this.room,
     required this.today,
     required this.past,
     required this.selected,
@@ -406,6 +430,9 @@ class _DayColumn extends StatelessWidget {
   final DateTime day;
   final List<TrainingSession> sessions;
   final double total, top;
+
+  /// Room for the arrow over the bars, and for the bars.
+  final double above, room;
   final bool today, past, selected;
 
   /// The strain of the run that left this day; null when none did.
@@ -468,9 +495,9 @@ class _DayColumn extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.chip),
         child: Column(
           children: [
-            const SizedBox(height: _WeekCard.arrowRoom),
+            SizedBox(height: above),
             SizedBox(
-              height: 22,
+              height: room == 0 ? 0 : 22,
               child: total > 0
                   ? FittedBox(
                       fit: BoxFit.scaleDown,
@@ -484,7 +511,7 @@ class _DayColumn extends StatelessWidget {
                   : null,
             ),
             SizedBox(
-              height: _WeekCard.barsHeight,
+              height: room,
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Padding(
@@ -523,7 +550,9 @@ class _DayColumn extends StatelessWidget {
             ),
             const SizedBox(height: Space.x4),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              height: MediaQuery.textScalerOf(context).scale(22),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: today ? t.inkPrimary : null,
                 borderRadius: BorderRadius.circular(Radii.chip),
@@ -538,8 +567,8 @@ class _DayColumn extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
+            SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(18),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -547,8 +576,8 @@ class _DayColumn extends StatelessWidget {
                       ? (gone != null ? 'Moved' : '–')
                       : kinds.length == 1
                       ? SportLook.word(kinds.single)
-                      : '${sessions.length} sports',
-                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
+                      : '${kinds.length} sports',
+                  style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
                 ),
               ),
             ),
@@ -629,9 +658,12 @@ class _GhostBar extends StatelessWidget {
     child: CustomPaint(
       painter: _DashPainter(ink),
       child: Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('Was', style: RunSoloType.label13.copyWith(color: ink)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('Was', style: RunSoloType.label13.copyWith(color: ink)),
+          ),
         ),
       ),
     ),
@@ -711,14 +743,15 @@ class _DayCard extends StatelessWidget {
     required this.sessions,
     required this.title,
     required this.next,
-    required this.now,
     required this.onEdit,
   });
 
-  final DateTime day, today, now;
+  final DateTime day, today;
   final List<TrainingSession> sessions;
   final String Function(TrainingSession) title;
-  final CoachSession? next;
+
+  /// "Sat 26 Sep, Tempo".
+  final String? next;
   final VoidCallback? onEdit;
 
   @override
@@ -810,11 +843,7 @@ class _DayCard extends StatelessWidget {
                     text: 'Up next: ',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  TextSpan(
-                    text:
-                        '${CoachNextCard.dayWords(next.date, now)}, '
-                        '${next.title}',
-                  ),
+                  TextSpan(text: next),
                 ],
               ),
               key: const ValueKey('coach-week-next'),

@@ -61,7 +61,7 @@ void main() {
     await pumpTimes(tester, 4);
     if (details) {
       await tester.tap(find.byKey(const ValueKey('coach-week-details')));
-      await pumpTimes(tester, 10);
+      await settleAnimations(tester);
     }
     expect(tester.takeException(), isNull);
     expect(

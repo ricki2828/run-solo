@@ -43,24 +43,24 @@ class GhostCard extends StatelessWidget {
             builder: (context, c) => Align(
               alignment: Alignment.centerLeft,
               child: Container(
-              key: ValueKey('ghost-bar-$label'),
-              width: c.maxWidth * frac(d),
-              height: 28,
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: Space.x8),
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: BorderRadius.circular(Radii.chip),
-              ),
-              child: Text(
-                _clock(d),
-                style: RunSoloType.label13.copyWith(
-                  color: ink,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: RunSoloType.tabular,
+                key: ValueKey('ghost-bar-$label'),
+                width: c.maxWidth * frac(d),
+                height: 28,
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: Space.x8),
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(Radii.chip),
+                ),
+                child: Text(
+                  _clock(d),
+                  style: RunSoloType.label13.copyWith(
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: RunSoloType.tabular,
+                  ),
                 ),
               ),
-            ),
             ),
           ),
         ),
