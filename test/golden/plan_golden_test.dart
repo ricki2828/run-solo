@@ -150,7 +150,7 @@ void main() {
         await tester.ensureVisible(row);
         await pumpTimes(tester, 2);
         await tester.tap(row);
-        await pumpTimes(tester, 8);
+        await settleAnimations(tester);
         expect(find.byKey(const ValueKey('plan-details')), findsOneWidget);
       }
       if (tag == 'week4') {
