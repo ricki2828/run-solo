@@ -138,7 +138,7 @@ void main() {
               type: 'long',
               planned: true,
               from: DateTime(2026, 9, 25),
-              why: 'Hockey on Thursday.',
+              why: 'Busy Friday.',
             ),
           ],
         ),

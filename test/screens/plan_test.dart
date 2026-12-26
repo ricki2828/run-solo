@@ -201,16 +201,14 @@ void main() {
             type: 'quality',
             planned: true,
             from: DateTime(2026, 9, 28),
-            why: 'Hockey on Sunday.',
+            why: 'Busy Monday.',
           ),
         ],
       ),
     );
     expect(find.text('MOVED'), findsOneWidget);
     expect(
-      find.textContaining(
-        'Your coach moved it from Mon 28 Sep. Hockey on Sunday.',
-      ),
+      find.textContaining('Your coach moved it from Mon 28 Sep. Busy Monday.'),
       findsOneWidget,
     );
     expect(
