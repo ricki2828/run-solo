@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
@@ -853,3 +854,56 @@ def test_internal_coach_merged_jobs_and_runner_and_source_isolation(coach_deck, 
         jid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
         c.execute("INSERT INTO coach_messages (user_id, job_id, role, text, ts) VALUES (?, ?, 'coach', 'private', 't')", (other_uid, jid))
     assert coach_deck.get("/internal/coach/reply?msg_id=other-user-01", headers=deck_auth()).status_code == 404
+
+
+# ================================================================================================= privacy page disclosures
+def _privacy_html() -> str:
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, "docs", "privacy", "index.html"), encoding="utf-8") as f:
+        return f.read()
+
+
+def _plain(fragment: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", fragment.replace("&amp;", "&"))).strip().lower()
+
+
+def _section_li(html: str, heading: str) -> str:
+    m = re.search(rf"<li><strong>{re.escape(heading)}</strong>(.*?)</li>", html, re.S)
+    assert m is not None, f"missing privacy item: {heading}"
+    return _plain(m.group(0))
+
+
+def test_privacy_page_talk_to_coach_and_deepgram_disclosure():
+    html = _privacy_html()
+
+    talk = _section_li(html, '"Talk to Coach" from Cockpit.')
+    assert "deepgram" in talk
+    assert "speech-to-text" in talk
+    assert "not to keep" in talk
+    assert "fails" in talk and "owner's own server" in talk
+    assert "30 days" in talk
+    assert "keeps the text" in talk and "deleted there" in talk
+
+    m = re.search(r"<h3>Where it goes</h3>\s*<ul>(.*?)</ul>", html, re.S)
+    assert m is not None, "missing 'Where it goes' list"
+    items = [_plain(li) for li in re.findall(r"<li>(.*?)</li>", m.group(1), re.S)]
+    deepgram_items = [it for it in items if "deepgram" in it]
+    assert len(deepgram_items) == 1
+    assert "only" in deepgram_items[0] and "talk to coach" in deepgram_items[0] and "cockpit" in deepgram_items[0]
+
+
+def test_privacy_page_switching_off_resend_and_gym_paragraph_no_repeat():
+    html = _privacy_html()
+
+    off = _section_li(html, "Switching off.")
+    assert "stop and remove" in off and "send my gym sessions" in off
+    assert "send my bests to my desk deck" in off and "still on" in off
+    assert "sends those figures again" in off and "within about a day" in off
+    assert "turned off in run and on again" in off
+    assert "health supreme" in off and "sends its figures again" in off
+
+    gym = _section_li(html, "Gym Supreme.")
+    assert "turning that switch off" not in gym
+    assert "choosing delete everything" not in gym
+    assert "copies in backups are gone within 15 days" not in gym
+    assert "switching off" in gym
