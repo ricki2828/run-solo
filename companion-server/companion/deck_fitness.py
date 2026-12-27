@@ -42,6 +42,7 @@ METRIC_BOUNDS: dict[str, tuple[float, float, bool]] = {
 }
 
 BASE_DAYS = 183
+TREND_DAYS = 183
 VO2_MAX_AGE_DAYS = 183
 VITALS_WINDOW_DAYS = 183
 FLAT_EPS = 0.05
@@ -282,6 +283,35 @@ def summarize_metric(
     }
 
 
+def compute_trend(
+    metric: str,
+    points: Sequence[tuple[date, float]],
+    today: date,
+) -> list[list[Any]]:
+    """Build oldest-first [day_iso, rounded_value] points in [today-183, today], at most one per local day."""
+    if metric not in METRICS:
+        raise ValueError(f"unknown metric: {metric}")
+    lo = today - timedelta(days=TREND_DAYS)
+    by_day: dict[date, float] = {}
+    for d, raw_v in points:
+        if not (lo <= d <= today):
+            continue
+        if not _is_finite_num(raw_v):
+            continue
+        v = float(raw_v)
+        if d not in by_day:
+            by_day[d] = v
+        elif metric == "run_5k_s":
+            if v < by_day[d]:
+                by_day[d] = v
+        elif metric in BEST_WINDOW_METRICS:
+            if v > by_day[d]:
+                by_day[d] = v
+        else:
+            by_day[d] = v
+    return [[d.isoformat(), _round_out(metric, v, is_value=True)] for d, v in sorted(by_day.items())]
+
+
 def seed_vo2_once(db_path: str, *, enabled: bool, now: datetime | None = None) -> int:
     """Seed overlay_vitals vo2 rows once from complete overlay_profile rows. Idempotent; never runs when disabled."""
     if not enabled:
@@ -320,9 +350,16 @@ def seed_vo2_once(db_path: str, *, enabled: bool, now: datetime | None = None) -
         return inserted
 
 
-def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled: bool = True) -> dict[str, Any] | None:
-    """Read all nine deck fitness metrics for `uid` on their local day, or None if the runner does not exist."""
-    now = now or now_utc()
+def _read_source_rows(
+    db_path: str,
+    uid: str,
+    now: datetime,
+    *,
+    enabled: bool = True,
+    metrics: Sequence[str] = METRICS,
+) -> tuple[date, dict[str, list[tuple[date, float]]], float | None, float | None] | None:
+    """Read raw (local_day, value) points for `metrics` (plus today's strain target), or None if `uid` does not exist."""
+    wanted = frozenset(metrics)
     seed_vo2_once(db_path, enabled=enabled, now=now)
     with db.ro(db_path) as c:
         u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
@@ -331,54 +368,67 @@ def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled
         zone_id = u["zone_id"]
         today = to_local(now, zone_id).date()
 
-        vital_points: dict[str, list[tuple[date, float]]] = {m: [] for m in METRICS}
+        vital_points: dict[str, list[tuple[date, float]]] = {m: [] for m in metrics}
         strain_low: float | None = None
         strain_high: float | None = None
-        for r in c.execute(
-            "SELECT day, metric, value, low, high FROM overlay_vitals WHERE user_id=? AND value IS NOT NULL",
-            (uid,),
-        ):
-            m = r["metric"]
-            if m not in vital_points:
-                continue
-            try:
-                d = date.fromisoformat(r["day"])
-            except (TypeError, ValueError):
-                continue
-            vital_points[m].append((d, float(r["value"])))
-            if m == "strain" and d == today:
-                strain_low = float(r["low"]) if r["low"] is not None else None
-                strain_high = float(r["high"]) if r["high"] is not None else None
 
-        max_v = c.execute("SELECT MAX(formula_v) FROM health_age_daily WHERE user_id=?", (uid,)).fetchone()[0]
-        if max_v is not None:
+        if wanted - {"fitness_age", "run_5k_s"}:
             for r in c.execute(
-                "SELECT local_date, health_age FROM health_age_daily "
-                "WHERE user_id=? AND formula_v=? AND health_age IS NOT NULL",
-                (uid, max_v),
+                "SELECT day, metric, value, low, high FROM overlay_vitals WHERE user_id=? AND value IS NOT NULL",
+                (uid,),
             ):
+                m = r["metric"]
+                if m not in vital_points:
+                    continue
                 try:
-                    d = date.fromisoformat(r["local_date"])
+                    d = date.fromisoformat(r["day"])
                 except (TypeError, ValueError):
                     continue
-                vital_points["fitness_age"].append((d, float(r["health_age"])))
+                vital_points[m].append((d, float(r["value"])))
+                if m == "strain" and d == today:
+                    strain_low = float(r["low"]) if r["low"] is not None else None
+                    strain_high = float(r["high"]) if r["high"] is not None else None
 
-        for r in c.execute(
-            "SELECT r.start_utc, r.zone_id, s.splits_json FROM runs r "
-            "JOIN run_shape s ON s.user_id = r.user_id AND s.run_id = r.run_id "
-            "WHERE r.user_id=? AND r.stale=0 AND r.distance_m>=5000 "
-            "AND r.type IN ('tempo','interval','race') AND s.splits_json IS NOT NULL",
-            (uid,),
-        ):
-            t5k = fastest_5k_from_splits(r["splits_json"])
-            if t5k is None:
-                continue
-            try:
-                run_day = to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date()
-            except (TypeError, ValueError):
-                continue
-            vital_points["run_5k_s"].append((run_day, t5k))
+        if "fitness_age" in wanted:
+            max_v = c.execute("SELECT MAX(formula_v) FROM health_age_daily WHERE user_id=?", (uid,)).fetchone()[0]
+            if max_v is not None:
+                for r in c.execute(
+                    "SELECT local_date, health_age FROM health_age_daily "
+                    "WHERE user_id=? AND formula_v=? AND health_age IS NOT NULL",
+                    (uid, max_v),
+                ):
+                    try:
+                        d = date.fromisoformat(r["local_date"])
+                    except (TypeError, ValueError):
+                        continue
+                    vital_points["fitness_age"].append((d, float(r["health_age"])))
 
+        if "run_5k_s" in wanted:
+            for r in c.execute(
+                "SELECT r.start_utc, r.zone_id, s.splits_json FROM runs r "
+                "JOIN run_shape s ON s.user_id = r.user_id AND s.run_id = r.run_id "
+                "WHERE r.user_id=? AND r.stale=0 AND r.distance_m>=5000 "
+                "AND r.type IN ('tempo','interval','race') AND s.splits_json IS NOT NULL",
+                (uid,),
+            ):
+                t5k = fastest_5k_from_splits(r["splits_json"])
+                if t5k is None:
+                    continue
+                try:
+                    run_day = to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date()
+                except (TypeError, ValueError):
+                    continue
+                vital_points["run_5k_s"].append((run_day, t5k))
+
+    return today, vital_points, strain_low, strain_high
+
+
+def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled: bool = True) -> dict[str, Any] | None:
+    """Read all nine deck fitness metrics for `uid` on their local day, or None if the runner does not exist."""
+    loaded = _read_source_rows(db_path, uid, now or now_utc(), enabled=enabled)
+    if loaded is None:
+        return None
+    today, vital_points, strain_low, strain_high = loaded
     metrics = {
         m: summarize_metric(
             m,
@@ -390,6 +440,29 @@ def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled
         for m in METRICS
     }
     return {"v": 1, "day": today.isoformat(), "metrics": metrics}
+
+
+def read_trend(
+    db_path: str,
+    uid: str,
+    metric: str,
+    now: datetime | None = None,
+    *,
+    enabled: bool = True,
+) -> dict[str, Any] | None:
+    """Read up to 184 daily points in [today-183, today] for one deck fitness metric, or None if `uid` does not exist."""
+    if metric not in METRICS:
+        raise ValueError(f"unknown metric: {metric}")
+    loaded = _read_source_rows(db_path, uid, now or now_utc(), enabled=enabled, metrics=(metric,))
+    if loaded is None:
+        return None
+    today, vital_points, _, _ = loaded
+    return {
+        "v": 1,
+        "day": today.isoformat(),
+        "metric": metric,
+        "points": compute_trend(metric, vital_points[metric], today),
+    }
 
 
 def read_coach_reply(db_path: str, uid: str, msg_mac: str) -> dict[str, Any] | None:

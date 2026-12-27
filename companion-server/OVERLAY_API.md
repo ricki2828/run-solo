@@ -391,6 +391,10 @@ seeded, and `GET /v1/overlay` is unchanged byte for byte.
   `COMPANION_DECK_USER`; every refusal is `404` including switch off, empty token, wrong token, or any of
   `cf-connecting-ip`, `x-forwarded-for`, `forwarded`, `x-real-ip` present):
   - `GET /internal/deck/fitness` -> `{"v": 1, "day": "YYYY-MM-DD", "metrics": { ...all nine metrics... }}`.
+  - `GET /internal/deck/trend?metric=<metric>` -> `{"v": 1, "day": "YYYY-MM-DD", "metric": "...", "points": [["YYYY-MM-DD", value], ...]}`
+    (`metric` must be one of the nine `deck_fitness.METRICS` keys, else 404; real readings only, oldest first, one per local
+    day in `[day-183, day]`, at most 184, rounded like `value` with `chin_ups` whole; two runs on one day use the fastest;
+    `strain` carries no target).
   - `POST /internal/coach/message` `{"msg_id": "...", "text": "..."}` -> 200 `{"status": "accepted"}` (idempotent per
     `msg_id`) or 409 `{"status": "off"}` when the coach gate says no. Routes through `CoachChat.accept` and sends the reply
     to Telegram as normal.
@@ -399,6 +403,9 @@ seeded, and `GET /v1/overlay` is unchanged byte for byte.
     `POST /internal/coach/message`, and never returns text until the coach has sent it.
 
 ## Changelog
+
+- Deck trend (contract v1): local `GET /internal/deck/trend?metric=<metric>` behind `COMPANION_DECK_FITNESS`, sharing source
+  reading with `/internal/deck/fitness`.
 
 - Deck fitness (contract v1): `overlay_vitals` (`vitals` in export), `POST/DELETE /v1/overlay/vitals`, `POST/DELETE /v1/gym/bests`,
   and local `/internal/deck/fitness`, `/internal/coach/message`, `/internal/coach/reply` behind `COMPANION_DECK_FITNESS`.
