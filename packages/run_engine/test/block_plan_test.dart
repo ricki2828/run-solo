@@ -788,12 +788,129 @@ void main() {
     });
 
     test(
+      'EasedRun limits match the resolver one minute below and at each limit',
+      () {
+        final two = build(IdentityLane.aerobic, 2);
+        for (final (kind, sizes) in [
+          (BlockKind.easy, [15, 20, 25, 30, 35, 40, 60]),
+          (BlockKind.long, [15, 30, 35, 40, 45, 50, 60, 90]),
+        ]) {
+          for (final minutes in sizes) {
+            final label = '${kind.name} $minutes';
+            final s = two.sessions[1].copyWith(kind: kind, minutes: minutes);
+            final p = two.withSession(s);
+            final plainFrom = EasedRun.plainFrom(s)!;
+            final otherFrom = EasedRun.otherFrom(s)!;
+            final full = EasedRun.fullMinutes(s)!;
+
+            expect(plainFrom, greaterThanOrEqualTo(15), reason: label);
+            expect(otherFrom, greaterThanOrEqualTo(plainFrom), reason: label);
+            expect(otherFrom, lessThanOrEqualTo(full), reason: label);
+
+            BlockSessionState at(int min, {required bool plain}) {
+              final v = BlockResolver.resolve(p, [
+                run('r', 1, min, plain: plain),
+              ], now: start.add(const Duration(days: 2, hours: 10)));
+              return of(v, s);
+            }
+
+            expect(
+              at(plainFrom - 1, plain: true).status,
+              isNot(BlockStatus.done),
+              reason: '$label plain ${plainFrom - 1}',
+            );
+            expect(
+              (
+                at(plainFrom, plain: true).status,
+                at(plainFrom, plain: true).eased,
+              ),
+              (BlockStatus.done, plainFrom < full),
+              reason: '$label plain $plainFrom',
+            );
+            expect(
+              at(otherFrom - 1, plain: false).status,
+              isNot(BlockStatus.done),
+              reason: '$label other ${otherFrom - 1}',
+            );
+            expect(
+              (
+                at(otherFrom, plain: false).status,
+                at(otherFrom, plain: false).eased,
+              ),
+              (BlockStatus.done, otherFrom < full),
+              reason: '$label other $otherFrom',
+            );
+            expect(
+              (at(full, plain: true).status, at(full, plain: true).eased),
+              (BlockStatus.done, false),
+              reason: '$label plain $full',
+            );
+            expect(
+              (at(full, plain: false).status, at(full, plain: false).eased),
+              (BlockStatus.done, false),
+              reason: '$label other $full',
+            );
+            if (plainFrom < full) {
+              expect(
+                (
+                  at(full - 1, plain: true).status,
+                  at(full - 1, plain: true).eased,
+                ),
+                (BlockStatus.done, true),
+                reason: '$label plain ${full - 1}',
+              );
+            }
+          }
+        }
+      },
+    );
+
+    test(
+      'zero or negative planned minutes has no eased form and never crashes',
+      () {
+        final two = build(IdentityLane.aerobic, 2);
+        for (final kind in [BlockKind.easy, BlockKind.long]) {
+          for (final minutes in [0, -10]) {
+            final s = two.sessions[1].copyWith(kind: kind, minutes: minutes);
+            final p = two.withSession(s);
+            expect(EasedRun.fullMinutes(s), isNull, reason: '$kind $minutes');
+            expect(EasedRun.plainFrom(s), isNull, reason: '$kind $minutes');
+            expect(EasedRun.otherFrom(s), isNull, reason: '$kind $minutes');
+            for (final plain in [true, false]) {
+              for (final ms in [1000, 30 * 60000]) {
+                final r = PlanRun(
+                  id: 'r',
+                  start: start.add(const Duration(days: 1, hours: 7)),
+                  movingMs: ms,
+                  distanceM: 5000,
+                  kind: PlanRunKind.other,
+                  plain: plain,
+                );
+                expect(EasedRun.shortOf(s, r), isFalse);
+                expect(EasedRun.counts(s, r, p.sessions), isFalse);
+                final v = BlockResolver.resolve(p, [
+                  r,
+                ], now: start.add(const Duration(days: 2, hours: 10)));
+                expect(of(v, s).status, isNot(BlockStatus.done));
+                expect(of(v, s).eased, isFalse);
+              }
+            }
+          }
+        }
+      },
+    );
+
+    test(
       'negative or zero moving time does not crash and counts for nothing',
       () {
         final mid = build(IdentityLane.mid, 3);
+        final longPlan = build(IdentityLane.long, 3);
+        final p6 = build(IdentityLane.aerobic, 6);
         final w4 = start.add(const Duration(days: 21));
         final goalTest = mid.sessions.firstWhere((s) => s.isTest);
+        final longTest = longPlan.sessions.firstWhere((s) => s.isTest);
         expect(goalTest.kind, BlockKind.goal);
+        expect(longTest.minDistanceM, BlockPlanner.longTestM);
 
         for (final ms in [-1000, 0]) {
           final badGoal = PlanRun(
@@ -817,6 +934,81 @@ void main() {
             badGoal,
           ], now: w4.add(const Duration(days: 2)));
           expect(of(vMid, goalTest).status, isNot(BlockStatus.done));
+
+          // Does not tick a 15 km test.
+          final badLongTest = PlanRun(
+            id: 'bad-15k',
+            start: w4.add(const Duration(hours: 7)),
+            movingMs: ms,
+            distanceM: 16000,
+            kind: PlanRunKind.other,
+            plain: true,
+          );
+          expect(EasedRun.shortOf(longTest, badLongTest), isFalse);
+          expect(
+            EasedRun.counts(longTest, badLongTest, longPlan.sessions),
+            isFalse,
+          );
+          final vLong = BlockResolver.resolve(longPlan, [
+            for (var w = 0; w < 3; w++)
+              steady(
+                'l$w',
+                start.add(Duration(days: 7 * w, hours: 7)),
+                min: 70,
+              ),
+            badLongTest,
+          ], now: w4.add(const Duration(days: 2)));
+          expect(of(vLong, longTest).status, isNot(BlockStatus.done));
+
+          // Does not drop a session today (Sunday of a 6-run week: 1 day left).
+          final sunday = start.add(const Duration(days: 6, hours: 10));
+          final badToday = PlanRun(
+            id: 'bad-today',
+            start: start.add(const Duration(days: 6, hours: 7)),
+            movingMs: ms,
+            distanceM: 5000,
+            kind: PlanRunKind.other,
+            plain: true,
+          );
+          final vToday = BlockResolver.resolve(p6, [badToday], now: sunday);
+          expect(vToday.weekTotal, 1, reason: 'ms=$ms');
+          expect(vToday.weeks[0][0].status, BlockStatus.next, reason: 'ms=$ms');
+
+          // Does not stop an empty week from moving the block.
+          for (final badWeek in [
+            PlanRun(
+              id: 'bad-steady-w1',
+              start: start.add(const Duration(days: 1, hours: 7)),
+              movingMs: ms,
+              distanceM: 16000,
+              kind: PlanRunKind.other,
+              plain: true,
+            ),
+            PlanRun(
+              id: 'bad-parkrun-w1',
+              start: start.add(const Duration(days: 5, hours: 8)),
+              movingMs: ms,
+              distanceM: 5000,
+              kind: PlanRunKind.intervals,
+              templateId: 'parkrun',
+            ),
+            PlanRun(
+              id: 'bad-cooper-w1',
+              start: start.add(const Duration(days: 5, hours: 8)),
+              movingMs: ms,
+              distanceM: 3000,
+              kind: PlanRunKind.cooper,
+            ),
+          ]) {
+            final vShift = BlockResolver.resolve(plan, [
+              badWeek,
+            ], now: start.add(const Duration(days: 8, hours: 10)));
+            expect(
+              (vShift.shifts, vShift.doneCount),
+              (1, 0),
+              reason: '${badWeek.id} ms=$ms',
+            );
+          }
 
           final badInterval = PlanRun(
             id: 'bad-int',

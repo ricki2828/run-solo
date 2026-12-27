@@ -333,21 +333,23 @@ abstract final class PlanText {
   /// counted, or sessions with no eased form.
   static String? easedRule(engine.BlockPlan plan, engine.BlockSession s) {
     final full = engine.EasedRun.fullMinutes(s);
-    if (!plan.easedCounts || full == null) return null;
-    final hasEasy = plan.sessions.any(
-      (o) => o.week == s.week && o.kind == engine.BlockKind.easy,
-    );
-    final legacy = engine.EasedRun.legacyMinutes(s);
-    final pct = s.kind == engine.BlockKind.long
-        ? (engine.EasedRun.legacyLongFrom * 100).round()
-        : (engine.EasedRun.legacyEasyFrom * 100).round();
+    final plain = engine.EasedRun.plainFrom(s);
+    final other = engine.EasedRun.otherFrom(s);
+    if (!plan.easedCounts || full == null || plain == null || other == null) {
+      return null;
+    }
+    final easyCount = s.kind == engine.BlockKind.long
+        ? plan.sessions
+              .where((o) => o.week == s.week && o.kind == engine.BlockKind.easy)
+              .length
+        : 0;
     return [
-      'A plain run (no laps, goal or event) counts from half the planned '
-          'time, and at least ${engine.EasedRun.minMinutes.round()} min'
-          '${legacy != null && legacy < full ? '; other steady runs count from $pct%' : ''}.',
-      if (s.kind == engine.BlockKind.long && hasEasy)
-        'A long run must also be longer than the week\'s easy run.',
-      'Under $full min this one is marked eased.',
+      'A plain run counts from $plain min. '
+          'With laps, a goal or an event it counts from $other min.',
+      if (easyCount == 1) 'It must also be longer than the week\'s easy run.',
+      if (easyCount > 1)
+        'It must also be longer than every easy run that week.',
+      if (plain != full) 'Under $full min it is marked eased.',
     ].join(' ');
   }
 

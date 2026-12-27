@@ -315,25 +315,29 @@ class PlanRun {
 /// come and go. A hard session, a test and a distance have no eased form; an
 /// easy run in place of a 4x4 is not a 4x4 done easier.
 abstract final class EasedRun {
-  /// Share of the planned time that counts for a plain run.
-  static const double from = 0.5;
+  /// Whole-percent share of planned time that counts for a plain run.
+  static const int plainPercent = 50;
 
-  /// Share of the planned time from which any steady run already counted under
-  /// the old rule.
-  static const double legacyEasyFrom = 0.7;
-  static const double legacyLongFrom = 0.8;
+  /// Whole-percent share of planned time from which any steady run already
+  /// counted under the old rule.
+  static const int otherEasyPercent = 70;
+  static const int otherLongPercent = 80;
 
   /// From here it is simply done. Or from the size the plan itself asks for on
   /// a day it eases the session, when that is less: whether it did is not
   /// stored, and a runner who did what was asked is not told "eased".
-  static const double fullFrom = 0.85;
+  static const int fullPercent = 85;
 
   /// Shorter than this is no session, whatever the plan said.
-  static const double minMinutes = 15;
+  static const int minMinutes = 15;
+
+  static int _pctCeil(int minutes, int percent) =>
+      (minutes * percent + 99) ~/ 100;
 
   static bool _judged(BlockSession s) =>
       (s.kind == BlockKind.easy || s.kind == BlockKind.long) &&
       s.minutes != null &&
+      s.minutes! > 0 &&
       s.minDistanceM == null &&
       !s.isTest;
 
@@ -342,20 +346,27 @@ abstract final class EasedRun {
   static int? fullMinutes(BlockSession s) => !_judged(s)
       ? null
       : math.max(
-          minMinutes.round(),
+          minMinutes,
           math.min(
-            (s.minutes! * fullFrom).ceil(),
+            _pctCeil(s.minutes!, fullPercent),
             BlockResolver.softerMinutes(s),
           ),
         );
 
-  /// Minutes from which any steady run already counted under the old rule;
-  /// null for a session that has no eased form.
-  static double? legacyMinutes(BlockSession s) => !_judged(s)
+  /// Whole minutes from which a plain run counts for [s]; null for a session
+  /// that has no eased form.
+  static int? plainFrom(BlockSession s) => !_judged(s)
       ? null
-      : s.kind == BlockKind.long
-      ? s.minutes! * legacyLongFrom
-      : math.max(minMinutes, s.minutes! * legacyEasyFrom);
+      : math.max(minMinutes, _pctCeil(s.minutes!, plainPercent));
+
+  /// Whole minutes from which a steady run with laps, a goal or an event
+  /// counts for [s]; null for a session that has no eased form.
+  static int? otherFrom(BlockSession s) {
+    final full = fullMinutes(s);
+    if (full == null) return null;
+    final pct = s.kind == BlockKind.long ? otherLongPercent : otherEasyPercent;
+    return math.min(full, math.max(minMinutes, _pctCeil(s.minutes!, pct)));
+  }
 
   /// Whether [r] is short of [s]'s full time.
   static bool shortOf(BlockSession s, PlanRun r) {
@@ -375,11 +386,7 @@ abstract final class EasedRun {
     if (!_judged(s) || r.kind != PlanRunKind.other || r.movingMs <= 0) {
       return false;
     }
-    final full = fullMinutes(s)!;
-    final old = legacyMinutes(s)!;
-    final floor = r.plain
-        ? math.max(minMinutes, s.minutes! * from)
-        : math.min(full.toDouble(), old);
+    final floor = r.plain ? plainFrom(s)! : otherFrom(s)!;
     if (r.minutes < floor) return false;
     return s.kind != BlockKind.long || longerThanEasy(r, week);
   }
@@ -1349,12 +1356,14 @@ abstract final class BlockResolver {
         if (s.minDistanceM != null) {
           return r.distanceM >= s.minDistanceM! ? 3 : 0;
         }
+        if (s.minutes != null && s.minutes! <= 0) return 0;
         if (!EasedRun.longerThanEasy(r, week)) return 0;
         final full = EasedRun.fullMinutes(s);
         final min = full?.toDouble() ?? (s.minutes ?? 60) * 0.8;
         return r.minutes >= min ? 2 : 0;
       case BlockKind.easy:
         if (!steady) return 0;
+        if (s.minutes != null && s.minutes! <= 0) return 0;
         final full = EasedRun.fullMinutes(s);
         final min = full?.toDouble() ?? math.max(15, (s.minutes ?? 30) * 0.7);
         return r.minutes >= min ? 1 : 0;

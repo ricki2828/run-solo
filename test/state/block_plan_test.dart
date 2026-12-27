@@ -283,17 +283,39 @@ void main() {
     engine.BlockSession of(engine.BlockKind kind, int minutes) =>
         p.sessions.firstWhere((s) => s.kind == kind).copyWith(minutes: minutes);
     final easy = PlanText.easedRule(p, of(engine.BlockKind.easy, 30))!;
-    expect(easy, contains('plain run'));
-    expect(easy, contains('at least 15 min'));
-    expect(easy, contains('70%'));
-    expect(easy, contains('Under 25 min'));
-    expect(easy, isNot(contains('A long run must')));
+    expect(
+      easy,
+      'A plain run counts from 15 min. '
+      'With laps, a goal or an event it counts from 21 min. '
+      'Under 25 min it is marked eased.',
+    );
+    expect(easy, isNot(contains('%')));
     expect(easy, isNot(contains('—')));
     final long = PlanText.easedRule(p, of(engine.BlockKind.long, 60))!;
-    expect(long, contains('plain run'));
-    expect(long, contains('80%'));
-    expect(long, contains('longer than the week\'s easy run'));
-    expect(long, contains('Under 50 min'));
+    expect(
+      long,
+      'A plain run counts from 30 min. '
+      'With laps, a goal or an event it counts from 48 min. '
+      'It must also be longer than the week\'s easy run. '
+      'Under 50 min it is marked eased.',
+    );
+    // A 5-runs/week plan has two easy runs in week 1: plural wording.
+    final five = engine.BlockPlanner.build(
+      lane: engine.IdentityLane.aerobic,
+      perWeek: 5,
+      start: DateTime(2026, 10, 5),
+    );
+    final longFive = PlanText.easedRule(
+      five,
+      five.sessions.firstWhere((s) => s.kind == engine.BlockKind.long),
+    )!;
+    expect(
+      longFive,
+      'A plain run counts from 23 min. '
+      'With laps, a goal or an event it counts from 35 min. '
+      'It must also be longer than every easy run that week. '
+      'Under 35 min it is marked eased.',
+    );
     // A 2-runs/week plan has no easy run: never mention one.
     final two = engine.BlockPlanner.build(
       lane: engine.IdentityLane.aerobic,
@@ -304,14 +326,208 @@ void main() {
       two,
       two.sessions.firstWhere((s) => s.kind == engine.BlockKind.long),
     )!;
-    expect(longTwo, contains('plain run'));
+    expect(
+      longTwo,
+      'A plain run counts from 23 min. '
+      'With laps, a goal or an event it counts from 35 min. '
+      'Under 35 min it is marked eased.',
+    );
     expect(longTwo, isNot(contains('easy run')));
+    // Zero or negative planned minutes has no eased rule.
+    expect(PlanText.easedRule(p, of(engine.BlockKind.easy, 0)), isNull);
+    expect(PlanText.easedRule(p, of(engine.BlockKind.long, -5)), isNull);
     // A pre-update plan (easedCounts false) shows no eased rule.
     final legacy = engine.BlockPlan.tryParse(
       p.toJson()..remove('easedCounts'),
     )!;
     expect(PlanText.easedRule(legacy, of(engine.BlockKind.easy, 30)), isNull);
   });
+
+  test(
+    'easedRule numbers match what the resolver does at and below each limit',
+    () {
+      final start = DateTime(2026, 10, 5);
+      final base = engine.BlockPlanner.build(
+        lane: engine.IdentityLane.aerobic,
+        perWeek: 2,
+        start: start,
+      );
+      final pattern = RegExp(
+        r'^A plain run counts from (\d+) min\. '
+        r'With laps, a goal or an event it counts from (\d+) min\.'
+        r'(?: Under (\d+) min it is marked eased\.)?$',
+      );
+
+      for (final (kind, sizes) in [
+        (engine.BlockKind.easy, [15, 20, 25, 30, 35, 40, 60]),
+        (engine.BlockKind.long, [15, 30, 35, 40, 45, 50, 60, 90]),
+      ]) {
+        for (final minutes in sizes) {
+          final label = '${kind.name} $minutes';
+          final s = base.sessions[1].copyWith(kind: kind, minutes: minutes);
+          final p = base.withSession(s);
+          final rule = PlanText.easedRule(p, s)!;
+          expect(rule, isNot(contains('%')), reason: label);
+          final m = pattern.firstMatch(rule);
+          expect(m, isNotNull, reason: '$label -> "$rule"');
+          final plainFrom = int.parse(m![1]!);
+          final otherFrom = int.parse(m[2]!);
+          final full = m[3] == null ? null : int.parse(m[3]!);
+
+          engine.BlockSessionState at(int min, {required bool plain}) {
+            final v = engine.BlockResolver.resolve(p, [
+              engine.PlanRun(
+                id: 'r',
+                start: start.add(const Duration(days: 1, hours: 7)),
+                movingMs: min * 60000,
+                distanceM: min * 160.0,
+                kind: engine.PlanRunKind.other,
+                plain: plain,
+              ),
+            ], now: start.add(const Duration(days: 2, hours: 10)));
+            return v.all.firstWhere((st) => st.session.id == s.id);
+          }
+
+          final belowPlain = at(plainFrom - 1, plain: true);
+          expect(
+            belowPlain.status,
+            isNot(engine.BlockStatus.done),
+            reason: '$label plain ${plainFrom - 1}',
+          );
+          final atPlain = at(plainFrom, plain: true);
+          expect(
+            (atPlain.status, atPlain.eased),
+            (engine.BlockStatus.done, full != null),
+            reason: '$label plain $plainFrom',
+          );
+
+          final belowOther = at(otherFrom - 1, plain: false);
+          expect(
+            belowOther.status,
+            isNot(engine.BlockStatus.done),
+            reason: '$label other ${otherFrom - 1}',
+          );
+          final atOther = at(otherFrom, plain: false);
+          expect(
+            (atOther.status, atOther.eased),
+            (engine.BlockStatus.done, full != null && otherFrom < full),
+            reason: '$label other $otherFrom',
+          );
+
+          if (full != null) {
+            expect(plainFrom, lessThan(full), reason: label);
+            final belowFullPlain = at(full - 1, plain: true);
+            expect(
+              (belowFullPlain.status, belowFullPlain.eased),
+              (engine.BlockStatus.done, true),
+              reason: '$label plain ${full - 1}',
+            );
+            final atFullPlain = at(full, plain: true);
+            expect(
+              (atFullPlain.status, atFullPlain.eased),
+              (engine.BlockStatus.done, false),
+              reason: '$label plain $full',
+            );
+            final atFullOther = at(full, plain: false);
+            expect(
+              (atFullOther.status, atFullOther.eased),
+              (engine.BlockStatus.done, false),
+              reason: '$label other $full',
+            );
+            final belowFullOther = at(full - 1, plain: false);
+            if (otherFrom < full) {
+              expect(
+                (belowFullOther.status, belowFullOther.eased),
+                (engine.BlockStatus.done, true),
+                reason: '$label other ${full - 1}',
+              );
+            } else {
+              expect(
+                belowFullOther.status,
+                isNot(engine.BlockStatus.done),
+                reason: '$label other ${full - 1}',
+              );
+            }
+          } else {
+            expect(otherFrom, plainFrom, reason: label);
+          }
+        }
+      }
+
+      // Single easy session in week: "longer than the week's easy run."
+      final oneEasy = engine.BlockPlanner.build(
+        lane: engine.IdentityLane.aerobic,
+        perWeek: 3,
+        start: start,
+      );
+      final longOne = oneEasy.sessions.firstWhere(
+        (s) => s.week == 1 && s.kind == engine.BlockKind.long,
+      );
+      expect(
+        PlanText.easedRule(oneEasy, longOne),
+        contains('It must also be longer than the week\'s easy run.'),
+      );
+      engine.BlockSessionState resolveLong(
+        engine.BlockPlan plan,
+        engine.BlockSession target,
+        List<int> mins,
+      ) {
+        final v = engine.BlockResolver.resolve(plan, [
+          for (final (i, min) in mins.indexed)
+            engine.PlanRun(
+              id: 'r$i',
+              start: start.add(Duration(days: i, hours: 7)),
+              movingMs: min * 60000,
+              distanceM: min * 160.0,
+              kind: engine.PlanRunKind.other,
+              plain: true,
+            ),
+        ], now: start.add(const Duration(days: 6, hours: 10)));
+        return v.all.firstWhere((st) => st.session.id == target.id);
+      }
+
+      expect(
+        resolveLong(oneEasy, longOne, [30, 30]).status,
+        isNot(engine.BlockStatus.done),
+      );
+      expect(
+        (
+          resolveLong(oneEasy, longOne, [30, 31]).status,
+          resolveLong(oneEasy, longOne, [30, 31]).eased,
+        ),
+        (engine.BlockStatus.done, true),
+      );
+
+      // Multiple easy sessions in week: "longer than every easy run that week."
+      final twoEasy = engine.BlockPlanner.build(
+        lane: engine.IdentityLane.aerobic,
+        perWeek: 5,
+        start: start,
+      );
+      final secondEasy = twoEasy.sessions
+          .where((s) => s.week == 1 && s.kind == engine.BlockKind.easy)
+          .last;
+      final variedEasy = twoEasy.withSession(secondEasy.copyWith(minutes: 35));
+      final longMany = variedEasy.sessions.firstWhere(
+        (s) => s.week == 1 && s.kind == engine.BlockKind.long,
+      );
+      expect(
+        PlanText.easedRule(variedEasy, longMany),
+        contains('It must also be longer than every easy run that week.'),
+      );
+      expect(
+        resolveLong(variedEasy, longMany, [30, 35, 35]).status,
+        isNot(engine.BlockStatus.done),
+      );
+      expect(
+        (
+          resolveLong(variedEasy, longMany, [30, 35, 36]).status,
+          resolveLong(variedEasy, longMany, [30, 35, 36]).eased,
+        ),
+        (engine.BlockStatus.done, false),
+      );
+    },
+  );
 
   test('weekRange shows each week\'s real dates after a shift in week 2', () {
     final p = engine.BlockPlanner.build(
