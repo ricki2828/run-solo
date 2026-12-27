@@ -361,8 +361,9 @@ itself when the overlay is switched on again. These values are never logged or p
 `overlay_progress` (the daily Progress score, see below) goes the same ways and is exported as `progress`
 (`[{day, score, parts, of, formula_v, computed_at}]`).
 
-`DELETE /v1/overlay/app` with the hub's token removes all four (reply adds `measured`, `activities`, `fixed_slots`, `progress` counts) and
-nothing else. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
+`DELETE /v1/overlay/app` with the hub's token removes all five plus the hub's `overlay_vitals` rows (reply adds `measured`,
+`activities`, `fixed_slots`, `progress`, plus `slots_missed` when `coach_sports` is on or `> 0` and `vitals` when `> 0`), and
+no other app's rows. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
 slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 
 ### Deck fitness (`COMPANION_DECK_FITNESS`, default OFF)
