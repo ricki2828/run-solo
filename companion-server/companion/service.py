@@ -422,7 +422,7 @@ EXPORTED_TABLES = {
     "coach_memory": "coach_memory", "coach_proposals": "coach_proposals",
     "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
     "overlay_measured": "measured",
-    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_coach_weeks": "coach_weeks", "overlay_progress": "progress",
+    "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_coach_weeks": "coach_weeks", "overlay_progress": "progress", "overlay_vitals": "vitals",
 }
 NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message content of its own
     "devices": "hashed device tokens", "enrolments": "short-lived sign-up nonces", "outbox": "send queue, ids only",
@@ -483,6 +483,8 @@ class Service(CheckinMixin, MeasureMixin):
         self.coach_week = CoachWeek(self)   # the default week around other sports; inert unless COMPANION_COACH_SPORTS
         self.overlay = Overlay(self)   # fitness overlay; inert unless COMPANION_OVERLAY and the overlay allowlist
         self.purge_health_when_off()   # one-off clean-up of notes saved before the health tick existed (idempotent)
+        from . import deck_fitness
+        deck_fitness.seed_vo2_once(settings.db_path, enabled=settings.deck_fitness)
 
     def coach_available_for(self, u: dict) -> bool:
         """Can this runner have a coach at all? The coach is on, and open mode is on or the runner is on the chat allowlist. The

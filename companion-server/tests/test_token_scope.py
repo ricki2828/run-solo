@@ -64,6 +64,12 @@ MATRIX = [
     ("DELETE", "/v1/gym/session/gym-scope-gone", None, {GYM}),
     ("PUT", "/v1/overlay/progress", lambda c: {"day": today_of(c).isoformat(), "score": 70, "parts": 3, "of": 3, "formula_v": 1,
                                                "computed_at": iso(now_utc())}, HUB),
+    ("POST", "/v1/overlay/vitals", lambda c: {"items": [{"day": today_of(c).isoformat(), "metric": "recovery", "value": 60,
+                                                         "computed_at": iso(now_utc())}]}, HUB),
+    ("DELETE", "/v1/overlay/vitals", None, HUB),
+    ("POST", "/v1/gym/bests", lambda c: {"items": [{"day": today_of(c).isoformat(), "metric": "chin_ups", "value": 10,
+                                                    "computed_at": iso(now_utc())}]}, {GYM}),
+    ("DELETE", "/v1/gym/bests", None, {GYM}),
 ]
 # Routes that delete or revoke (each tested on its own below), and the ones with no token at all.
 DESTRUCTIVE = [("DELETE", "/v1/me"), ("DELETE", "/v1/overlay"), ("DELETE", "/v1/overlay/app"),
@@ -76,6 +82,7 @@ NO_TOKEN = [("POST", "/v1/enrol/start"), ("POST", "/v1/enrol/status"), ("POST", 
 def three(oc):
     """One runner with all three apps enrolled and the overlay on, and the coach's other sports switched on."""
     object.__setattr__(oc.svc.s, "coach_sports", True)
+    object.__setattr__(oc.svc.s, "deck_fitness", True)
     on(oc)
     oc.tokens = {RUN: oc.token, HEALTH: enrol_app(oc, HEALTH), GYM: enrol_app(oc, GYM)}
     oc.n = 0
@@ -234,8 +241,8 @@ def test_gym_route_is_refused_to_run_and_health_tokens_before_the_body(three):
 
 
 def test_a_gym_token_reaches_nothing_but_its_route_and_the_self_service_pair(three):
-    """Every overlay/account route (read or write) is 404 for it; only gym/edit, DELETE /v1/overlay/app and self-revoke answer."""
-    for m, p, body, _ in [m for m in MATRIX if not m[1].startswith("/v1/gym/session/")]:   # Gym may also write and delete its own sessions
+    """Every overlay/account route (read or write) is 404 for it; only gym/edit, gym sessions/bests, DELETE /v1/overlay/app and self-revoke answer."""
+    for m, p, body, _ in [m for m in MATRIX if not (m[1].startswith("/v1/gym/session/") or m[1] == "/v1/gym/bests")]:
         assert refused(call(three, m, p, three.tokens[GYM], body)), (m, p)
     for m, p in (("DELETE", "/v1/me"), ("DELETE", "/v1/overlay")):
         assert refused(three.request(m, p, headers=auth(three.tokens[GYM]))), (m, p)

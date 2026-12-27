@@ -24,15 +24,15 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 | `GET /v1/overlay` | yes | yes | 404 (Gym left it: a leaked Gym token must not read the overlay) |
 | `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
 | `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
-| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots`, `PUT /v1/overlay/progress` | 404 | yes | 404 |
+| `POST /v1/overlay/measured`, activities (`POST`, `GET`, `DELETE`), `PUT /v1/overlay/fixed-slots`, `PUT /v1/overlay/progress`, `POST /v1/overlay/vitals`, `DELETE /v1/overlay/vitals` | 404 | yes | 404 |
 | `DELETE /v1/overlay/app`, `POST /v1/devices/self/revoke` | yes | yes | yes |
-| `POST /v1/gym/edit` (docs/gym-edit.md) | 404 | 404 | yes (also needs the flag and allowlist) |
+| `POST /v1/gym/edit` (docs/gym-edit.md), `PUT /v1/gym/session/{op_id}`, `DELETE /v1/gym/session/{op_id}`, `POST /v1/gym/bests`, `DELETE /v1/gym/bests` | 404 | 404 | yes (with each route's own switch/gate) |
 
   The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
   Run and Health clients' real calls.
 - Rate limit: 120 overlay calls per hour per runner, all overlay routes together except `DELETE /v1/overlay` (never limited). Over it: `429 {"detail":"slow down"}`.
   The client treats 429 like 5xx: keep the queue and retry with backoff.
-- Body cap 8 KB (all of `/v1`): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
+- Body cap 8 KB (all of `/v1`, except `POST /v1/overlay/vitals` and `POST /v1/gym/bests` at 64 KB to fit up to 200 items; `/internal/*` keeps 8 KB): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
 - Every reply carries `Cache-Control: no-store`.
 
 ## Discovery: `GET /v1/me/next-session`
@@ -301,7 +301,7 @@ Gym keeps a delete queued until it gets a `200`.
   confirmed is `rejected`, `slot`. A later confirm of that date removes the answer. Replacing the slots drops the answers of a slot that
   is gone or has another weekday.
 - `PUT /v1/gym/session/{op_id}` (Gym's token only) `{"start": "...", "end": "...", "legs": true, "hard": false}`: a finished Gym session.
-  No set, weight, note or heart rate. Sent again it replaces the row. Reply `applied`, `deleted` (deleted earlier: drop it) or
+  This route takes no set, weight, note or heart rate (daily bench 1RM and chin-up bests go separately through `POST /v1/gym/bests` behind `COMPANION_DECK_FITNESS`). Sent again it replaces the row. Reply `applied`, `deleted` (deleted earlier: drop it) or
   `rejected`, `time | op_id`. It has its own 120 calls an hour. Before Gym calls `DELETE /v1/overlay/app` it drops what it has queued: a late
   `PUT` would store the session again. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
 - **The coach's week** (`coach_week` in `GET /v1/overlay`, Run's token only; absent when there is nothing to plan around or the runner has a
@@ -361,11 +361,47 @@ itself when the overlay is switched on again. These values are never logged or p
 `overlay_progress` (the daily Progress score, see below) goes the same ways and is exported as `progress`
 (`[{day, score, parts, of, formula_v, computed_at}]`).
 
-`DELETE /v1/overlay/app` with the hub's token removes all four (reply adds `measured`, `activities`, `fixed_slots`, `progress` counts) and
-nothing else. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
+`DELETE /v1/overlay/app` with the hub's token removes all five plus the hub's `overlay_vitals` rows (reply adds `measured`,
+`activities`, `fixed_slots`, `progress`, plus `slots_missed` when `coach_sports` is on or `> 0` and `vitals` when `> 0`), and
+no other app's rows. After its own app-delete the hub **drops its outbox** (queued measured values, activities, deletes and fixed
 slots) and does not backfill by itself. The hub sees other apps' week rows only with `GET /v1/overlay?with=others`.
 
+### Deck fitness (`COMPANION_DECK_FITNESS`, default OFF)
+Behind `COMPANION_DECK_FITNESS=1`. When off, every new write/internal route answers `404`, no `vo2` rows are written or
+seeded, and `GET /v1/overlay` is unchanged byte for byte.
+
+- `POST /v1/overlay/vitals` (hub token only) and `POST /v1/gym/bests` (Gym token only):
+  `{"items": [{"day": "2030-01-05", "metric": "strain", "value": 9.5, "low": 8.0, "high": 11.0, "computed_at": "2030-01-05T20:00:00Z"}]}`.
+  1..200 items, `extra=forbid`, own rate limiter (120/h per route), never touches `last_overlay_at`, never logs health values.
+  Health owns `recovery` (0..100), `strain` (0..21; optional target `low`/`high`, both or neither, `0 <= low <= high <= 21`),
+  `weight_kg` (20..400) and `body_fat_pct` (2..70). Gym owns `bench_1rm_kg` (1..500) and `chin_ups` (1..100, whole). Sending
+  a metric the app does not own is `422`. `value: null` stores a tombstone keeping `computed_at` so an older queued value
+  cannot bring the day back. Day window `[today-183, today]` in the runner's zone (outside = counted in `rejected`). Last
+  write wins per `(day, metric)` on `computed_at` clamped to `now + 2 min`; equal = later arrival wins. Reply 200
+  `{"status": "ok", "applied": n, "stale": n, "rejected": n}`.
+- `DELETE /v1/overlay/vitals` (hub) and `DELETE /v1/gym/bests` (Gym): delete all metrics owned by that app. Works even when
+  the feature switch or overlay is off. Reply 200 `{"status": "ok", "removed": n}`.
+- `vo2` rows (owner `server`) are written to `overlay_vitals` when `PUT /v1/overlay/profile` updates a complete profile while
+  `COMPANION_DECK_FITNESS` is on, seeded once from complete stored profiles, and deleted when the Health Age switch or `vo2`
+  is removed.
+- `overlay_vitals` is in `OVERLAY_TABLES` (wiped by `DELETE /v1/overlay`, `DELETE /v1/me` and the idle purge), backed up
+  with the other overlay tables, exported under `vitals`, and removed per owning app in `DELETE /v1/overlay/app` (reply adds
+  `vitals` only when `> 0`).
+- Local server-to-server routes (not in OpenAPI; `Authorization: Bearer <COMPANION_DECK_TOKEN>`, runner fixed by
+  `COMPANION_DECK_USER`; every refusal is `404` including switch off, empty token, wrong token, or any of
+  `cf-connecting-ip`, `x-forwarded-for`, `forwarded`, `x-real-ip` present):
+  - `GET /internal/deck/fitness` -> `{"v": 1, "day": "YYYY-MM-DD", "metrics": { ...all nine metrics... }}`.
+  - `POST /internal/coach/message` `{"msg_id": "...", "text": "..."}` -> 200 `{"status": "accepted"}` (idempotent per
+    `msg_id`) or 409 `{"status": "off"}` when the coach gate says no. Routes through `CoachChat.accept` and sends the reply
+    to Telegram as normal.
+  - `GET /internal/coach/reply?msg_id=...` -> `{"state": "pending"}` | `{"state": "replied", "text": "..."}` |
+    `{"state": "failed"}` | 404 unknown. Only looks up the configured runner's own jobs created through
+    `POST /internal/coach/message`, and never returns text until the coach has sent it.
+
 ## Changelog
+
+- Deck fitness (contract v1): `overlay_vitals` (`vitals` in export), `POST/DELETE /v1/overlay/vitals`, `POST/DELETE /v1/gym/bests`,
+  and local `/internal/deck/fitness`, `/internal/coach/message`, `/internal/coach/reply` behind `COMPANION_DECK_FITNESS`.
 
 - Progress score (fitness-score-link plan, phase 1): `overlay_progress`, `PUT /v1/overlay/progress`, `progress` in
   `GET /v1/overlay` (additive) and in the export; the hub's app delete counts it as `progress`. The table and its deletes

@@ -585,6 +585,38 @@ CREATE TABLE IF NOT EXISTS overlay_progress (
   computed_at TEXT NOT NULL,
   PRIMARY KEY (user_id, day)
 );
+-- Deck fitness daily vitals (companion.deck_fitness, contract v1): recovery, strain (+ optional target low/high),
+-- weight_kg, body_fat_pct (health), bench_1rm_kg, chin_ups (gym), and vo2 (server, mirrored from overlay_profile).
+-- value IS NULL is a tombstone keeping computed_at so an older queued write cannot bring a deleted day back.
+-- Health data: never logged, never in a model prompt.
+CREATE TABLE IF NOT EXISTS overlay_vitals (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  metric TEXT NOT NULL CHECK (metric IN ('recovery','strain','weight_kg','body_fat_pct','bench_1rm_kg','chin_ups','vo2')),
+  owner_app TEXT NOT NULL CHECK (owner_app IN ('health','gym','server')),
+  value REAL,
+  low REAL,
+  high REAL,
+  computed_at TEXT NOT NULL,
+  CHECK (
+    (metric IN ('recovery','strain','weight_kg','body_fat_pct') AND owner_app = 'health') OR
+    (metric IN ('bench_1rm_kg','chin_ups') AND owner_app = 'gym') OR
+    (metric = 'vo2' AND owner_app = 'server')
+  ),
+  CHECK ((low IS NULL) = (high IS NULL)),
+  CHECK (low IS NULL OR (metric = 'strain' AND value IS NOT NULL AND low >= 0 AND high <= 21 AND low <= high)),
+  CHECK (
+    value IS NULL OR
+    (metric = 'recovery' AND value >= 0 AND value <= 100) OR
+    (metric = 'strain' AND value >= 0 AND value <= 21) OR
+    (metric = 'weight_kg' AND value >= 20 AND value <= 400) OR
+    (metric = 'body_fat_pct' AND value >= 2 AND value <= 70) OR
+    (metric = 'bench_1rm_kg' AND value >= 1 AND value <= 500) OR
+    (metric = 'chin_ups' AND value >= 1 AND value <= 100 AND value = CAST(value AS INTEGER)) OR
+    (metric = 'vo2' AND value >= 10 AND value <= 90)
+  ),
+  PRIMARY KEY (user_id, day, metric)
+);
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
 -- lose them. A week and a number only, never an id. stop_counts counts STOP messages that paused a runner.

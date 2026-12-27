@@ -6,6 +6,7 @@ the route (B6: the app wipes its token on 401/403). Logs carry counts only, neve
 from __future__ import annotations
 
 import logging
+import math
 import re
 import threading
 import time
@@ -17,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 
 from . import activities as act
 from . import db
+from . import deck_fitness as df
 from . import checkin_copy as cc
 from . import default_week as dw
 from .health_age import FORMULA_V
@@ -43,7 +45,8 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
-                  "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress")
+                  "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress",
+                  "overlay_vitals")
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
@@ -261,6 +264,61 @@ class ProgressIn(BaseModel):
         if self.parts > self.of:
             raise ValueError("parts must not exceed of")
         return self
+
+
+MAX_VITALS_ITEMS = 200
+
+
+class VitalItemIn(BaseModel):
+    """One daily metric item for POST /v1/overlay/vitals or POST /v1/gym/bests (deck-fitness contract v1)."""
+    model_config = ConfigDict(extra="forbid")
+    day: date
+    metric: Literal["recovery", "strain", "weight_kg", "body_fat_pct", "bench_1rm_kg", "chin_ups"]
+    value: StrictFloat | StrictInt | None
+    low: StrictFloat | StrictInt | None = None
+    high: StrictFloat | StrictInt | None = None
+    computed_at: datetime
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.computed_at.tzinfo is None:
+            raise ValueError("computed_at needs a timezone")
+        if (self.low is None) != (self.high is None):
+            raise ValueError("low and high must be sent together")
+        if self.low is not None:
+            if self.metric != "strain" or self.value is None:
+                raise ValueError("low and high apply only to a non-null strain value")
+            if not (math.isfinite(self.low) and math.isfinite(self.high)):
+                raise ValueError("low and high must be finite")
+            if not (0.0 <= float(self.low) <= float(self.high) <= 21.0):
+                raise ValueError("strain target out of range")
+        if self.value is not None:
+            if not math.isfinite(self.value):
+                raise ValueError("value must be finite")
+            lo, hi, whole = df.METRIC_BOUNDS[self.metric]
+            if whole and not isinstance(self.value, int):
+                raise ValueError(f"{self.metric} must be a whole number")
+            if not (lo <= float(self.value) <= hi):
+                raise ValueError(f"{self.metric} out of range")
+        return self
+
+
+class HealthVitalItemIn(VitalItemIn):
+    metric: Literal["recovery", "strain", "weight_kg", "body_fat_pct"]
+
+
+class GymBestItemIn(VitalItemIn):
+    metric: Literal["bench_1rm_kg", "chin_ups"]
+
+
+class HealthVitalsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[HealthVitalItemIn] = Field(min_length=1, max_length=MAX_VITALS_ITEMS)
+
+
+class GymBestsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[GymBestItemIn] = Field(min_length=1, max_length=MAX_VITALS_ITEMS)
 
 
 class FixedSlotIn(BaseModel):
@@ -520,6 +578,9 @@ class Overlay:
                        for key, table in HUB_TABLES}
                 if token_hash:
                     c.execute("UPDATE devices SET token_hash=? WHERE token_hash=?", (f"off:{token_hash}", token_hash))
+            vitals_n = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
+            if vitals_n > 0:
+                hub["vitals"] = vitals_n
         for key in ("gym_sessions", "slots_missed"):   # with the switch off the reply is what it was before they existed
             if not self.s.coach_sports and not hub.get(key):
                 hub.pop(key, None)
@@ -590,27 +651,51 @@ class Overlay:
     def put_profile(self, uid: str, body: ProfileIn, now: datetime | None = None) -> bool:
         now = now or now_utc()
         sent = body.model_fields_set
+        wipe_wal = False
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
                 return False
+            prev = c.execute("SELECT birth_year, sex, vo2, vo2_as_of FROM overlay_profile WHERE user_id=?", (uid,)).fetchone()
+            was_complete = bool(prev and prev["birth_year"] is not None and prev["sex"] is not None)
             c.execute("INSERT OR IGNORE INTO overlay_profile (user_id, updated_at) VALUES (?,?)", (uid, iso(now)))
             if "birth_year" in sent:
                 c.execute("UPDATE overlay_profile SET birth_year=? WHERE user_id=?", (body.birth_year, uid))
             if "sex" in sent:
                 c.execute("UPDATE overlay_profile SET sex=? WHERE user_id=?", (body.sex, uid))
+            vo2_updated = False
             if "vo2" in sent:
                 v = body.vo2
                 as_of = v.as_of.isoformat() if v else None
                 # Last write wins by as_of: an older figure never replaces a newer one. null still deletes.
-                c.execute("UPDATE overlay_profile SET vo2=?, vo2_method=?, vo2_as_of=? WHERE user_id=? "
-                          "AND (? IS NULL OR vo2_as_of IS NULL OR vo2_as_of <= ?)",
-                          (float(v.value) if v else None, v.method if v else None, as_of, uid, as_of, as_of))
+                vo2_updated = c.execute(
+                    "UPDATE overlay_profile SET vo2=?, vo2_method=?, vo2_as_of=? WHERE user_id=? "
+                    "AND (? IS NULL OR vo2_as_of IS NULL OR vo2_as_of <= ?)",
+                    (float(v.value) if v else None, v.method if v else None, as_of, uid, as_of, as_of),
+                ).rowcount > 0
             c.execute("UPDATE overlay_profile SET updated_at=? WHERE user_id=?", (iso(now), uid))
             c.execute("UPDATE users SET last_overlay_at=? WHERE id=?", (iso(now), uid))
-            p = c.execute("SELECT birth_year, sex FROM overlay_profile WHERE user_id=?", (uid,)).fetchone()
+            p = c.execute("SELECT birth_year, sex, vo2, vo2_as_of FROM overlay_profile WHERE user_id=?", (uid,)).fetchone()
             if p["birth_year"] is None or p["sex"] is None:
                 # Health Age off (or the referent gone): the stored numbers carry chrono_age, so they go too (decision B2).
-                c.execute("DELETE FROM health_age_daily WHERE user_id=?", (uid,))
+                del_ha = c.execute("DELETE FROM health_age_daily WHERE user_id=?", (uid,)).rowcount
+                del_vo2 = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND metric='vo2'", (uid,)).rowcount
+                if del_ha or del_vo2:
+                    wipe_wal = True
+            elif "vo2" in sent and body.vo2 is None:
+                if c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND metric='vo2'", (uid,)).rowcount:
+                    wipe_wal = True
+            elif self.s.deck_fitness and p["vo2"] is not None and p["vo2_as_of"] is not None:
+                vo2_changed = (prev is None or prev["vo2"] != p["vo2"] or prev["vo2_as_of"] != p["vo2_as_of"]
+                               or not was_complete)
+                if vo2_changed and (vo2_updated or not was_complete):
+                    c.execute(
+                        "INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
+                        "VALUES (?, ?, 'vo2', 'server', ?, NULL, NULL, ?) "
+                        "ON CONFLICT(user_id, day, metric) DO UPDATE SET value=excluded.value, computed_at=excluded.computed_at",
+                        (uid, p["vo2_as_of"], float(p["vo2"]), iso(now)),
+                    )
+        if wipe_wal:
+            db.checkpoint_truncate(self.s.db_path)
         log.info("overlay profile user=%s keys=%s", uid, len(sent))
         return True
 
@@ -689,6 +774,52 @@ class Overlay:
                 and (w["formula_v"], w["parts"], w["parts_of"]) == (r["formula_v"], r["parts"], r["parts_of"]))
         return {"day": r["day"], "score": r["score"], "parts": r["parts"], "of": r["parts_of"], "computed_at": r["computed_at"],
                 "delta": r["score"] - w["score"] if same else None}
+
+    # ---- deck fitness vitals & gym bests (deck-fitness contract v1)
+    def put_vitals(self, uid: str, items: list[VitalItemIn], app: str, now: datetime | None = None) -> dict | None:
+        """POST /v1/overlay/vitals (health) and POST /v1/gym/bests (gym). Last write wins per (day, metric) on computed_at
+        clamped to now + 2 min; equal = later arrival wins. value: null stores a tombstone keeping computed_at.
+        Never touches last_overlay_at and never logs a value."""
+        if not self.s.deck_fitness:
+            return None
+        now = now or now_utc()
+        applied = stale = rejected = 0
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            today = local_today(zone_id, now)
+            oldest = today - timedelta(days=df.VITALS_WINDOW_DAYS)
+            for item in items:
+                if not (oldest <= item.day <= today):
+                    rejected += 1
+                    continue
+                at = iso(min(item.computed_at.astimezone(now.tzinfo), now + EDIT_FUTURE_CLAMP))
+                val = None if item.value is None else float(item.value)
+                low = None if item.low is None else float(item.low)
+                high = None if item.high is None else float(item.high)
+                n = c.execute(
+                    "INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
+                    "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id, day, metric) DO UPDATE SET "
+                    "owner_app=excluded.owner_app, value=excluded.value, low=excluded.low, high=excluded.high, "
+                    "computed_at=excluded.computed_at WHERE excluded.computed_at >= overlay_vitals.computed_at",
+                    (uid, item.day.isoformat(), item.metric, app, val, low, high, at),
+                ).rowcount
+                if n:
+                    applied += 1
+                else:
+                    stale += 1
+        log.info("overlay vitals user=%s app=%s applied=%s stale=%s rejected=%s", uid, app, applied, stale, rejected)
+        return {"status": "ok", "applied": applied, "stale": stale, "rejected": rejected}
+
+    def delete_vitals(self, uid: str, app: str) -> dict:
+        """DELETE /v1/overlay/vitals (health) and DELETE /v1/gym/bests (gym): remove all this app's metrics.
+        Works with the switch off and with the overlay off."""
+        with db.tx(self.s.db_path) as c:
+            removed = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
+        db.checkpoint_truncate(self.s.db_path)
+        log.info("overlay vitals delete user=%s app=%s removed=%s", uid, app, removed)
+        return {"status": "ok", "removed": removed}
 
     # ---- activities and fixed slots (B4, B5, B6). None = gate miss (404). Like measured values, none of these touch
     # last_overlay_at or log a value.
@@ -900,5 +1031,8 @@ class Overlay:
             "progress": [dict(r) for r in c.execute(
                 'SELECT day, score, parts, parts_of AS "of", formula_v, computed_at FROM overlay_progress WHERE user_id=? '
                 "ORDER BY day", (uid,))],
+            "vitals": [dict(r) for r in c.execute(
+                "SELECT day, metric, owner_app, value, low, high, computed_at FROM overlay_vitals WHERE user_id=? "
+                "ORDER BY day, metric", (uid,))],
         }
 

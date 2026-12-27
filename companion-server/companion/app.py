@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -15,17 +16,21 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Reques
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from . import db, gym_edit, logs
-from .channels import TelegramChannel, WhatsAppChannel, verify_wa_signature
+from . import db, deck_fitness, gym_edit, logs
+from .channels import Inbound, TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
-from .overlay import ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymSessionIn, HabitsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn, UserLimiter, WeekPlanIn
+from .notes import clean as clean_note
+from .overlay import (ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymBestsIn, GymSessionIn, HabitsIn,
+                      HealthVitalsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn,
+                      UserLimiter, WeekPlanIn)
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
 
 log = logging.getLogger("companion")
 
 V1_LIMIT = 8 * 1024
+VITALS_LIMIT = 64 * 1024   # POST /v1/overlay/vitals and /v1/gym/bests take up to 200 items
 HOOK_LIMIT = 256 * 1024
 ENROLS_PER_HOUR = 5
 STATUS_PER_MIN = 60
@@ -46,7 +51,10 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = HOOK_LIMIT if scope["path"].startswith("/hooks") else V1_LIMIT
+        path = scope["path"]
+        limit = (HOOK_LIMIT if path.startswith("/hooks")
+                 else VITALS_LIMIT if path in ("/v1/overlay/vitals", "/v1/gym/bests")
+                 else V1_LIMIT)
         for k, v in scope["headers"]:
             if k == b"content-length" and v.isdigit() and int(v) > limit:
                 return await self._reject(send)
@@ -112,6 +120,23 @@ class TimezoneIn(BaseModel):
     _zone = field_validator("zone_id")(_check_zone)
 
 
+_DECK_MSG_ID_RE = re.compile(r"^[A-Za-z0-9:_-]{8,80}$")
+_FORWARDED_HEADERS = ("cf-connecting-ip", "x-forwarded-for", "forwarded", "x-real-ip")
+
+
+class DeckCoachMessageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    msg_id: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9:_-]+$")
+    text: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("text")
+    @classmethod
+    def _nonempty(cls, v: str) -> str:
+        if not clean_note(v):
+            raise ValueError("text must not be empty")
+        return v
+
+
 class ConsentIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     consent_version: StrictInt = Field(ge=0, le=1000)  # kCompanionConsentVersion the runner agreed to in the app
@@ -147,7 +172,8 @@ SCOPE: dict[str, frozenset[str]] = {
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
     "gym_edit": frozenset({"gym"}),                   # POST /v1/gym/edit (the sentence box)
     "gym_session": frozenset({"gym"}),                # PUT, DELETE /v1/gym/session/{op_id} (its own finished sessions)
-    "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots, progress
+    "gym_bests": frozenset({"gym"}),                  # POST, DELETE /v1/gym/bests (daily bench 1RM and chin-ups)
+    "hub": frozenset({"health"}),                     # measured, activities (all three), fixed-slots, progress, vitals
 }
 
 
@@ -357,9 +383,49 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     overlay_week_plan_dev = overlay_scope("week_plan")
     overlay_hub = overlay_scope("hub")
     overlay_gym = overlay_scope("gym_session", UserLimiter())   # its own: Gym never spends the hub's calls
+    vitals_limiter = UserLimiter()
+    gym_bests_limiter = UserLimiter()
 
     def _404():
         return HTTPException(404, "not found", headers=NO_STORE)
+
+    def vitals_write_dep(group: str, limiter: UserLimiter):
+        def dep(authorization: str | None = Header(default=None)) -> tuple[str, str]:
+            found = in_scope(device(authorization), group)
+            if not svc.s.deck_fitness:
+                raise _404()
+            if not limiter.allow(found[0]):
+                raise HTTPException(429, "slow down", headers=NO_STORE)
+            return found
+        return dep
+
+    def vitals_delete_dep(group: str):
+        def dep(authorization: str | None = Header(default=None)) -> tuple[str, str]:
+            return in_scope(device(authorization), group)
+        return dep
+
+    overlay_vitals_write = vitals_write_dep("hub", vitals_limiter)
+    overlay_vitals_delete = vitals_delete_dep("hub")
+    gym_bests_write = vitals_write_dep("gym_bests", gym_bests_limiter)
+    gym_bests_delete = vitals_delete_dep("gym_bests")
+
+    def deck_internal(request: Request, authorization: str | None = Header(default=None)) -> str:
+        """Server-to-server gate for /internal/deck/* and /internal/coach/*. Every refusal is 404, never 401."""
+        s = svc.s
+        tok = (s.deck_token or "").strip()
+        uid = (s.deck_user or "").strip()
+        if not s.deck_fitness or not tok or not uid:
+            raise _404()
+        if any(h in request.headers for h in _FORWARDED_HEADERS):
+            raise _404()
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise _404()
+        if not safe_eq(tok, authorization[7:].strip()):
+            raise _404()
+        with db.ro(s.db_path) as c:
+            if c.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone() is None:
+                raise _404()
+        return uid
 
     gym_edit_limiter = UserLimiter(gym_edit.CALLS_PER_HOUR, 3600)
 
@@ -466,6 +532,28 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
+    @app.post("/v1/overlay/vitals")
+    def overlay_vitals_post(body: HealthVitalsIn, dev: tuple[str, str] = Depends(overlay_vitals_write)):
+        out = svc.overlay.put_vitals(dev[0], body.items, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.delete("/v1/overlay/vitals")
+    def overlay_vitals_delete_route(dev: tuple[str, str] = Depends(overlay_vitals_delete)):
+        return JSONResponse(svc.overlay.delete_vitals(dev[0], dev[1]), headers=NO_STORE)
+
+    @app.post("/v1/gym/bests")
+    def gym_bests_post(body: GymBestsIn, dev: tuple[str, str] = Depends(gym_bests_write)):
+        out = svc.overlay.put_vitals(dev[0], body.items, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.delete("/v1/gym/bests")
+    def gym_bests_delete_route(dev: tuple[str, str] = Depends(gym_bests_delete)):
+        return JSONResponse(svc.overlay.delete_vitals(dev[0], dev[1]), headers=NO_STORE)
+
     @app.post("/v1/overlay/activities")
     def overlay_activity(body: ActivityIn, dev: tuple[str, str] = Depends(overlay_hub)):
         out = svc.overlay.put_activity(dev[0], body)
@@ -541,6 +629,43 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if not svc.overlay.put_profile(dev[0], body):
             raise _404()
         return JSONResponse({"status": "ok"}, headers=NO_STORE)
+
+    # --- local server-to-server deck routes (deck-fitness contract v1, sections 3 and 4) ---
+    @app.get("/internal/deck/fitness", include_in_schema=False)
+    def internal_deck_fitness(uid: str = Depends(deck_internal)):
+        out = deck_fitness.read_fitness(svc.s.db_path, uid, enabled=svc.s.deck_fitness)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/internal/coach/message", include_in_schema=False)
+    def internal_coach_message(body: DeckCoachMessageIn, uid: str = Depends(deck_internal)):
+        with db.ro(svc.s.db_path) as c:
+            u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        if u is None:
+            raise _404()
+        user = dict(u)
+        ch = svc.channels.get(user["channel"])
+        inb = Inbound(
+            channel=user["channel"],
+            ref=user["chat_ref"],
+            msg_id=f"{deck_fitness.DECK_MSG_PREFIX}{body.msg_id}",
+            text=body.text,
+        )
+        taken = svc.coach.accept(ch, inb, user, now_utc())
+        if not taken:
+            return JSONResponse({"status": "off"}, status_code=409, headers=NO_STORE)
+        return JSONResponse({"status": "accepted"}, status_code=200, headers=NO_STORE)
+
+    @app.get("/internal/coach/reply", include_in_schema=False)
+    def internal_coach_reply(msg_id: str | None = Query(default=None), uid: str = Depends(deck_internal)):
+        if not msg_id or not _DECK_MSG_ID_RE.match(msg_id):
+            raise _404()
+        mac = svc._mac(f"{deck_fitness.DECK_MSG_PREFIX}{msg_id}")
+        out = deck_fitness.read_coach_reply(svc.s.db_path, uid, mac)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
 
     # --- webhooks ---
     @app.post("/hooks/telegram")
