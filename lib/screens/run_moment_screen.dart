@@ -56,7 +56,8 @@ class RunMomentFacts {
   final int? load;
 
   /// The session it counts for, and the block's count.
-  final ({engine.BlockSession session, int done, int total})? plan;
+  final ({engine.BlockSession session, bool eased, int counted, int total})?
+  plan;
 
   /// This week's load so far, this run in it; null when most of it is a
   /// guess, and when this is the week's only run.
@@ -140,7 +141,8 @@ class RunMomentFacts {
           ? null
           : (
               session: slot.session,
-              done: view!.doneCount,
+              eased: slot.eased,
+              counted: view!.doneCount,
               total: view.totalCount,
             ),
       weekLoad: week == null || week.mostlyAssumed || week.runs < 2
@@ -797,10 +799,11 @@ class _Numbers extends StatelessWidget {
         ),
       if (plan != null && plans != null)
         line(
-          'Week ${plan.session.week}: ${plan.session.name} done',
+          'Week ${plan.session.week}: ${plan.session.name} '
+          '${plan.eased ? 'eased' : 'done'}',
           key: const ValueKey('run-moment-plan'),
           under:
-              '${plan.done} of ${plan.total} done in your '
+              '${plan.counted} of ${plan.total} counted in your '
               '${plans.lane.name} block',
         ),
       if (facts.weekLoad != null)

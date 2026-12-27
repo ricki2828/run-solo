@@ -264,6 +264,23 @@ void main() {
       ),
     );
     expect(find.text('Week 1: Easy run done'), findsOneWidget);
-    expect(find.text('1 of 12 done in your aerobic block'), findsOneWidget);
+    expect(find.text('1 of 12 counted in your aerobic block'), findsOneWidget);
+  });
+
+  testWidgets('a session the plan calls eased is not called done here', (
+    tester,
+  ) async {
+    await finish(
+      tester,
+      // 21:56 of the planned 30.
+      paceRunFile(n: 1, start: fresh, paces: [340, 332, 322, 322], hr: calm),
+      plan: engine.BlockPlanner.build(
+        lane: engine.IdentityLane.aerobic,
+        perWeek: 3,
+        start: DateTime(2026, 9, 21),
+      ),
+    );
+    expect(find.text('Week 1: Easy run eased'), findsOneWidget);
+    expect(find.text('1 of 12 counted in your aerobic block'), findsOneWidget);
   });
 }
