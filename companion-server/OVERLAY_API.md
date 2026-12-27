@@ -391,10 +391,12 @@ seeded, and `GET /v1/overlay` is unchanged byte for byte.
   `COMPANION_DECK_USER`; every refusal is `404` including switch off, empty token, wrong token, or any of
   `cf-connecting-ip`, `x-forwarded-for`, `forwarded`, `x-real-ip` present):
   - `GET /internal/deck/fitness` -> `{"v": 1, "day": "YYYY-MM-DD", "metrics": { ...all nine metrics... }}`.
-  - `GET /internal/deck/trend?metric=<metric>` -> `{"v": 1, "day": "YYYY-MM-DD", "metric": "...", "points": [["YYYY-MM-DD", value], ...]}`
+  - `GET /internal/deck/trend?metric=<metric>` -> `{"v": 1, "day": "YYYY-MM-DD", "metric": "...", "points": [["YYYY-MM-DD", value], ...], "older": {"label": "WHOOP" | "estimated", "points": [...]}}`
     (`metric` must be one of the nine `deck_fitness.METRICS` keys, else 404; real readings only, oldest first, one per local
     day in `[day-183, day]`, at most 184, rounded like `value` with `chin_ups` whole; two runs on one day use the fastest;
-    `strain` carries no target).
+    `strain` carries no target; `"older"` is optional and omitted when empty: `"estimated"` for backfilled `fitness_age`
+    rows, `"WHOOP"` from `whoop_daily` strictly before the first own reading for `recovery` and `strain`, never for other
+    metrics, with no day in both lists).
   - `POST /internal/coach/message` `{"msg_id": "...", "text": "..."}` -> 200 `{"status": "accepted"}` (idempotent per
     `msg_id`) or 409 `{"status": "off"}` when the coach gate says no. Routes through `CoachChat.accept` and sends the reply
     to Telegram as normal.

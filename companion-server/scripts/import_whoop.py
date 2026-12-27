@@ -17,8 +17,9 @@ Day assignment:
   cycle_start is late evening (>= 20:00) and cycle_end is on the next calendar day (a sleep-first cycle with missing sleep),
   in which case it goes to the next local day.
 
-Deduplicates days and runs present in both eras (API wins on conflict, filling nulls from the other era). Upserts
-idempotently and prints counts and date ranges only — never any health values.
+Deduplicates days and runs present in both eras (API wins on conflict, filling nulls from the other era). Leaves out
+the strain of the chronologically last cycle in whoop.db (which may be an unfinished day) while keeping its recovery
+and night values. Upserts idempotently and prints counts and date ranges only — never any health values.
 """
 from __future__ import annotations
 
@@ -352,9 +353,19 @@ def read_whoop(whoop_db: str, default_tz: timezone | ZoneInfo = UTC) -> tuple[li
             if cid is not None and cid in sleeps_by_cycle:
                 cands = sleeps_by_cycle[cid]
                 return max(cands, key=lambda x: (x["is_api"] == prefer_api, (x["end_utc"] - x["start_utc"]).total_seconds()))
-            hi = ce_utc + timedelta(hours=2) if ce_utc is not None else cs_utc + timedelta(hours=18)
             lo = cs_utc - timedelta(hours=2)
-            cands = [s for s in all_main_sleeps if lo <= s["start_utc"] <= hi]
+            cands: list[dict[str, Any]] = []
+            for s in all_main_sleeps:
+                if s["cycle_id"] is not None and s["cycle_id"] != cid:
+                    continue
+                if s["start_utc"] < lo:
+                    continue
+                if ce_utc is not None:
+                    if not (s["start_utc"] < ce_utc - timedelta(hours=1) and s["end_utc"] <= ce_utc + timedelta(hours=2)):
+                        continue
+                elif s["start_utc"] > cs_utc + timedelta(hours=18):
+                    continue
+                cands.append(s)
             if not cands:
                 return None
             return min(
@@ -380,6 +391,7 @@ def read_whoop(whoop_db: str, default_tz: timezone | ZoneInfo = UTC) -> tuple[li
             c_ss_c = _pick(c_cols, "sleep_onset", "sleep_start", "sleep_start_time")
             c_se_c = _pick(c_cols, "wake_onset", "sleep_end", "sleep_end_time")
 
+            parsed_cycles: list[tuple[datetime, datetime, datetime | None, datetime | None, bool, sqlite3.Row]] = []
             for r in src.execute("SELECT * FROM cycles"):
                 tz_text = _get(r, c_tz_c)
                 cs = parse_ts(_get(r, c_start_c), tz_text, default_tz)
@@ -388,6 +400,14 @@ def read_whoop(whoop_db: str, default_tz: timezone | ZoneInfo = UTC) -> tuple[li
                 cs_utc, cs_loc, is_api = cs
                 ce = parse_ts(_get(r, c_end_c), tz_text, default_tz)
                 ce_utc, ce_loc = (ce[0], ce[1]) if ce is not None else (None, None)
+                parsed_cycles.append((cs_utc, cs_loc, ce_utc, ce_loc, is_api, r))
+
+            last_cycle = max(parsed_cycles, key=lambda item: (item[0], item[4]), default=None)
+            last_cs_utc = last_cycle[0] if last_cycle is not None else None
+            last_is_api = last_cycle[4] if last_cycle is not None else None
+
+            for cs_utc, cs_loc, ce_utc, ce_loc, is_api, r in parsed_cycles:
+                tz_text = _get(r, c_tz_c)
 
                 # Embedded sleep fields (old era)
                 emb_ss = parse_ts(_get(r, c_ss_c), tz_text, default_tz)
@@ -422,7 +442,12 @@ def read_whoop(whoop_db: str, default_tz: timezone | ZoneInfo = UTC) -> tuple[li
                 s_day = _strain_day(cs_utc, cs_loc, ce_loc, sleep_start_utc, sleep_end_loc)
                 wake_day = sleep_end_loc.date() if sleep_end_loc is not None else s_day
 
-                put_field(s_day.isoformat(), "strain", _num(_get(r, c_str_c)), is_api, sort_ts)
+                is_last = last_cs_utc is not None and (
+                    cs_utc == last_cs_utc
+                    or (is_api != last_is_api and (last_cs_utc - cs_utc).total_seconds() <= 300)
+                )
+                if not is_last:
+                    put_field(s_day.isoformat(), "strain", _num(_get(r, c_str_c)), is_api, sort_ts)
                 for field, val in (
                     ("recovery", _num(_get(r, c_rec_c))),
                     ("rhr", _num(_get(r, c_rhr_c))),
@@ -501,7 +526,10 @@ def read_whoop(whoop_db: str, default_tz: timezone | ZoneInfo = UTC) -> tuple[li
                 prev = deduped_runs[-1]
                 overlaps = (
                     (cur["start_dt"] < prev["end_dt"] and prev["start_dt"] < cur["end_dt"])
-                    or abs((cur["start_dt"] - prev["start_dt"]).total_seconds()) <= 300
+                    or (
+                        cur["is_api"] != prev["is_api"]
+                        and abs((cur["start_dt"] - prev["start_dt"]).total_seconds()) <= 300
+                    )
                 )
                 if overlaps:
                     if cur["is_api"] and not prev["is_api"]:

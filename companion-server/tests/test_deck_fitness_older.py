@@ -176,3 +176,42 @@ def test_trend_older_never_logs_values(dc, caplog):
     logs = " ".join(rec.getMessage() for rec in caplog.records)
     for secret in ("73.81", "14.27", "37.64", DECK_TOKEN):
         assert secret not in logs
+
+
+def test_read_trend_uses_single_transaction_and_never_mixes_formula_versions(dc, monkeypatch):
+    """A concurrent v3 write landing between reading points and reading older must never mix v2 points with v3 older."""
+    t = today_of(dc)
+    db_path = dc.svc.s.db_path
+    with db.tx(db_path) as c:
+        _ins_ha(c, dc.uid, t - timedelta(days=10), 2, 42.1, estimated=1)
+        _ins_ha(c, dc.uid, t - timedelta(days=2), 2, 41.2, estimated=0)
+        _ins_ha(c, dc.uid, t, 2, 41.0, estimated=0)
+    # Skip one-time vo2 seeding so ro_opens counts only read_trend's own db.ro opens
+    monkeypatch.setattr(df, "seed_vo2_once", lambda *a, **kw: 0)
+
+    ro_opens = 0
+    real_ro = db.ro
+
+    def counting_ro(path):
+        nonlocal ro_opens
+        ro_opens += 1
+        return real_ro(path)
+
+    real_compute_trend = df.compute_trend
+    injected = False
+
+    def racing_compute_trend(metric, points, today):
+        nonlocal injected
+        if not injected:
+            injected = True
+            with db.tx(db_path) as c:
+                _ins_ha(c, dc.uid, t - timedelta(days=5), 3, 37.5, estimated=1)
+        return real_compute_trend(metric, points, today)
+
+    monkeypatch.setattr(db, "ro", counting_ro)
+    monkeypatch.setattr(df, "compute_trend", racing_compute_trend)
+
+    res = df.read_trend(db_path, dc.uid, "fitness_age", now=now_utc(), enabled=True)
+    assert ro_opens == 1
+    assert res["points"] == [[(t - timedelta(days=2)).isoformat(), 41.2], [t.isoformat(), 41.0]]
+    assert res["older"] == {"label": "estimated", "points": [[(t - timedelta(days=10)).isoformat(), 42.1]]}

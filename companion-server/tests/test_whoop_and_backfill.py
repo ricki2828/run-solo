@@ -124,7 +124,15 @@ def test_import_whoop_two_eras_naps_dedup_cycle_day_readonly_and_output(tmp_path
             "INSERT INTO cycles VALUES ('wf1','2026-08-14 07:00:00','2026-08-15 07:00:00','+08:00',"
             "81.0, 14.2, 51.0, 74.0, '2026-08-14 23:00:00', '2026-08-15 07:00:00', 450.0)"
         )
-        # 4. Workouts:
+        # 4. Final (possibly unfinished) cycle on Aug 16: strain MUST be omitted, recovery & night values kept
+        con.execute(
+            "INSERT INTO cycles VALUES ('last1','2026-08-15T15:00:00.000Z','2026-08-16T04:00:00.000Z','UTC+08:00',"
+            "76.0, 5.4, 52.0, 69.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s_last','last1','2026-08-15T15:00:00.000Z','2026-08-15T23:00:00.000Z','UTC+08:00',0,432.0)"
+        )
+        # 5. Workouts:
         #    - Old era run (40 min, z4=20%, z5=5% -> z45 = 10.0 min)
         #    - Overlap API run on same run (within 30 s, zone_four_milli=480000 (8m), zone_five_milli=180000 (3m) -> 11.0 min)
         #    - Non-running workout (Cycling) MUST be ignored
@@ -153,9 +161,9 @@ def test_import_whoop_two_eras_naps_dedup_cycle_day_readonly_and_output(tmp_path
         rc = iw.main(["--whoop-db", whoop_path, "--db", comp_db, "--user", UID, "--dry-run"])
         assert rc == 0
         out = capsys.readouterr().out
-        assert "whoop_daily: 4 rows (2026-08-11 .. 2026-08-15)" in out and "(dry-run)" in out
+        assert "whoop_daily: 5 rows (2026-08-11 .. 2026-08-16)" in out and "(dry-run)" in out
         assert "whoop_runs: 2 rows (2026-08-11 .. 2026-08-13)" in out
-        for secret in ("71.5", "12.3", "66.2", "445", "63.4", "14.2", "402", "11.0"):
+        for secret in ("71.5", "12.3", "66.2", "445", "63.4", "14.2", "402", "11.0", "76.0", "5.4", "432"):
             assert secret not in out
         with db.ro(comp_db) as c:
             assert c.execute("SELECT COUNT(*) FROM whoop_daily").fetchone()[0] == 0
@@ -188,6 +196,11 @@ def test_import_whoop_two_eras_naps_dedup_cycle_day_readonly_and_output(tmp_path
         assert daily["2026-08-15"]["recovery"] == 81.0 and daily["2026-08-15"]["rhr"] == 51.0
         assert daily["2026-08-15"]["sleep_min"] == 450.0 and daily["2026-08-15"]["strain"] is None
 
+        # Last cycle (Aug 16): strain left out, recovery/rhr/hrv/sleep kept
+        assert daily["2026-08-16"]["strain"] is None
+        assert daily["2026-08-16"]["recovery"] == 76.0 and daily["2026-08-16"]["rhr"] == 52.0
+        assert daily["2026-08-16"]["hrv_ms"] == 69.0 and daily["2026-08-16"]["sleep_min"] == 432.0
+
         # Runs: deduplicated overlap -> API run wins (11.0 min z45), cycling skipped, no-zone run has z45_min=None
         assert len(runs) == 2
         assert runs[0]["start_utc"] == "2026-08-11T00:00:20Z" and runs[0]["duration_s"] == 2400.0 and runs[0]["z45_min"] == 11.0
@@ -195,6 +208,180 @@ def test_import_whoop_two_eras_naps_dedup_cycle_day_readonly_and_output(tmp_path
     finally:
         os.chmod(whoop_dir, stat.S_IRWXU)
         os.chmod(whoop_path, stat.S_IRUSR | stat.S_IWUSR)
+
+
+def test_import_whoop_sleepless_cycle_does_not_steal_next_cycles_sleep(tmp_path):
+    """A sleepless cycle contiguous with the next cycle must not steal the next cycle's main sleep
+    (neither when the next sleep carries its own cycle_id nor when cycle_id is NULL)."""
+    whoop_path = str(tmp_path / "whoop_sleepless.db")
+    con = _make_whoop_db(whoop_path)
+    with con:
+        # c0 (Aug 10): normal sleep-first cycle (23:00+08 Aug 09 -> 23:00+08 Aug 10)
+        con.execute(
+            "INSERT INTO cycles VALUES ('c0','2026-08-09T15:00:00Z','2026-08-10T15:00:00Z','UTC+08:00',"
+            "70.0, 10.1, 54.0, 65.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s0','c0','2026-08-09T15:00:00Z','2026-08-09T23:00:00Z','UTC+08:00',0,420.0)"
+        )
+        # c1 (Aug 11): sleepless cycle contiguous with c2 (23:00+08 Aug 10 -> 23:00+08 Aug 11)
+        con.execute(
+            "INSERT INTO cycles VALUES ('c1','2026-08-10T15:00:00Z','2026-08-11T15:00:00Z','UTC+08:00',"
+            "68.0, 15.4, 55.0, 62.0, NULL, NULL, NULL)"
+        )
+        # c2 (Aug 12): normal cycle with sleep carrying cycle_id='c2'
+        con.execute(
+            "INSERT INTO cycles VALUES ('c2','2026-08-11T15:00:00Z','2026-08-12T15:00:00Z','UTC+08:00',"
+            "74.0, 11.8, 52.0, 69.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s2','c2','2026-08-11T15:00:00Z','2026-08-11T23:00:00Z','UTC+08:00',0,440.0)"
+        )
+        # c3 (Aug 13): sleepless cycle contiguous with c4 whose sleep has cycle_id=NULL
+        con.execute(
+            "INSERT INTO cycles VALUES ('c3','2026-08-12T15:00:00Z','2026-08-13T15:00:00Z','UTC+08:00',"
+            "67.0, 16.2, 56.0, 60.0, NULL, NULL, NULL)"
+        )
+        # c4 (Aug 14): normal cycle with sleep having cycle_id=NULL (must match c4, NOT c3!)
+        con.execute(
+            "INSERT INTO cycles VALUES ('c4','2026-08-13T15:00:00Z','2026-08-14T15:00:00Z','UTC+08:00',"
+            "79.0, 12.6, 51.0, 72.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s4',NULL,'2026-08-13T15:00:00Z','2026-08-13T23:00:00Z','UTC+08:00',0,430.0)"
+        )
+        # c5 (Aug 15): final cycle so c0..c4 are all completed cycles
+        con.execute(
+            "INSERT INTO cycles VALUES ('c5','2026-08-14T15:00:00Z','2026-08-15T15:00:00Z','UTC+08:00',"
+            "75.0, 9.0, 53.0, 68.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s5','c5','2026-08-14T15:00:00Z','2026-08-14T23:00:00Z','UTC+08:00',0,425.0)"
+        )
+    con.close()
+
+    daily_rows, _ = iw.read_whoop(whoop_path)
+    daily = {r["day"]: r for r in daily_rows}
+
+    # Aug 10 keeps its own strain (10.1), never overwritten by sleepless c1 (15.4)
+    assert daily["2026-08-10"]["strain"] == 10.1 and daily["2026-08-10"]["recovery"] == 70.0
+    # Aug 11 gets c1's strain (15.4) and recovery (68.0), with no stolen sleep
+    assert daily["2026-08-11"]["strain"] == 15.4 and daily["2026-08-11"]["recovery"] == 68.0
+    assert daily["2026-08-11"]["sleep_min"] is None
+    # Aug 12 keeps c2's real values (neither overwritten by c1's recovery nor by sleepless c3's strain)
+    assert daily["2026-08-12"]["strain"] == 11.8 and daily["2026-08-12"]["recovery"] == 74.0
+    assert daily["2026-08-12"]["sleep_min"] == 440.0
+    # Aug 13 gets c3's strain (16.2) and recovery (67.0), with no stolen sleep
+    assert daily["2026-08-13"]["strain"] == 16.2 and daily["2026-08-13"]["recovery"] == 67.0
+    assert daily["2026-08-13"]["sleep_min"] is None
+    # Aug 14 gets c4's own sleep (430.0), strain (12.6), and recovery (79.0)
+    assert daily["2026-08-14"]["strain"] == 12.6 and daily["2026-08-14"]["recovery"] == 79.0
+    assert daily["2026-08-14"]["sleep_min"] == 430.0
+
+
+def test_import_whoop_same_era_back_to_back_short_runs_not_merged(tmp_path):
+    """A short warmup (<5 min) followed immediately by a separate run in the same era must keep both runs;
+    cross-era runs starting within 300 s still deduplicate."""
+    whoop_path = str(tmp_path / "whoop_runs_dedup.db")
+    con = _make_whoop_db(whoop_path)
+    with con:
+        # Same era (API): 3-min warmup + 30-min run starting 30 s later (210 s between starts, no overlap)
+        con.execute(
+            "INSERT INTO workouts VALUES ('a_wu','2026-08-11T00:00:00Z','2026-08-11T00:03:00Z','UTC+08:00','Running',NULL,NULL,0,0)"
+        )
+        con.execute(
+            "INSERT INTO workouts VALUES ('a_main','2026-08-11T00:03:30Z','2026-08-11T00:33:30Z','UTC+08:00','Running',NULL,NULL,240000,120000)"
+        )
+        # Same era (old CSV): 4-min warmup + 25-min run starting right after (240 s between starts, no overlap)
+        con.execute(
+            "INSERT INTO workouts VALUES ('o_wu','2026-08-12 08:00:00','2026-08-12 08:04:00','+08:00','Running',0.0,0.0,NULL,NULL)"
+        )
+        con.execute(
+            "INSERT INTO workouts VALUES ('o_main','2026-08-12 08:04:00','2026-08-12 08:29:00','+08:00','Running',10.0,10.0,NULL,NULL)"
+        )
+        # Cross-era non-overlapping short runs within 300 s -> MUST still deduplicate (API wins)
+        con.execute(
+            "INSERT INTO workouts VALUES ('x_old','2026-08-13 08:00:00','2026-08-13 08:02:00','+08:00','Running',10.0,0.0,NULL,NULL)"
+        )
+        con.execute(
+            "INSERT INTO workouts VALUES ('x_api','2026-08-13T00:03:00Z','2026-08-13T00:05:00Z','UTC+08:00','Running',NULL,NULL,60000,0)"
+        )
+    con.close()
+
+    _, runs = iw.read_whoop(whoop_path)
+    assert [(r["start_utc"], r["duration_s"]) for r in runs] == [
+        ("2026-08-11T00:00:00Z", 180.0),
+        ("2026-08-11T00:03:30Z", 1800.0),
+        ("2026-08-12T00:00:00Z", 240.0),
+        ("2026-08-12T00:04:00Z", 1500.0),
+        ("2026-08-13T00:03:00Z", 120.0),
+    ]
+
+
+def test_import_whoop_omits_last_cycle_strain_keeps_recovery_and_night(tmp_path):
+    """The chronologically last cycle in whoop.db may be unfinished: omit its strain (regardless of row order or
+    cycle_end) while keeping recovery, rhr, hrv_ms, sleep_min and sleep_mid_min."""
+    whoop_path = str(tmp_path / "whoop_last.db")
+    con = _make_whoop_db(whoop_path)
+    with con:
+        # Insert the chronologically LAST cycle FIRST (with a populated cycle_end)
+        con.execute(
+            "INSERT INTO cycles VALUES ('c_last','2026-08-12T15:00:00Z','2026-08-13T06:00:00Z','UTC+08:00',"
+            "77.0, 4.5, 50.0, 72.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s_last','c_last','2026-08-12T15:00:00Z','2026-08-12T23:00:00Z','UTC+08:00',0,435.0)"
+        )
+        # Earlier cycles inserted AFTER
+        con.execute(
+            "INSERT INTO cycles VALUES ('c_1','2026-08-10T15:00:00Z','2026-08-11T15:00:00Z','UTC+08:00',"
+            "69.0, 13.2, 54.0, 64.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s_1','c_1','2026-08-10T15:00:00Z','2026-08-10T23:00:00Z','UTC+08:00',0,410.0)"
+        )
+        con.execute(
+            "INSERT INTO cycles VALUES ('c_2','2026-08-11T15:00:00Z','2026-08-12T15:00:00Z','UTC+08:00',"
+            "73.0, 11.9, 52.0, 68.0, NULL, NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO sleeps VALUES ('s_2','c_2','2026-08-11T15:00:00Z','2026-08-11T23:00:00Z','UTC+08:00',0,425.0)"
+        )
+    con.close()
+
+    daily_rows, _ = iw.read_whoop(whoop_path)
+    daily = {r["day"]: r for r in daily_rows}
+    assert daily["2026-08-11"]["strain"] == 13.2
+    assert daily["2026-08-12"]["strain"] == 11.9
+    # Last cycle (Aug 13): strain omitted, recovery & night values kept
+    assert daily["2026-08-13"]["strain"] is None
+    assert daily["2026-08-13"]["recovery"] == 77.0
+    assert daily["2026-08-13"]["rhr"] == 50.0
+    assert daily["2026-08-13"]["hrv_ms"] == 72.0
+    assert daily["2026-08-13"]["sleep_min"] == 435.0
+    assert daily["2026-08-13"]["sleep_mid_min"] == 180.0
+
+    # Also check an open last cycle (cycle_end NULL) with a cross-era duplicate within 60 s
+    whoop_open = str(tmp_path / "whoop_open.db")
+    con2 = _make_whoop_db(whoop_open)
+    with con2:
+        con2.execute(
+            "INSERT INTO cycles VALUES ('o_last','2026-08-12 23:00:00',NULL,'+08:00',"
+            "71.0, 3.8, 53.0, 66.0, '2026-08-12 23:00:00', '2026-08-13 07:00:00', 420.0)"
+        )
+        con2.execute(
+            "INSERT INTO cycles VALUES ('a_last','2026-08-12T15:00:40Z',NULL,'UTC+08:00',"
+            "72.0, 3.9, 52.0, 67.0, NULL, NULL, NULL)"
+        )
+        con2.execute(
+            "INSERT INTO sleeps VALUES ('sa_last','a_last','2026-08-12T15:00:40Z','2026-08-12T23:00:40Z','UTC+08:00',0,422.0)"
+        )
+    con2.close()
+
+    daily2 = {r["day"]: r for r in iw.read_whoop(whoop_open)[0]}
+    assert daily2["2026-08-13"]["strain"] is None
+    assert daily2["2026-08-13"]["recovery"] == 72.0
+    assert daily2["2026-08-13"]["sleep_min"] == 422.0
 
 
 # ================================================================= Part C: backfill_health_age.py
@@ -402,3 +589,24 @@ def test_backfill_whoop_runs_overlap_and_exact_vs_estimated_flag(tmp_path):
     # Combined 60 + 90 = 150 min -> 2 * 150 / 4 = 75 mod-eq min/wk -> +1.5 y; z45 = (10 + 30) / 4 = 10 min/wk -> 0.0 y
     assert fk2["z13"]["years"] == pytest.approx(1.5, abs=0.01)
     assert fk2["z45"]["years"] == pytest.approx(0.0, abs=0.01)
+
+
+def test_backfill_dry_run_succeeds_without_whoop_tables(tmp_path):
+    """Running --dry-run against an older companion.db before db.init created whoop_daily/whoop_runs must not crash."""
+    p = _make_companion_db(tmp_path)
+    _seed_profile(p, vo2=48.0, as_of="2026-09-01")
+    now = datetime(2026, 10, 15, 10, 0, tzinfo=timezone.utc)
+    with db.tx(p) as c:
+        c.execute(
+            "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, "
+            "distance_m, received_at) VALUES (?,'r1','2026-10-11T08:00:00Z','2026-10-11T08:45:00Z',0,'UTC','easy',2700,8000,'t')",
+            (UID,),
+        )
+        c.execute("DROP TABLE whoop_runs")
+        c.execute("DROP TABLE whoop_daily")
+
+    summary = bf.backfill(p, UID, date(2026, 10, 11), dry_run=True, now=now)
+    assert summary["dry_run"] is True and summary["written"] == 4 and summary["estimated"] == 4
+    with db.ro(p) as c:
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "whoop_runs" not in tables and "whoop_daily" not in tables

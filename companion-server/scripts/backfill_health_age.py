@@ -239,19 +239,22 @@ def backfill(
             e_dt = parse_iso(r["end_utc"]) if r["end_utc"] else s_dt + timedelta(seconds=r["duration_s"] or 0)
             all_server_runs.append({**dict(r), "_start": s_dt, "_end": e_dt})
 
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
         all_whoop_runs: list[dict[str, Any]] = []
-        for r in c.execute(
-            "SELECT start_utc, duration_s, z45_min FROM whoop_runs WHERE user_id=?",
-            (user_id,),
-        ):
-            s_dt = parse_iso(r["start_utc"])
-            e_dt = s_dt + timedelta(seconds=float(r["duration_s"] or 0))
-            all_whoop_runs.append({
-                "duration_s": float(r["duration_s"]),
-                "zone_min": {"z4": float(r["z45_min"])} if r["z45_min"] is not None else None,
-                "_start": s_dt,
-                "_end": e_dt,
-            })
+        if "whoop_runs" in tables:
+            for r in c.execute(
+                "SELECT start_utc, duration_s, z45_min FROM whoop_runs WHERE user_id=?",
+                (user_id,),
+            ):
+                s_dt = parse_iso(r["start_utc"])
+                e_dt = s_dt + timedelta(seconds=float(r["duration_s"] or 0))
+                all_whoop_runs.append({
+                    "duration_s": float(r["duration_s"]),
+                    "zone_min": {"z4": float(r["z45_min"])} if r["z45_min"] is not None else None,
+                    "_start": s_dt,
+                    "_end": e_dt,
+                })
 
         all_band = [
             dict(r)
@@ -261,13 +264,17 @@ def backfill(
                 (user_id,),
             )
         ]
-        all_whoop_daily = [
-            dict(r)
-            for r in c.execute(
-                "SELECT day, rhr, hrv_ms, sleep_min, sleep_mid_min FROM whoop_daily WHERE user_id=?",
-                (user_id,),
-            )
-        ]
+        all_whoop_daily = (
+            [
+                dict(r)
+                for r in c.execute(
+                    "SELECT day, rhr, hrv_ms, sleep_min, sleep_mid_min FROM whoop_daily WHERE user_id=?",
+                    (user_id,),
+                )
+            ]
+            if "whoop_daily" in tables
+            else []
+        )
         all_gym_starts = [
             parse_iso(r["start_utc"])
             for r in c.execute(

@@ -11,7 +11,7 @@ void main() {
   test('a v2 server reply parses', () {
     final file = File('companion-server/tests/fixtures/overlay_v2_reply.json');
     final s = OverlaySnapshot.parse(jsonDecode(file.readAsStringSync()))!;
-    expect(s.formulaV, 2);
+    expect(s.formulaV, 3);
     expect(s.healthAge!.value, isNotNull);
     final factors = {for (final f in s.healthAge!.factors) f.key: f};
     expect(factors['rhr']!.status, FactorStatus.ok);
