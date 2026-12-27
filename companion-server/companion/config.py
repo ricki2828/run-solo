@@ -249,6 +249,11 @@ class Settings:
     gym_edit_backend: str = "openrouter"
     gym_edit_timeout_s: float = 12.0   # CLI_TIMEOUTS raises it to 30 s on claude-cli (a cold `claude -p` takes 3-8 s, plus a wait for a sidecar slot)
 
+    # Deck fitness (companion.deck_fitness): vitals/bests writes and local /internal/deck/* + /internal/coach/* routes. Default OFF.
+    deck_fitness: bool = False
+    deck_token: str | None = field(default=None, repr=False)
+    deck_user: str | None = None
+
     sends_paused: bool = False
     stale_card_hours: float = 6.0
     default_quiet: tuple[int, int] = (21 * 60 + 30, 7 * 60)  # minutes after local midnight
@@ -385,4 +390,7 @@ class Settings:
             gym_edit_allowlist=_csv(e.get("COMPANION_GYM_EDIT_ALLOWLIST")),
             gym_edit_backend=(e.get("COMPANION_GYM_EDIT_BACKEND") or "openrouter").strip().lower(),
             gym_edit_model=(e.get("COMPANION_GYM_EDIT_MODEL") or "anthropic/claude-haiku-5.5").strip(),
+            deck_fitness=_flag(e.get("COMPANION_DECK_FITNESS")),
+            deck_token=(e.get("COMPANION_DECK_TOKEN") or "").strip() or None,
+            deck_user=(e.get("COMPANION_DECK_USER") or "").strip() or None,
         )

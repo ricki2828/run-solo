@@ -203,11 +203,11 @@ def test_the_hubs_app_delete_purges_its_rows_only(hub):
     fill_every_overlay_table(hub)
     r = hub.delete("/v1/overlay/app", headers=auth(hub.token))          # Run's switch-off leaves the hub's rows
     assert "measured" not in r.json()
-    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
+    assert all(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress", "overlay_vitals")).values())
     r = hub.delete("/v1/overlay/app", headers=auth(hub.hub))
     assert r.json() == {"status": "ok", "app": "health", "slots": 0, "workout_summaries": 0, "measured": 1, "activities": 1,
-                        "fixed_slots": 2, "slots_missed": 1, "progress": 1}
-    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress")).values())
+                        "fixed_slots": 2, "slots_missed": 1, "progress": 1, "vitals": 1}
+    assert not any(counts(hub, ("overlay_measured", "overlay_activities", "overlay_fixed_slots", "overlay_progress", "overlay_vitals")).values())
     assert all(counts(hub, ("daily_habits", "overlay_profile", "health_age_daily")).values())
 
 
@@ -243,6 +243,8 @@ def fill_every_overlay_table(c):
                     "VALUES (?,'2026-11-23',70,3,3,1,'t')", (c.uid,))
         con.execute("INSERT INTO overlay_slot_missed (user_id, slot_id, created_at) VALUES (?,'fx-match-20261122','t')", (c.uid,))
         con.execute("INSERT INTO overlay_coach_weeks (user_id, monday, week_json, updated_at) VALUES (?,'2026-11-23','{}','t')", (c.uid,))
+        con.execute("INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
+                    "VALUES (?,'2026-11-23','recovery','health',60,NULL,NULL,'t')", (c.uid,))
 
 
 def counts(c, tables):
