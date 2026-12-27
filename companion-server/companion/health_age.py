@@ -1,18 +1,22 @@
-"""Health Age v2 (formula_v=2). v1 is eng-review fitness-overlay-p1 "Health Age v1"; v2 is health-supreme-build S1, B1 and B2.
+"""Health Age v3 (formula_v=3). v1 is eng-review fitness-overlay-p1 "Health Age v1"; v2 is health-supreme-build S1, B1 and B2;
+v3 repairs exercise volume (z13 = 2 x all running minutes a week, vigorous >6 MET per Arem 2015), wires strength from gym
+sessions in overlay_activities, and allows today's row to recompute when an entering measured row has a newer night_at or
+steps_at.
 
 A lifestyle score against a population-median referent, NOT a clinical age. Each factor maps an input to years and is
 clamped; a factor without input is MISSING, never zero. The fitness block is capped at |8| and multiplied by the 0.75 overlap
 factor; habits are added without it; the total is clamped to +-10.
 
-Factor table (B2). "7 nights" ends with the night that ended this morning; "7 days" (steps) ends yesterday.
+Factor table (v3). "7 nights" ends with the night that ended this morning; "7 days" (steps) ends yesterday.
 
   key        block    clamp (y)   minimum data
   vo2        fitness  -6 .. +6    the last VO2 sent, plus age and sex (`estimated` once it is over 90 days old)
-  z13        fitness  -4 .. +4    a run in 28 d with zones, or an easy / long run
-  z45        fitness  -2 .. +2    as z13
+  z13        fitness  -4 .. +4    any real run in 28 d (every type, treadmill included, with or without zones); 2 x run min/wk
+  z45        fitness  -2 .. +2    a real run in 28 d with HR zones
   rhr        fitness  -2 .. +2    4 of 7 nights, each with coverage >= 60%
   steps      fitness  -1 .. +1    4 of 7 days
-  strength   fitness  -2.5 .. 2.5 MISSING until Gym sessions reach the server (G4), never zero
+  strength   fitness  -2.5 .. 2.5 gym sessions in 28 d from overlay_activities, divided by weeks since first gym session on
+                                  record (capped at 4 wk); missing until the first session is at least 7 d back or with none
   alcohol    habit     0 .. +3    one answer in 28 d
   sleep      habit     0 .. +0.6  one answer in 28 d; dropped when sleep_dur counts
   food       habit    -0.5 .. 0.5 one answer in 28 d
@@ -20,12 +24,15 @@ Factor table (B2). "7 nights" ends with the night that ended this morning; "7 da
   sleep_dur  habit    -1.5 .. 1.5 4 of 7 nights, each with coverage >= 60%; sleep_min 0 = no night
   sleep_reg  habit    -3 .. +3    14 of 28 nights, each with coverage >= 60%
 
-The v1 factors use years = 10*ln(HR); the v2 measured ones use years = ln(HR)/0.085 (body-age-research.md).
-The six measured keys appear in a reply only for a runner who has measured rows: without the hub, v2 gives v1's numbers.
+The v1 factors use years = 10*ln(HR); the v2/v3 measured ones use years = ln(HR)/0.085 (body-age-research.md).
+The six measured keys appear in a reply only when measured rows or strength history exist: without them, the factors are the
+six core keys.
 
-Computed once per local day and stored in health_age_daily. A new FORMULA_V starts a new series and nothing is recomputed
-backwards. Age and sex (B2, pending Ricki) are used ONLY through `chrono_age_and_referent`: if it returns None the result is
-`health_age: null` and `offset_y` only (and VO2, which needs the age/sex referent, is missing).
+Computed per local day and stored in health_age_daily (today's row of the current formula is recomputed if an entering
+measured row has a newer night_at or steps_at; older days are never touched by the daily job). A new FORMULA_V starts a new
+series and nothing is recomputed backwards by the daily job. Age and sex (B2, pending Ricki) are used ONLY through
+`chrono_age_and_referent`: if it returns None the result is `health_age: null` and `offset_y` only (and VO2, which needs the
+age/sex referent, is missing).
 """
 from __future__ import annotations
 
@@ -41,7 +48,7 @@ from .timeutil import iso, parse_iso, to_local
 
 log = logging.getLogger("companion")
 
-FORMULA_V = 2
+FORMULA_V = 3
 LABEL = "lifestyle score, population-median referent"
 BAND_Y = 3
 WINDOW_DAYS = 28
@@ -59,10 +66,12 @@ COMPUTE_AFTER_MIN = 12 * 60
 ALCOHOL_G = {"none": 0.0, "few": 20.0, "lot": 60.0}
 
 # (input, years) knots, linear between them, flat past the ends
-Z13_KNOTS = ((0.0, 3.7), (75.0, 1.5), (150.0, 0.0), (450.0, -1.2))        # Arem; min/wk
+Z13_KNOTS = ((0.0, 3.7), (75.0, 1.5), (150.0, 0.0), (450.0, -1.2))        # Arem 2015; moderate-eq min/wk (running = 2x vigorous)
 Z45_KNOTS = ((0.0, 1.0), (10.0, 0.0), (30.0, -0.5), (75.0, -1.0))         # min/wk
 ALC_KNOTS = ((0.0, 0.0), (100.0, 0.0), (200.0, 0.75), (350.0, 2.0), (450.0, 3.0))   # Wood; g/wk
 # THE factor list: key -> (block, lowest years, highest years). Block membership and clamps are defined only here.
+# v3 notes: z13 = exercise volume (2 x all running min/wk, any real run); z45 = Z4-5 min/wk from runs with zones only;
+# strength = gym sessions/wk from overlay_activities (divided by weeks since first gym session, max 4, missing < 7 d).
 FACTORS = {
     "vo2": ("fitness", -6.0, 6.0), "z13": ("fitness", -4.0, 4.0), "z45": ("fitness", -2.0, 2.0),
     "rhr": ("fitness", -2.0, 2.0), "steps": ("fitness", -1.0, 1.0), "strength": ("fitness", -2.5, 2.5),
@@ -142,28 +151,43 @@ def vo2_factor(profile: Mapping[str, Any] | None, referent: float | None, today:
 
 
 def zone_factors(runs: Sequence[Mapping[str, Any]]) -> tuple[dict, dict]:
-    """Z1-3 and Z4-5 minutes a week over the 28-d window. A run without zones counts its duration as Z1-3 when easy or long
-    (tagged estimated). Zones come from runs only (P2: "runs only")."""
+    """Exercise volume (z13) and high-intensity zone minutes (z45) per week over the 28-d window.
+    Z13_KNOTS come from Arem 2015 (150 moderate = 75 vigorous = 7.5 MET-h/wk). Running is vigorous (>6 MET), so z13 takes
+    2 x all running minutes a week across every real run in the window (every type, treadmill included, with or without zones).
+    z45 stays as before: Z4-5 minutes a week from runs with zones only."""
     if not runs:
         return ({"key": "z13", "years": None, "status": "missing"}, {"key": "z45", "years": None, "status": "missing"})
     from .convo.touches import _zone_minutes
-    z13 = z45 = 0.0
-    estimated = counted = False
+    weeks = WINDOW_DAYS / 7
+    run_min = sum((r.get("duration_s") or 0) / 60.0 for r in runs)
+    z13_f = {"key": "z13", "years": _clamp("z13", _interp(Z13_KNOTS, 2.0 * run_min / weeks)), "status": "ok"}
+    z45 = 0.0
+    has_zones = False
     for r in runs:
         z = _zone_minutes(r)
         if z:
-            z13 += sum(v for k, v in z.items() if k <= 3)
             z45 += sum(v for k, v in z.items() if k >= 4)
-            counted = True
-        elif r.get("type") in ("easy", "long"):
-            z13 += (r.get("duration_s") or 0) / 60.0
-            estimated = counted = True
-    if not counted:   # no run with zones and none that counts as easy or long: unknown, not zero minutes (+3.7 y)
-        return ({"key": "z13", "years": None, "status": "missing"}, {"key": "z45", "years": None, "status": "missing"})
-    weeks = WINDOW_DAYS / 7
-    st = "estimated" if estimated else "ok"
-    return ({"key": "z13", "years": _clamp("z13", _interp(Z13_KNOTS, z13 / weeks)), "status": st},
-            {"key": "z45", "years": _clamp("z45", _interp(Z45_KNOTS, z45 / weeks)), "status": st})
+            has_zones = True
+    z45_f = ({"key": "z45", "years": _clamp("z45", _interp(Z45_KNOTS, z45 / weeks)), "status": "ok"}
+             if has_zones else {"key": "z45", "years": None, "status": "missing"})
+    return z13_f, z45_f
+
+
+def strength_rate(starts: Sequence[datetime | str], now: datetime) -> float | None:
+    """Gym sessions a week in the 28 days before `now`. Divided by weeks since the first gym session on record
+    (capped at 4 weeks), and missing until that first session is at least 7 days back or with none on record.
+    Returns 0.0 when sessions exist on record (>= 7 days back) but none fall in the 28-day window."""
+    ts = [s if isinstance(s, datetime) else parse_iso(s) for s in starts if s is not None]
+    ts = [t for t in ts if t <= now]
+    if not ts:
+        return None
+    elapsed_days = (now - min(ts)).total_seconds() / 86400.0
+    if elapsed_days < 7.0:
+        return None
+    weeks = min(elapsed_days / 7.0, WINDOW_DAYS / 7.0)
+    since = now - timedelta(days=WINDOW_DAYS)
+    in_window = sum(1 for t in ts if t >= since)
+    return in_window / weeks
 
 
 def habit_factors(rows: Sequence[Mapping[str, Any]]) -> tuple[dict, dict, dict]:
@@ -217,7 +241,7 @@ def _measured(key: str, x: float | None) -> dict:
 
 
 def measured_factors(rows: Sequence[Mapping[str, Any]], today: date, strength_per_week: float | None = None) -> list[dict]:
-    """The six v2 factors. strength_per_week stays None until Gym sessions reach the server (G4)."""
+    """The six measured factors (rhr, hrv, sleep_dur, sleep_reg, steps, strength)."""
     days = merge_nights(rows)
 
     def window(field: str, first: int, last: int, covered: bool = False) -> list[float]:
@@ -283,15 +307,16 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
 
 
 def compute(profile: Mapping[str, Any] | None, habit_rows: Sequence[Mapping[str, Any]], runs: Sequence[Mapping[str, Any]],
-            today: date, measured: Sequence[Mapping[str, Any]] = ()) -> dict:
+            today: date, measured: Sequence[Mapping[str, Any]] = (),
+            strength_per_week: float | None = None) -> dict:
     """Pure: everything one day's snapshot needs. habit_rows: the 28 days [today-28, today-1], cleared dropped. measured:
-    overlay_measured rows [today-34, today]."""
+    overlay_measured rows [today-34, today]. strength_per_week: gym sessions/wk from strength_rate(), or None."""
     ref = chrono_age_and_referent(profile, today)
     chrono, referent = (ref if ref is not None else (None, None))
     z13, z45 = zone_factors(runs)
     factors = [vo2_factor(profile, referent, today), z13, z45, *habit_factors(habit_rows)]
-    if measured:
-        extra = measured_factors(measured, today)
+    if measured or strength_per_week is not None:
+        extra = measured_factors(measured, today, strength_per_week=strength_per_week)
         if any(f["key"] == "sleep_dur" and f["years"] is not None for f in extra):
             factors = [f for f in factors if f["key"] != "sleep"]   # a measured night replaces the self-report
         factors += extra
@@ -317,26 +342,77 @@ def _inputs(c, uid: str, today: date, zone_id: str, now: datetime):
     return (dict(prof) if prof else None), rows, runs
 
 
+def _gym_starts(c, uid: str, now: datetime) -> list[str]:
+    return [r["start_utc"] for r in c.execute(
+        "SELECT start_utc FROM overlay_activities "
+        "WHERE user_id=? AND kind='gym' AND deleted_at IS NULL AND start_utc IS NOT NULL AND start_utc<=?",
+        (uid, iso(now)),
+    )]
+
+
 def _nights(c, uid: str, today: date) -> list[dict]:
     return [dict(r) for r in c.execute(
-        "SELECT day, source, rhr, hrv_ms, sleep_min, sleep_mid_min, steps, coverage_pct FROM overlay_measured "
-        "WHERE user_id=? AND day>=? AND day<=?", (uid, (today - timedelta(days=34)).isoformat(), today.isoformat()))]
+        "SELECT day, source, rhr, hrv_ms, sleep_min, sleep_mid_min, steps, coverage_pct, night_at, steps_at "
+        "FROM overlay_measured WHERE user_id=? AND day>=? AND day<=?",
+        (uid, (today - timedelta(days=34)).isoformat(), today.isoformat()),
+    )]
+
+
+def _parse_ts(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        return parse_iso(ts)
+    except (TypeError, ValueError):
+        return None
+
+
+def _has_newer_measured(nights: Sequence[Mapping[str, Any]], today: date, computed_at: str) -> tuple[bool, datetime | None]:
+    """True when any measured row entering today's snapshot has night_at or steps_at newer than `computed_at`.
+    Night values enter from [today-34, today]; steps enter from [today-7, today-1]."""
+    base = _parse_ts(computed_at)
+    night_lo, night_hi = (today - timedelta(days=34)).isoformat(), today.isoformat()
+    steps_lo, steps_hi = (today - timedelta(days=7)).isoformat(), (today - timedelta(days=1)).isoformat()
+    found = False
+    newest: datetime | None = None
+    for n in nights:
+        day = n["day"]
+        cands = []
+        if night_lo <= day <= night_hi and n.get("night_at"):
+            cands.append(n["night_at"])
+        if steps_lo <= day <= steps_hi and n.get("steps_at"):
+            cands.append(n["steps_at"])
+        for ts in cands:
+            dt = _parse_ts(ts)
+            is_newer = (dt > base) if (base is not None and dt is not None) else (ts > computed_at)
+            if is_newer:
+                found = True
+                if dt is not None and (newest is None or dt > newest):
+                    newest = dt
+    return found, newest
 
 
 def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
-    """Compute and store today's snapshot once, if the first-number gates pass. Returns the computed result (stored or not)."""
+    """Compute and store today's snapshot once (or recompute today's row of this formula when an entering measured row has
+    night_at or steps_at newer than its computed_at), if the first-number gates pass. Older days are never touched."""
     with db.tx(db_path) as c:
         u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
         if not u or not u["overlay_optin"]:
             return None
         loc = to_local(now, u["zone_id"])
         today = loc.date()
-        if c.execute("SELECT 1 FROM health_age_daily WHERE user_id=? AND local_date=? AND formula_v=?",
-                     (uid, today.isoformat(), FORMULA_V)).fetchone():
-            return None
-        prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
+        existing = c.execute("SELECT computed_at FROM health_age_daily WHERE user_id=? AND local_date=? AND formula_v=?",
+                             (uid, today.isoformat(), FORMULA_V)).fetchone()
         nights = _nights(c, uid, today)
-        if loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN:
+        stamp = now
+        if existing is not None:
+            needs_update, newest = _has_newer_measured(nights, today, existing["computed_at"])
+            if not needs_update:
+                return None
+            if newest is not None and newest > stamp:
+                stamp = newest
+        prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
+        if existing is None and loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN:
             if c.execute("SELECT 1 FROM devices WHERE user_id=? AND app='health' AND instr(token_hash, ':')=0", (uid,)).fetchone():
                 # a hub runner waits for last night's upload (B2); the habit rows alone must not freeze the day
                 ready = any(n["day"] == today.isoformat() and any(n[k] is not None for k in ("rhr", "hrv_ms", "sleep_min"))
@@ -346,19 +422,24 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
                 ready = len({r["row"] for r in rows if r["day"] == yday}) >= 3
             if not ready:
                 return None   # wait (the tile keeps showing the newest stored snapshot)
-        res = compute(prof, rows, runs, today, nights)
+        strength = strength_rate(_gym_starts(c, uid, now), now)
+        res = compute(prof, rows, runs, today, nights, strength_per_week=strength)
         if not res["why"]:
-            c.execute("INSERT OR IGNORE INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, "
-                      "factors_json, computed_at) VALUES (?,?,?,?,?,?,?,?)",
+            c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, "
+                      "factors_json, computed_at, estimated) VALUES (?,?,?,?,?,?,?,?,0) "
+                      "ON CONFLICT(user_id, local_date, formula_v) DO UPDATE SET "
+                      "chrono_age=excluded.chrono_age, offset_y=excluded.offset_y, health_age=excluded.health_age, "
+                      "factors_json=excluded.factors_json, computed_at=excluded.computed_at, estimated=0",
                       (uid, today.isoformat(), FORMULA_V, res["chrono_age"], res["offset_y"], res["health_age"],
-                       json.dumps(res["factors"], separators=(",", ":")), iso(now)))
+                       json.dumps(res["factors"], separators=(",", ":")), iso(stamp)))
             log.info("health age stored user=%s v=%s", uid, FORMULA_V)   # never the number
         return res
 
 
 def tile(c, uid: str, today: date) -> tuple[dict | None, list[str]]:
-    """GET /v1/overlay's health_age and why. The newest stored snapshot of this formula (today's when it passed)."""
-    snap = c.execute("SELECT * FROM health_age_daily WHERE user_id=? AND formula_v=? AND local_date<=? ORDER BY local_date DESC LIMIT 1",
+    """GET /v1/overlay's health_age and why. The newest stored non-estimated snapshot of this formula."""
+    snap = c.execute("SELECT * FROM health_age_daily WHERE user_id=? AND formula_v=? AND estimated=0 AND local_date<=? "
+                     "ORDER BY local_date DESC LIMIT 1",
                      (uid, FORMULA_V, today.isoformat())).fetchone()
     if snap is None:
         u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
@@ -366,8 +447,9 @@ def tile(c, uid: str, today: date) -> tuple[dict | None, list[str]]:
                                    parse_iso(f"{today.isoformat()}T23:59:59Z"))
         last7 = {(today - timedelta(days=k)).isoformat() for k in range(1, 8)}
         return None, gates(prof, [r for r in rows if r["day"] in last7], runs, today)
-    n = c.execute("SELECT COUNT(*) FROM health_age_daily WHERE user_id=? AND formula_v=?", (uid, FORMULA_V)).fetchone()[0]
-    back = c.execute("SELECT offset_y FROM health_age_daily WHERE user_id=? AND formula_v=? AND local_date<=? "
+    n = c.execute("SELECT COUNT(*) FROM health_age_daily WHERE user_id=? AND formula_v=? AND estimated=0",
+                  (uid, FORMULA_V)).fetchone()[0]
+    back = c.execute("SELECT offset_y FROM health_age_daily WHERE user_id=? AND formula_v=? AND estimated=0 AND local_date<=? "
                      "ORDER BY local_date DESC LIMIT 1",
                      (uid, FORMULA_V, (date.fromisoformat(snap["local_date"]) - timedelta(days=WINDOW_DAYS)).isoformat())).fetchone()
     return ({"value": snap["health_age"], "chrono_age": snap["chrono_age"], "offset_y": snap["offset_y"], "band_y": BAND_Y,

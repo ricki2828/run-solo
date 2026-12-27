@@ -628,11 +628,14 @@ def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc)
 
     # Health age: insert old formula_v=1 and newer formula_v=2; only v2 must be read
     with db.tx(dc.svc.s.db_path) as c:
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
         for k in range(1, 15):
-            c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,0.0,40.0,'[]','t')",
+            c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                      "VALUES (?,?,2,40,0.0,40.0,'[]','t')",
                       (dc.uid, (t - timedelta(days=k)).isoformat()))
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,-1.0,39.0,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-1.0,39.0,'[]','t')", (dc.uid, t.isoformat()))
 
         # Runs: 3 baseline tempo/race runs, 1 recent interval run, 1 easy run (ignored), 1 stale run (ignored), 1 bad json run (skipped!)
         def add_run(rid, days_ago, rtype, dist_m, splits_str, stale=0):
@@ -776,12 +779,16 @@ def test_internal_deck_trend_all_nine_metrics_rounding_and_no_strain_target(dc):
 
     # Health age (formula_v=1 ignored; NULL health_age ignored; only max formula_v=2 read)
     with db.tx(dc.svc.s.db_path) as c:
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,-1.0,39.456,'[]','t')",
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-1.0,39.456,'[]','t')",
                   (dc.uid, (t - timedelta(days=4)).isoformat()))
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,0.0,NULL,'[]','t')",
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,0.0,NULL,'[]','t')",
                   (dc.uid, (t - timedelta(days=2)).isoformat()))
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,-1.5,38.5,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-1.5,38.5,'[]','t')", (dc.uid, t.isoformat()))
 
         # Runs: qualifying tempo + interval; non-qualifying easy, stale, short, bad JSON ignored
         def add_run(rid, days_ago, rtype, dist_m, splits_str, stale=0):
@@ -843,7 +850,8 @@ def test_internal_deck_trend_183_day_edges_future_and_tombstones(dc):
         # Same edge checks for fitness_age and run_5k_s
         for offset, val in ((-184, 42.0), (-183, 41.0), (0, 39.0), (1, 38.0)):
             c.execute(
-                "INSERT INTO health_age_daily VALUES (?,?,2,40,0.0,?,'[]','t')",
+                "INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                "VALUES (?,?,2,40,0.0,?,'[]','t')",
                 (dc.uid, (t + timedelta(days=offset)).isoformat(), val),
             )
         for rid, offset, pace in (("r_old", -184, 280.0), ("r_edge", -183, 270.0), ("r_today", 0, 250.0), ("r_fut", 1, 240.0)):
@@ -1012,13 +1020,16 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
             "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
             (uid, (today - timedelta(days=5)).isoformat(), "vo2", "server", 49.5),
         )
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,1,38,-4.0,34.0,'[]','t')", (uid, today.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,1,38,-4.0,34.0,'[]','t')", (uid, today.isoformat()))
         for k in range(1, 15):
             c.execute(
-                "INSERT INTO health_age_daily VALUES (?,?,2,38,0.0,38.0,'[]','t')",
+                "INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                "VALUES (?,?,2,38,0.0,38.0,'[]','t')",
                 (uid, (today - timedelta(days=k)).isoformat()),
             )
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,38,-0.8,37.2,'[]','t')", (uid, today.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,38,-0.8,37.2,'[]','t')", (uid, today.isoformat()))
 
         def add_run(rid, days_ago, rtype, dist_m, splits_str, stale=0):
             start = iso(now - timedelta(days=days_ago, hours=2))
@@ -1082,7 +1093,8 @@ def test_internal_deck_trend_never_logs_values_or_token(dc, caplog):
         "vo2": {"value": 53.47, "method": "vdot", "as_of": t.isoformat()},
     }, headers=auth(dc.token)).status_code == 200
     with db.tx(dc.svc.s.db_path) as c:
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,-3.15,36.85,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-3.15,36.85,'[]','t')", (dc.uid, t.isoformat()))
         c.execute(
             "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, stale) "
             "VALUES (?,?,?,?,0,'UTC','tempo',1500,6000,'t',0)",

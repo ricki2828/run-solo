@@ -1012,7 +1012,7 @@ class Overlay:
             "overlay_profile": next((dict(r) for r in c.execute(
                 "SELECT birth_year, sex, vo2, vo2_method, vo2_as_of, updated_at FROM overlay_profile WHERE user_id=?", (uid,))), None),
             "health_age": [dict(r) for r in c.execute(
-                "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at FROM health_age_daily "
+                "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at, estimated FROM health_age_daily "
                 "WHERE user_id=? ORDER BY local_date, formula_v", (uid,))],
             "measured": [dict(r) for r in c.execute(
                 f"SELECT day, source, night_at, steps_at, {', '.join(MEASURED_FIELDS)} FROM overlay_measured WHERE user_id=? "

@@ -30,7 +30,7 @@ def test_factor_table_blocks_and_clamps():
     assert {k: ha.CLAMP[k] for k in ha.MEASURED_KEYS} == {
         "rhr": (-2, 2), "hrv": (-1, 1), "sleep_dur": (-1.5, 1.5), "sleep_reg": (-3, 3), "steps": (-1, 1),
         "strength": (-2.5, 2.5)}
-    assert ha.FORMULA_V == 2
+    assert ha.FORMULA_V == 3
 
 
 @pytest.mark.parametrize("key,x,years", [
@@ -182,7 +182,7 @@ def test_hub_runner_waits_for_last_nights_upload_or_noon(oc):
         post(oc, night(today_of(oc) - timedelta(days=k), rhr=70), hub)
     ha.ensure_today(oc.svc.s.db_path, oc.uid, early)
     rows = stored(oc)
-    assert [r["formula_v"] for r in rows] == [2]
+    assert [r["formula_v"] for r in rows] == [3]
     assert by_key(json.loads(rows[0]["factors_json"]))["rhr"]["status"] == "ok"
 
 
@@ -235,7 +235,7 @@ def test_v1_rows_are_left_alone_and_not_shown(oc):
         con.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, offset_y, health_age, factors_json, computed_at) "
                     "VALUES (?,'2026-11-23',1,-1.0,43.0,'[]','t')", (oc.uid,))
     body = oc.get("/v1/overlay", headers=auth(oc.token)).json()
-    assert body["health_age"] is None and body["formula_v"] == 2
+    assert body["health_age"] is None and body["formula_v"] == 3
     assert [r["formula_v"] for r in stored(oc)] == [1]
 
 

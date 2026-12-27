@@ -41,7 +41,7 @@ def test_v2_reply_matches_the_fixture(hub):
         assert post(hub, night(today - timedelta(days=k)), hub.hub).status_code == 200
     assert add(hub, entry("op-fixture1", 3, kind="hockey", source="slot_confirm", slot_id=TUE_SLOT)).status_code == 200
     got = hub.get("/v1/overlay", headers=auth(hub.hub)).json()
-    assert got["v"] == 1 and got["formula_v"] == 2 and got["generated_at"] == iso(now_utc())
+    assert got["v"] == 1 and got["formula_v"] == 3 and got["generated_at"] == iso(now_utc())
     factors = {f["key"]: f for f in got["health_age"]["factors"]}
     assert {f["status"] for f in factors.values()} <= {"ok", "estimated", "missing"}
     assert factors["rhr"]["source"] == "measured" and "sleep" not in factors

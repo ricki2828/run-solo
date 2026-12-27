@@ -149,9 +149,9 @@
   "plan_ownership": true
  },
  "health_age": {
-  "value": 43.5,
+  "value": 42.4,
   "chrono_age": 44.0,
-  "offset_y": -0.5,
+  "offset_y": -1.58,
   "band_y": 3,
   "change_28d": null,
   "trend": false,
@@ -167,15 +167,14 @@
    },
    {
     "key": "z13",
-    "years": 3.26,
-    "status": "estimated",
-    "source": "estimate"
+    "years": 2.82,
+    "status": "ok",
+    "source": "measured"
    },
    {
     "key": "z45",
-    "years": 1.0,
-    "status": "estimated",
-    "source": "estimate"
+    "years": null,
+    "status": "missing"
    },
    {
     "key": "alcohol",
@@ -225,6 +224,6 @@
   ]
  },
  "why": [],
- "formula_v": 2,
+ "formula_v": 3,
  "progress": null
 }

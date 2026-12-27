@@ -394,7 +394,7 @@ def _read_source_rows(
             if max_v is not None:
                 for r in c.execute(
                     "SELECT local_date, health_age FROM health_age_daily "
-                    "WHERE user_id=? AND formula_v=? AND health_age IS NOT NULL",
+                    "WHERE user_id=? AND formula_v=? AND estimated=0 AND health_age IS NOT NULL",
                     (uid, max_v),
                 ):
                     try:
@@ -442,6 +442,61 @@ def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled
     return {"v": 1, "day": today.isoformat(), "metrics": metrics}
 
 
+def _read_older_points(
+    db_path: str,
+    uid: str,
+    metric: str,
+    today: date,
+    own_points: Sequence[tuple[date, float]],
+    point_days: frozenset[str],
+) -> dict[str, Any] | None:
+    """Read section-6 older points for trend: estimated rows for fitness_age, whoop_daily before first own reading
+    for recovery and strain, never for other metrics. Returns None when empty."""
+    if metric not in ("fitness_age", "recovery", "strain"):
+        return None
+    raw: list[tuple[date, float]] = []
+    if metric == "fitness_age":
+        label = "estimated"
+        with db.ro(db_path) as c:
+            max_v = c.execute("SELECT MAX(formula_v) FROM health_age_daily WHERE user_id=?", (uid,)).fetchone()[0]
+            if max_v is None:
+                return None
+            for r in c.execute(
+                "SELECT local_date, health_age FROM health_age_daily "
+                "WHERE user_id=? AND formula_v=? AND estimated=1 AND health_age IS NOT NULL",
+                (uid, max_v),
+            ):
+                try:
+                    d = date.fromisoformat(r["local_date"])
+                except (TypeError, ValueError):
+                    continue
+                if d.isoformat() in point_days:
+                    continue
+                raw.append((d, float(r["health_age"])))
+    else:
+        label = "WHOOP"
+        first_own = min((d for d, _ in own_points if d <= today), default=None)
+        col = "recovery" if metric == "recovery" else "strain"
+        with db.ro(db_path) as c:
+            for r in c.execute(
+                f"SELECT day, {col} AS val FROM whoop_daily WHERE user_id=? AND {col} IS NOT NULL",
+                (uid,),
+            ):
+                try:
+                    d = date.fromisoformat(r["day"])
+                except (TypeError, ValueError):
+                    continue
+                if first_own is not None and d >= first_own:
+                    continue
+                if d.isoformat() in point_days:
+                    continue
+                raw.append((d, float(r["val"])))
+    pts = compute_trend(metric, raw, today)
+    if not pts:
+        return None
+    return {"label": label, "points": pts}
+
+
 def read_trend(
     db_path: str,
     uid: str,
@@ -457,12 +512,17 @@ def read_trend(
     if loaded is None:
         return None
     today, vital_points, _, _ = loaded
-    return {
+    points = compute_trend(metric, vital_points[metric], today)
+    out: dict[str, Any] = {
         "v": 1,
         "day": today.isoformat(),
         "metric": metric,
-        "points": compute_trend(metric, vital_points[metric], today),
+        "points": points,
     }
+    older = _read_older_points(db_path, uid, metric, today, vital_points[metric], frozenset(p[0] for p in points))
+    if older is not None:
+        out["older"] = older
+    return out
 
 
 def read_coach_reply(db_path: str, uid: str, msg_mac: str) -> dict[str, Any] | None:
