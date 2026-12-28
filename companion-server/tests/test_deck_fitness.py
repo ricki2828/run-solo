@@ -1067,6 +1067,9 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
             "vo2": {"value": 49.5, "base": 48.0, "base_n": 1, "base_from": "2029-11-16", "as_of": "2030-01-10", "window": "latest", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
             "fitness_age": {"value": 37.2, "base": 38.0, "base_n": 14, "base_from": "2030-01-01", "as_of": "2030-01-15", "window": "day", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
             "run_5k_s": {"value": 1040.0, "base": None, "base_n": 0, "base_from": None, "as_of": "2030-01-12", "window": None, "state": "ok", "colour": "green", "dir": None, "low": None, "high": None},
+            "run_8k_s": {"value": None, "base": None, "base_n": 0, "base_from": None, "as_of": None, "window": None, "state": "missing", "colour": "none", "dir": None, "low": None, "high": None},
+            "x4_pace_s": {"value": None, "base": None, "base_n": 0, "base_from": None, "as_of": None, "window": None, "state": "missing", "colour": "none", "dir": None, "low": None, "high": None},
+            "sleep_min": {"value": None, "base": None, "base_n": 0, "base_from": None, "as_of": None, "window": "7d", "state": "missing", "colour": "none", "dir": None, "low": None, "high": None},
         },
     }
     got = df.read_fitness(db_path, uid, now=now, enabled=True)

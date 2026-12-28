@@ -12,6 +12,7 @@ from typing import Any, Sequence
 
 from . import db
 from .coach import validator
+from .health_age import merge_nights
 from .timeutil import iso, now_utc, parse_iso, to_local
 
 METRICS: tuple[str, ...] = (
@@ -24,6 +25,9 @@ METRICS: tuple[str, ...] = (
     "vo2",
     "fitness_age",
     "run_5k_s",
+    "run_8k_s",
+    "x4_pace_s",
+    "sleep_min",
 )
 
 HEALTH_METRICS: frozenset[str] = frozenset({"recovery", "strain", "weight_kg", "body_fat_pct"})
@@ -61,10 +65,15 @@ BASE_MIN: dict[str, int] = {
 DAY_METRICS = frozenset({"recovery", "strain", "fitness_age"})
 AVG_WINDOW_METRICS = frozenset({"weight_kg", "body_fat_pct"})
 BEST_WINDOW_METRICS = frozenset({"bench_1rm_kg", "chin_ups"})
-# 5 km best, raw seconds: green to 22:00, amber to 23:00, red above. On whole seconds, as the key shows it.
+# Raw best times and the Norwegian 4x4 pace (seconds per km, fast parts only), over the last 30 days.
 RUN_BEST_DAYS = 30
-RUN_5K_GREEN_S = 22 * 60
-RUN_5K_AMBER_S = 23 * 60
+RUN_BEST_KM = {"run_5k_s": 5, "run_8k_s": 8}
+X4_NAME, X4_REPS = "Norwegian 4x4", 4
+# (green to, amber to) in whole seconds as the key shows them; slower is red
+TIME_LIMITS_S = {"run_5k_s": (22 * 60, 23 * 60), "run_8k_s": (40 * 60, 43 * 60), "x4_pace_s": (4 * 60, 4 * 60 + 10)}
+# Sleep: mean of the last 7 nights, at least 4 of them; under 2 hours is a night the band missed, not a night.
+SLEEP_NIGHTS, SLEEP_NIGHTS_NEEDED, SLEEP_REAL_MIN = 7, 4, 120
+SLEEP_GREEN_MIN, SLEEP_AMBER_MIN = 7 * 60, 6 * 60
 RUN_TYPES = ("tempo", "interval", "race")
 VO2_SEED_KEY = "vo2_vitals_seeded"
 DECK_MSG_PREFIX = "deck:"
@@ -75,14 +84,18 @@ def _is_finite_num(v: Any) -> bool:
 
 
 def fastest_5k_from_splits(splits_json: str | None) -> float | None:
-    """Fastest 5 neighbouring whole-kilometre splits (seconds), or None if bad JSON or fewer than 5 consecutive whole km."""
+    return fastest_from_splits(splits_json, 5)
+
+
+def fastest_from_splits(splits_json: str | None, n: int) -> float | None:
+    """Fastest `n` neighbouring whole-kilometre splits (seconds), or None if bad JSON or fewer than `n` consecutive whole km."""
     if not splits_json or not isinstance(splits_json, str):
         return None
     try:
         raw = json.loads(splits_json)
     except (TypeError, ValueError):
         return None
-    if not isinstance(raw, list) or len(raw) < 5:
+    if not isinstance(raw, list) or len(raw) < n:
         return None
     parsed: list[tuple[bool, float]] = []
     for item in raw:
@@ -95,8 +108,8 @@ def fastest_5k_from_splits(splits_json: str | None) -> float | None:
         whole = abs(float(km) - 1.0) <= 1e-3
         parsed.append((whole, float(pace_s)))
     best: float | None = None
-    for i in range(len(parsed) - 4):
-        window = parsed[i : i + 5]
+    for i in range(len(parsed) - n + 1):
+        window = parsed[i : i + n]
         if all(whole for whole, _ in window):
             total = sum(pace for _, pace in window)
             if best is None or total < best:
@@ -135,7 +148,21 @@ def compute_value(
                 return best_val, best_day, label, start
         return None, None, "28d", today - timedelta(days=27)
 
-    if metric == "run_5k_s":
+    if metric == "sleep_min":
+        start = today - timedelta(days=SLEEP_NIGHTS - 1)
+        win = [(d, v) for d, v in valid if start <= d]
+        if len(win) < SLEEP_NIGHTS_NEEDED:
+            return None, None, "7d", start
+        return sum(v for _, v in win) / len(win), max(d for d, _ in win), "7d", start
+
+    if metric == "x4_pace_s":
+        recent = [(d, v) for d, v in valid if d > today - timedelta(days=RUN_BEST_DAYS)]
+        if not recent:
+            return None, None, None, None
+        day = max(d for d, _ in recent)
+        return [v for d, v in recent if d == day][-1], day, None, None
+
+    if metric in RUN_BEST_KM:
         # The best of the last 30 days, today included (window None: the deck names the day); the newest day if run twice.
         recent = [(d, v) for d, v in valid if d > today - timedelta(days=RUN_BEST_DAYS)]
         if not recent:
@@ -191,9 +218,13 @@ def compute_colour(
             return "ok", "amber" if value < low else "red"
         return "ok", "none"
 
-    if metric == "run_5k_s":
+    if metric in TIME_LIMITS_S:
+        green, amber = TIME_LIMITS_S[metric]
         shown = math.floor(value + 0.5)
-        return "ok", "green" if shown <= RUN_5K_GREEN_S else "amber" if shown <= RUN_5K_AMBER_S else "red"
+        return "ok", "green" if shown <= green else "amber" if shown <= amber else "red"
+    if metric == "sleep_min":
+        shown = math.floor(value + 0.5)
+        return "ok", "green" if shown >= SLEEP_GREEN_MIN else "amber" if shown >= SLEEP_AMBER_MIN else "red"
 
     if base is None or base_n < BASE_MIN[metric]:
         return "building", "none"
@@ -272,7 +303,7 @@ def summarize_metric(
     high: float | None = None,
 ) -> dict[str, Any]:
     value, as_of, window, win_start = compute_value(metric, points, today)
-    base, base_n, base_from = compute_base(points, win_start)
+    base, base_n, base_from = (None, 0, None) if metric == "sleep_min" else compute_base(points, win_start)
     use_low = low if (metric == "strain" and value is not None) else None
     use_high = high if (metric == "strain" and value is not None) else None
     state, colour = compute_colour(metric, value, base, base_n, use_low, use_high)
@@ -310,7 +341,7 @@ def compute_trend(
         v = float(raw_v)
         if d not in by_day:
             by_day[d] = v
-        elif metric == "run_5k_s":
+        elif metric in RUN_BEST_KM:
             if v < by_day[d]:
                 by_day[d] = v
         elif metric in BEST_WINDOW_METRICS:
@@ -380,7 +411,7 @@ def _read_source_rows_c(
     strain_high: float | None = None
     max_v: int | None = None
 
-    if wanted - {"fitness_age", "run_5k_s"}:
+    if wanted - {"fitness_age", "run_5k_s", "run_8k_s", "x4_pace_s", "sleep_min"}:
         for r in c.execute(
             "SELECT day, metric, value, low, high FROM overlay_vitals WHERE user_id=? AND value IS NOT NULL",
             (uid,),
@@ -411,7 +442,24 @@ def _read_source_rows_c(
                     continue
                 vital_points["fitness_age"].append((d, float(r["health_age"])))
 
-    if "run_5k_s" in wanted:
+    if "sleep_min" in wanted:
+        nights = merge_nights(c.execute(
+            "SELECT day, source, rhr, hrv_ms, sleep_min, sleep_mid_min, steps, coverage_pct FROM overlay_measured WHERE user_id=?",
+            (uid,),
+        ).fetchall())
+        for day, n in sorted(nights.items()):
+            if (n.get("sleep_min") or 0) >= SLEEP_REAL_MIN:
+                vital_points["sleep_min"].append((date.fromisoformat(day), float(n["sleep_min"])))
+
+    if "x4_pace_s" in wanted:
+        for r in c.execute(
+            "SELECT start_utc, zone_id, work_pace_s_per_km AS pace FROM runs WHERE user_id=? AND session_name=? "
+            "AND reps_done>=? AND work_pace_s_per_km>0 ORDER BY start_utc",
+            (uid, X4_NAME, X4_REPS),
+        ):
+            vital_points["x4_pace_s"].append((to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date(), float(r["pace"])))
+
+    if wanted & RUN_BEST_KM.keys():
         for r in c.execute(
             "SELECT r.start_utc, r.zone_id, r.type, r.stale, s.splits_json FROM runs r "
             "JOIN run_shape s ON s.user_id = r.user_id AND s.run_id = r.run_id "
@@ -419,16 +467,17 @@ def _read_source_rows_c(
             "AND s.splits_json IS NOT NULL",
             (uid,),
         ):
-            if not all_runs and (r["stale"] or r["type"] not in RUN_TYPES):   # stale = it arrived late, still a real run
-                continue
-            t5k = fastest_5k_from_splits(r["splits_json"])
-            if t5k is None:
-                continue
             try:
                 run_day = to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date()
             except (TypeError, ValueError):
                 continue
-            vital_points["run_5k_s"].append((run_day, t5k))
+            for m, km in RUN_BEST_KM.items():
+                # The 5 km trend keeps to hard runs that arrived in time (stale = arrived late, still a real run)
+                if m not in wanted or (m == "run_5k_s" and not all_runs and (r["stale"] or r["type"] not in RUN_TYPES)):
+                    continue
+                best = fastest_from_splits(r["splits_json"], km)
+                if best is not None:
+                    vital_points[m].append((run_day, best))
 
     return today, vital_points, strain_low, strain_high, max_v
 
@@ -481,9 +530,9 @@ def _read_older_points(
     max_v: int | None = None,
 ) -> dict[str, Any] | None:
     """Read section-6 older points for trend inside an existing read transaction: estimated rows for fitness_age
-    (using the caller's `max_v`), whoop_daily before first own reading for recovery and strain, never for other metrics.
+    (using the caller's `max_v`), whoop_daily before first own reading for recovery, strain and sleep, never for other metrics.
     Returns None when empty."""
-    if metric not in ("fitness_age", "recovery", "strain"):
+    if metric not in ("fitness_age", "recovery", "strain", "sleep_min"):
         return None
     raw: list[tuple[date, float]] = []
     if metric == "fitness_age":
@@ -505,7 +554,7 @@ def _read_older_points(
     else:
         label = "WHOOP"
         first_own = min((d for d, _ in own_points if d <= today), default=None)
-        col = "recovery" if metric == "recovery" else "strain"
+        col = {"recovery": "recovery", "strain": "strain", "sleep_min": "sleep_min"}[metric]
         for r in c.execute(
             f"SELECT day, {col} AS val FROM whoop_daily WHERE user_id=? AND {col} IS NOT NULL",
             (uid,),
@@ -515,6 +564,8 @@ def _read_older_points(
             except (TypeError, ValueError):
                 continue
             if first_own is not None and d >= first_own:
+                continue
+            if metric == "sleep_min" and r["val"] < SLEEP_REAL_MIN:
                 continue
             if d.isoformat() in point_days:
                 continue
