@@ -1178,12 +1178,12 @@
   },
   {
    "key": "run_5k_s",
-   "title": "5 km best",
+   "title": "5 km pace",
    "app": "run",
-   "big": "28:48",
+   "big": "5:46",
    "colour": "red",
    "as_of": "2029-12-28",
-   "words": "5:46/km, ",
+   "words": "28:48, ",
    "with_day": true,
    "day_only": false,
    "line": [
@@ -1225,12 +1225,12 @@
   },
   {
    "key": "run_8k_s",
-   "title": "8 km best",
+   "title": "8 km pace",
    "app": "run",
-   "big": "48:48",
+   "big": "6:06",
    "colour": "red",
    "as_of": "2030-01-02",
-   "words": "6:06/km, ",
+   "words": "48:48, ",
    "with_day": true,
    "day_only": false,
    "line": [

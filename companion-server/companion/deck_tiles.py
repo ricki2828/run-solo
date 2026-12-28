@@ -36,8 +36,8 @@ _KM = {"run_5k_s": 5, "run_8k_s": 8}
 def big(metric: str, v: float) -> str:
     if metric == "recovery":
         return f"{_round(v)}%"
-    if metric in _TIME:
-        return _minutes(v)
+    if metric in _TIME:             # minutes per km on all three, so that they compare
+        return _minutes(v / _KM.get(metric, 1))
     if metric == "sleep_min":
         return f"{_round(v) // 60}h{_round(v) % 60:02d}"
     if metric == "chin_ups":
@@ -83,8 +83,8 @@ LAYOUT: tuple[tuple[str, str, str, str, bool, bool, int], ...] = (
     ("vo2", "VO2 max", "health", "", True, False, 0),
     ("weight_kg", "Weight", "health", "kg, average", False, False, 0),
     ("body_fat_pct", "Body fat", "health", "", True, False, 0),
-    ("run_5k_s", "5 km best", "run", "", True, False, 90),
-    ("run_8k_s", "8 km best", "run", "", True, False, 90),
+    ("run_5k_s", "5 km pace", "run", "", True, False, 90),
+    ("run_8k_s", "8 km pace", "run", "", True, False, 90),
     ("x4_pace_s", "4x4 pace", "run", "per km, ", True, False, 90),
     ("chin_ups", "Chin-ups", "gym", "best, ", True, False, 0),
 )
@@ -138,8 +138,8 @@ def read_tiles(db_path: str, uid: str, *, enabled: bool) -> dict[str, Any] | Non
             continue
         if metric == "strain" and m["low"] is not None and m["high"] is not None:
             words = f"target {_round(m['low'])}-{_round(m['high'])}"
-        if metric in _KM:           # the pace of that best run, so that the run tiles compare
-            words = f"{_minutes(m['value'] / _KM[metric])}/km, "
+        if metric in _KM:           # the whole time of that run
+            words = f"{_minutes(m['value'])}, "
         pieces: list[list[list[float]]] = []
         if days:
             tr = df.read_trend(db_path, uid, metric, enabled=enabled) or {"points": []}

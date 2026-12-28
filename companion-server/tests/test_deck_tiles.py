@@ -108,4 +108,5 @@ def test_sample_reply(monkeypatch):
     assert got == json.loads(path.read_text())
     assert got["day"] == "2030-01-05"
     words = {x["key"]: x["words"] for x in got["tiles"]}
-    assert (words["run_5k_s"], words["run_8k_s"], words["x4_pace_s"]) == ("5:46/km, ", "6:06/km, ", "none in 30 days")      # 1728 s / 5, 2928 s / 8
+    assert (words["run_5k_s"], words["run_8k_s"], words["x4_pace_s"]) == ("28:48, ", "48:48, ", "none in 30 days")
+    assert [x["big"] for x in got["tiles"] if x["app"] == "run"][:2] == ["5:46", "6:06"]      # 1728 s / 5, 2928 s / 8
