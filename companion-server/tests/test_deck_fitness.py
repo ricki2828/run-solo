@@ -523,7 +523,7 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     assert df.compute_colour("vo2", 50.5, 50.0, 1) == ("ok", "amber")
     assert df.compute_colour("vo2", 49.4, 50.0, 1) == ("ok", "red")
 
-    # Run 5k: best of all history; to 22:00 green, to 23:00 amber, else red, on whole seconds; no history needed
+    # Run 5k: best of 30 days; to 22:00 green, to 23:00 amber, else red, on whole seconds; no history needed
     for v, colour in ((1200.0, "green"), (1320.0, "green"), (1320.4, "green"), (1320.5, "amber"), (1380.0, "amber"),
                       (1380.4, "amber"), (1380.5, "red"), (1500.0, "red")):
         assert df.compute_colour("run_5k_s", v, None, 0) == ("ok", colour), v
@@ -558,18 +558,18 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     w_res = df.summarize_metric("weight_kg", w_pts, today)
     assert w_res["window"] == "28d" and w_res["value"] == 78.0 and w_res["base"] == 80.0 and w_res["dir"] == "down"
 
-    # 5 km: the best ever, however old, never one from the future; equal bests take the newest day
+    # 5 km: the best of the last 30 days, never an older or a future one; equal bests take the newest day
     run_pts = [
-        (today - timedelta(days=400), 1300.0),
-        (today - timedelta(days=300), 1240.0),
-        (today - timedelta(days=40), 1240.0),
+        (today - timedelta(days=30), 1200.0),
+        (today - timedelta(days=29), 1240.0),
+        (today - timedelta(days=20), 1240.0),
         (today - timedelta(days=2), 1260.0),
         (today + timedelta(days=1), 1100.0),
     ]
     r_res = df.summarize_metric("run_5k_s", run_pts, today)
-    assert r_res == {"value": 1240.0, "base": None, "base_n": 0, "base_from": None, "as_of": (today - timedelta(days=40)).isoformat(),
+    assert r_res == {"value": 1240.0, "base": None, "base_n": 0, "base_from": None, "as_of": (today - timedelta(days=20)).isoformat(),
                      "window": None, "state": "ok", "colour": "green", "dir": None, "low": None, "high": None}
-    none = df.summarize_metric("run_5k_s", [], today)
+    none = df.summarize_metric("run_5k_s", run_pts[:1], today)
     assert (none["state"], none["value"], none["as_of"], none["colour"]) == ("missing", None, None, "none")
 
     # Bench 1RM best tie-breaks to the newest day in window, and falls back to 28d

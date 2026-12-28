@@ -62,6 +62,7 @@ DAY_METRICS = frozenset({"recovery", "strain", "fitness_age"})
 AVG_WINDOW_METRICS = frozenset({"weight_kg", "body_fat_pct"})
 BEST_WINDOW_METRICS = frozenset({"bench_1rm_kg", "chin_ups"})
 # 5 km best, raw seconds: green to 22:00, amber to 23:00, red above. On whole seconds, as the key shows it.
+RUN_BEST_DAYS = 30
 RUN_5K_GREEN_S = 22 * 60
 RUN_5K_AMBER_S = 23 * 60
 RUN_TYPES = ("tempo", "interval", "race")
@@ -135,10 +136,11 @@ def compute_value(
         return None, None, "28d", today - timedelta(days=27)
 
     if metric == "run_5k_s":
-        # The best of the whole history (window None); its newest day if it was run twice.
-        if not valid:
+        # The best of the last 30 days, today included (window None: the deck names the day); the newest day if run twice.
+        recent = [(d, v) for d, v in valid if d > today - timedelta(days=RUN_BEST_DAYS)]
+        if not recent:
             return None, None, None, None
-        best_day, best_val = min(valid, key=lambda p: (p[1], -p[0].toordinal()))
+        best_day, best_val = min(recent, key=lambda p: (p[1], -p[0].toordinal()))
         return best_val, best_day, None, None
 
     if metric == "vo2":
