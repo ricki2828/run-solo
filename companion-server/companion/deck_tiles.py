@@ -30,6 +30,8 @@ def _minutes(v: float) -> str:
 # Seconds, faster is better: green up to the first, amber up to the second.
 _TIME = {"run_5k_s": (22 * 60, 23 * 60), "run_8k_s": (40 * 60, 43 * 60), "x4_pace_s": (4 * 60, 4 * 60 + 10)}
 
+_KM = {"run_5k_s": 5, "run_8k_s": 8}
+
 
 def big(metric: str, v: float) -> str:
     if metric == "recovery":
@@ -136,6 +138,8 @@ def read_tiles(db_path: str, uid: str, *, enabled: bool) -> dict[str, Any] | Non
             continue
         if metric == "strain" and m["low"] is not None and m["high"] is not None:
             words = f"target {_round(m['low'])}-{_round(m['high'])}"
+        if metric in _KM:           # the pace of that best run, so that the run tiles compare
+            words = f"{_minutes(m['value'] / _KM[metric])}/km, "
         pieces: list[list[list[float]]] = []
         if days:
             tr = df.read_trend(db_path, uid, metric, enabled=enabled) or {"points": []}
