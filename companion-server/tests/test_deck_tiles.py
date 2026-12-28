@@ -1,11 +1,13 @@
 """GET /v1/overlay/tiles. Invented figures only. deck_face_cases.json is written from the plug-in and shared with its tests."""
 import json
-from datetime import date, timedelta
+import os
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from companion import db, deck_tiles as dt
+from companion.timeutil import to_local
 from tests.test_deck_fitness import auth, dc, oc, today_of, vital_item  # noqa: F401
 
 CASES = json.loads((Path(__file__).parent / "fixtures/deck_face_cases.json").read_text())
@@ -68,3 +70,26 @@ def test_own_limit(dc):  # noqa: F811
     codes = [get(dc).status_code for _ in range(400)]
     assert codes[0] == 200 and codes[-1] == 429
     assert dc.get("/v1/overlay", headers=auth(dc.hub)).status_code == 200       # the hub's own calls are not spent
+
+
+def test_sample_reply(monkeypatch):
+    """fixtures/deck_tiles_reply.json is what the phone's own tests read (Health Supreme, test/hs/fixtures): change both together.
+    07:00 in Singapore, still the day before in UTC. Invented figures."""
+    now = datetime(2030, 1, 4, 23, 0, tzinfo=timezone.utc)
+    t = to_local(now, "Asia/Singapore").date()
+    values = {"recovery": 81, "strain": 12.3, "sleep_min": 648, "fitness_age": 38.8, "vo2": 48.8, "weight_kg": 108.8, "body_fat_pct": 28.8,
+              "run_5k_s": 1728, "run_8k_s": 2928, "x4_pace_s": None, "chin_ups": 18}
+    ago = {"vo2": 8, "body_fat_pct": 3, "run_5k_s": 8, "run_8k_s": 3, "chin_ups": 8}
+    real = dt.df.summarize_metric
+    metrics = {k: real(k, [] if v is None else [(t - timedelta(days=ago.get(k, 0) + n), v) for n in range(7 if k == "sleep_min" else 1)][::-1], t, low=14.0 if k == "strain" else None,
+                       high=17.0 if k == "strain" else None) for k, v in values.items()}
+    monkeypatch.setattr(dt, "now_utc", lambda: now)
+    monkeypatch.setattr(dt.df, "read_fitness", lambda *a, **k: {"v": 1, "day": t.isoformat(), "metrics": metrics})
+    monkeypatch.setattr(dt.df, "read_trend", lambda db_path, uid, m, **k: {
+        "points": [] if values[m] is None else [[(t - timedelta(days=n)).isoformat(), values[m] * (1 + (n % 5) / 20)] for n in range(28, -1, -4)]})
+    got = json.loads(json.dumps(dt.read_tiles("", "", enabled=True)))
+    path = Path(__file__).parent / "fixtures/deck_tiles_reply.json"
+    if os.environ.get("WRITE_SAMPLE"):
+        path.write_text(json.dumps(got, indent=1) + "\n")
+    assert got == json.loads(path.read_text())
+    assert got["day"] == "2030-01-05"

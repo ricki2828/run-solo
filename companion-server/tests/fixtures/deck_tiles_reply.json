@@ -1,0 +1,314 @@
+{
+ "v": 1,
+ "day": "2030-01-05",
+ "made_at": 1893798000,
+ "tiles": [
+  {
+   "key": "recovery",
+   "title": "Recovery",
+   "app": "health",
+   "big": "81%",
+   "colour": "green",
+   "as_of": "2030-01-05",
+   "words": "today",
+   "with_day": false,
+   "day_only": true,
+   "line": [
+    [
+     [
+      0.0,
+      0.635
+     ],
+     [
+      0.143,
+      0.77
+     ],
+     [
+      0.286,
+      0.23
+     ],
+     [
+      0.429,
+      0.365
+     ],
+     [
+      0.571,
+      0.5
+     ],
+     [
+      0.714,
+      0.635
+     ],
+     [
+      0.857,
+      0.77
+     ],
+     [
+      1.0,
+      0.23
+     ]
+    ]
+   ]
+  },
+  {
+   "key": "strain",
+   "title": "Strain",
+   "app": "health",
+   "big": "12.3",
+   "colour": "amber",
+   "as_of": "2030-01-05",
+   "words": "target 14-17",
+   "with_day": false,
+   "day_only": true,
+   "line": [
+    [
+     [
+      0.0,
+      0.602
+     ],
+     [
+      0.143,
+      0.705
+     ],
+     [
+      0.286,
+      0.295
+     ],
+     [
+      0.429,
+      0.397
+     ],
+     [
+      0.571,
+      0.5
+     ],
+     [
+      0.714,
+      0.602
+     ],
+     [
+      0.857,
+      0.705
+     ],
+     [
+      1.0,
+      0.295
+     ]
+    ]
+   ]
+  },
+  {
+   "key": "sleep_min",
+   "title": "Avg sleep",
+   "app": "health",
+   "big": "10h48",
+   "colour": "green",
+   "as_of": "2030-01-05",
+   "words": "7 nights",
+   "with_day": false,
+   "day_only": false,
+   "line": [
+    [
+     [
+      0.0,
+      0.75
+     ],
+     [
+      0.143,
+      1.0
+     ],
+     [
+      0.286,
+      0.0
+     ],
+     [
+      0.429,
+      0.25
+     ],
+     [
+      0.571,
+      0.5
+     ],
+     [
+      0.714,
+      0.75
+     ],
+     [
+      0.857,
+      1.0
+     ],
+     [
+      1.0,
+      0.0
+     ]
+    ]
+   ]
+  },
+  {
+   "key": "fitness_age",
+   "title": "Fitness age",
+   "app": "health",
+   "big": "38.8",
+   "colour": "dark",
+   "as_of": "2030-01-05",
+   "words": "today",
+   "with_day": false,
+   "day_only": true,
+   "line": []
+  },
+  {
+   "key": "vo2",
+   "title": "VO2 max",
+   "app": "health",
+   "big": "48.8",
+   "colour": "red",
+   "as_of": "2029-12-28",
+   "words": "",
+   "with_day": true,
+   "day_only": false,
+   "line": []
+  },
+  {
+   "key": "weight_kg",
+   "title": "Weight",
+   "app": "health",
+   "big": "108.8",
+   "colour": "red",
+   "as_of": "2030-01-05",
+   "words": "kg, average",
+   "with_day": false,
+   "day_only": false,
+   "line": []
+  },
+  {
+   "key": "body_fat_pct",
+   "title": "Body fat",
+   "app": "health",
+   "big": "28.8%",
+   "colour": "red",
+   "as_of": "2030-01-02",
+   "words": "",
+   "with_day": true,
+   "day_only": false,
+   "line": []
+  },
+  {
+   "key": "run_5k_s",
+   "title": "5 km best",
+   "app": "run",
+   "big": "28:48",
+   "colour": "red",
+   "as_of": "2029-12-28",
+   "words": "",
+   "with_day": true,
+   "day_only": false,
+   "line": [
+    [
+     [
+      0.0,
+      0.25
+     ],
+     [
+      0.143,
+      0.0
+     ],
+     [
+      0.286,
+      1.0
+     ],
+     [
+      0.429,
+      0.75
+     ],
+     [
+      0.571,
+      0.5
+     ],
+     [
+      0.714,
+      0.25
+     ],
+     [
+      0.857,
+      0.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ]
+   ]
+  },
+  {
+   "key": "run_8k_s",
+   "title": "8 km best",
+   "app": "run",
+   "big": "48:48",
+   "colour": "red",
+   "as_of": "2030-01-02",
+   "words": "",
+   "with_day": true,
+   "day_only": false,
+   "line": [
+    [
+     [
+      0.0,
+      0.25
+     ],
+     [
+      0.143,
+      0.0
+     ],
+     [
+      0.286,
+      1.0
+     ],
+     [
+      0.429,
+      0.75
+     ],
+     [
+      0.571,
+      0.5
+     ],
+     [
+      0.714,
+      0.25
+     ],
+     [
+      0.857,
+      0.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ]
+   ]
+  },
+  {
+   "key": "x4_pace_s",
+   "title": "4x4 pace",
+   "app": "run",
+   "big": "?",
+   "colour": "dark",
+   "as_of": null,
+   "words": "none in 30 days",
+   "with_day": false,
+   "day_only": false,
+   "line": []
+  },
+  {
+   "key": "chin_ups",
+   "title": "Chin-ups",
+   "app": "gym",
+   "big": "18",
+   "colour": "green",
+   "as_of": "2029-12-28",
+   "words": "best, ",
+   "with_day": true,
+   "day_only": false,
+   "line": []
+  }
+ ]
+}
