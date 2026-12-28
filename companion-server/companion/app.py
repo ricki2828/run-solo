@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Reques
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from . import db, deck_fitness, gym_edit, logs
+from . import db, deck_fitness, deck_tiles, gym_edit, logs
 from .channels import Inbound, TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
@@ -406,6 +406,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     overlay_vitals_write = vitals_write_dep("hub", vitals_limiter)
     overlay_vitals_delete = vitals_delete_dep("hub")
+    tiles_read = vitals_write_dep("hub", UserLimiter())   # its own limiter: the widget never spends the hub's calls
     gym_bests_write = vitals_write_dep("gym_bests", gym_bests_limiter)
     gym_bests_delete = vitals_delete_dep("gym_bests")
 
@@ -629,6 +630,14 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if not svc.overlay.put_profile(dev[0], body):
             raise _404()
         return JSONResponse({"status": "ok"}, headers=NO_STORE)
+
+    @app.get("/v1/overlay/tiles")
+    def overlay_tiles(dev: tuple[str, str] = Depends(tiles_read)):
+        """The desk deck's figures as ready tiles, for Health Supreme's home-screen widget."""
+        out = deck_tiles.read_tiles(svc.s.db_path, dev[0], enabled=svc.s.deck_fitness)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
 
     # --- local server-to-server deck routes (deck-fitness contract v1, sections 3 and 4) ---
     @app.get("/internal/deck/fitness", include_in_schema=False)
