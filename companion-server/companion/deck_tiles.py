@@ -6,7 +6,7 @@ phone's day ("today", a date) are left to the phone: it may show this reply long
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -74,9 +74,9 @@ def colour(metric: str, m: dict[str, Any]) -> str:
 
 # metric, title, app, words under the figure, the day after those words, figure of one day only, days of trend (0 = none)
 LAYOUT: tuple[tuple[str, str, str, str, bool, bool, int], ...] = (
-    ("recovery", "Recovery", "health", "today", False, True, 60),
-    ("strain", "Strain", "health", "today", False, True, 60),
-    ("sleep_min", "Avg sleep", "health", "7 nights", False, False, 60),
+    ("recovery", "Recovery", "health", "today", False, True, 90),
+    ("strain", "Strain", "health", "today", False, True, 90),
+    ("sleep_min", "Avg sleep", "health", "7 nights", False, False, 90),
     ("fitness_age", "Fitness age", "health", "today", False, True, 0),
     ("vo2", "VO2 max", "health", "", True, False, 0),
     ("weight_kg", "Weight", "health", "kg, average", False, False, 0),
@@ -86,29 +86,39 @@ LAYOUT: tuple[tuple[str, str, str, str, bool, bool, int], ...] = (
     ("x4_pace_s", "4x4 pace", "run", "per km, ", True, False, 90),
     ("chin_ups", "Chin-ups", "gym", "best, ", True, False, 0),
 )
-_MIN_SPAN = {"recovery": 30, "strain": 6, "sleep_min": 120, "run_5k_s": 120, "run_8k_s": 180, "x4_pace_s": 20}
+# The least height of the chart in the metric's own unit, so that a steady average looks steady.
+_MIN_SPAN = {"recovery": 12, "strain": 2, "sleep_min": 40, "run_5k_s": 90, "run_8k_s": 120, "x4_pace_s": 12}
+AVERAGE_DAYS = 90
+_ENOUGH = 14            # readings before a daily figure has an average worth drawing
+
+
+def averages(metric: str, points: list[list[Any]], today: date, days: int) -> list[tuple[date, float]]:
+    """The mean of the 90 days up to and including each day: for each of the last `days` days, or for runs each day with a run."""
+    pts = [(date.fromisoformat(d), float(v)) for d, v in points]
+    pts = [(d, v) for d, v in pts if d <= today]
+    run = metric in _TIME
+    ends = sorted({d for d, _ in pts}) if run else [today - timedelta(days=n) for n in range(days - 1, -1, -1)]
+    out = []
+    for end in ends:
+        if (today - end).days >= days:
+            continue
+        window = [v for d, v in pts if 0 <= (end - d).days < AVERAGE_DAYS]
+        if len(window) >= (1 if run else _ENOUGH):
+            out.append((end, sum(window) / len(window)))
+    return out
 
 
 def line(metric: str, points: list[list[Any]], today: date, days: int) -> list[list[list[float]]]:
-    """Trend as pieces of [x, y] in 0..1 (x 1 = today, y 1 = top; faster is up), broken where no reading came for long."""
-    pts = [(date.fromisoformat(d), float(v)) for d, v in points]
-    pts = [(d, v) for d, v in pts if 0 <= (today - d).days < days]
+    """The 90-day rolling average as one piece of [x, y] in 0..1 (x 1 = today, y 1 = top; faster is up)."""
+    pts = averages(metric, points, today, days)
     if len(pts) < 3:
         return []
     lo, hi = min(v for _, v in pts), max(v for _, v in pts)
     pad = max(0.0, (_MIN_SPAN[metric] - (hi - lo)) / 2)
     lo, hi = lo - pad, hi + pad
-    limit = 21 if metric in _TIME else 10
     span = max(1, (today - pts[0][0]).days)
-    out: list[list[list[float]]] = []
-    last: date | None = None
-    for d, v in pts:
-        y = (v - lo) / (hi - lo)
-        if last is None or (d - last).days > limit:
-            out.append([])
-        out[-1].append([round(1 - (today - d).days / span, 3), round(1 - y if metric in _TIME else y, 3)])
-        last = d
-    return out
+    up = [(1 - (today - d).days / span, (v - lo) / (hi - lo)) for d, v in pts]
+    return [[[round(x, 3), round(1 - y if metric in _TIME else y, 3)] for x, y in up]]
 
 
 def read_tiles(db_path: str, uid: str, *, enabled: bool) -> dict[str, Any] | None:
