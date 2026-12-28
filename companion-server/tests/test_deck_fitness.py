@@ -523,11 +523,11 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     assert df.compute_colour("vo2", 50.5, 50.0, 1) == ("ok", "amber")
     assert df.compute_colour("vo2", 49.4, 50.0, 1) == ("ok", "red")
 
-    # Run 5k: 7d else 28d; < base-25 green, > base+25 red; base_n < 3 building
-    assert df.compute_colour("run_5k_s", 1224.0, 1250.0, 3) == ("ok", "green")
-    assert df.compute_colour("run_5k_s", 1225.0, 1250.0, 3) == ("ok", "amber")
-    assert df.compute_colour("run_5k_s", 1276.0, 1250.0, 3) == ("ok", "red")
-    assert df.compute_colour("run_5k_s", 1200.0, 1250.0, 2) == ("building", "none")
+    # Run 5k: best of all history; to 22:00 green, to 23:00 amber, else red, on whole seconds; no history needed
+    for v, colour in ((1200.0, "green"), (1320.0, "green"), (1320.4, "green"), (1320.5, "amber"), (1380.0, "amber"),
+                      (1380.4, "amber"), (1380.5, "red"), (1500.0, "red")):
+        assert df.compute_colour("run_5k_s", v, None, 0) == ("ok", colour), v
+    assert df.compute_colour("run_5k_s", None, None, 0) == ("missing", "none")
 
     # Bench 1RM: best of 7d else 28d; > base*1.025 green, < base*0.975 red; base_n < 3 building
     assert df.compute_colour("bench_1rm_kg", 102.6, 100.0, 3) == ("ok", "green")
@@ -558,16 +558,19 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     w_res = df.summarize_metric("weight_kg", w_pts, today)
     assert w_res["window"] == "28d" and w_res["value"] == 78.0 and w_res["base"] == 80.0 and w_res["dir"] == "down"
 
-    # Multiple runs on the same day average per run in both window and baseline
+    # 5 km: the best ever, however old, never one from the future; equal bests take the newest day
     run_pts = [
-        (today - timedelta(days=40), 1300.0),
-        (today - timedelta(days=40), 1320.0),
-        (today - timedelta(days=20), 1280.0),
-        (today - timedelta(days=2), 1240.0),
+        (today - timedelta(days=400), 1300.0),
+        (today - timedelta(days=300), 1240.0),
+        (today - timedelta(days=40), 1240.0),
         (today - timedelta(days=2), 1260.0),
+        (today + timedelta(days=1), 1100.0),
     ]
     r_res = df.summarize_metric("run_5k_s", run_pts, today)
-    assert r_res["window"] == "7d" and r_res["value"] == 1250.0 and r_res["base"] == 1300.0 and r_res["base_n"] == 3 and r_res["colour"] == "green"
+    assert r_res == {"value": 1240.0, "base": None, "base_n": 0, "base_from": None, "as_of": (today - timedelta(days=40)).isoformat(),
+                     "window": None, "state": "ok", "colour": "green", "dir": None, "low": None, "high": None}
+    none = df.summarize_metric("run_5k_s", [], today)
+    assert (none["state"], none["value"], none["as_of"], none["colour"]) == ("missing", None, None, "none")
 
     # Bench 1RM best tie-breaks to the newest day in window, and falls back to 28d
     b_pts = [(today - timedelta(days=40), 90.0), (today - timedelta(days=35), 90.0), (today - timedelta(days=30), 90.0),
@@ -654,8 +657,8 @@ def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc)
         for i, d in enumerate((20, 40, 60)):
             add_run(f"base_{i}", d, "tempo", 6000, base_splits)
         add_run("recent_1", 2, "interval", 5400, fast_splits)
-        add_run("easy_ign", 1, "easy", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
-        add_run("stale_ign", 1, "race", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5), stale=1)
+        add_run("easy_fast", 1, "easy", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
+        add_run("late_fast", 1, "race", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5), stale=1)
         add_run("short_ign", 1, "race", 4900, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
         add_run("bad_json", 1, "tempo", 6000, "{broken-json")
 
@@ -671,8 +674,9 @@ def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc)
     assert m["chin_ups"]["value"] == 12 and isinstance(m["chin_ups"]["value"], int)
     assert m["chin_ups"]["colour"] == "green" and m["chin_ups"]["window"] == "7d" and m["chin_ups"]["as_of"] == (t - timedelta(days=4)).isoformat()
     assert m["fitness_age"]["value"] == 39.0 and m["fitness_age"]["base"] == 40.0 and m["fitness_age"]["colour"] == "green"
-    assert m["run_5k_s"]["value"] == 1250.0 and m["run_5k_s"]["base"] == 1300.0 and m["run_5k_s"]["base_n"] == 3
-    assert m["run_5k_s"]["colour"] == "green" and m["run_5k_s"]["dir"] == "down"
+    # The best of every run, easy or late too, but only a full 5 km
+    assert m["run_5k_s"]["value"] == 1000.0 and m["run_5k_s"]["window"] is None and m["run_5k_s"]["base"] is None
+    assert m["run_5k_s"]["colour"] == "green" and m["run_5k_s"]["dir"] is None
     assert m["weight_kg"]["state"] == "missing" and m["weight_kg"]["colour"] == "none"
     assert m["body_fat_pct"]["state"] == "missing"
     assert m["vo2"]["state"] == "missing"
@@ -1047,7 +1051,7 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
         add_run("r_slow", 2, "interval", 6000, json.dumps([{"km": 1.0, "pace_s": 260.0}] * 5))
         add_run("r_fast", 2, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 248.0}] * 5))
         add_run("r_easy", 1, "easy", 6000, json.dumps([{"km": 1.0, "pace_s": 210.0}] * 5))
-        add_run("r_stale", 1, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 210.0}] * 5), stale=1)
+        add_run("r_late", 3, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 208.0}] * 5), stale=1)
         add_run("r_bad", 1, "tempo", 6000, "{bad")
 
     expected_fitness = {
@@ -1062,7 +1066,7 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
             "chin_ups": {"value": 12, "base": 10.0, "base_n": 3, "base_from": "2029-12-06", "as_of": "2030-01-12", "window": "7d", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
             "vo2": {"value": 49.5, "base": 48.0, "base_n": 1, "base_from": "2029-11-16", "as_of": "2030-01-10", "window": "latest", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
             "fitness_age": {"value": 37.2, "base": 38.0, "base_n": 14, "base_from": "2030-01-01", "as_of": "2030-01-15", "window": "day", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
-            "run_5k_s": {"value": 1270.0, "base": 1320.0, "base_n": 3, "base_from": "2029-11-11", "as_of": "2030-01-13", "window": "7d", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
+            "run_5k_s": {"value": 1040.0, "base": None, "base_n": 0, "base_from": None, "as_of": "2030-01-12", "window": None, "state": "ok", "colour": "green", "dir": None, "low": None, "high": None},
         },
     }
     got = df.read_fitness(db_path, uid, now=now, enabled=True)
@@ -1070,7 +1074,7 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
     assert json.dumps(got, sort_keys=True) == json.dumps(expected_fitness, sort_keys=True)
     assert isinstance(got["metrics"]["chin_ups"]["value"], int)
 
-    # Reading trend on the same DB uses the same source rows (fastest for run_5k_s) and leaves read_fitness unchanged
+    # Reading trend on the same DB shows hard runs only (the easy best is not in it) and leaves read_fitness unchanged
     r5_trend = df.read_trend(db_path, uid, "run_5k_s", now=now, enabled=True)
     assert r5_trend["points"][-1] == ["2030-01-13", 1240.0]
     assert df.read_fitness(db_path, uid, now=now, enabled=True) == expected_fitness

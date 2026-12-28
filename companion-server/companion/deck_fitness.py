@@ -55,13 +55,15 @@ BASE_MIN: dict[str, int] = {
     "body_fat_pct": 14,
     "bench_1rm_kg": 3,
     "chin_ups": 3,
-    "run_5k_s": 3,
     "vo2": 1,
 }
 
 DAY_METRICS = frozenset({"recovery", "strain", "fitness_age"})
-AVG_WINDOW_METRICS = frozenset({"weight_kg", "body_fat_pct", "run_5k_s"})
+AVG_WINDOW_METRICS = frozenset({"weight_kg", "body_fat_pct"})
 BEST_WINDOW_METRICS = frozenset({"bench_1rm_kg", "chin_ups"})
+# 5 km best, raw seconds: green to 22:00, amber to 23:00, red above. On whole seconds, as the key shows it.
+RUN_5K_GREEN_S = 22 * 60
+RUN_5K_AMBER_S = 23 * 60
 RUN_TYPES = ("tempo", "interval", "race")
 VO2_SEED_KEY = "vo2_vitals_seeded"
 DECK_MSG_PREFIX = "deck:"
@@ -105,7 +107,7 @@ def compute_value(
     metric: str,
     points: Sequence[tuple[date, float]],
     today: date,
-) -> tuple[float | None, date | None, str, date | None]:
+) -> tuple[float | None, date | None, str | None, date | None]:
     """Return (value, as_of, window, win_start) for one metric on `today`."""
     valid = [(d, float(v)) for d, v in points if d <= today]
     if metric in DAY_METRICS:
@@ -131,6 +133,13 @@ def compute_value(
                 best_day, best_val = max(win, key=lambda p: (p[1], p[0]))
                 return best_val, best_day, label, start
         return None, None, "28d", today - timedelta(days=27)
+
+    if metric == "run_5k_s":
+        # The best of the whole history (window None); its newest day if it was run twice.
+        if not valid:
+            return None, None, None, None
+        best_day, best_val = min(valid, key=lambda p: (p[1], -p[0].toordinal()))
+        return best_val, best_day, None, None
 
     if metric == "vo2":
         if not valid:
@@ -180,6 +189,10 @@ def compute_colour(
             return "ok", "amber" if value < low else "red"
         return "ok", "none"
 
+    if metric == "run_5k_s":
+        shown = math.floor(value + 0.5)
+        return "ok", "green" if shown <= RUN_5K_GREEN_S else "amber" if shown <= RUN_5K_AMBER_S else "red"
+
     if base is None or base_n < BASE_MIN[metric]:
         return "building", "none"
 
@@ -199,12 +212,6 @@ def compute_colour(
         if value > base + 0.5 + _EPS:
             return "ok", "green"
         if value < base - 0.5 - _EPS:
-            return "ok", "red"
-        return "ok", "amber"
-    if metric == "run_5k_s":
-        if value < base - 25 - _EPS:
-            return "ok", "green"
-        if value > base + 25 + _EPS:
             return "ok", "red"
         return "ok", "amber"
     if metric == "bench_1rm_kg":
@@ -356,8 +363,9 @@ def _read_source_rows_c(
     now: datetime,
     *,
     metrics: Sequence[str] = METRICS,
+    all_runs: bool = False,
 ) -> tuple[date, dict[str, list[tuple[date, float]]], float | None, float | None, int | None] | None:
-    """Read raw (local_day, value) points for `metrics` (plus today's strain target and fitness_age max_v) on an open connection."""
+    """Read raw (local_day, value) points for `metrics` (5 km from every run with `all_runs`, else hard runs that arrived in time; plus today's strain target and fitness_age max_v) on an open connection."""
     wanted = frozenset(metrics)
     u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
     if u is None:
@@ -403,12 +411,14 @@ def _read_source_rows_c(
 
     if "run_5k_s" in wanted:
         for r in c.execute(
-            "SELECT r.start_utc, r.zone_id, s.splits_json FROM runs r "
+            "SELECT r.start_utc, r.zone_id, r.type, r.stale, s.splits_json FROM runs r "
             "JOIN run_shape s ON s.user_id = r.user_id AND s.run_id = r.run_id "
-            "WHERE r.user_id=? AND r.stale=0 AND r.distance_m>=5000 "
-            "AND r.type IN ('tempo','interval','race') AND s.splits_json IS NOT NULL",
+            "WHERE r.user_id=? AND r.distance_m>=5000 "
+            "AND s.splits_json IS NOT NULL",
             (uid,),
         ):
+            if not all_runs and (r["stale"] or r["type"] not in RUN_TYPES):   # stale = it arrived late, still a real run
+                continue
             t5k = fastest_5k_from_splits(r["splits_json"])
             if t5k is None:
                 continue
@@ -432,7 +442,7 @@ def _read_source_rows(
     """Read raw (local_day, value) points for `metrics` (plus today's strain target), or None if `uid` does not exist."""
     seed_vo2_once(db_path, enabled=enabled, now=now)
     with db.ro(db_path) as c:
-        loaded = _read_source_rows_c(c, uid, now, metrics=metrics)
+        loaded = _read_source_rows_c(c, uid, now, metrics=metrics, all_runs=True)
     if loaded is None:
         return None
     today, vital_points, strain_low, strain_high, _ = loaded
