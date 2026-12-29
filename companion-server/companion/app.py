@@ -14,7 +14,7 @@ from typing import Literal
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator
 
 from . import db, deck_fitness, deck_tiles, gym_edit, logs
 from .channels import Inbound, TelegramChannel, WhatsAppChannel, verify_wa_signature
@@ -96,7 +96,7 @@ class FeelIn(BaseModel):
 
 class WorkPaceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    work_pace_actual_s_per_km: float = Field(gt=0, lt=3600)
+    work_pace_actual_s_per_km: StrictFloat | StrictInt = Field(gt=0, lt=3600)
 
 
 class EnrolStatusIn(BaseModel):

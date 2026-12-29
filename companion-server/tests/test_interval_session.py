@@ -208,10 +208,24 @@ def test_the_pace_as_run_is_kept_beside_the_true_pace(client):
     assert client.post("/v1/runs", json=body, headers=auth(t)).json() == {"status": "duplicate"}
     assert read()[0][1] == 271.5  # sent again: still there
     assert put("nope", 271.5).status_code == 404
-    for bad in (0, -3, 3600, "fast", None):
+    for bad in (0, -3, 3600, "fast", None, True, "271.5"):
         assert put("a1", bad).status_code == 422
     assert put("a1", 270.0, "wrong").status_code == 401
     assert read()[0][1] == 271.5
+
+
+def test_nobody_else_can_change_the_pace(tmp_path, fakes):
+    from fastapi.testclient import TestClient
+    from companion.app import create_app
+    from conftest import OWNER
+    s = make_settings(tmp_path, allowed_ids=frozenset({f"telegram:{OWNER}", "telegram:444555666"}))
+    app = create_app(s, httpx.Client(transport=httpx.MockTransport(fakes.handler)), run_worker=False)
+    with TestClient(app) as c:
+        a, b = enrol(c), enrol(c, ref="444555666")
+        assert c.post("/v1/runs", json=run_payload("a1", type="intervals", **SESSION), headers=auth(a)).status_code == 202
+        patch = lambda tok, v: c.patch("/v1/runs/a1/work-pace", json={"work_pace_actual_s_per_km": v}, headers=auth(tok)).status_code
+        assert (patch(a, 271), patch(b, 100)) == (200, 404)
+        assert sqlite3.connect(s.db_path).execute("SELECT work_pace_actual_s_per_km FROM runs").fetchall() == [(271.0,)]
 
 
 def test_old_app_payload_without_the_fields_is_accepted(client):

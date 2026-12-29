@@ -86,7 +86,7 @@ LAYOUT: tuple[tuple[str, str, str, str, bool, bool, int], ...] = (
     ("run_5k_s", "5 km pace", "run", "", True, False, 90),
     ("run_8k_s", "8 km pace", "run", "", True, False, 90),
     ("x4_pace_s", "4x4 pace", "run", "per km, ", True, False, 90),
-    ("chin_ups", "Chin-ups", "gym", "best, ", True, False, 0),
+    ("chin_ups", "Pull-ups", "gym", "best, ", True, False, 0),
 )
 # The least height of the chart in the metric's own unit, so that a steady average looks steady.
 _MIN_SPAN = {"recovery": 12, "strain": 2, "sleep_min": 40, "run_5k_s": 90, "run_8k_s": 120, "x4_pace_s": 12}
