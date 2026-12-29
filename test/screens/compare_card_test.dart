@@ -17,6 +17,7 @@ import 'package:run_solo/widgets/gps_bar.dart';
 import 'package:run_solo/widgets/zone_ladder.dart';
 
 import '../helpers.dart';
+import 'inrun_moment_test.dart' show gone;
 
 /// LV2 (design brief A10.1 / A10.8 widget tests): the live compare card's
 /// bounds, brightness, timing and when it must not show; the in-app Mute
@@ -237,6 +238,9 @@ void main() {
         // C1b: warm up, then BEGIN TEST; minute 6 of the test.
         await fake.startReps();
         await step(tester, fake, 360);
+        // Minute 6 is also the halfway moment, which clears the page.
+        await gone(tester);
+        await tester.pump(const Duration(milliseconds: 200));
         await show(tester, fake, km3(kind: 'cooper'));
         // The countdown is primary; the card sits over the metres.
         expectClear(tester, timer());

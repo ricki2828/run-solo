@@ -830,16 +830,20 @@ class _HeaderState extends State<_Header> {
   }
 }
 
+typedef _HeroFigure = ({String label, String value, String? spoken});
+
 /// The hero's figures, all at one size, in equal columns when they fit and
 /// else side by side at their own widths, at the largest size that fits. A
 /// unit ("km") is a small suffix, so a distance is as big as the time and the
-/// heart rate beside it.
+/// heart rate beside it. When one row would push them under [_floor] (very
+/// large text, four figures) they go two to a row.
 class _HeroFigures extends StatelessWidget {
   const _HeroFigures({required this.figures, required this.countUp});
-  final List<({String label, String value, String? spoken})> figures;
+  final List<_HeroFigure> figures;
   final bool countUp;
 
   static const double _size = 36;
+  static const double _floor = 22;
   static const double _unitShare = 0.5;
   static const double _gap = Space.x16;
 
@@ -878,7 +882,11 @@ class _HeroFigures extends StatelessWidget {
   }
 
   /// The figure size, and each column's width (null: equal columns).
-  (double, List<double>?) _fit(double width, TextScaler scaler) {
+  static (double, List<double>?) _fit(
+    List<_HeroFigure> figures,
+    double width,
+    TextScaler scaler,
+  ) {
     final n = figures.length;
     final column = (width - _gap * (n - 1)) / n;
     final labels = [
@@ -889,7 +897,7 @@ class _HeroFigures extends StatelessWidget {
       for (final f in figures) _width(_span(f.value, size), scaler),
     ];
     if (at(_size).every((w) => w <= column)) return (_size, null);
-    for (var size = _size; size >= 16; size--) {
+    for (var size = _size; size >= _floor; size--) {
       final numbers = at(size);
       final widths = [
         for (var i = 0; i < n; i++) math.max(numbers[i], labels[i]),
@@ -898,18 +906,15 @@ class _HeroFigures extends StatelessWidget {
         return (size, widths);
       }
     }
-    // Very large text: equal columns, their labels wrap.
+    // Equal columns, the size the widest number needs to fit its own.
     var size = _size;
-    while (size > 8 && at(size).any((w) => w > column)) {
+    while (size > 1 && at(size).any((w) => w > column)) {
       size--;
     }
     return (size, null);
   }
 
-  Widget _figure(
-    ({String label, String value, String? spoken}) f,
-    double size,
-  ) {
+  Widget _figure(_HeroFigure f, double size) {
     final (number, unit) = _split(f.value);
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -930,6 +935,7 @@ class _HeroFigures extends StatelessWidget {
           Text.rich(
             _span(f.value, size),
             key: ValueKey('detail-figure-${f.label}'),
+            style: _number(size),
             softWrap: false,
           ),
         const SizedBox(height: Space.x4),
@@ -944,23 +950,51 @@ class _HeroFigures extends StatelessWidget {
           );
   }
 
+  /// One row; null [widths] is [columns] equal ones.
+  Widget _row(
+    List<_HeroFigure> row,
+    double size,
+    List<double>? widths,
+    int columns,
+  ) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      if (widths == null)
+        for (var i = 0; i < columns; i++) ...[
+          if (i > 0) const SizedBox(width: _gap),
+          Expanded(
+            child: i < row.length ? _figure(row[i], size) : const SizedBox(),
+          ),
+        ]
+      else
+        for (final (i, f) in row.indexed)
+          SizedBox(width: widths[i], child: _figure(f, size)),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final (size, widths) = _fit(
-        box.maxWidth,
-        MediaQuery.textScalerOf(context),
-      );
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.end,
+      final scaler = MediaQuery.textScalerOf(context);
+      final n = figures.length;
+      final (size, widths) = _fit(figures, box.maxWidth, scaler);
+      if (n <= 2 || size >= _floor) return _row(figures, size, widths, n);
+      final rows = [
+        for (var i = 0; i < n; i += 2) figures.sublist(i, math.min(i + 2, n)),
+      ];
+      // Still one size for all of them: the smallest any number needs.
+      final half = (box.maxWidth - _gap) / 2;
+      final shared = [
+        for (final f in figures) _fit([f], half, scaler).$1,
+      ].reduce(math.min);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          for (final (i, f) in figures.indexed) ...[
-            if (i > 0 && widths == null) const SizedBox(width: _gap),
-            if (widths == null)
-              Expanded(child: _figure(f, size))
-            else
-              SizedBox(width: widths[i], child: _figure(f, size)),
+          for (final (i, r) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: Space.x12),
+            _row(r, shared, null, 2),
           ],
         ],
       );

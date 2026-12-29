@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/map/map_surface.dart';
+import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/state/inrun_moments.dart';
+import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/lanes.dart' show contrastRatio;
@@ -82,13 +85,16 @@ void main() {
           tester,
         ) async {
           final why = '360x$h x$scale';
-          // A structured session at 1.3 already overflows its page by 43 to
-          // 48 dp on main (found 29-Dec, not this change's); only the band
-          // is judged here.
+          // A structured session at 1.3 already overflows its page by 44 to
+          // 81 dp on main (measured 29-Dec with these same steps, not this
+          // change's); only the band is judged here.
           void knownOverflow() {
             if (scale == 1.0) return;
             final e = tester.takeException();
-            expect(e == null || '$e'.contains('overflowed'), isTrue);
+            if (e == null || '$e'.startsWith('Multiple')) return;
+            final by = RegExp(r'overflowed by (\d+)').firstMatch('$e');
+            expect(by, isNotNull, reason: '$e');
+            expect(int.parse(by![1]!), lessThanOrEqualTo(81), reason: why);
           }
 
           var fake = await openRun(tester);
@@ -135,6 +141,57 @@ void main() {
         });
       }
     }
+  });
+
+  testWidgets('P0-1: the map page clears its figures too', (tester) async {
+    final fake = FakeRecorderGateway(now: () => testNow);
+    final services = fakeServices(
+      recorder: fake,
+      settings: const AppSettings(onboardingDone: true),
+      maps: const FakeMapSurfaceFactory(available: true),
+    );
+    await services.recording.start(RecordMode.free, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    view(tester, 800, 1);
+    await pumpTimes(tester, 4);
+    await step(tester, fake, 100);
+    final figure = find.byKey(const ValueKey('map-page-distance'));
+    await tester.tap(find.byKey(const ValueKey('page-dots')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(figure, findsOneWidget);
+    double opacity() => tester
+        .renderObject<RenderAnimatedOpacity>(
+          find
+              .ancestor(of: figure, matching: find.byType(FadeTransition))
+              .first,
+        )
+        .opacity
+        .value;
+    expect(opacity(), 1);
+    await step(tester, fake, 240);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+    expect(opacity(), 0);
+    await gone(tester);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(opacity(), 1);
+  });
+
+  testWidgets('P0-1: a moment cut off by a pause does not play again', (
+    tester,
+  ) async {
+    final fake = await openRun(tester);
+    await step(tester, fake, 340);
+    expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+    await fake.pause();
+    await pumpTimes(tester, 4);
+    expect(find.byType(InrunMomentOverlay), findsNothing);
+    await fake.resume();
+    await pumpTimes(tester, 4);
+    expect(find.text('CURRENT PACE'), findsWidgets);
+    expect(find.byType(InrunMomentOverlay), findsNothing);
   });
 
   group('P1-4: PAUSE is the primary, STOP an outline', () {
@@ -303,6 +360,49 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final reveal in [false, true]) {
+      for (final scale in [1.0, 1.3, 2.0, 3.0]) {
+        testWidgets('long run, four figures, x$scale, counting $reveal', (
+          tester,
+        ) async {
+          final run = freeRunFile(n: 4, start: d1, seconds: 45296);
+          view(tester, 640, scale);
+          await pumpApp(
+            tester,
+            fakeServices(files: [run]),
+            pushRoute: reveal ? Routes.verdictJustFinished : Routes.verdict,
+            pushArguments: run.id,
+          );
+          view(tester, 640, scale);
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 250));
+            expect(tester.takeException(), isNull);
+          }
+          final hero = tester.getRect(
+            find.byKey(const ValueKey('detail-hero')),
+          );
+          final sizes = <double>{};
+          for (final label in ['distance', 'time', 'avg hr']) {
+            final f = find.byKey(ValueKey('detail-figure-$label'));
+            final r = tester.getRect(f);
+            expect(r.right, lessThanOrEqualTo(hero.right));
+            final p = tester.renderObject<RenderParagraph>(
+              find.descendant(of: f, matching: find.byType(RichText)),
+            );
+            expect(
+              p.getMaxIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(p.size.width + 0.5),
+              reason: '$label is whole',
+            );
+            sizes.add(tester.widget<Text>(f).style!.fontSize!);
+          }
+          expect(sizes, hasLength(1));
+          // As drawn: never smaller than the floor.
+          expect(sizes.single * scale, greaterThanOrEqualTo(22));
+        });
+      }
+    }
+
     testWidgets('the readout clears the bars, before and after a tap', (
       tester,
     ) async {
@@ -317,7 +417,7 @@ void main() {
       final top = tester.getRect(area).top;
       await tester.tapAt(tester.getRect(area).topLeft + const Offset(20, 8));
       await tester.pump();
-      expect(find.textContaining('bpm'), findsWidgets);
+      expect(tester.widget<Text>(readout).data, contains('bpm'));
       expect(gap(), greaterThanOrEqualTo(Space.x8));
       expect(tester.getRect(area).top, top, reason: 'the bars do not move');
     });

@@ -295,7 +295,12 @@ class LiveMapView extends StatefulWidget {
     this.mapBoxKey,
     this.numbers,
     this.hideMap = false,
+    this.cleared,
   });
+
+  /// Wraps the figures and readouts (not the map) so the in-run moment can
+  /// clear what its band would cut through; null leaves them as they are.
+  final Widget Function(Widget)? cleared;
 
   /// Keys the map's box (tests and layout checks find it by this).
   final GlobalKey? mapBoxKey;
@@ -400,11 +405,12 @@ class _LiveMapViewState extends State<LiveMapView> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final numbers = widget.numbers;
+    Widget clear(Widget w) => widget.cleared?.call(w) ?? w;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final r in widget.readouts) ...[
-          r,
+          clear(r),
           const SizedBox(height: Space.x8),
         ],
         if (numbers == null)
@@ -417,7 +423,7 @@ class _LiveMapViewState extends State<LiveMapView> with WidgetsBindingObserver {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: SizedBox(width: c.maxWidth, child: numbers),
+                  child: SizedBox(width: c.maxWidth, child: clear(numbers)),
                 ),
               ),
             ),
@@ -443,7 +449,7 @@ class _LiveMapViewState extends State<LiveMapView> with WidgetsBindingObserver {
                       child: fits
                           ? Align(
                               alignment: Alignment.centerLeft,
-                              child: numbers,
+                              child: clear(numbers),
                             )
                           : null,
                     ),
