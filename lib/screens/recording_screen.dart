@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
@@ -680,6 +681,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             receivedAt: () => ctl.lastCompareAt,
             now: ctl.now,
             enabled: cardEnabled,
+            hold: ctl.moment,
             compact: compact,
             reduced: reduced,
             units: settings.units,
@@ -748,6 +750,19 @@ class _RecordingScreenState extends State<RecordingScreen>
               !s.isGoal &&
               MediaQuery.textScalerOf(context).scale(100) > 100;
           const Widget gap = SizedBox.shrink();
+          // A route cue (turn around, off route, route done) outranks every
+          // moment but the goal's: the moment is dropped, so a km mark never
+          // buries a turnaround (24-Oct review #2).
+          bool momentShows(InrunMoment m) =>
+              !pausedNow &&
+              !_finishing &&
+              (!routeCueShowing(s) || m.kind == InrunMomentKind.goalReached);
+          Widget cleared(Widget child) => _MomentCleared(
+            moment: ctl.moment,
+            covers: momentShows,
+            reduced: reduced,
+            child: child,
+          );
           // Page 2: the map and every route readout (none of it is on page 1).
           final route = s.route;
           final retraceSt = s.retrace;
@@ -802,6 +817,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                         track: ctl.liveRoute,
                         typeColor: liveRunTypeColor(runType),
                         readouts: readouts,
+                        cleared: cleared,
                         // A short phone with the big LAP button leaves the
                         // map under ~100 dp: numbers only there. A 4x4 has
                         // no LAP button, so its map keeps the room.
@@ -828,7 +844,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final r in readouts) ...[
-                            r,
+                            cleared(r),
                             const SizedBox(height: Space.x8),
                           ],
                         ],
@@ -1192,16 +1208,19 @@ class _RecordingScreenState extends State<RecordingScreen>
                               controller: _pageCtl!,
                               twoPages: hasPage2,
                               onPage: (p) => _onPage(runType, p),
-                              one: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: page1,
+                              one: cleared(
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: page1,
+                                ),
                               ),
                               two: page2,
                             ),
                           ),
                         if (coach != null && freeBlock && !pausedNow) ...[
                           const SizedBox(height: Space.x8),
-                          coach,
+                          cleared(coach),
                         ],
                         SizedBox(height: compact ? Space.x4 : Space.x8),
                         if (pausedNow)
@@ -1277,14 +1296,20 @@ class _RecordingScreenState extends State<RecordingScreen>
                             // the row is STOP alone.
                             if (!pausedNow) ...[
                               Expanded(
+                                flex: 3,
                                 child: _PauseButton(
                                   paused: s.paused,
                                   onTap: s.paused ? ctl.resume : ctl.pause,
                                 ),
                               ),
-                              const SizedBox(width: Space.x12),
+                              // Wide apart and STOP the smaller of the two:
+                              // a sweaty thumb after PAUSE must not end it.
+                              const SizedBox(width: Space.x24),
                             ],
-                            Expanded(child: _StopButton(onTap: _tapStop)),
+                            Expanded(
+                              flex: 2,
+                              child: _StopButton(onTap: _tapStop),
+                            ),
                           ],
                         ),
                         // A5: pausing is allowed, but it ends the test.
@@ -1331,35 +1356,41 @@ class _RecordingScreenState extends State<RecordingScreen>
                       MediaQuery.sizeOf(context).width -
                       Space.recordGutter -
                       rightGutter,
-                  anchorBottom: !s.isPreset && s.lapsEnabled,
+                  // The map page's slot is its top edge: always hang from it.
+                  anchorBottom: _page != 1 && !s.isPreset && s.lapsEnabled,
                   card: card,
                 ),
                 // The in-run moment (km / mile, rep done, halfway, last
                 // 400 m, goal reached): about 1.5 s, over the numbers, no
                 // taps. Not on the finish screen or while paused.
-                // A route cue (turn around, off route, route done) outranks
-                // every moment but the goal's: the moment is dropped, so a
-                // km mark never buries a turnaround (24-Oct review #2).
+                // [momentShows] also clears the numbers underneath, so the
+                // band never cuts a line in half (29-Dec design review).
                 ValueListenableBuilder<InrunMoment?>(
                   valueListenable: ctl.moment,
-                  builder: (context, m, _) =>
-                      m == null ||
-                          pausedNow ||
-                          _finishing ||
-                          (routeCueShowing(s) &&
-                              m.kind != InrunMomentKind.goalReached)
-                      ? const SizedBox.shrink()
-                      : InrunMomentOverlay(
-                          key: ValueKey('inrun-moment-${m.serial}'),
-                          moment: m,
-                          accent: flood.background,
-                          reduced: reduced,
-                          onDone: () {
-                            if (ctl.moment.value?.serial == m.serial) {
-                              ctl.moment.value = null;
-                            }
-                          },
-                        ),
+                  builder: (context, m, _) {
+                    if (m == null) return const SizedBox.shrink();
+                    void done() {
+                      if (ctl.moment.value?.serial == m.serial) {
+                        ctl.moment.value = null;
+                      }
+                    }
+
+                    if (!momentShows(m)) {
+                      // Dropped, not kept back: a pause or a route cue must
+                      // not play it again (and hide the numbers) afterwards.
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => done(),
+                      );
+                      return const SizedBox.shrink();
+                    }
+                    return InrunMomentOverlay(
+                      key: ValueKey('inrun-moment-${m.serial}'),
+                      moment: m,
+                      accent: flood.background,
+                      reduced: reduced,
+                      onDone: done,
+                    );
+                  },
                 ),
                 // The mid-run two-button coach prompt (last 2 km, between reps,
                 // well ahead, falling behind): over everything, takes taps,
@@ -1652,13 +1683,14 @@ TextStyle primaryStyle(bool compact, {bool secondary = false}) => secondary
         fontSize: RunSoloType.runSize(compact ? 128 : 168),
       );
 
-/// The to-go figure's last-stretch emphasis colour: the arc accent where it
-/// holds 3:1 (large figures) on the zone's flood, else its deeper day
-/// variant, else plain ink. Never a size or position change.
-Color lastStretchAccent(RunSoloTokens t, int zone) {
-  final fill = HrZones.background(zone);
+/// The to-go figure's last-stretch emphasis colour on the [flood] being
+/// shown (the zone's, or the run type's with no heart rate): the arc accent
+/// where it holds 3:1 (large figures), else its deeper day variant, else plain
+/// ink. Zone 5 is always white. Never a size or position change.
+Color lastStretchAccent(RunSoloTokens t, Color flood) {
+  if (flood == HrZones.background(5)) return t.inkPrimary;
   for (final c in [t.accentArc, NightSessionLight.accentArc]) {
-    if (HrZones.contrast(c, fill) >= 3) return c;
+    if (HrZones.contrast(c, flood) >= 3) return c;
   }
   return t.inkPrimary;
 }
@@ -3288,6 +3320,37 @@ class _Banner extends StatelessWidget {
   }
 }
 
+/// Clears what the in-run moment's band would cut through: [child] fades out
+/// while a moment that [covers] accepts is up and back in when it is gone. It
+/// keeps its place, its semantics and its taps; only the paint goes.
+class _MomentCleared extends StatelessWidget {
+  const _MomentCleared({
+    required this.moment,
+    required this.covers,
+    required this.reduced,
+    required this.child,
+  });
+  final ValueListenable<InrunMoment?> moment;
+  final bool Function(InrunMoment) covers;
+  final bool reduced;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<InrunMoment?>(
+    valueListenable: moment,
+    child: child,
+    builder: (context, m, child) => AnimatedOpacity(
+      key: const ValueKey('moment-cleared'),
+      opacity: m != null && covers(m) ? 0 : 1,
+      duration: reduced ? Duration.zero : MotionDurations.instant,
+      alwaysIncludeSemantics: true,
+      child: child,
+    ),
+  );
+}
+
+/// The primary control: a solid pill in the flood's foreground, the LAP
+/// plate's pairing. STOP beside it is only an outline.
 class _PauseButton extends StatelessWidget {
   const _PauseButton({required this.paused, required this.onTap});
   final bool paused;
@@ -3306,9 +3369,8 @@ class _PauseButton extends StatelessWidget {
       child: Container(
         height: 56,
         decoration: BoxDecoration(
-          color: t.bgRaised,
+          color: t.inkPrimary,
           borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-          border: Border.all(color: t.lineHair),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3316,7 +3378,7 @@ class _PauseButton extends StatelessWidget {
             LaneIcon(
               paused ? LaneIcons.playSolid : LaneIcons.pauseSolid,
               size: 24,
-              color: t.inkPrimary,
+              color: t.bgBase,
             ),
             const SizedBox(width: Space.x8),
             Flexible(
@@ -3325,7 +3387,7 @@ class _PauseButton extends StatelessWidget {
                 child: Text(
                   paused ? 'RESUME' : 'PAUSE',
                   softWrap: false,
-                  style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+                  style: RunSoloType.runCaption.copyWith(color: t.bgBase),
                 ),
               ),
             ),
@@ -3356,7 +3418,7 @@ class _PausedHidden extends StatelessWidget {
 }
 
 /// STOP (Ricki 26-Sep): a single tap; the finish screen after it catches a
-/// pocket or accidental tap (RESUME).
+/// pocket or accidental tap (RESUME). An outline, quieter than PAUSE.
 class _StopButton extends StatelessWidget {
   const _StopButton({required this.onTap});
   final Future<void> Function() onTap;
@@ -3374,18 +3436,23 @@ class _StopButton extends StatelessWidget {
       child: Container(
         height: 56,
         decoration: BoxDecoration(
-          color: t.bgRaised,
           borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-          border: Border.all(color: t.lineHair),
+          border: Border.all(color: t.inkPrimary, width: 2),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             LaneIcon(LaneIcons.stopSolid, size: 24, color: t.inkPrimary),
             const SizedBox(width: Space.x8),
-            Text(
-              'STOP',
-              style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'STOP',
+                  softWrap: false,
+                  style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+                ),
+              ),
             ),
           ],
         ),
@@ -4012,7 +4079,13 @@ class EventBlock extends StatelessWidget {
       // the digit block's width never move.
       final style = (base ?? primaryStyle(compact, secondary: !big)).copyWith(
         color: accent && !dashed
-            ? lastStretchAccent(t, s.zone)
+            ? lastStretchAccent(
+                t,
+                RunFlood.of(
+                  s.zone,
+                  liveRunTypeColor(liveRunType(s)),
+                ).background,
+              )
             : big && !dashed
             ? t.inkPrimary
             : muted,

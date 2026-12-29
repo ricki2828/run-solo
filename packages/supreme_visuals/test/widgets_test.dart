@@ -157,6 +157,26 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('each dot in the lane key is ringed in the surface colour', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(PackLaneStrip.lanes(marks: lanes, t: 1, look: look), width: 160),
+      );
+      final dots = tester.widgetList<Container>(
+        find.descendant(
+          of: find.byKey(const ValueKey('lane-key')),
+          matching: find.byType(Container),
+        ),
+      );
+      expect(dots, hasLength(lanes.length));
+      for (final d in dots) {
+        final border = (d.decoration! as BoxDecoration).border! as Border;
+        expect(border.top.color, look.surface);
+        expect(border.top.width, 2);
+      }
+    });
+
     testWidgets('no YOU on a pack with no real bars or a bar not there', (
       tester,
     ) async {

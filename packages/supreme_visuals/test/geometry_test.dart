@@ -201,6 +201,44 @@ void main() {
     });
   });
 
+  group('lane dots', () {
+    test('dots with room keep their exact places', () {
+      final xs = laneDots([10, 50, 90], 280);
+      for (final (i, v) in [10.0, 50.0, 90.0].indexed) {
+        expect(xs[i], closeTo(laneX(v, 280), 1e-9));
+      }
+    });
+
+    test('80 and 85 on a phone no longer overlap, and barely move', () {
+      final xs = laneDots([85, 80, 70, 60], 280);
+      expect(xs[0] - xs[1], greaterThanOrEqualTo(20 - 1e-9));
+      expect(xs[1], greaterThan(xs[2]));
+      for (final (i, v) in [85.0, 80.0, 70.0, 60.0].indexed) {
+        expect((xs[i] - laneX(v, 280)).abs(), lessThan(5));
+      }
+    });
+
+    test('ties, both ends and a rail too short all stay on it', () {
+      for (final values in [
+        [50.0, 50.0, 50.0, 50.0],
+        [100.0, 100.0, 99.0, 98.0],
+        [0.0, 0.0, 1.0, 2.0],
+      ]) {
+        for (final width in [280.0, 60.0, 20.0]) {
+          final xs = laneDots(values, width);
+          final sorted = [...xs]..sort();
+          expect(sorted.first, greaterThanOrEqualTo(7 - 1e-9));
+          expect(sorted.last, lessThanOrEqualTo(width - 7 + 1e-9));
+          final gap = width == 280 ? 20.0 : (width - 14) / 3;
+          for (var i = 1; i < sorted.length; i++) {
+            expect(sorted[i] - sorted[i - 1], closeTo(gap, 1e-6));
+          }
+        }
+      }
+      expect(laneDots(const [], 100), isEmpty);
+    });
+  });
+
   test('a route stamp is at most 60 points, ending on the last', () {
     final long = [for (var i = 0; i < 500; i++) Offset(i.toDouble(), 0)];
     final capped = capRoute(long);

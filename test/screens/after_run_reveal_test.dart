@@ -9,7 +9,6 @@ import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/theme/theme.dart';
 import 'package:run_solo/widgets/after_run_reveal.dart';
-import 'package:run_solo/widgets/chrome.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
@@ -36,13 +35,13 @@ void main() {
     expect(find.byType(VerdictScreen), findsOneWidget);
   }
 
-  Finder tile(String label) =>
-      find.byWidgetPredicate((w) => w is StatTile && w.label == label);
-
-  /// The tile shows its final figure (not a number still counting).
+  /// The hero shows this run's final figure (not a number still counting).
   Finder settled(WidgetTester tester, String label) => find.descendant(
-    of: tile(label),
-    matching: find.text(tester.widget<StatTile>(tile(label)).value),
+    of: find.byKey(const ValueKey('detail-hero')),
+    matching: find.text(switch (label) {
+      'distance' => '4.99 km',
+      _ => '142',
+    }),
   );
 
   double zoneFill(WidgetTester tester) => tester

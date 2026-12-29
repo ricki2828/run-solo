@@ -27,6 +27,12 @@ Future<void> openAllSplits(WidgetTester tester) async {
 
 /// Run detail (brief §4.7, addendum A4) against the fake map surface.
 void main() {
+  /// A figure in the coloured header, unit included.
+  Finder heroFigure(String value) => find.descendant(
+    of: find.byKey(const ValueKey('detail-hero')),
+    matching: find.text(value),
+  );
+
   final d1 = DateTime.utc(2026, 9, 10, 6);
 
   testWidgets('4x4: header, map, rep table, recoveries collapsed, zone strip', (
@@ -210,19 +216,16 @@ void main() {
       // session (his 12:31 / 2.78 km report); the splits below still
       // describe the full recording, which is true session data.
       expect(
-        find.widgetWithText(StatTile, '12:00'),
+        heroFigure('12:00'),
         findsOneWidget,
         reason: 'time tile is the window',
       );
       expect(
-        find.widgetWithText(StatTile, '2.88 km'),
+        heroFigure('2.88 km'),
         findsOneWidget,
         reason: 'distance tile is the test distance',
       );
-      final score = tester.widget<StatTile>(
-        find.widgetWithText(StatTile, '53'),
-      );
-      expect(score.value, '53');
+      expect(heroFigure('53'), findsOneWidget);
     },
   );
 
@@ -242,7 +245,7 @@ void main() {
     );
     await pumpTimes(tester, 6);
     // 30:00 elapsed, 105 s stopped.
-    expect(find.widgetWithText(StatTile, '30:00'), findsOneWidget);
+    expect(heroFigure('30:00'), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('detail-moving'))).data,
       'Moving 28:15, paused 1:45',
@@ -261,7 +264,7 @@ void main() {
     );
     await pumpTimes(tester, 6);
     expect(find.byKey(const ValueKey('detail-moving')), findsNothing);
-    expect(find.widgetWithText(StatTile, '30:00'), findsOneWidget);
+    expect(heroFigure('30:00'), findsOneWidget);
     await scrollTo(tester, find.byKey(const ValueKey('time-in-zone-sum')));
     expect(find.text('30:00 moving, no stops'), findsOneWidget);
   });

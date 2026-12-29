@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
 import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
@@ -19,11 +21,12 @@ import '../theme/hero_colour.dart';
 import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
-import '../widgets/activity_map.dart' show routeHasShape;
+import '../widgets/activity_map.dart' show routeHasShape, routeIsFlat;
 import 'course_board_screen.dart' show showOfficialTimeSheet;
 import '../widgets/after_run_reveal.dart';
 import '../widgets/chrome.dart';
 import '../widgets/coaching.dart';
+import '../widgets/count_up_text.dart';
 import '../widgets/easy_drift_card.dart';
 import '../widgets/how_hard_card.dart';
 import '../widgets/elevation_profile.dart';
@@ -730,77 +733,51 @@ class _HeaderState extends State<_Header> {
                 if (verdict != null)
                   _RepVerdict(verdict: verdict, onVerdict: widget.onVerdict),
                 const SizedBox(height: Space.x12),
-                // Labels share one bottom edge; the numbers scale down to fit.
                 _counting(
                   context,
                   (countUp) => ListenableBuilder(
                     listenable: AppServices.of(context).sessionStrain,
-                    builder: (context, _) => Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: StatTile(
-                            label: 'time',
-                            // A test's own window (27-Sep field test: total time
-                            // counted the cool-down).
-                            value: timeValue,
-                            size: 36,
-                            valueColor: ink,
-                            labelColor: ink,
+                    builder: (context, _) => _HeroFigures(
+                      countUp: countUp,
+                      figures: [
+                        // A test's own window (27-Sep field test: total time
+                        // counted the cool-down).
+                        (label: 'time', value: timeValue, spoken: null),
+                        (
+                          label: 'distance',
+                          value: Fmt.distance(
+                            cooper?.testDistanceM ?? free.distanceM,
+                            units,
                           ),
+                          spoken: null,
                         ),
-                        const SizedBox(width: Space.x16),
-                        Expanded(
-                          child: StatTile(
-                            label: 'distance',
-                            value: Fmt.distance(
-                              cooper?.testDistanceM ?? free.distanceM,
-                              units,
-                            ),
-                            countUp: countUp,
-                            size: 36,
-                            valueColor: ink,
-                            labelColor: ink,
+                        if (cooper?.primeVo2 case final vo2?)
+                          (
+                            label: 'VO2 est.',
+                            value: '${vo2.round()}',
+                            spoken: null,
+                          )
+                        else if (avgHr == null)
+                          (
+                            label: 'pace',
+                            value: Fmt.pace(movingAverageOf(d, clock), units),
+                            spoken: null,
+                          )
+                        else
+                          (
+                            label: 'avg hr',
+                            value: '${avgHr.round()}',
+                            spoken: null,
                           ),
-                        ),
-                        const SizedBox(width: Space.x16),
-                        Expanded(
-                          child: StatTile(
-                            label: cooper?.primeVo2 != null
-                                ? 'VO2 est.'
-                                : avgHr == null
-                                ? 'pace'
-                                : 'avg hr',
-                            value: cooper?.primeVo2 != null
-                                ? '${cooper!.primeVo2!.round()}'
-                                : avgHr == null
-                                ? Fmt.pace(movingAverageOf(d, clock), units)
-                                : '${avgHr.round()}',
-                            countUp: countUp,
-                            size: 36,
-                            valueColor: ink,
-                            labelColor: ink,
-                          ),
-                        ),
-                        // Health Supreme's band-HR strain, only when it has one.
+                        // Health Supreme's band-HR strain, only when it has
+                        // one.
                         if (AppServices.of(context).sessionStrain.of(d.run.id)
-                            case final strain?) ...[
-                          const SizedBox(width: Space.x16),
-                          Expanded(
-                            child: Semantics(
-                              label: strainSpoken(strain),
-                              child: ExcludeSemantics(
-                                child: StatTile(
-                                  label: 'strain',
-                                  value: strainText(strain),
-                                  size: 36,
-                                  valueColor: ink,
-                                  labelColor: ink,
-                                ),
-                              ),
-                            ),
+                            case final strain?)
+                          (
+                            label: 'strain',
+                            value: strainText(strain),
+                            spoken: strainSpoken(strain),
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -851,6 +828,178 @@ class _HeaderState extends State<_Header> {
       ),
     );
   }
+}
+
+typedef _HeroFigure = ({String label, String value, String? spoken});
+
+/// The hero's figures, all at one size, in equal columns when they fit and
+/// else side by side at their own widths, at the largest size that fits. A
+/// unit ("km") is a small suffix, so a distance is as big as the time and the
+/// heart rate beside it. When one row would push them under [_floor] (very
+/// large text, four figures) they go two to a row.
+class _HeroFigures extends StatelessWidget {
+  const _HeroFigures({required this.figures, required this.countUp});
+  final List<_HeroFigure> figures;
+  final bool countUp;
+
+  static const double _size = 36;
+  static const double _floor = 22;
+  static const double _unitShare = 0.5;
+  static const double _gap = Space.x16;
+
+  /// "7.60 km" as "7.60" and " km"; a value with no unit has an empty one.
+  static (String, String) _split(String value) {
+    final m = RegExp(r'^([\d.,:]+)(\D+)$').firstMatch(value);
+    return m == null ? (value, '') : (m[1]!, m[2]!);
+  }
+
+  static TextStyle _number(double size) =>
+      RunSoloType.display44.copyWith(fontSize: size, color: HeroColour.onField);
+  static final TextStyle _label = RunSoloType.micro11.copyWith(
+    color: HeroColour.onField,
+  );
+
+  static TextSpan _span(String value, double size) {
+    final (number, unit) = _split(value);
+    return TextSpan(
+      text: number,
+      style: _number(size),
+      children: [TextSpan(text: unit, style: _number(size * _unitShare))],
+    );
+  }
+
+  static double _width(InlineSpan span, TextScaler scaler) {
+    final painter = TextPainter(
+      text: span,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final w = painter.width;
+    painter.dispose();
+    // Whole pixels up, so rounding never clips the last digit.
+    return w.ceilToDouble() + 1;
+  }
+
+  /// The figure size, and each column's width (null: equal columns).
+  static (double, List<double>?) _fit(
+    List<_HeroFigure> figures,
+    double width,
+    TextScaler scaler,
+  ) {
+    final n = figures.length;
+    final column = (width - _gap * (n - 1)) / n;
+    final labels = [
+      for (final f in figures)
+        _width(TextSpan(text: f.label.toUpperCase(), style: _label), scaler),
+    ];
+    List<double> at(double size) => [
+      for (final f in figures) _width(_span(f.value, size), scaler),
+    ];
+    if (at(_size).every((w) => w <= column)) return (_size, null);
+    for (var size = _size; size >= _floor; size--) {
+      final numbers = at(size);
+      final widths = [
+        for (var i = 0; i < n; i++) math.max(numbers[i], labels[i]),
+      ];
+      if (widths.fold(_gap * (n - 1), (a, b) => a + b) <= width) {
+        return (size, widths);
+      }
+    }
+    // Equal columns, the size the widest number needs to fit its own.
+    var size = _size;
+    while (size > 1 && at(size).any((w) => w > column)) {
+      size--;
+    }
+    return (size, null);
+  }
+
+  Widget _figure(_HeroFigure f, double size) {
+    final (number, unit) = _split(f.value);
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (countUp)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              CountUpText(number, style: _number(size)),
+              if (unit.isNotEmpty)
+                Text(unit, style: _number(size * _unitShare)),
+            ],
+          )
+        else
+          Text.rich(
+            _span(f.value, size),
+            key: ValueKey('detail-figure-${f.label}'),
+            style: _number(size),
+            softWrap: false,
+          ),
+        const SizedBox(height: Space.x4),
+        Text(f.label.toUpperCase(), style: _label),
+      ],
+    );
+    return f.spoken == null
+        ? column
+        : Semantics(
+            label: f.spoken,
+            child: ExcludeSemantics(child: column),
+          );
+  }
+
+  /// One row; null [widths] is [columns] equal ones.
+  Widget _row(
+    List<_HeroFigure> row,
+    double size,
+    List<double>? widths,
+    int columns,
+  ) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      if (widths == null)
+        for (var i = 0; i < columns; i++) ...[
+          if (i > 0) const SizedBox(width: _gap),
+          Expanded(
+            child: i < row.length ? _figure(row[i], size) : const SizedBox(),
+          ),
+        ]
+      else
+        for (final (i, f) in row.indexed)
+          SizedBox(width: widths[i], child: _figure(f, size)),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final n = figures.length;
+      final (size, widths) = _fit(figures, box.maxWidth, scaler);
+      if (n <= 2 || size >= _floor) return _row(figures, size, widths, n);
+      final rows = [
+        for (var i = 0; i < n; i += 2) figures.sublist(i, math.min(i + 2, n)),
+      ];
+      // Still one size for all of them: the smallest any number needs.
+      final half = (box.maxWidth - _gap) / 2;
+      final shared = [
+        for (final f in figures) _fit([f], half, scaler).$1,
+      ].reduce(math.min);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, r) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: Space.x12),
+            _row(r, shared, null, 2),
+          ],
+        ],
+      );
+    },
+  );
 }
 
 /// "NEW BEST": lime, ink type, only when the verdict says this run is the
@@ -989,9 +1138,14 @@ class _MapSlotState extends State<_MapSlot> {
         setState(() => _failed = true);
         return true;
       },
-      child: AspectRatio(
+      // A real map always gets its 4:3. Only the stand-in drawing of a flat
+      // east-west line has nothing to fill it with: a low strip.
+      child: _MapFrame(
         key: ValueKey('map-card-$_attempt'),
-        aspectRatio: 4 / 3,
+        strip:
+            !AppServices.of(context).maps.available &&
+            widget.plan == null &&
+            routeIsFlat(widget.route),
         child: _revealed(
           _MapCard(
             route: widget.route,
@@ -1004,6 +1158,19 @@ class _MapSlotState extends State<_MapSlot> {
       ),
     );
   }
+}
+
+class _MapFrame extends StatelessWidget {
+  const _MapFrame({super.key, required this.strip, required this.child});
+  final bool strip;
+  final Widget child;
+
+  static const double stripHeight = 88;
+
+  @override
+  Widget build(BuildContext context) => strip
+      ? SizedBox(height: stripHeight, child: child)
+      : AspectRatio(aspectRatio: 4 / 3, child: child);
 }
 
 /// Map card states (A4): route on Google (or the shape fallback), "Indoor
@@ -2057,16 +2224,24 @@ class _RepsChartState extends State<_RepsChart> {
           style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
         ),
         const SizedBox(height: Space.x8),
+        // One line whatever the text size (a long readout shrinks to fit), so
+        // picking a rep never moves the bars.
         SizedBox(
-          height: 22,
-          child: Text(
-            readout ?? 'Tap a rep to see its detail',
-            key: const ValueKey('rep-readout'),
-            style: RunSoloType.label13.copyWith(
-              color: readout == null ? t.inkMuted : t.inkPrimary,
+          height: MediaQuery.textScalerOf(context).scale(20),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              readout ?? 'Tap a rep to see its detail',
+              key: const ValueKey('rep-readout'),
+              softWrap: false,
+              style: RunSoloType.label13.copyWith(
+                color: readout == null ? t.inkMuted : t.inkPrimary,
+              ),
             ),
           ),
         ),
+        const SizedBox(height: Space.x8),
         GestureDetector(
           key: const ValueKey('rep-chart-area'),
           behavior: HitTestBehavior.opaque,

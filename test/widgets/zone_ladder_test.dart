@@ -90,71 +90,42 @@ void main() {
   testWidgets('the marker y matches HR position at the zone edges and mid', (
     tester,
   ) async {
-    // The tick is drawn by a private painter over the lit rung's own height;
-    // read its resolved y through the same mapping it paints with.
-    Future<double> tickY(double position) async {
+    final pointer = find.byKey(const ValueKey('ladder-pointer'));
+    Future<double> tipY(double position) async {
       await tester.pumpWidget(host(3, position: position));
       await tester.pumpAndSettle();
-      final paint = tester.widget<CustomPaint>(
-        find.byKey(const ValueKey('ladder-pointer')),
-      );
-      final h = tester
-          .getSize(find.byKey(const ValueKey('ladder-pointer')))
-          .height;
-      final painter = paint.painter as dynamic;
-      return (5 + (1 - (painter.position as double)) * (h - 10));
+      final painter = tester.widget<CustomPaint>(pointer).painter as dynamic;
+      return painter.tipY(tester.getSize(pointer).height) as double;
     }
 
-    final bottom = await tickY(0);
-    final mid = await tickY(0.5);
-    final top = await tickY(1);
-    final h = tester
-        .getSize(find.byKey(const ValueKey('ladder-pointer')))
-        .height;
-    expect(bottom, closeTo(h - 5, 1e-6), reason: 'zone floor');
-    expect(top, closeTo(5, 1e-6), reason: 'zone ceiling');
+    final bottom = await tipY(0);
+    final mid = await tipY(0.5);
+    final top = await tipY(1);
+    final h = tester.getSize(pointer).height;
+    // The whole arrowhead stays on the rung at both ends.
+    const half = ZoneLadder.pointerHeight / 2;
+    expect(bottom, inInclusiveRange(h - half - 3, h - half));
+    expect(top, inInclusiveRange(half, half + 3));
     expect(mid, closeTo(h / 2, 1e-6), reason: 'mid zone');
   });
 
-  testWidgets('the tick spans the whole rung and the ladder keeps 32 dp', (
+  testWidgets('the pointer stays in the left gutter, clear of the number', (
     tester,
   ) async {
-    await tester.pumpWidget(host(3, position: 0.8));
-    await tester.pumpAndSettle();
-    final tick = tester.getSize(find.byKey(const ValueKey('ladder-pointer')));
-    final rung = tester.getSize(find.byKey(const ValueKey('ladder-rung-3')));
-    expect(tick.width, ZoneLadder.pointer + rung.width);
+    for (var z = 1; z <= 5; z++) {
+      for (final position in [0.0, 0.5, 1.0]) {
+        await tester.pumpWidget(host(z, position: position));
+        await tester.pumpAndSettle();
+        final pointer = tester.getRect(
+          find.byKey(const ValueKey('ladder-pointer')),
+        );
+        final rung = tester.getRect(find.byKey(ValueKey('ladder-rung-$z')));
+        expect(pointer.width, ZoneLadder.pointer);
+        expect(pointer.right, lessThanOrEqualTo(rung.left));
+        expect(pointer.overlaps(tester.getRect(find.text('$z'))), isFalse);
+      }
+    }
+    // The gutter the numbers keep clear of has not grown.
     expect(ZoneLadder.reserve, 32);
-  });
-
-  testWidgets('the lit numeral is painted above the tick, with a halo not a '
-      'backing', (tester) async {
-    await tester.pumpWidget(host(3, position: 0.5));
-    final stack = find.byKey(const ValueKey('ladder-lit-stack'));
-    final kids = tester.widget<Stack>(stack).children;
-    final tick = kids.indexWhere(
-      (w) => find
-          .descendant(
-            of: find.byWidget(w),
-            matching: find.byKey(const ValueKey('ladder-pointer')),
-          )
-          .evaluate()
-          .isNotEmpty,
-    );
-    final numeral = kids.indexWhere(
-      (w) => find
-          .descendant(of: find.byWidget(w), matching: find.text('3'))
-          .evaluate()
-          .isNotEmpty,
-    );
-    expect(tick, isNonNegative);
-    expect(numeral, greaterThan(tick), reason: 'later in the stack = on top');
-    expect(
-      find.ancestor(of: find.text('3'), matching: find.byType(DecoratedBox)),
-      findsNothing,
-      reason: 'a backing would hide the tick at mid-zone',
-    );
-    final style = tester.widget<Text>(find.text('3')).style!;
-    expect(style.shadows, hasLength(8), reason: 'the halo');
   });
 }
