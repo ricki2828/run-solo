@@ -1952,4 +1952,50 @@ void main() {
       expect(await flushCompanionFeels(store, ctl), 1);
     });
   });
+
+  group('work pace as run', () {
+    String path(String id) => '/v1/runs/$id/work-pace';
+    Future<void> sent(String id) =>
+        store.recordSend(id, CompanionTarget.targetId, ok: true, at: now());
+
+    test('a session already sent: the pace as run goes, once', () async {
+      await enrolNow(ctl);
+      await sent(run.id);
+      final raw = (await store.load(run.id))!.summary.workPaceSecPerKm!;
+      expect(await flushCompanionWorkPaces(store, ctl), 1);
+      final patch = http.to('PATCH', path(run.id));
+      expect(http.bodyOf(patch.single), {
+        'work_pace_actual_s_per_km': (raw * 10).roundToDouble() / 10,
+      });
+      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(http.to('PATCH', path(run.id)), hasLength(1));
+    });
+
+    test('not before the run itself is in, and nothing with it off', () async {
+      await sent(run.id);
+      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      store = MemoryRunStore(files: [run], now: now);
+      await enrolNow(ctl);
+      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(http.to('PATCH', path(run.id)), isEmpty);
+    });
+
+    test('a free run has no work pace to send', () async {
+      final free = freeRunFile(n: 2, start: start);
+      store = MemoryRunStore(files: [free], now: now);
+      await enrolNow(ctl);
+      await sent(free.id);
+      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(http.to('PATCH', path(free.id)), isEmpty);
+    });
+
+    test('offline: the next pass sends it', () async {
+      await enrolNow(ctl);
+      await sent(run.id);
+      http.offline = true;
+      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      http.offline = false;
+      expect(await flushCompanionWorkPaces(store, ctl), 1);
+    });
+  });
 }

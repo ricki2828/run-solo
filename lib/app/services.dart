@@ -492,7 +492,10 @@ class AppServices {
         // companion off and skips it.
         await companion?.load();
         await sender.reconcile();
-        if (companion != null) await flushCompanionFeels(history, companion!);
+        if (companion != null) {
+          await flushCompanionFeels(history, companion!);
+          await flushCompanionWorkPaces(history, companion!);
+        }
       }),
     );
     recording.addListener(() {
@@ -507,6 +510,9 @@ class AppServices {
           // sidecar first.
           await _keepGoalTarget(id);
           await sender.sendAuto(id);
+          if (companion != null) {
+            await flushCompanionWorkPaces(history, companion!);
+          }
         }),
       );
     });
