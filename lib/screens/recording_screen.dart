@@ -1125,7 +1125,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             // structured session: its 4x4 layout has no 60 dp to spare (the
             // dots and the swipe still work there). Nor on a short phone with
             // the big LAP button: the 60 dp overflowed page 1 by ~30 px.
-            if (canMap && !s.isPreset && !(height < 720 && s.lapsEnabled)) ...[
+            if (canMap && !s.isPreset && !(compact && s.lapsEnabled)) ...[
               SizedBox(height: compact ? Space.x4 : Space.x8),
               steady(PageSwitchButton.map(onTap: () => _goPage(1))),
             ],
@@ -1257,6 +1257,9 @@ class _RecordingScreenState extends State<RecordingScreen>
                               onPage: (p) => _onPage(runType, p),
                               one: FitColumn(
                                 scaleOut: _pageScale,
+                                // The lap time: its caption and digits that
+                                // stay the biggest on the page.
+                                minFlex: lapsTight ? 86 * textScale : 0,
                                 children: [
                                   for (final w in page1Figures)
                                     clearedInFlex(w),

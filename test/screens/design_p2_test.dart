@@ -32,6 +32,9 @@ import 'inrun_moment_test.dart' show eventSpec, gone, moment, step;
 void main() {
   void view(WidgetTester tester, double h, double scale) {
     tester.view.physicalSize = Size(1080, h * 3);
+    // The status bar and the gesture bar of a real phone.
+    tester.view.padding = const FakeViewPadding(top: 72, bottom: 72);
+    tester.view.viewPadding = const FakeViewPadding(top: 72, bottom: 72);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -392,41 +395,50 @@ void main() {
     }
   });
 
-  group('laps on a phone of 720 or more keep MAP and the live map', () {
+  group('laps: the lap time leads and the map is one swipe away', () {
     for (final (h, scale) in [
+      (640.0, 1.0),
+      (640.0, 1.3),
       (720.0, 1.0),
       (720.0, 1.3),
+      (760.0, 1.3),
       (800.0, 1.0),
       (800.0, 1.3),
     ]) {
-      testWidgets('360x$h x$scale', (tester) async {
-        final fake = FakeRecorderGateway(now: () => testNow)
-          ..scriptedHr = 150
-          ..liveSecPerKm = 300;
-        final services = fakeServices(
-          recorder: fake,
-          settings: const AppSettings(onboardingDone: true),
-          maps: const FakeMapSurfaceFactory(available: true),
-        );
-        await services.recording.start(RecordMode.laps, null, Units.km);
-        await pumpApp(tester, services, pushRoute: Routes.recording);
-        view(tester, h, scale);
-        await pumpTimes(tester, 6);
-        await step(tester, fake, 100);
-        await fake.lap(LapSource.button);
-        await step(tester, fake, 60);
-        await gone(tester);
-        // The countdown gives way first, and stays the biggest number.
-        final lap = tester.getRect(find.byKey(const ValueKey('timer')));
-        expect(lap.height, greaterThan(60));
-        await tester.tap(find.byKey(const ValueKey('page-map-button')));
-        await settleAnimations(tester);
-        final live = tester.getRect(
-          find.byKey(const ValueKey('map-ignore-touches')),
-        );
-        expect(live.height, greaterThanOrEqualTo(LiveMapView.minMapHeight));
-        expect(tester.takeException(), isNull);
-      });
+      for (final lost in [false, true]) {
+        testWidgets('360x$h x$scale, GPS lost $lost', (tester) async {
+          final fake = FakeRecorderGateway(now: () => testNow)
+            ..scriptedHr = 150
+            ..liveSecPerKm = 300;
+          final services = fakeServices(
+            recorder: fake,
+            settings: const AppSettings(onboardingDone: true),
+            maps: const FakeMapSurfaceFactory(available: true),
+          );
+          await services.recording.start(RecordMode.laps, null, Units.km);
+          await pumpApp(tester, services, pushRoute: Routes.recording);
+          view(tester, h, scale);
+          await pumpTimes(tester, 6);
+          await step(tester, fake, 100);
+          await fake.lap(LapSource.button);
+          fake.gpsLost = lost;
+          await step(tester, fake, 60);
+          await gone(tester);
+          expect(tester.takeException(), isNull);
+          double drawn(String k) =>
+              tester.getRect(find.byKey(ValueKey(k))).height;
+          expect(drawn('timer'), greaterThan(36));
+          await tester.tap(find.byKey(const ValueKey('page-dots')));
+          await settleAnimations(tester);
+          if (h >= 720) {
+            final live = tester.getRect(
+              find.byKey(const ValueKey('map-ignore-touches')),
+            );
+            expect(live.height, greaterThanOrEqualTo(LiveMapView.minMapHeight));
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   });
 
@@ -568,6 +580,7 @@ void main() {
       WidgetTester tester,
       List<Widget> children, {
       double height = 200,
+      double minFlex = 0,
     }) async {
       await tester.pumpWidget(
         Directionality(
@@ -577,7 +590,7 @@ void main() {
             child: SizedBox(
               width: 360,
               height: height,
-              child: FitColumn(children: children),
+              child: FitColumn(minFlex: minFlex, children: children),
             ),
           ),
         ),
@@ -596,6 +609,16 @@ void main() {
       ]);
       expect(r.scale, 1);
       expect(tester.getSize(find.byKey(flex)).height, 80);
+    });
+
+    testWidgets('minFlex: the flexible child keeps its room', (tester) async {
+      const flex = ValueKey('flex');
+      final r = await show(tester, const [
+        SizedBox(height: 180),
+        Expanded(child: SizedBox(key: flex)),
+      ], minFlex: 60);
+      expect(r.scale, closeTo(200 / 240, 0.01));
+      expect(tester.getSize(find.byKey(flex)).height, greaterThanOrEqualTo(60));
     });
 
     testWidgets('a hair too tall is no overflow', (tester) async {

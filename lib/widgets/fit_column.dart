@@ -7,26 +7,36 @@ import 'package:flutter/widgets.dart';
 /// It still spans the full width: to the reader the text setting is turned
 /// down a little (a run screen at text size 1.3 on a short phone).
 class FitColumn extends SingleChildRenderObjectWidget {
-  FitColumn({super.key, this.scaleOut, required List<Widget> children})
-    : super(
-        child: _MeasuredColumn(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      );
+  FitColumn({
+    super.key,
+    this.scaleOut,
+    this.minFlex = 0,
+    required List<Widget> children,
+  }) : super(
+         child: _MeasuredColumn(
+           crossAxisAlignment: CrossAxisAlignment.stretch,
+           children: children,
+         ),
+       );
 
   /// Told, after the frame, how much smaller the column is drawn. What
   /// follows a widget in here from outside (the split card) is drawn smaller
   /// with it, and needs this to keep its width.
   final ValueNotifier<double>? scaleOut;
 
+  /// Room the flexible children together always keep: what is in them (the
+  /// lap time) must not be squeezed to nothing by the fixed ones.
+  final double minFlex;
+
   @override
   RenderFitColumn createRenderObject(BuildContext context) =>
-      RenderFitColumn()..scaleOut = scaleOut;
+      RenderFitColumn(minFlex)..scaleOut = scaleOut;
 
   @override
   void updateRenderObject(BuildContext context, RenderFitColumn renderObject) {
-    renderObject.scaleOut = scaleOut;
+    renderObject
+      ..scaleOut = scaleOut
+      ..minFlex = minFlex;
   }
 }
 
@@ -73,8 +83,17 @@ class _RenderMeasuredColumn extends RenderFlex {
 
 class RenderFitColumn extends RenderBox
     with RenderObjectWithChildMixin<RenderBox> {
+  RenderFitColumn(this._minFlex);
+
   double _scale = 1;
   ValueNotifier<double>? scaleOut;
+
+  double _minFlex;
+  set minFlex(double v) {
+    if (v == _minFlex) return;
+    _minFlex = v;
+    markNeedsLayout();
+  }
 
   /// How much smaller the column is drawn; 1 when it fits as it is.
   double get scale => _scale;
@@ -105,7 +124,7 @@ class RenderFitColumn extends RenderBox
         ),
         parentUsesSize: true,
       );
-      final fixed = column.fixedHeight;
+      final fixed = column.fixedHeight + _minFlex;
       if (fixed <= room || i == 20) break;
       _scale *= room / fixed * (i < 4 ? 0.998 : 0.95);
     }

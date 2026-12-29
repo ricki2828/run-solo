@@ -425,7 +425,6 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                 units: units,
                 // Say so where the cards below are on the clock.
                 labelTrue: labelTrue,
-                // The row under it is not drawn: its figure flies from here.
                 onTap: () => _openBoard(strip.key, data),
               ),
               const SizedBox(height: Space.x16),
