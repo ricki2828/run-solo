@@ -8,6 +8,7 @@ import 'package:run_solo/platform/gateway.dart';
 import 'package:run_solo/platform/session_strain.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/state/inrun_moments.dart';
+import 'package:run_solo/state/recording_controller.dart';
 import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
@@ -255,6 +256,27 @@ void main() {
     expect(shown(), 1, reason: 'its full time after the band');
     await pass(250);
     expect(card, findsNothing);
+  });
+
+  test('two bands in a row: the split still gets its full time', () {
+    var clock = testNow;
+    final fake = FakeRecorderGateway(now: () => clock);
+    final ctl = RecordingController(fake, now: () => clock);
+    addTearDown(ctl.dispose);
+    InrunMoment band(int n) => InrunMoment(
+      kind: InrunMomentKind.distanceMark,
+      label: 'KM',
+      headline: '$n',
+      serial: n,
+    );
+    void pass(int ms) => clock = clock.add(Duration(milliseconds: ms));
+    ctl.moment.value = band(1);
+    ctl.lastCompareAt = clock;
+    pass(1000);
+    ctl.moment.value = band(2);
+    pass(1500);
+    ctl.moment.value = null;
+    expect(ctl.lastCompareAt, clock, reason: 'all 2.5 s given back');
   });
 
   testWidgets('a split from before the screen slept does not come back', (

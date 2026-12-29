@@ -712,15 +712,13 @@ class RecordingController extends ChangeNotifier {
   /// The in-run moment clears the page, the compare card included, so the
   /// card's 2 s stop while one is up: a km split still gets its full time.
   void _holdCompare() {
-    if (moment.value != null) {
-      _momentAt ??= _now();
-      return;
-    }
+    final now = _now();
     final from = _momentAt;
+    // Each moment counts by itself, one replacing another included.
+    _momentAt = moment.value == null ? null : now;
     final at = lastCompareAt;
-    _momentAt = null;
     if (from == null || at == null) return;
-    final held = _now().difference(at.isAfter(from) ? at : from);
+    final held = now.difference(at.isAfter(from) ? at : from);
     // Never longer than a moment lasts: with the screen off its animation
     // stops, and an old split must not come back when the phone wakes.
     lastCompareAt = at.add(held < kMomentShownFor ? held : kMomentShownFor);
