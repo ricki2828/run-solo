@@ -17,6 +17,7 @@ import 'package:run_solo/theme/hero_colour.dart';
 import 'package:run_solo/theme/lanes.dart' show contrastRatio;
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/widgets/activity_map.dart';
+import 'package:run_solo/widgets/gps_bar.dart';
 import 'package:run_solo/widgets/rank_chip.dart';
 
 import '../helpers.dart';
@@ -324,6 +325,50 @@ void main() {
               expect(phases, containsAll([Phase.work, Phase.recovery]));
             }
           }
+        });
+      }
+    }
+  });
+
+  group('the map page while the moment band is up', () {
+    for (final h in [640.0, 720.0, 800.0]) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('metres left, NUMBERS and GPS stay clear of it, '
+            '360x$h x$scale', (tester) async {
+          view(tester, h, scale);
+          final fake = FakeRecorderGateway(now: () => testNow)
+            ..scriptedHr = 150
+            ..liveSecPerKm = 300;
+          final services = fakeServices(
+            recorder: fake,
+            settings: const AppSettings(onboardingDone: true),
+            maps: const FakeMapSurfaceFactory(available: true),
+          );
+          await services.recording.start(
+            RecordMode.intervals,
+            fourByFourSpec(),
+            Units.km,
+          );
+          await pumpApp(tester, services, pushRoute: Routes.recording);
+          view(tester, h, scale);
+          await pumpTimes(tester, 6);
+          await services.recording.startReps();
+          await pumpTimes(tester, 3);
+          await tester.tap(find.byKey(const ValueKey('page-dots')));
+          await settleAnimations(tester);
+          await step(tester, fake, 240);
+          await step(tester, fake, 1);
+          await tester.pump(const Duration(milliseconds: 200));
+          final band = tester.getRect(moment(InrunMomentKind.repDone));
+          for (final f in [
+            find.byKey(const ValueKey('next-step')).hitTestable(),
+            find.byKey(const ValueKey('page-dots')).hitTestable(),
+            find.byType(GpsBar),
+          ]) {
+            expect(f, findsOneWidget);
+            expect(tester.getRect(f).overlaps(band), isFalse, reason: '$f');
+          }
+          await gone(tester);
         });
       }
     }

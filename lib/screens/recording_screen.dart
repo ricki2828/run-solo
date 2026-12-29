@@ -750,9 +750,8 @@ class _RecordingScreenState extends State<RecordingScreen>
               (s.isCooper ||
                   (s.isPreset && !(s.phase == Phase.warmup || s.showEndRep)) ||
                   (!s.isPreset && !s.lapsEnabled));
-          // Laps on a short phone at large text, or with a last lap to show:
-          // the fixed numbers are taller than the screen, so the countdown
-          // scales down.
+          // Laps on a short phone at large text: the fixed numbers are taller
+          // than the screen, so the countdown scales down.
           final lapsTight =
               compact &&
               s.lapsEnabled &&
@@ -760,7 +759,7 @@ class _RecordingScreenState extends State<RecordingScreen>
               !s.isCooper &&
               !isEventRun(s) &&
               !s.isGoal &&
-              (textScale > 1 || s.lastRepPaceSecPerKm != null);
+              textScale > 1;
           const Widget gap = SizedBox.shrink();
           // A route cue (turn around, off route, route done) outranks every
           // moment but the goal's: the moment is dropped, so a km mark never
