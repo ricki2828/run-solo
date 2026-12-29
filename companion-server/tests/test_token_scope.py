@@ -39,6 +39,7 @@ def _activity(op):
 MATRIX = [
     ("POST", "/v1/runs", lambda c: run_payload("scope-r1"), ACCOUNT),
     ("PATCH", "/v1/runs/scope-r1/feel", lambda c: {"feel": "easy"}, ACCOUNT),
+    ("PATCH", "/v1/runs/scope-r1/work-pace", lambda c: {"work_pace_actual_s_per_km": 300.0}, ACCOUNT),
     ("GET", "/v1/me", None, ACCOUNT),
     ("GET", "/v1/me/next-session", None, ACCOUNT),
     ("GET", "/v1/me/briefing", None, ACCOUNT),
@@ -48,6 +49,7 @@ MATRIX = [
     ("PUT", "/v1/overlay", None, WRITE),
     ("GET", "/v1/overlay", None, READ),
     ("GET", "/v1/overlay?with=others", None, READ),
+    ("GET", "/v1/overlay/tiles", None, HUB),
     ("POST", "/v1/overlay/habits",
      lambda c: {"edits": [edit(f"op-scope-{c.n}", today_of(c) - timedelta(days=1), "food", "yes")]}, WRITE),
     ("PUT", "/v1/overlay/profile", lambda c: {"birth_year": 1980}, WRITE),
@@ -101,7 +103,7 @@ def refused(r):
 def test_every_v1_route_is_in_the_scope_table(three):
     """A new /v1 route must be added here (and to SCOPE) before it can ship."""
     covered = {(m, p.split("?")[0]) for m, p, _, _ in MATRIX} | set(DESTRUCTIVE) | set(NO_TOKEN) | set(GYM_ONLY)
-    covered = {(m, "/v1/runs/{run_id}/feel" if p.startswith("/v1/runs/") and p.endswith("/feel") else
+    covered = {(m, "/v1/runs/{run_id}/" + p.rsplit("/", 1)[1] if p.startswith("/v1/runs/") and p.endswith(("/feel", "/work-pace")) else
                 "/v1/overlay/activities/{op_id}" if p.startswith("/v1/overlay/activities/") else
                 "/v1/gym/session/{op_id}" if p.startswith("/v1/gym/session/") else p) for m, p in covered}
     live = {(m, r.path) for r in three.app.routes if getattr(r, "path", "").startswith("/v1/") for m in r.methods}
@@ -187,6 +189,7 @@ def test_a_refused_call_spends_none_of_the_runners_overlay_calls(three, monkeypa
 RUN_CALLS = [
     ("POST", "/v1/runs", lambda c: run_payload("client-r1")),
     ("PATCH", "/v1/runs/client-r1/feel", lambda c: {"feel": "right"}),
+    ("PATCH", "/v1/runs/client-r1/work-pace", lambda c: {"work_pace_actual_s_per_km": 300.0}),
     ("GET", "/v1/me", None),
     ("GET", "/v1/me/next-session", None),
     ("GET", "/v1/me/briefing", None),

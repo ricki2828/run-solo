@@ -94,6 +94,11 @@ class FeelIn(BaseModel):
     feel: Literal["easy", "right", "hard"]
 
 
+class WorkPaceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    work_pace_actual_s_per_km: float = Field(gt=0, lt=3600)
+
+
 class EnrolStatusIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nonce: str = Field(min_length=8, max_length=64)
@@ -300,6 +305,14 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     def patch_feel(run_id: str, body: FeelIn, uid: str = Depends(current_user)):
         try:
             svc.set_feel(uid, run_id, body.feel)
+        except NotFound:
+            raise HTTPException(404, "unknown run")
+        return {"status": "ok"}
+
+    @app.patch("/v1/runs/{run_id}/work-pace")
+    def patch_work_pace(run_id: str, body: WorkPaceIn, uid: str = Depends(current_user)):
+        try:
+            svc.set_work_pace_actual(uid, run_id, body.work_pace_actual_s_per_km)
         except NotFound:
             raise HTTPException(404, "unknown run")
         return {"status": "ok"}

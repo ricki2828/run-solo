@@ -1548,6 +1548,14 @@ class Service(CheckinMixin, MeasureMixin):
         c.execute("DELETE FROM convo_area WHERE user_id=?", (uid,))
         c.execute("INSERT INTO convo_area (user_id, run_id, lat, lon) VALUES (?,?,?,?)", (uid, run_id, at[0], at[1]))
 
+    def set_work_pace_actual(self, uid: str, run_id: str, pace: float) -> None:
+        """The work reps as run, hills and heat left in (work_pace_s_per_km is the app's true pace when it has one).
+        Its own call and not a field of the upload: a second upload of a run is ignored, so old runs could never get it."""
+        with db.tx(self.s.db_path) as c:
+            cur = c.execute("UPDATE runs SET work_pace_actual_s_per_km=? WHERE user_id=? AND run_id=?", (pace, uid, run_id))
+            if cur.rowcount == 0:
+                raise NotFound()
+
     def set_feel(self, uid: str, run_id: str, feel: str) -> None:
         with db.tx(self.s.db_path) as c:
             cur = c.execute("UPDATE runs SET feel=? WHERE user_id=? AND run_id=?", (feel, uid, run_id))
