@@ -213,9 +213,7 @@ def compute_colour(
         return "missing", "none"
     if metric == "strain":
         if low is not None and high is not None:
-            if low - _EPS <= value <= high + _EPS:
-                return "ok", "green"
-            return "ok", "amber" if value < low else "red"
+            return "ok", "green" if value >= low - _EPS else "amber"  # over the target is green too (Ricki, 29-Dec-2026)
         return "ok", "none"
 
     if metric in TIME_LIMITS_S:

@@ -70,7 +70,7 @@ def colour(metric: str, m: dict[str, Any]) -> str:
     if metric == "strain":
         if m["low"] is None or m["high"] is None:
             return "dark"
-        return "amber" if x < float(_one(m["low"])) else "green" if x <= float(_one(m["high"])) else "red"
+        return "amber" if x < float(_one(m["low"])) else "green"
     return "dark" if m["colour"] == "none" else m["colour"]
 
 

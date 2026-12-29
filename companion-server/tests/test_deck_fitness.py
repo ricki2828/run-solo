@@ -506,7 +506,7 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     assert df.compute_colour("strain", 8.0, None, 0, low=8.0, high=12.0) == ("ok", "green")
     assert df.compute_colour("strain", 12.0, None, 0, low=8.0, high=12.0) == ("ok", "green")
     assert df.compute_colour("strain", 7.9, None, 0, low=8.0, high=12.0) == ("ok", "amber")
-    assert df.compute_colour("strain", 12.1, None, 0, low=8.0, high=12.0) == ("ok", "red")
+    assert df.compute_colour("strain", 12.1, None, 0, low=8.0, high=12.0) == ("ok", "green")
     assert df.compute_colour("strain", 10.0, None, 0, low=None, high=None) == ("ok", "none")
 
     # Fitness age: <= base-0.5 green, >= base+0.5 red, between amber
