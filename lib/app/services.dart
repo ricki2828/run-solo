@@ -494,7 +494,7 @@ class AppServices {
         await sender.reconcile();
         if (companion != null) {
           await flushCompanionFeels(history, companion!);
-          await flushCompanionWorkPaces(history, companion!);
+          await _sendWorkPaces();
         }
       }),
     );
@@ -511,7 +511,7 @@ class AppServices {
           await _keepGoalTarget(id);
           await sender.sendAuto(id);
           if (companion != null) {
-            await flushCompanionWorkPaces(history, companion!);
+            await _sendWorkPaces();
           }
         }),
       );
@@ -585,6 +585,12 @@ class AppServices {
       debugPrint('session synthesis: could not drop $runId ($e)');
     }
   }
+
+  Future<void> _sendWorkPaces() => flushCompanionWorkPaces(
+    history,
+    companion!,
+    since: settings.settings.autoSendSince[CompanionTarget.targetId],
+  );
 
   Future<void> _sendPass(Future<void> Function() pass) async {
     try {

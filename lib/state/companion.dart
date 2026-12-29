@@ -356,22 +356,19 @@ class CompanionClient {
     return r.ok;
   }
 
-  /// True when the server has the session's work pace as run.
-  Future<bool> patchWorkPace(
+  /// Sends an interval session's work pace as run.
+  Future<CompanionReply> patchWorkPace(
     String token,
     String runId,
     double secPerKm,
-  ) async {
-    final r = await http.send(
-      CompanionRequest(
-        method: 'PATCH',
-        uri: _uri(['v1', 'runs', runId, 'work-pace']),
-        headers: _headers(token, json: true),
-        body: utf8.encode(jsonEncode({'work_pace_actual_s_per_km': secPerKm})),
-      ),
-    );
-    return r.ok;
-  }
+  ) => http.send(
+    CompanionRequest(
+      method: 'PATCH',
+      uri: _uri(['v1', 'runs', runId, 'work-pace']),
+      headers: _headers(token, json: true),
+      body: utf8.encode(jsonEncode({'work_pace_actual_s_per_km': secPerKm})),
+    ),
+  );
 
   Future<({CompanionReply reply, CompanionMe? me})> getMe(String token) async {
     final r = await http.send(
@@ -3258,37 +3255,46 @@ Future<int> flushCompanionFeels(
 /// of interval sessions the server already has. The summary's own work pace is
 /// the true pace, and the server ignores a second upload of a run, so new and
 /// old sessions both go this way. Once per run; a failure is tried again on the
-/// next pass. Returns how many PATCHes went.
+/// next pass. Only runs that were sent after [since], when sending was switched
+/// on: what the server had before may have been deleted there. Returns how many
+/// PATCHes went.
 Future<int> flushCompanionWorkPaces(
   RunStore history,
   CompanionController controller, {
+  required DateTime? since,
   int window = 30,
   DateTime Function()? now,
 }) async {
-  if (!controller.enrolled) return 0;
+  if (!controller.enrolled || since == null) return 0;
   final token = await controller.token();
   if (token == null) return 0;
   var sent = 0;
   final runs = await history.list();
   for (final r in runs.take(window)) {
+    // Switched off meanwhile.
+    if (!controller.enrolled) return sent;
     // The same sessions as companionIntervalFacts; read from the list, so no
     // other run's file is opened.
     if (r.missing || r.isParkrun || !r.isFourByFour || r.uploadsAsFree) {
       continue;
     }
-    final pace = r.workPaceSecPerKm;
-    if (pace == null || !pace.isFinite || pace <= 0 || pace >= 3600) continue;
+    final raw = r.workPaceSecPerKm;
+    if (raw == null || !raw.isFinite) continue;
+    final pace = (raw * 10).roundToDouble() / 10;
+    if (pace <= 0 || pace >= 3600) continue;
     final d = await history.load(r.id);
     if (d == null) continue;
     final log = d.sidecar.sends;
-    if (log[CompanionTarget.targetId]?.ok != true) continue;
+    final run = log[CompanionTarget.targetId];
+    if (run?.ok != true || !run!.at.isAfter(since)) continue;
     if (log[CompanionTarget.workPaceLogId]?.ok == true) continue;
     try {
-      final ok = await controller.client.patchWorkPace(
-        token,
-        r.id,
-        (pace * 10).roundToDouble() / 10,
-      );
+      final reply = await controller.client.patchWorkPace(token, r.id, pace);
+      if (reply.status == 401 || reply.status == 403) {
+        await controller.handleUnauthorized();
+        return sent;
+      }
+      final ok = reply.ok;
       await history.recordSend(
         r.id,
         CompanionTarget.workPaceLogId,

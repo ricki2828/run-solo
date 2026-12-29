@@ -1958,25 +1958,34 @@ void main() {
     Future<void> sent(String id) =>
         store.recordSend(id, CompanionTarget.targetId, ok: true, at: now());
 
+    final on = start.subtract(const Duration(days: 1));
+    Future<int> flush([DateTime? since]) =>
+        flushCompanionWorkPaces(store, ctl, since: since ?? on);
+
     test('a session already sent: the pace as run goes, once', () async {
+      run = withElevation(run);
+      store = MemoryRunStore(files: [run], now: now);
       await enrolNow(ctl);
       await sent(run.id);
-      final raw = (await store.load(run.id))!.summary.workPaceSecPerKm!;
-      expect(await flushCompanionWorkPaces(store, ctl), 1);
+      final summary = (await store.load(run.id))!.summary;
+      final raw = summary.workPaceSecPerKm!;
+      // Not the true pace, which has the hills taken out.
+      expect((summary.trueWorkPaceSecPerKm! - raw).abs(), greaterThan(0.1));
+      expect(await flush(), 1);
       final patch = http.to('PATCH', path(run.id));
       expect(http.bodyOf(patch.single), {
         'work_pace_actual_s_per_km': (raw * 10).roundToDouble() / 10,
       });
-      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(await flush(), 0);
       expect(http.to('PATCH', path(run.id)), hasLength(1));
     });
 
     test('not before the run itself is in, and nothing with it off', () async {
       await sent(run.id);
-      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(await flush(), 0);
       store = MemoryRunStore(files: [run], now: now);
       await enrolNow(ctl);
-      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(await flush(), 0);
       expect(http.to('PATCH', path(run.id)), isEmpty);
     });
 
@@ -1985,7 +1994,7 @@ void main() {
       store = MemoryRunStore(files: [free], now: now);
       await enrolNow(ctl);
       await sent(free.id);
-      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(await flush(), 0);
       expect(http.to('PATCH', path(free.id)), isEmpty);
     });
 
@@ -1993,9 +2002,51 @@ void main() {
       await enrolNow(ctl);
       await sent(run.id);
       http.offline = true;
-      expect(await flushCompanionWorkPaces(store, ctl), 0);
+      expect(await flush(), 0);
       http.offline = false;
-      expect(await flushCompanionWorkPaces(store, ctl), 1);
+      expect(await flush(), 1);
+    });
+
+    test('a parkrun has none', () async {
+      final event = eventRunFile(n: 3, start: start, eventName: 'Invented');
+      store = MemoryRunStore(files: [event], now: now);
+      await enrolNow(ctl);
+      await sent(event.id);
+      expect((await store.list()).single.isParkrun, isTrue);
+      expect(await flush(), 0);
+      expect(http.to('PATCH', path(event.id)), isEmpty);
+    });
+
+    test('a server fault: the next pass sends it', () async {
+      await enrolNow(ctl);
+      await sent(run.id);
+      http.handler = (_) => const CompanionReply(503);
+      expect(await flush(), 0);
+      http.handler = null;
+      expect(await flush(), 1);
+    });
+
+    test('runs sent before it was switched on again are left alone', () async {
+      await enrolNow(ctl);
+      await sent(run.id);
+      expect(await flush(now().add(const Duration(minutes: 1))), 0);
+      expect(await flushCompanionWorkPaces(store, ctl, since: null), 0);
+      expect(http.to('PATCH', path(run.id)), isEmpty);
+    });
+
+    test('a dead key: the companion goes off and nothing more is asked', () async {
+      final other = fourByFourFile(
+        n: 2,
+        start: start.add(const Duration(days: 1)),
+      );
+      store = MemoryRunStore(files: [run, other], now: now);
+      await enrolNow(ctl);
+      await sent(run.id);
+      await sent(other.id);
+      http.handler = (_) => const CompanionReply(401);
+      expect(await flush(), 0);
+      expect(http.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+      expect(ctl.enrolled, isFalse);
     });
   });
 }
