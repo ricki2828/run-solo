@@ -410,12 +410,17 @@ class _FitKicker extends StatelessWidget {
           break;
         }
       }
-      return Text(
-        pick,
-        key: const ValueKey('last-run-kicker'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
+      // The shortest at large text beside a picture: a touch smaller, so the
+      // date is never cut.
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          pick,
+          key: const ValueKey('last-run-kicker'),
+          maxLines: 1,
+          softWrap: false,
+          style: style,
+        ),
       );
     },
   );

@@ -21,6 +21,7 @@ import '../helpers.dart';
 import '../run_fixtures.dart';
 import 'compare_card_test.dart' show km3;
 import 'home_hero_support.dart';
+import 'home_motion_support.dart' show motionServices, tenthRunWithBest;
 import 'inrun_moment_test.dart' show eventSpec, gone, moment, openRun, step;
 
 /// The 29-Dec-2026 design review, P0 and P1: what each fix must keep true.
@@ -353,6 +354,29 @@ void main() {
         );
       });
     }
+  });
+
+  testWidgets('P0-2: the last-run date is whole beside a picture x1.3', (
+    tester,
+  ) async {
+    await pumpHome(tester, motionServices(tenthRunWithBest()));
+    view(tester, 800, 1.3);
+    await pumpTimes(tester, 4);
+    await tester.pump(const Duration(milliseconds: 2200));
+    final kicker = find.byKey(const ValueKey('last-run-kicker'));
+    final p = tester.renderObject<RenderParagraph>(
+      find.descendant(of: kicker, matching: find.byType(RichText)),
+    );
+    expect(p.didExceedMaxLines, isFalse);
+    expect(
+      p.getMaxIntrinsicWidth(double.infinity),
+      lessThanOrEqualTo(p.size.width + 0.5),
+    );
+    final card = tester.getRect(find.byKey(const ValueKey('last-run-card')));
+    expect(
+      tester.getRect(kicker).right,
+      lessThanOrEqualTo(card.right - Ledger.cardPad + 0.5),
+    );
   });
 
   group('P1-5: run detail', () {
