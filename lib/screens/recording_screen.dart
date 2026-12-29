@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -2451,14 +2452,13 @@ class _FreeRunBlock extends StatelessWidget {
     return p.height;
   }
 
-  /// The RUN trio's height at [size]: distance, then time and average pace
-  /// side by side, all at [size].
-  static double _trioH(double size, TextScaler scaler) {
-    final row =
-        _textH(RunSoloType.runLabel, scaler) +
-        _textH(RunSoloType.display44.copyWith(fontSize: size), scaler);
-    return 2 * row + Space.x4;
-  }
+  /// The RUN trio's height: distance at [hero], then time and average pace
+  /// side by side at [size].
+  static double _trioH(double size, double hero, TextScaler scaler) =>
+      2 * _textH(RunSoloType.runLabel, scaler) +
+      _textH(RunSoloType.display44.copyWith(fontSize: hero), scaler) +
+      _textH(RunSoloType.display44.copyWith(fontSize: size), scaler) +
+      Space.x4;
 
   @override
   Widget build(BuildContext context) {
@@ -2498,6 +2498,8 @@ class _FreeRunBlock extends StatelessWidget {
             _FreePlan(RunSoloType.runSize(compact ? 52 : 56), 112),
             _FreePlan(RunSoloType.runSize(44), 112),
             _FreePlan(RunSoloType.runSize(40), 96),
+            // No room for a leading distance: all three alike.
+            _FreePlan(RunSoloType.runSize(40), 96, lead: 1),
           ];
           double heightOf(_FreePlan p, {required double slot}) =>
               _planH(p, width, minGap, MediaQuery.textScalerOf(context)) + slot;
@@ -2555,6 +2557,11 @@ class _FreeRunBlock extends StatelessWidget {
                 ValueKey('run-average'),
               ],
               size: size,
+              heroSize: plan.heroFor(
+                size,
+                width,
+                MediaQuery.textScalerOf(context),
+              ),
               labelColor: secondary,
               valueColor: t.inkPrimary,
               odometer: kOdometerDistance
@@ -2659,19 +2666,24 @@ class _FreeRunBlock extends StatelessWidget {
     final ghost = trail == null
         ? 0.0
         : TrailGhostReadout.heightFor(trail!, size);
-    return ghost + _trioH(size, scaler) + minGap + pace;
+    return ghost +
+        _trioH(size, p.heroFor(size, width, scaler), scaler) +
+        minGap +
+        pace;
   }
 }
 
-/// Free / Trail numbers (founder 3-Oct, restored 24-Oct UI review #1):
-/// distance, time and average pace at ONE size, distance first on its own
-/// row, time and average pace side by side under it. [figures] is distance,
-/// time, average pace; [size] the shared size.
+/// Free / Trail numbers: distance leads on its own row at [heroSize] (design
+/// review 29-Dec, P2-3), time and average pace side by side under it at one
+/// [size]. Before that all three were one size (founder 3-Oct, 24-Oct); on
+/// the map page and the paused screen they still are. [figures] is distance,
+/// time, average pace.
 class _FreeFigures extends StatelessWidget {
   const _FreeFigures({
     required this.figures,
     required this.valueKeys,
     required this.size,
+    required this.heroSize,
     required this.labelColor,
     required this.valueColor,
     this.odometer,
@@ -2679,14 +2691,15 @@ class _FreeFigures extends StatelessWidget {
   final List<LiveFigure> figures;
   final List<Key> valueKeys;
   final double size;
+  final double heroSize;
   final Color labelColor;
   final Color valueColor;
   final Widget Function(TextStyle style)? odometer;
 
   @override
   Widget build(BuildContext context) {
-    final style = RunSoloType.display44.copyWith(
-      fontSize: size,
+    TextStyle styleOf(int i) => RunSoloType.display44.copyWith(
+      fontSize: i == 0 ? heroSize : size,
       fontWeight: FontWeight.w700,
       color: valueColor,
     );
@@ -2705,7 +2718,7 @@ class _FreeFigures extends StatelessWidget {
           ),
         ),
         if (i == 0 && odometer != null)
-          KeyedSubtree(key: valueKeys[i], child: odometer!(style))
+          KeyedSubtree(key: valueKeys[i], child: odometer!(styleOf(i)))
         else
           // At a large text scale a figure scales down rather than run into
           // its neighbour (33:20 over 4:30 at 1.3).
@@ -2717,7 +2730,7 @@ class _FreeFigures extends StatelessWidget {
               key: valueKeys[i],
               softWrap: false,
               maxLines: 1,
-              style: style,
+              style: styleOf(i),
             ),
           ),
       ],
@@ -2743,7 +2756,23 @@ class _FreeFigures extends StatelessWidget {
 }
 
 class _FreePlan {
-  const _FreePlan(this.trioCap, this.dialWidth, {this.big = false});
+  const _FreePlan(
+    this.trioCap,
+    this.dialWidth, {
+    this.big = false,
+    this.lead = 1.5,
+  });
+
+  /// How much bigger the distance is than time and average pace, where the
+  /// row is wide enough.
+  final double lead;
+
+  /// The distance's size beside figures of [size] on a row [width] wide.
+  double heroFor(double size, double width, TextScaler scaler) {
+    final fits = EqualFigures.distanceFit(width) / (scaler.scale(100) / 100);
+    return math.max(size, math.min(size * lead, fits).floorToDouble());
+  }
+
   final double trioCap;
   final double dialWidth;
 

@@ -120,6 +120,11 @@ class EqualFigures extends StatelessWidget {
     return fit.clamp(floor / textScale, cap).floorToDouble();
   }
 
+  /// The largest size at which a two-digit distance fits a row [width] wide,
+  /// before the text setting.
+  static double distanceFit(double width) =>
+      width / _width('88.88 mi', _refStyle(100)) * 100;
+
   static TextStyle _refStyle(double size) => RunSoloType.display44.copyWith(
     fontSize: size,
     fontWeight: FontWeight.w700,
