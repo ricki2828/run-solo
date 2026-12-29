@@ -20,6 +20,7 @@ class InrunMomentOverlay extends StatefulWidget {
     required this.accent,
     this.reduced = false,
     this.onDone,
+    this.bandKey,
   });
 
   final InrunMoment moment;
@@ -28,6 +29,9 @@ class InrunMomentOverlay extends StatefulWidget {
   final Color accent;
   final bool reduced;
   final VoidCallback? onDone;
+
+  /// On the opaque band, so the screen can measure what it covers.
+  final GlobalKey? bandKey;
 
   /// How long a moment is on the screen.
   static const Duration shownFor = kMomentShownFor;
@@ -128,28 +132,32 @@ class _InrunMomentOverlayState extends State<InrunMomentOverlay>
                       opacity: fade,
                       child: Transform.scale(
                         scale: scale,
-                        child: Container(
-                          key: ValueKey('inrun-moment-${m.kind.name}'),
+                        child: SizedBox(
+                          key: widget.bandKey,
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Space.x16,
-                            vertical: Space.x24,
-                          ),
-                          decoration: BoxDecoration(
-                            color: deep,
-                            boxShadow: reduced
-                                ? null
-                                : [
-                                    BoxShadow(
-                                      color: widget.accent.withValues(
-                                        alpha: 0.6,
+                          child: Container(
+                            key: ValueKey('inrun-moment-${m.kind.name}'),
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.x16,
+                              vertical: Space.x24,
+                            ),
+                            decoration: BoxDecoration(
+                              color: deep,
+                              boxShadow: reduced
+                                  ? null
+                                  : [
+                                      BoxShadow(
+                                        color: widget.accent.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                        blurRadius: 56,
+                                        spreadRadius: 8,
                                       ),
-                                      blurRadius: 56,
-                                      spreadRadius: 8,
-                                    ),
-                                  ],
+                                    ],
+                            ),
+                            child: _band(m, bone, figure),
                           ),
-                          child: _band(m, bone, figure),
                         ),
                       ),
                     ),

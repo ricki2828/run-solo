@@ -650,7 +650,7 @@ class _BoardRow extends StatelessWidget {
         MaterialPageRoute(builder: (_) => RunDetailScreen(runId: entry.run.id)),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
             SizedBox(

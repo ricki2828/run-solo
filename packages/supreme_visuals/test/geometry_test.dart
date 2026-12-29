@@ -237,6 +237,33 @@ void main() {
       }
       expect(laneDots(const [], 100), isEmpty);
     });
+
+    test('sliding in, no dot ever passes another', () {
+      for (final values in [
+        [85.0, 80.0, 70.0, 60.0],
+        [60.0, 85.0, 70.0, 80.0],
+        [10.0, 95.0, 50.0, 50.0],
+      ]) {
+        final xs = laneDots(values, 280);
+        final order = [0, 1, 2, 3]..sort((a, b) => xs[a].compareTo(xs[b]));
+        for (final moment in [false, true]) {
+          for (var k = 0; k <= 100; k++) {
+            final at = laneSlide(xs, k / 100, from: 7, moment: moment);
+            for (var i = 1; i < 4; i++) {
+              expect(
+                at[order[i]],
+                greaterThanOrEqualTo(at[order[i - 1]] - 1e-9),
+                reason: '$values moment $moment at $k %',
+              );
+            }
+          }
+          final end = laneSlide(xs, 1, from: 7, moment: moment);
+          for (var i = 0; i < 4; i++) {
+            expect(end[i], closeTo(xs[i], 1e-9));
+          }
+        }
+      }
+    });
   });
 
   test('a route stamp is at most 60 points, ending on the last', () {

@@ -671,12 +671,17 @@ class _WeekTab extends StatelessWidget {
             color: selected ? t.inkPrimary : t.bgSunken,
             borderRadius: SupremeTheme.pill(context, Radii.chip),
           ),
-          child: Text(
-            label.join(' · '),
-            textAlign: TextAlign.center,
-            style: RunSoloType.label13.copyWith(
-              color: selected ? t.bgBase : t.inkPrimary,
-              fontWeight: FontWeight.w700,
+          // One line at any text size: "Week 2 · now" broke after the dot at
+          // 1.3 and made its tab taller than its neighbours.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label.join(' · '),
+              softWrap: false,
+              style: RunSoloType.label13.copyWith(
+                color: selected ? t.bgBase : t.inkPrimary,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),

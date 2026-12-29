@@ -102,25 +102,6 @@ void main() {
           expect(pace, isNotEmpty);
           expect(hidden(pace.first), isFalse);
 
-          // A structured session at 1.3 already overflows its page by 44 to
-          // 81 dp on main (measured 29-Dec with these same steps, not this
-          // change's). That one error is let through; any other fails.
-          final report = FlutterError.onError;
-          if (scale > 1) {
-            FlutterError.onError = (d) {
-              final by = RegExp(
-                r'^A RenderFlex overflowed by (\d+) pixels on the bottom',
-              ).firstMatch(d.exceptionAsString());
-              if (by != null &&
-                  int.parse(by[1]!) <= 81 &&
-                  '$d'.contains('lib/screens/recording_screen.dart')) {
-                return;
-              }
-              report?.call(d);
-            };
-            addTearDown(() => FlutterError.onError = report);
-          }
-
           fake = await openRun(
             tester,
             mode: RecordMode.intervals,
@@ -146,7 +127,6 @@ void main() {
           await tester.pump(const Duration(milliseconds: 200));
           expectClear(tester, InrunMomentKind.halfway, 'event $why');
           await gone(tester);
-          FlutterError.onError = report;
         });
       }
     }

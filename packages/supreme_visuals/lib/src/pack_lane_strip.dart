@@ -128,6 +128,31 @@ List<double> laneDots(
   return out;
 }
 
+/// Where the lane dots are while they slide in, [t] from 0 to 1, for resting
+/// centres [xs]: all start at [from]. In a [moment] they leave one after the
+/// other, the furthest first, so no dot ever passes another.
+List<double> laneSlide(
+  List<double> xs,
+  double t, {
+  required double from,
+  bool moment = false,
+}) {
+  final n = xs.length;
+  final order = [for (var i = 0; i < n; i++) i]
+    ..sort((a, b) {
+      final c = xs[b].compareTo(xs[a]);
+      return c != 0 ? c : b.compareTo(a);
+    });
+  final out = List<double>.of(xs);
+  for (final (rank, i) in order.indexed) {
+    final p = moment
+        ? momentCurve.transform(seg(t, rank / n * 0.4, rank / n * 0.4 + 0.6))
+        : outCubic(t);
+    out[i] = lerpD(from, xs[i], p);
+  }
+  return out;
+}
+
 /// The muted pack silhouette (a bell over [n] bars) shown while the
 /// runner's place is still being worked out. A shape, not data.
 List<double> packSilhouette(int n) => [
@@ -496,12 +521,12 @@ class _LanePainter extends CustomPainter {
       size.width,
       dot: _dot,
     );
+    final at = laneSlide(xs, t, from: _dot, moment: beat != VisualBeat.calm);
     for (var i = 0; i < n; i++) {
       final m = marks[i];
-      final p = beat == VisualBeat.calm
-          ? outCubic(t)
-          : momentCurve.transform(seg(t, i / n * 0.4, i / n * 0.4 + 0.6));
-      final x = lerpD(_dot, xs[i], p);
+      final x = at[i];
+      // Its label comes once it is most of the way there.
+      final p = xs[i] <= _dot ? t : (x - _dot) / (xs[i] - _dot);
       canvas.drawCircle(Offset(x, y), _dot + 2, Paint()..color = look.surface);
       canvas.drawCircle(Offset(x, y), _dot, Paint()..color = m.color);
       final side = sides?[i];

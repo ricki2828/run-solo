@@ -174,6 +174,16 @@ class FakeMapSurfaceFactory implements MapSurfaceFactory {
   Future<void> pruneCards(Set<String> liveRunIds) async {}
 }
 
+/// Whether [maps] draws its own card under [route] on this phone (a map, or
+/// the offer to download one), rather than the stand-in shape: Play services
+/// are there ([gms]), or an offline map covers the whole route.
+bool drawsRealMap(
+  MapSurfaceFactory maps,
+  RouteGeometry route, {
+  required bool terrain,
+  required bool gms,
+}) => maps.available && (gms || !maps.needsGoogle(route, terrain: terrain));
+
 /// Tests: the fake map's terrain request, as a key above the shape
 /// (`fake-terrain`); the real map is a platform view tests cannot look into.
 Widget _terrainMark(bool terrain, Widget child) => terrain

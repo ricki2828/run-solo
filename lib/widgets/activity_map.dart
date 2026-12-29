@@ -31,7 +31,7 @@ bool routeIsFlat(RouteGeometry route) {
   if (b == null) return false;
   // Degrees of longitude shrink with latitude.
   final wide = (b.east - b.west).abs() * math.cos(b.centre.lat * math.pi / 180);
-  return wide > 1e-5 && (b.north - b.south).abs() <= wide / 8;
+  return wide > 0 && (b.north - b.south).abs() <= wide / 8;
 }
 
 /// The map that leads a Home run card: full width, the route in the run

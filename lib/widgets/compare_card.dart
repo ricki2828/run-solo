@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -37,7 +38,18 @@ class CompareCard extends StatelessWidget {
   static const Color ground = NightSession.overlayGround;
   static const Color border = NightSession.overlayBorder;
 
-  static double heightFor({required bool compact}) => compact ? 92 : 104;
+  /// The card's height: grown with the text setting [scaler], so its two
+  /// lines never run over the bottom edge.
+  static double heightFor({
+    required bool compact,
+    TextScaler scaler = TextScaler.noScaling,
+  }) {
+    final rank = rankStyle(compact: compact).fontSize!;
+    final detail = RunSoloType.body17.fontSize! * 1.2;
+    return (compact ? 92 : 104) +
+        math.max(0, scaler.scale(rank) - rank) +
+        math.max(0, scaler.scale(detail) - detail);
+  }
 
   static TextStyle rankStyle({required bool compact}) => RunSoloType.display44
       .copyWith(fontSize: RunSoloType.runSize(compact ? 36 : 44), color: ink);
@@ -56,7 +68,10 @@ class CompareCard extends StatelessWidget {
       label: card.semantics,
       child: ExcludeSemantics(
         child: Container(
-          height: heightFor(compact: compact),
+          height: heightFor(
+            compact: compact,
+            scaler: MediaQuery.textScalerOf(context),
+          ),
           padding: compact
               ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
               : const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

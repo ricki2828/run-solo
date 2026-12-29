@@ -11,7 +11,7 @@ import 'pressable.dart';
 /// A10.3 board chip: a hairline rank ("#2 of 4 tests"), a first entry
 /// ("First test on your board"), or a PB: a plain Bone text line led by one
 /// small cyan diamond, which flashes once (600-900 ms into the result's
-/// reveal). Cyan is only for a PB. 36 dp tall inside a 56 dp hit area.
+/// reveal). Cyan is only for a PB. 44 dp tall inside a 56 dp hit area.
 class RankChip extends StatefulWidget {
   const RankChip({
     super.key,
@@ -87,8 +87,8 @@ class _RankChipState extends State<RankChip>
     final pb = widget.pb;
     final chip = Container(
       key: ValueKey(pb ? 'pb-chip' : 'rank-chip'),
-      // 36 dp for one line; a long label wraps rather than overflow.
-      constraints: const BoxConstraints(minHeight: 36),
+      // 44 dp for one line; a long label wraps rather than overflow.
+      constraints: const BoxConstraints(minHeight: 44),
       padding: EdgeInsets.symmetric(
         horizontal: pb ? 0 : Space.x16,
         vertical: Space.x4,
