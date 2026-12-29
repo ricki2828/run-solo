@@ -655,6 +655,8 @@ class RecordingController extends ChangeNotifier {
     // A feature of the display, never of the run: a failure here drops the
     // moment, not the event.
     try {
+      // Cut off by a pause: gone for good, even if no frame shows the pause.
+      if (_snap.paused) moment.value = null;
       if (!_snap.recording) return;
       final m = _moments.observe(_snap, momentUnits, eased: easedGoal);
       // A prompt owns the screen: the moment is dropped, never stacked on it.

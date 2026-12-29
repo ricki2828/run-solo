@@ -1356,7 +1356,8 @@ class _RecordingScreenState extends State<RecordingScreen>
                       MediaQuery.sizeOf(context).width -
                       Space.recordGutter -
                       rightGutter,
-                  anchorBottom: !s.isPreset && s.lapsEnabled,
+                  // The map page's slot is its top edge: always hang from it.
+                  anchorBottom: _page != 1 && !s.isPreset && s.lapsEnabled,
                   card: card,
                 ),
                 // The in-run moment (km / mile, rep done, halfway, last

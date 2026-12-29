@@ -5,6 +5,7 @@ import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/platform/fake_gateway.dart';
 import 'package:run_solo/platform/gateway.dart';
+import 'package:run_solo/platform/session_strain.dart';
 import 'package:run_solo/screens/run_detail_screen.dart';
 import 'package:run_solo/state/inrun_moments.dart';
 import 'package:run_solo/state/settings.dart';
@@ -89,14 +90,21 @@ void main() {
           final why = '360x$h x$scale';
           // A structured session at 1.3 already overflows its page by 44 to
           // 81 dp on main (measured 29-Dec with these same steps, not this
-          // change's); only the band is judged here.
-          void knownOverflow() {
-            if (scale == 1.0) return;
-            final e = tester.takeException();
-            if (e == null || '$e'.startsWith('Multiple')) return;
-            final by = RegExp(r'overflowed by (\d+)').firstMatch('$e');
-            expect(by, isNotNull, reason: '$e');
-            expect(int.parse(by![1]!), lessThanOrEqualTo(81), reason: why);
+          // change's). That one error is let through; any other fails.
+          final report = FlutterError.onError;
+          if (scale > 1) {
+            FlutterError.onError = (d) {
+              final by = RegExp(
+                r'^A RenderFlex overflowed by (\d+) pixels on the bottom',
+              ).firstMatch(d.exceptionAsString());
+              if (by != null &&
+                  int.parse(by[1]!) <= 81 &&
+                  '$d'.contains('lib/screens/recording_screen.dart')) {
+                return;
+              }
+              report?.call(d);
+            };
+            addTearDown(() => FlutterError.onError = report);
           }
 
           var fake = await openRun(tester);
@@ -123,7 +131,6 @@ void main() {
           await step(tester, fake, 240);
           await step(tester, fake, 1);
           await tester.pump(const Duration(milliseconds: 200));
-          knownOverflow();
           expectClear(tester, InrunMomentKind.repDone, 'intervals $why');
           await gone(tester);
 
@@ -136,10 +143,9 @@ void main() {
           await tester.pump();
           await step(tester, fake, 800);
           await tester.pump(const Duration(milliseconds: 200));
-          knownOverflow();
           expectClear(tester, InrunMomentKind.halfway, 'event $why');
           await gone(tester);
-          knownOverflow();
+          FlutterError.onError = report;
         });
       }
     }
@@ -179,6 +185,30 @@ void main() {
     await gone(tester);
     await tester.pump(const Duration(milliseconds: 200));
     expect(opacity(), 1);
+  });
+
+  testWidgets('a split card on the Laps map page stays under the header', (
+    tester,
+  ) async {
+    final fake = FakeRecorderGateway(now: () => testNow);
+    final services = fakeServices(
+      recorder: fake,
+      settings: const AppSettings(onboardingDone: true, liveMapTypes: {'laps'}),
+      maps: const FakeMapSurfaceFactory(available: true),
+    );
+    await services.recording.start(RecordMode.laps, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    view(tester, 800, 1);
+    await pumpTimes(tester, 4);
+    await step(tester, fake, 60);
+    await settleMoment(tester);
+    expect(find.byKey(const ValueKey('fake-live-map')), findsOneWidget);
+    fake.emitCompare(km3());
+    await tester.pump(Duration.zero);
+    await tester.pump(const Duration(milliseconds: 200));
+    final card = tester.getRect(find.byKey(const ValueKey('compare-card')));
+    final vitals = tester.getRect(find.textContaining('ZONE '));
+    expect(card.top, greaterThanOrEqualTo(vitals.bottom));
   });
 
   testWidgets('P0-1: a split card waits for the band, then gets its 2 s', (
@@ -430,9 +460,25 @@ void main() {
         ) async {
           final run = freeRunFile(n: 4, start: d1, seconds: 45296);
           view(tester, 640, scale);
+          final services = fakeServices(files: [run]);
+          final nowS = testNow.millisecondsSinceEpoch ~/ 1000;
+          await services.sessionStrain.apply(
+            SessionStrain(
+              app: 'run',
+              id: run.id,
+              startTs: nowS - 50000,
+              endTs: nowS - 400,
+              strain: 19.4,
+              covered: 0.95,
+              avgHr: null,
+              isFinal: true,
+              scoredAt: nowS - 50,
+              sentAt: nowS - 49,
+            ),
+          );
           await pumpApp(
             tester,
-            fakeServices(files: [run]),
+            services,
             pushRoute: reveal ? Routes.verdictJustFinished : Routes.verdict,
             pushArguments: run.id,
           );
@@ -445,7 +491,7 @@ void main() {
             find.byKey(const ValueKey('detail-hero')),
           );
           final sizes = <double>{};
-          for (final label in ['distance', 'time', 'avg hr']) {
+          for (final label in ['distance', 'time', 'avg hr', 'strain']) {
             final f = find.byKey(ValueKey('detail-figure-$label'));
             final r = tester.getRect(f);
             expect(r.right, lessThanOrEqualTo(hero.right));
