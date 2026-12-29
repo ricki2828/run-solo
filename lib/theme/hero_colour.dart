@@ -5,10 +5,12 @@ import 'pack_look.dart';
 import 'supreme.dart';
 import 'tokens.dart';
 
-/// The bold colour fields of Home and the Progress pack card (Ricki's pick,
-/// direction A, 14-Dec-2026). Each tile floods with the colour of what it
-/// means: cobalt is effort (next session), teal is done (last run), violet is
-/// where you stand in the pack. White type on all three; lime is the reward.
+/// The bold colour fields (Ricki's pick, direction A, 14-Dec-2026). Each
+/// floods with the colour of what it means: cobalt is effort (next session),
+/// teal is done (a run's own page), violet is where you stand in the pack
+/// (Progress). White type on all three; lime is the reward. One field a
+/// screen: on Home only the next session floods, and the last run and the
+/// pack keep teal and violet as type on white cards (29-Dec-2026).
 ///
 /// Contrast (WCAG), pinned in test/hero_colour_test.dart: white on cobalt
 /// 4.81, on teal 4.77, on violet 6.11; ink on lime 14.8; lime on violet 4.78.

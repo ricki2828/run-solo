@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
@@ -1085,6 +1086,13 @@ class _RecordingScreenState extends State<RecordingScreen>
             if (lapGap && !freeBlock && !(s.isPreset && s.indoor))
               const Spacer(),
           ];
+          // A route cue (turn around, off route, route done) outranks every
+          // moment but the goal's: the moment is dropped, so a km mark never
+          // buries a turnaround (24-Oct review #2).
+          bool momentShows(InrunMoment m) =>
+              !pausedNow &&
+              !_finishing &&
+              (!routeCueShowing(s) || m.kind == InrunMomentKind.goalReached);
           final scaffold = Scaffold(
             backgroundColor: Colors.transparent,
             body: Stack(
@@ -1192,16 +1200,27 @@ class _RecordingScreenState extends State<RecordingScreen>
                               controller: _pageCtl!,
                               twoPages: hasPage2,
                               onPage: (p) => _onPage(runType, p),
-                              one: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: page1,
+                              one: _MomentCleared(
+                                moment: ctl.moment,
+                                covers: momentShows,
+                                reduced: reduced,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: page1,
+                                ),
                               ),
                               two: page2,
                             ),
                           ),
                         if (coach != null && freeBlock && !pausedNow) ...[
                           const SizedBox(height: Space.x8),
-                          coach,
+                          _MomentCleared(
+                            moment: ctl.moment,
+                            covers: momentShows,
+                            reduced: reduced,
+                            child: coach,
+                          ),
                         ],
                         SizedBox(height: compact ? Space.x4 : Space.x8),
                         if (pausedNow)
@@ -1277,14 +1296,20 @@ class _RecordingScreenState extends State<RecordingScreen>
                             // the row is STOP alone.
                             if (!pausedNow) ...[
                               Expanded(
+                                flex: 3,
                                 child: _PauseButton(
                                   paused: s.paused,
                                   onTap: s.paused ? ctl.resume : ctl.pause,
                                 ),
                               ),
-                              const SizedBox(width: Space.x12),
+                              // Wide apart and STOP the smaller of the two:
+                              // a sweaty thumb after PAUSE must not end it.
+                              const SizedBox(width: Space.x24),
                             ],
-                            Expanded(child: _StopButton(onTap: _tapStop)),
+                            Expanded(
+                              flex: 2,
+                              child: _StopButton(onTap: _tapStop),
+                            ),
                           ],
                         ),
                         // A5: pausing is allowed, but it ends the test.
@@ -1332,22 +1357,21 @@ class _RecordingScreenState extends State<RecordingScreen>
                       Space.recordGutter -
                       rightGutter,
                   anchorBottom: !s.isPreset && s.lapsEnabled,
-                  card: card,
+                  card: _MomentCleared(
+                    moment: ctl.moment,
+                    covers: momentShows,
+                    reduced: reduced,
+                    child: card,
+                  ),
                 ),
                 // The in-run moment (km / mile, rep done, halfway, last
                 // 400 m, goal reached): about 1.5 s, over the numbers, no
                 // taps. Not on the finish screen or while paused.
-                // A route cue (turn around, off route, route done) outranks
-                // every moment but the goal's: the moment is dropped, so a
-                // km mark never buries a turnaround (24-Oct review #2).
+                // [momentShows] also clears the numbers underneath, so the
+                // band never cuts a line in half (29-Dec design review).
                 ValueListenableBuilder<InrunMoment?>(
                   valueListenable: ctl.moment,
-                  builder: (context, m, _) =>
-                      m == null ||
-                          pausedNow ||
-                          _finishing ||
-                          (routeCueShowing(s) &&
-                              m.kind != InrunMomentKind.goalReached)
+                  builder: (context, m, _) => m == null || !momentShows(m)
                       ? const SizedBox.shrink()
                       : InrunMomentOverlay(
                           key: ValueKey('inrun-moment-${m.serial}'),
@@ -3288,6 +3312,36 @@ class _Banner extends StatelessWidget {
   }
 }
 
+/// Clears what the in-run moment's band would cut through: [child] fades out
+/// while a moment that [covers] accepts is up and back in when it is gone. It
+/// keeps its place, its semantics and its taps; only the paint goes.
+class _MomentCleared extends StatelessWidget {
+  const _MomentCleared({
+    required this.moment,
+    required this.covers,
+    required this.reduced,
+    required this.child,
+  });
+  final ValueListenable<InrunMoment?> moment;
+  final bool Function(InrunMoment) covers;
+  final bool reduced;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<InrunMoment?>(
+    valueListenable: moment,
+    child: child,
+    builder: (context, m, child) => AnimatedOpacity(
+      opacity: m != null && covers(m) ? 0 : 1,
+      duration: reduced ? Duration.zero : MotionDurations.instant,
+      alwaysIncludeSemantics: true,
+      child: child,
+    ),
+  );
+}
+
+/// The primary control: a solid pill in the flood's foreground, the LAP
+/// plate's pairing. STOP beside it is only an outline.
 class _PauseButton extends StatelessWidget {
   const _PauseButton({required this.paused, required this.onTap});
   final bool paused;
@@ -3306,9 +3360,8 @@ class _PauseButton extends StatelessWidget {
       child: Container(
         height: 56,
         decoration: BoxDecoration(
-          color: t.bgRaised,
+          color: t.inkPrimary,
           borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-          border: Border.all(color: t.lineHair),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3316,7 +3369,7 @@ class _PauseButton extends StatelessWidget {
             LaneIcon(
               paused ? LaneIcons.playSolid : LaneIcons.pauseSolid,
               size: 24,
-              color: t.inkPrimary,
+              color: t.bgBase,
             ),
             const SizedBox(width: Space.x8),
             Flexible(
@@ -3325,7 +3378,7 @@ class _PauseButton extends StatelessWidget {
                 child: Text(
                   paused ? 'RESUME' : 'PAUSE',
                   softWrap: false,
-                  style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+                  style: RunSoloType.runCaption.copyWith(color: t.bgBase),
                 ),
               ),
             ),
@@ -3356,7 +3409,7 @@ class _PausedHidden extends StatelessWidget {
 }
 
 /// STOP (Ricki 26-Sep): a single tap; the finish screen after it catches a
-/// pocket or accidental tap (RESUME).
+/// pocket or accidental tap (RESUME). An outline, quieter than PAUSE.
 class _StopButton extends StatelessWidget {
   const _StopButton({required this.onTap});
   final Future<void> Function() onTap;
@@ -3374,18 +3427,23 @@ class _StopButton extends StatelessWidget {
       child: Container(
         height: 56,
         decoration: BoxDecoration(
-          color: t.bgRaised,
           borderRadius: BorderRadius.circular(SupremeShapes.rPill),
-          border: Border.all(color: t.lineHair),
+          border: Border.all(color: t.inkPrimary, width: 2),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             LaneIcon(LaneIcons.stopSolid, size: 24, color: t.inkPrimary),
             const SizedBox(width: Space.x8),
-            Text(
-              'STOP',
-              style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'STOP',
+                  softWrap: false,
+                  style: RunSoloType.runCaption.copyWith(color: t.inkPrimary),
+                ),
+              ),
             ),
           ],
         ),

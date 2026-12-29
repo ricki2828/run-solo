@@ -84,6 +84,50 @@ double laneX(double value, double width, {double dot = 7}) =>
     dot +
     (value.isNaN ? 0.0 : value.clamp(0.0, 100.0) / 100) * (width - 2 * dot);
 
+/// Dot centres for lane [values] on a rail [width] wide, moved apart just
+/// enough that no two are closer than [gap] (their ringed dots would overlap:
+/// 80 and 85 on a phone). Each dot moves as little as it can, the order never
+/// changes, and all stay on the rail. The labels carry the exact figures.
+List<double> laneDots(
+  List<double> values,
+  double width, {
+  double dot = 7,
+  double gap = 20,
+}) {
+  final n = values.length;
+  final xs = [for (final v in values) laneX(v, width, dot: dot)];
+  if (n < 2) return xs;
+  final room = math.max(0.0, width - 2 * dot);
+  final g = math.min(gap, room / (n - 1));
+  final order = [for (var i = 0; i < n; i++) i]
+    ..sort((a, b) {
+      final c = xs[a].compareTo(xs[b]);
+      return c != 0 ? c : a.compareTo(b);
+    });
+  // With the gaps taken out, "at least g apart" is "never going down":
+  // average each run that does (pool adjacent violators).
+  final blocks = <(double sum, int count)>[];
+  for (var i = 0; i < n; i++) {
+    var block = (xs[order[i]] - i * g, 1);
+    while (blocks.isNotEmpty &&
+        blocks.last.$1 / blocks.last.$2 > block.$1 / block.$2) {
+      final last = blocks.removeLast();
+      block = (last.$1 + block.$1, last.$2 + block.$2);
+    }
+    blocks.add(block);
+  }
+  final top = math.max(dot, width - dot - (n - 1) * g);
+  final out = List<double>.of(xs);
+  var i = 0;
+  for (final (sum, count) in blocks) {
+    final at = (sum / count).clamp(dot, top);
+    for (var k = 0; k < count; k++, i++) {
+      out[order[i]] = at + i * g;
+    }
+  }
+  return out;
+}
+
 /// The muted pack silhouette (a bell over [n] bars) shown while the
 /// runner's place is still being worked out. A shape, not data.
 List<double> packSilhouette(int n) => [
@@ -244,7 +288,7 @@ class PackLaneStrip extends StatelessWidget {
     for (final p in painters) {
       p.dispose();
     }
-    final xs = [for (final m in lanes) _LanePainter.xOf(m.value, width)];
+    final xs = laneDots([for (final m in lanes) m.value], width, dot: dot);
     final sides = lanes.isEmpty || !showLabels
         ? null
         : laneLabelSides(xs, widths, width);
@@ -283,6 +327,7 @@ class PackLaneStrip extends StatelessWidget {
         if (sides == null && lanes.isNotEmpty && showLabels) ...[
           const SizedBox(height: 4),
           Wrap(
+            key: const ValueKey('lane-key'),
             spacing: 12,
             runSpacing: 4,
             children: [
@@ -290,12 +335,15 @@ class PackLaneStrip extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Ringed like its dot on the rail: a lane colour alone
+                    // is about 1.4:1 on the cobalt hero, the ring is 4.8:1.
                     Container(
-                      width: 8,
-                      height: 8,
+                      width: 12,
+                      height: 12,
                       decoration: BoxDecoration(
                         color: m.color,
                         shape: BoxShape.circle,
+                        border: Border.all(color: l.surface, width: 2),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -432,10 +480,6 @@ class _LanePainter extends CustomPainter {
 
   static const double _dot = 7;
 
-  /// A 0-100 [value]'s dot centre on a rail [width] wide.
-  static double xOf(double value, double width) =>
-      laneX(value, width, dot: _dot);
-
   @override
   void paint(Canvas canvas, Size size) {
     final y = size.height / 2;
@@ -447,12 +491,17 @@ class _LanePainter extends CustomPainter {
       Paint()..color = look.rail,
     );
     final n = marks.length;
+    final xs = laneDots(
+      [for (final m in marks) m.value],
+      size.width,
+      dot: _dot,
+    );
     for (var i = 0; i < n; i++) {
       final m = marks[i];
       final p = beat == VisualBeat.calm
           ? outCubic(t)
           : momentCurve.transform(seg(t, i / n * 0.4, i / n * 0.4 + 0.6));
-      final x = lerpD(_dot, xOf(m.value, size.width), p);
+      final x = lerpD(_dot, xs[i], p);
       canvas.drawCircle(Offset(x, y), _dot + 2, Paint()..color = look.surface);
       canvas.drawCircle(Offset(x, y), _dot, Paint()..color = m.color);
       final side = sides?[i];

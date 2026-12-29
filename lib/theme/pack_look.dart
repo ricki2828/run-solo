@@ -22,6 +22,9 @@ abstract final class PackLook {
   /// The crowd bars in the pack histogram.
   static const Color crowdBar = Color(0x80FFFFFF);
 
+  /// The crowd bars on a white card: violet at 65 %, 3.1:1 there.
+  static const Color crowdOnCard = Color(0xA66D3FE0);
+
   /// The "you" bar and its tag: near-black so it is the loudest thing.
   static const Color youBar = Color(0xFF121417);
   static const Color onYouBar = Color(0xFFFFFFFF);

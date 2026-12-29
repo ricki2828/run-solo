@@ -46,6 +46,7 @@ import '../widgets/week_strip.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../state/home_progress.dart';
+import '../theme/ledger_tokens.dart' show ledgerSecondary;
 import '../theme/theme.dart';
 import '../theme/lanes.dart';
 import '../theme/zones.dart';
@@ -1658,13 +1659,15 @@ class _PlanBlock extends StatelessWidget {
           TwoToneLine(summary!, key: const ValueKey('home-plan-line')),
         ],
         if (planLabel != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
+          Padding(
+            padding: const EdgeInsets.only(top: Space.x4),
+            child: OutlinedButton(
               key: const ValueKey('home-plan-link'),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              style: ledgerSecondary(
+                Theme.of(context).extension<RunSoloTokens>()!,
+              ),
               onPressed: onPlan,
-              child: Text(planLabel!),
+              child: Text(planLabel!, textAlign: TextAlign.center),
             ),
           ),
       ],
