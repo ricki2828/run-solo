@@ -7,6 +7,8 @@
 /// the foreground; with the screen off nothing renders and no map is alive.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../map/map_surface.dart';
@@ -14,7 +16,6 @@ import '../map/retrace_tracker.dart' show RetraceInput;
 import '../map/route_builder.dart';
 import '../state/live_route.dart';
 import '../theme/theme.dart';
-import '../widgets/fit_column.dart';
 
 /// The biggest number for the phase, as the NUMBERS layout would show it.
 ///
@@ -325,6 +326,7 @@ class LiveMapView extends StatefulWidget {
   final bool hideMap;
 
   /// The most of the page's height the map may take when [numbers] is set.
+  static const double minMapHeight = 72;
   static const double mapFraction = 0.4;
 
   final MapSurfaceFactory maps;
@@ -412,65 +414,91 @@ class _LiveMapViewState extends State<LiveMapView> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final numbers = widget.numbers;
     Widget clear(Widget w) => widget.cleared?.call(w) ?? w;
-    // Every trail and route readout at once, at large text on a short phone,
-    // is taller than the page.
-    return FitColumn(
-      children: [
-        for (final r in widget.readouts) ...[
-          clear(r),
-          const SizedBox(height: Space.x8),
-        ],
-        if (numbers == null)
-          Expanded(child: _mapBox(context))
-        else if (widget.hideMap)
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) => Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(width: c.maxWidth, child: clear(numbers)),
+    return LayoutBuilder(
+      builder: (context, page) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Every trail and route readout at once, at large text on a short
+          // phone, is taller than the page: they are drawn smaller, and the
+          // map (a platform view, never scaled) keeps a strip.
+          if (widget.readouts.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(
+                  0,
+                  page.maxHeight - LiveMapView.minMapHeight,
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: page.maxWidth,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final r in widget.readouts) ...[
+                        clear(r),
+                        const SizedBox(height: Space.x8),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          )
-        else
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) {
-                final mapH = c.maxHeight * LiveMapView.mapFraction;
-                final room = c.maxHeight - mapH - Space.x8;
-                if (!_numbersDropped &&
-                    numbers.heightFor(context, c.maxWidth) > room) {
-                  _numbersDropped = true;
-                }
-                final fits = !_numbersDropped;
-                // Same three children either way, so the map's platform
-                // view is kept, not rebuilt, when a readout comes or goes.
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      height: fits ? room : 0,
-                      child: fits
-                          ? Align(
-                              alignment: Alignment.centerLeft,
-                              child: clear(numbers),
-                            )
-                          : null,
-                    ),
-                    SizedBox(height: fits ? Space.x8 : 0),
-                    SizedBox(
-                      height: fits ? mapH : c.maxHeight,
-                      child: _mapBox(context),
-                    ),
-                  ],
-                );
-              },
+          if (numbers == null)
+            Expanded(child: _mapBox(context))
+          else if (widget.hideMap)
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(width: c.maxWidth, child: clear(numbers)),
+                  ),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final mapH = c.maxHeight * LiveMapView.mapFraction;
+                  final room = c.maxHeight - mapH - Space.x8;
+                  if (!_numbersDropped &&
+                      numbers.heightFor(context, c.maxWidth) > room) {
+                    _numbersDropped = true;
+                  }
+                  final fits = !_numbersDropped;
+                  // Same three children either way, so the map's platform
+                  // view is kept, not rebuilt, when a readout comes or goes.
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: fits ? room : 0,
+                        child: fits
+                            ? Align(
+                                alignment: Alignment.centerLeft,
+                                child: clear(numbers),
+                              )
+                            : null,
+                      ),
+                      SizedBox(height: fits ? Space.x8 : 0),
+                      SizedBox(
+                        height: fits ? mapH : c.maxHeight,
+                        child: _mapBox(context),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

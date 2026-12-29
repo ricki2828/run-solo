@@ -137,7 +137,8 @@ void main() {
                   .round(),
           ];
           expect(
-            mids.reduce((a, b) => a > b ? a : b) - mids.first,
+            mids.reduce((a, b) => a > b ? a : b) -
+                mids.reduce((a, b) => a < b ? a : b),
             lessThan(3),
           );
         }
@@ -381,7 +382,7 @@ void main() {
           for (final f in [
             find.byKey(const ValueKey('next-step')),
             find.byKey(const ValueKey('page-numbers-button')),
-            find.byType(GpsBar).hitTestable(),
+            find.byType(GpsBar),
           ]) {
             clearOrGone(tester, f, band);
           }
@@ -391,7 +392,66 @@ void main() {
     }
   });
 
+  group('Free Run: the distance leads on every phone', () {
+    for (final (w, h) in [
+      (360.0, 640.0),
+      (360.0, 800.0),
+      (393.0, 852.0),
+      (412.0, 860.0),
+      (412.0, 915.0),
+    ]) {
+      for (final hr in [true, false]) {
+        testWidgets('${w}x$h, strap $hr', (tester) async {
+          final fake = FakeRecorderGateway(now: () => testNow)
+            ..scriptedHr = hr ? 150 : null;
+          final services = fakeServices(
+            recorder: fake,
+            settings: const AppSettings(onboardingDone: true),
+            maps: const FakeMapSurfaceFactory(available: true),
+          );
+          await services.recording.start(RecordMode.free, null, Units.km);
+          await pumpApp(tester, services, pushRoute: Routes.recording);
+          view(tester, h, 1);
+          tester.view.physicalSize = Size(w * 3, h * 3);
+          await pumpTimes(tester, 6);
+          await step(tester, fake, 120);
+          double size(String k) =>
+              tester.widget<Text>(find.byKey(ValueKey(k))).style!.fontSize!;
+          expect(size('free-distance'), greaterThan(size('timer') * 1.18));
+          expect(size('run-average'), size('timer'));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
   group('text 1.3 on a short phone, everything at once', () {
+    testWidgets('page 2 of a phone with no map: readouts only', (tester) async {
+      view(tester, 640, 1.3);
+      final fake = FakeRecorderGateway(now: () => testNow)
+        ..emitRoute = true
+        ..scriptedHr = 150
+        ..elevGainM = 124
+        ..elevLossM = 87
+        ..gradePct = 6
+        ..trailProgress = _behind;
+      final services = fakeServices(
+        recorder: fake,
+        settings: const AppSettings(onboardingDone: true),
+      );
+      await services.recording.start(RecordMode.trail, null, Units.km);
+      await pumpApp(tester, services, pushRoute: Routes.recording);
+      view(tester, 640, 1.3);
+      await pumpTimes(tester, 6);
+      fake.gpsLost = true;
+      await step(tester, fake, 200);
+      await gone(tester);
+      await tester.tap(find.byKey(const ValueKey('page-dots')));
+      await settleAnimations(tester);
+      await step(tester, fake, 5);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final h in [640.0, 720.0]) {
       testWidgets('a trail with both gaps, OFF ROUTE and no GPS: both pages, '
           '360x$h', (tester) async {

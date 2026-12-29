@@ -879,8 +879,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                           same: s.retrace.same,
                         ),
                       )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    : FitColumn(
                         children: [
                           for (final r in readouts) ...[
                             cleared(r),
@@ -2551,16 +2550,36 @@ class _FreeRunBlock extends StatelessWidget {
           // figures as they are: with a route banner up, or on a small
           // phone, it gives up its lead before anything else gets smaller.
           final keep = _figureSize(plan, width);
-          grow:
-          for (final lead in const [1.5, 1.35, 1.2]) {
-            for (final p in plans) {
-              final led = p.withLead(lead);
-              if (_figureSize(led, width) == keep &&
+          final biggest = plans.first;
+          final shapes = [
+            ...plans,
+            // The biggest figures with the dial beside its pace: room for the
+            // lead on a wide phone.
+            _FreePlan(biggest.trioCap, half),
+          ];
+          final base = plan;
+          bool lead(double by, {required bool sameDial}) {
+            for (final p in shapes) {
+              final led = p.withLead(by);
+              if ((!sameDial || p.big == base.big) &&
+                  _figureSize(led, width) == keep &&
                   heightOf(led, slot: slot) <= c.maxHeight) {
                 plan = led;
-                break grow;
+                return true;
               }
             }
+            return false;
+          }
+
+          // A slightly smaller lead rather than a smaller dial.
+          for (final (by, sameDial) in const [
+            (1.5, true),
+            (1.35, true),
+            (1.5, false),
+            (1.35, false),
+            (1.2, false),
+          ]) {
+            if (lead(by, sameDial: sameDial)) break;
           }
           final size = keep;
           final dial = plan.big
@@ -3476,6 +3495,7 @@ class _MomentClearedState extends State<_MomentCleared> {
     child: widget.child,
     builder: (context, m, child) {
       final up = m != null && widget.covers(m);
+      if (!up) _under = false;
       if (up && widget.band != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
       }
