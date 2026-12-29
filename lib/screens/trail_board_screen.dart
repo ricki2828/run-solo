@@ -245,7 +245,7 @@ class _RunRow extends StatelessWidget {
       label: '#$rank, ${Fmt.clock(norm)}, ${Fmt.dayDate(run.start)}',
       excludeSemantics: true,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
             SizedBox(

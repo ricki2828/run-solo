@@ -52,6 +52,10 @@ abstract final class HeroColour {
   /// (white at 22% over cobalt was 3.28:1).
   static const Color chipNeutral = Color(0xFF1F57C7);
 
+  /// A button on the violet field: a deeper violet, so white type on it is
+  /// 7.9:1 (on [panel] it was 4.8:1).
+  static const Color violetAction = Color(0xFF5B2FC8);
+
   /// The numeral ghosted behind a field's text.
   static Color get ghost => onField.withValues(alpha: ghostAlpha);
 
