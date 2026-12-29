@@ -21,6 +21,7 @@
 /// - `POST /v1/runs` (Bearer) -> 202 `{status: accepted|stored}` or 200
 ///   `{status: duplicate}`; 401 bad token, 429 daily cap
 /// - `PATCH /v1/runs/{run_id}/feel` (Bearer) `{feel}`
+/// - `PATCH /v1/runs/{run_id}/work-pace` (Bearer) `{work_pace_actual_s_per_km}`
 /// - `GET /v1/me`, `DELETE /v1/me` (Bearer)
 /// - `GET /v1/me/next-session` (Bearer): the coach's next session and latest
 ///   line, for Home. 404 from a server without check-ins means "nothing".
@@ -354,6 +355,20 @@ class CompanionClient {
     );
     return r.ok;
   }
+
+  /// Sends an interval session's work pace as run.
+  Future<CompanionReply> patchWorkPace(
+    String token,
+    String runId,
+    double secPerKm,
+  ) => http.send(
+    CompanionRequest(
+      method: 'PATCH',
+      uri: _uri(['v1', 'runs', runId, 'work-pace']),
+      headers: _headers(token, json: true),
+      body: utf8.encode(jsonEncode({'work_pace_actual_s_per_km': secPerKm})),
+    ),
+  );
 
   Future<({CompanionReply reply, CompanionMe? me})> getMe(String token) async {
     final r = await http.send(
@@ -2973,6 +2988,9 @@ class CompanionTarget extends ExportTarget {
   /// Marks "the feel for this run reached the server" in the sidecar log.
   static const String feelLogId = engine.RunSidecar.feelSendId;
 
+  /// Marks "the server has this session's work pace as run" in the same log.
+  static const String workPaceLogId = 'companion_work_pace';
+
   final CompanionController controller;
   final engine.HrZones Function()? zones;
 
@@ -3221,6 +3239,65 @@ Future<int> flushCompanionFeels(
       await history.recordSend(
         r.id,
         CompanionTarget.feelLogId,
+        ok: ok,
+        at: (now ?? DateTime.now)(),
+        auto: false,
+      );
+      if (ok) sent += 1;
+    } on CompanionNetworkError {
+      return sent;
+    }
+  }
+  return sent;
+}
+
+/// After a send, or on app open: the work pace as run (hills and heat left in)
+/// of interval sessions the server already has. The summary's own work pace is
+/// the true pace, and the server ignores a second upload of a run, so new and
+/// old sessions both go this way. Once per run; a failure is tried again on the
+/// next pass. Only runs that were sent after [since], when sending was switched
+/// on: what the server had before may have been deleted there. Returns how many
+/// PATCHes went.
+Future<int> flushCompanionWorkPaces(
+  RunStore history,
+  CompanionController controller, {
+  required DateTime? since,
+  int window = 30,
+  DateTime Function()? now,
+}) async {
+  if (!controller.enrolled || since == null) return 0;
+  final token = await controller.token();
+  if (token == null) return 0;
+  var sent = 0;
+  final runs = await history.list();
+  for (final r in runs.take(window)) {
+    // Switched off meanwhile.
+    if (!controller.enrolled) return sent;
+    // The same sessions as companionIntervalFacts; read from the list, so no
+    // other run's file is opened.
+    if (r.missing || r.isParkrun || !r.isFourByFour || r.uploadsAsFree) {
+      continue;
+    }
+    final raw = r.workPaceSecPerKm;
+    if (raw == null || !raw.isFinite) continue;
+    final pace = (raw * 10).roundToDouble() / 10;
+    if (pace <= 0 || pace >= 3600) continue;
+    final d = await history.load(r.id);
+    if (d == null) continue;
+    final log = d.sidecar.sends;
+    final run = log[CompanionTarget.targetId];
+    if (run?.ok != true || !run!.at.isAfter(since)) continue;
+    if (log[CompanionTarget.workPaceLogId]?.ok == true) continue;
+    try {
+      final reply = await controller.client.patchWorkPace(token, r.id, pace);
+      if (reply.status == 401 || reply.status == 403) {
+        await controller.handleUnauthorized();
+        return sent;
+      }
+      final ok = reply.ok;
+      await history.recordSend(
+        r.id,
+        CompanionTarget.workPaceLogId,
         ok: ok,
         at: (now ?? DateTime.now)(),
         auto: false,
