@@ -88,6 +88,19 @@ void main() {
           tester,
         ) async {
           final why = '360x$h x$scale';
+          var fake = await openRun(tester);
+          view(tester, h, scale);
+          await tester.pump();
+          await step(tester, fake, 340);
+          await tester.pump(const Duration(milliseconds: 300));
+          expectClear(tester, InrunMomentKind.distanceMark, 'free $why');
+          await gone(tester);
+          await tester.pump(const Duration(milliseconds: 200));
+          // The numbers are back.
+          final pace = find.text('CURRENT PACE').evaluate();
+          expect(pace, isNotEmpty);
+          expect(hidden(pace.first), isFalse);
+
           // A structured session at 1.3 already overflows its page by 44 to
           // 81 dp on main (measured 29-Dec with these same steps, not this
           // change's). That one error is let through; any other fails.
@@ -106,19 +119,6 @@ void main() {
             };
             addTearDown(() => FlutterError.onError = report);
           }
-
-          var fake = await openRun(tester);
-          view(tester, h, scale);
-          await tester.pump();
-          await step(tester, fake, 340);
-          await tester.pump(const Duration(milliseconds: 300));
-          expectClear(tester, InrunMomentKind.distanceMark, 'free $why');
-          await gone(tester);
-          await tester.pump(const Duration(milliseconds: 200));
-          // The numbers are back.
-          final pace = find.text('CURRENT PACE').evaluate();
-          expect(pace, isNotEmpty);
-          expect(hidden(pace.first), isFalse);
 
           fake = await openRun(
             tester,
@@ -243,10 +243,58 @@ void main() {
     }
     expect(band, findsNothing);
     expect(card, findsOneWidget);
-    await pass(1700);
-    expect(card, findsOneWidget, reason: 'its full time after the band');
-    await pass(500);
+    double shown() => tester
+        .widget<FadeTransition>(
+          find.ancestor(of: card, matching: find.byType(FadeTransition)).first,
+        )
+        .opacity
+        .value;
+    await pass(200);
+    expect(shown(), 1);
+    await pass(1600);
+    expect(shown(), 1, reason: 'its full time after the band');
+    await pass(250);
     expect(card, findsNothing);
+  });
+
+  testWidgets('a split from before the screen slept does not come back', (
+    tester,
+  ) async {
+    var clock = testNow;
+    final fake = FakeRecorderGateway(now: () => clock);
+    final services = fakeServices(
+      recorder: fake,
+      settings: const AppSettings(onboardingDone: true),
+      clock: () => clock,
+    );
+    await services.recording.start(RecordMode.free, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    await pumpTimes(tester, 4);
+    await step(tester, fake, 340);
+    expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+    fake.emitCompare(km3());
+    await tester.pump(Duration.zero);
+    // Locked: time passes, no frames. Then the band's animation finishes.
+    clock = clock.add(const Duration(minutes: 5));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await pumpTimes(tester, 3);
+    expect(find.byType(InrunMomentOverlay), findsNothing);
+    expect(find.byKey(const ValueKey('compare-card')), findsNothing);
+  });
+
+  testWidgets('a moment keeps its time with the phone animations off', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final fake = await openRun(tester);
+    await step(tester, fake, 340);
+    expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+    await gone(tester);
   });
 
   testWidgets('P0-1: a moment cut off by a pause does not play again', (

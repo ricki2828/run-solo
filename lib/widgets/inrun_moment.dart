@@ -30,7 +30,7 @@ class InrunMomentOverlay extends StatefulWidget {
   final VoidCallback? onDone;
 
   /// How long a moment is on the screen.
-  static const Duration shownFor = Duration(milliseconds: 1500);
+  static const Duration shownFor = kMomentShownFor;
 
   /// Headline and label sizes (sp): both clear the 36 sp number floor.
   static const double headlineSize = 96;
@@ -49,6 +49,8 @@ class _InrunMomentOverlayState extends State<InrunMomentOverlay>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: InrunMomentOverlay.shownFor,
+    // The phone's "remove animations" must not cut the moment itself short.
+    animationBehavior: AnimationBehavior.preserve,
   );
 
   // 0 to 0.16 in, to 0.84 hold, to 1 out.

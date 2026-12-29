@@ -720,7 +720,10 @@ class RecordingController extends ChangeNotifier {
     final at = lastCompareAt;
     _momentAt = null;
     if (from == null || at == null) return;
-    lastCompareAt = at.add(_now().difference(at.isAfter(from) ? at : from));
+    final held = _now().difference(at.isAfter(from) ? at : from);
+    // Never longer than a moment lasts: with the screen off its animation
+    // stops, and an old split must not come back when the phone wakes.
+    lastCompareAt = at.add(held < kMomentShownFor ? held : kMomentShownFor);
   }
 
   /// The controller's clock ([lastCompareAt] is on it).
