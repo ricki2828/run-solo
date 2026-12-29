@@ -29,9 +29,6 @@ abstract class MapSurfaceFactory {
   /// Whether a Google map can be shown at all (key present, GMS on device).
   bool get available;
 
-  /// Whether Google's map can be asked for (key present).
-  bool get googleAvailable;
-
   /// 4:3 lite-mode bitmap with the route, or the interactive full-screen map
   /// when [interactive]. Implementations must never throw: a failed load
   /// renders [MapFailedCard] with the route still drawn on our own canvas.
@@ -105,9 +102,6 @@ class FakeMapSurfaceFactory implements MapSurfaceFactory {
   @override
   final bool available;
 
-  @override
-  bool get googleAvailable => available;
-
   /// Simulate "map failed to load" (missing key / SHA mismatch, W9).
   final bool failLoad;
 
@@ -180,18 +174,15 @@ class FakeMapSurfaceFactory implements MapSurfaceFactory {
   Future<void> pruneCards(Set<String> liveRunIds) async {}
 }
 
-/// Whether [maps] draws a real map under [route] on this phone, rather than
-/// the stand-in shape: Google's (key and Play services, [gms]), or an offline
-/// one that covers the whole route.
+/// Whether [maps] draws its own card under [route] on this phone (a map, or
+/// the offer to download one), rather than the stand-in shape: Play services
+/// are there ([gms]), or an offline map covers the whole route.
 bool drawsRealMap(
   MapSurfaceFactory maps,
   RouteGeometry route, {
   required bool terrain,
   required bool gms,
-}) =>
-    maps.available &&
-    (!maps.needsGoogle(route, terrain: terrain) ||
-        (gms && maps.googleAvailable));
+}) => maps.available && (gms || !maps.needsGoogle(route, terrain: terrain));
 
 /// Tests: the fake map's terrain request, as a key above the shape
 /// (`fake-terrain`); the real map is a platform view tests cannot look into.

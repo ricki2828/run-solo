@@ -1096,6 +1096,13 @@ class _MapSlotState extends State<_MapSlot> {
     }, onError: (_) {});
   }
 
+  bool get _realMap => drawsRealMap(
+    AppServices.of(context).maps,
+    widget.route,
+    terrain: widget.terrain,
+    gms: _gms,
+  );
+
   /// The map, with the route drawing itself over it on a just-finished run.
   Widget _revealed(Widget map) {
     final reveal = AfterRunReveal.maybeOf(context);
@@ -1110,9 +1117,7 @@ class _MapSlotState extends State<_MapSlot> {
           plan: widget.plan,
           // The line that is underneath: the real map draws it in the run
           // colour, the stand-in shape only does so over a followed route.
-          color: AppServices.of(context).maps.available || widget.plan != null
-              ? widget.routeColor
-              : null,
+          color: _realMap || widget.plan != null ? widget.routeColor : null,
         ),
       ],
     );
@@ -1157,15 +1162,7 @@ class _MapSlotState extends State<_MapSlot> {
       // east-west line has nothing to fill it with: a low strip.
       child: _MapFrame(
         key: ValueKey('map-card-$_attempt'),
-        strip:
-            !drawsRealMap(
-              AppServices.of(context).maps,
-              widget.route,
-              terrain: widget.terrain,
-              gms: _gms,
-            ) &&
-            widget.plan == null &&
-            routeIsFlat(widget.route),
+        strip: !_realMap && widget.plan == null && routeIsFlat(widget.route),
         child: _revealed(
           _MapCard(
             route: widget.route,

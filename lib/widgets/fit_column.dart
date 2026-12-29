@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 /// It still spans the full width: to the reader the text setting is turned
 /// down a little (a run screen at text size 1.3 on a short phone).
 class FitColumn extends SingleChildRenderObjectWidget {
-  FitColumn({super.key, required List<Widget> children})
+  FitColumn({super.key, this.scaleOut, required List<Widget> children})
     : super(
         child: _MeasuredColumn(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -15,8 +15,19 @@ class FitColumn extends SingleChildRenderObjectWidget {
         ),
       );
 
+  /// Told, after the frame, how much smaller the column is drawn. What
+  /// follows a widget in here from outside (the split card) is drawn smaller
+  /// with it, and needs this to keep its width.
+  final ValueNotifier<double>? scaleOut;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => RenderFitColumn();
+  RenderFitColumn createRenderObject(BuildContext context) =>
+      RenderFitColumn()..scaleOut = scaleOut;
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFitColumn renderObject) {
+    renderObject.scaleOut = scaleOut;
+  }
 }
 
 /// A [Column] that says how tall its fixed children came out.
@@ -63,19 +74,26 @@ class _RenderMeasuredColumn extends RenderFlex {
 class RenderFitColumn extends RenderBox
     with RenderObjectWithChildMixin<RenderBox> {
   double _scale = 1;
+  ValueNotifier<double>? scaleOut;
 
   /// How much smaller the column is drawn; 1 when it fits as it is.
   double get scale => _scale;
 
   @override
   void performLayout() {
+    assert(constraints.hasBoundedHeight && constraints.hasBoundedWidth);
     size = constraints.biggest;
     _scale = 1;
     final column = child as _RenderMeasuredColumn?;
-    if (column == null) return;
+    if (column == null || size.isEmpty) {
+      column?.layout(BoxConstraints.tight(size));
+      return;
+    }
     // A wider column can make a figure that was held back by its width taller
-    // again, so it takes a few steps; each one only shrinks.
-    for (var i = 0; i < 8; i++) {
+    // again, so it takes a few steps; each one only shrinks, and harder when
+    // the first few did not settle it. It always ends on a layout made at the
+    // scale it is drawn at.
+    for (var i = 0; ; i++) {
       final room = size.height / _scale;
       // Not tight: a tight child would lay itself out alone when a figure
       // changes, and this would not hear that it no longer fits.
@@ -88,8 +106,14 @@ class RenderFitColumn extends RenderBox
         parentUsesSize: true,
       );
       final fixed = column.fixedHeight;
-      if (fixed <= room + 0.01 || room <= 0) return;
-      _scale *= room / fixed * 0.998;
+      if (fixed <= room || i == 20) break;
+      _scale *= room / fixed * (i < 4 ? 0.998 : 0.95);
+    }
+    final out = scaleOut;
+    if (out != null && out.value != _scale) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (attached && scaleOut == out) out.value = _scale;
+      });
     }
   }
 

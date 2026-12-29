@@ -89,9 +89,6 @@ class TopoMapSurfaceFactory implements MapSurfaceFactory {
   @override
   bool get available => fallback.available || packs.installed.isNotEmpty;
 
-  @override
-  bool get googleAvailable => fallback.googleAvailable;
-
   bool get _topoWanted => settings.settings.topoMap;
 
   /// The in-run map: Google by default. Topo only when asked for, or when

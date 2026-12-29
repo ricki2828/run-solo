@@ -106,6 +106,13 @@ class _RecordingScreenState extends State<RecordingScreen>
   /// number of whichever layout is showing.
   final LayerLink _cardLink = LayerLink();
 
+  /// The in-run moment's band, for what lies under it.
+  final GlobalKey _bandKey = GlobalKey();
+
+  /// How much smaller page 1, and the free block in it, are drawn.
+  final ValueNotifier<double> _pageScale = ValueNotifier(1);
+  final ValueNotifier<double> _freeScale = ValueNotifier(1);
+
   /// The compare card's slot on the map page: page 1 has its own link, so
   /// the two pages never share one while a swipe has both built.
   final LayerLink _mapCardLink = LayerLink();
@@ -596,6 +603,8 @@ class _RecordingScreenState extends State<RecordingScreen>
     }
     _ctl?.removeListener(_onSnapshot);
     _ctl?.moment.removeListener(_onMoment);
+    _pageScale.dispose();
+    _freeScale.dispose();
     _clock?.cancel();
     _tick.dispose();
     _ctl?.repCompletePulse.removeListener(_onRepComplete);
@@ -774,6 +783,16 @@ class _RecordingScreenState extends State<RecordingScreen>
             reduced: reduced,
             child: child,
           );
+          // MAP, NUMBERS, GPS and the map page's line: steady, unless the
+          // band really covers them (a big LAP button pushes them up, large
+          // text pushes the band out).
+          Widget steady(Widget child) => _MomentCleared(
+            moment: ctl.moment,
+            covers: momentShows,
+            reduced: reduced,
+            band: _bandKey,
+            child: child,
+          );
           // The same for a page's own children: the flex stays outermost.
           Widget clearedInFlex(Widget w) => switch (w) {
             Spacer() => w,
@@ -872,16 +891,16 @@ class _RecordingScreenState extends State<RecordingScreen>
               ),
               if (_page == 1 && hasPage2) ...[
                 const SizedBox(height: Space.x8),
-                PageSwitchButton.numbers(onTap: () => _goPage(0)),
+                steady(PageSwitchButton.numbers(onTap: () => _goPage(0))),
               ],
               if (coach != null && !freeBlock) ...[
                 const SizedBox(height: Space.x8),
-                coach.onMapPage(),
+                steady(coach.onMapPage()),
               ],
               if (!s.showEndRep) ...[
                 const SizedBox(height: Space.x8),
                 if (!s.indoor)
-                  GpsBar(accuracyM: s.gpsAccuracyM, lost: s.gpsLost),
+                  steady(GpsBar(accuracyM: s.gpsAccuracyM, lost: s.gpsLost)),
               ],
             ],
           );
@@ -1092,6 +1111,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                   maxHr: maxHr,
                   compact: compact,
                   card: _cardLink,
+                  scaleOut: _freeScale,
                   reserveCard: settings.showWhileRunning && s.tipsMuted != true,
                   cardShowing: cardShowing,
                   trail: s.trail,
@@ -1108,7 +1128,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             // the big LAP button: the 60 dp overflowed page 1 by ~30 px.
             if (canMap && !s.isPreset && !(compact && s.lapsEnabled)) ...[
               SizedBox(height: compact ? Space.x4 : Space.x8),
-              PageSwitchButton.map(onTap: () => _goPage(1)),
+              steady(PageSwitchButton.map(onTap: () => _goPage(1))),
             ],
             // END REP: the banner already says GPS is lost,
             // and the short phone needs the bar's height.
@@ -1121,7 +1141,9 @@ class _RecordingScreenState extends State<RecordingScreen>
                 maintainState: true,
                 child: s.indoor
                     ? const SizedBox.shrink()
-                    : GpsBar(accuracyM: s.gpsAccuracyM, lost: s.gpsLost),
+                    : steady(
+                        GpsBar(accuracyM: s.gpsAccuracyM, lost: s.gpsLost),
+                      ),
               ),
             ],
             if (lapGap && !freeBlock && !(s.isPreset && s.indoor))
@@ -1235,6 +1257,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                               twoPages: hasPage2,
                               onPage: (p) => _onPage(runType, p),
                               one: FitColumn(
+                                scaleOut: _pageScale,
                                 children: [
                                   for (final w in page1Figures)
                                     clearedInFlex(w),
@@ -1376,15 +1399,21 @@ class _RecordingScreenState extends State<RecordingScreen>
                     ),
                   ),
                 ),
-                CompareCardLayer(
-                  link: _page == 1 ? _mapCardLink : _cardLink,
-                  width:
-                      MediaQuery.sizeOf(context).width -
-                      Space.recordGutter -
-                      rightGutter,
-                  // The map page's slot is its top edge: always hang from it.
-                  anchorBottom: _page != 1 && !s.isPreset && s.lapsEnabled,
-                  card: card,
+                ListenableBuilder(
+                  listenable: Listenable.merge([_pageScale, _freeScale]),
+                  builder: (context, _) => CompareCardLayer(
+                    link: _page == 1 ? _mapCardLink : _cardLink,
+                    // Page 1 can be drawn smaller, and the card with it: it is
+                    // laid out as much wider, so it still fills the page.
+                    width:
+                        (MediaQuery.sizeOf(context).width -
+                            Space.recordGutter -
+                            rightGutter) /
+                        (_page == 1 ? 1 : _pageScale.value * _freeScale.value),
+                    // The map page's slot is its top edge: always hang from it.
+                    anchorBottom: _page != 1 && !s.isPreset && s.lapsEnabled,
+                    card: card,
+                  ),
                 ),
                 // The in-run moment (km / mile, rep done, halfway, last
                 // 400 m, goal reached): about 1.5 s, over the numbers, no
@@ -1415,6 +1444,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                       accent: flood.background,
                       reduced: reduced,
                       onDone: done,
+                      bandKey: _bandKey,
                     );
                   },
                 ),
@@ -2412,6 +2442,7 @@ class _FreeRunBlock extends StatelessWidget {
     required this.maxHr,
     this.compact = false,
     this.card,
+    this.scaleOut,
     this.reserveCard = false,
     this.cardShowing = false,
     this.trail,
@@ -2434,6 +2465,9 @@ class _FreeRunBlock extends StatelessWidget {
 
   /// The live compare card's slot link, over the time / distance row.
   final LayerLink? card;
+
+  /// See [FitColumn.scaleOut].
+  final ValueNotifier<double>? scaleOut;
 
   /// Short screen (< 720 dp): each number one step down.
   final bool compact;
@@ -2632,9 +2666,11 @@ class _FreeRunBlock extends StatelessWidget {
               ),
             );
           }
-          return Column(
+          // The leanest plan can still be too tall: a trail's gap or a route
+          // banner on a short phone at large text.
+          return FitColumn(
             key: const ValueKey('free-run-block'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            scaleOut: scaleOut,
             children: children,
           );
         },
@@ -2678,7 +2714,7 @@ class _FreeRunBlock extends StatelessWidget {
     }
     final ghost = trail == null
         ? 0.0
-        : TrailGhostReadout.heightFor(trail!, size);
+        : TrailGhostReadout.heightFor(trail!, size, scaler);
     return ghost +
         _trioH(size, p.heroFor(size, width, scaler), scaler) +
         minGap +
@@ -3390,30 +3426,66 @@ class _Banner extends StatelessWidget {
 /// while a moment that [covers] accepts is up and back in when it is gone. It
 /// keeps its place and its semantics. It takes no taps meanwhile: a button
 /// that cannot be seen must not work (the treadmill's markers and REP DONE).
-class _MomentCleared extends StatelessWidget {
+///
+/// With [band] (the key on the band itself) it only does so when the band
+/// lies over [child] on this screen; otherwise [child] stays as it is.
+class _MomentCleared extends StatefulWidget {
   const _MomentCleared({
     required this.moment,
     required this.covers,
     required this.reduced,
     required this.child,
+    this.band,
   });
   final ValueListenable<InrunMoment?> moment;
   final bool Function(InrunMoment) covers;
   final bool reduced;
+  final GlobalKey? band;
   final Widget child;
 
   @override
+  State<_MomentCleared> createState() => _MomentClearedState();
+}
+
+class _MomentClearedState extends State<_MomentCleared> {
+  bool _under = false;
+
+  /// Measured after the frame that lays the band out, and again after any
+  /// rebuild while it is up (a banner can move [child]).
+  void _measure() {
+    if (!mounted) return;
+    final own = context.findRenderObject();
+    final band = widget.band?.currentContext?.findRenderObject();
+    var under = false;
+    if (own is RenderBox && own.hasSize && band is RenderBox && band.hasSize) {
+      final mine = MatrixUtils.transformRect(
+        own.getTransformTo(null),
+        Offset.zero & own.size,
+      );
+      // The band grows in: its full height, around its centre.
+      final centre = band.localToGlobal(band.size.center(Offset.zero)).dy;
+      final half = band.size.height / 2;
+      under = mine.bottom > centre - half && mine.top < centre + half;
+    }
+    if (under != _under) setState(() => _under = under);
+  }
+
+  @override
   Widget build(BuildContext context) => ValueListenableBuilder<InrunMoment?>(
-    valueListenable: moment,
-    child: child,
+    valueListenable: widget.moment,
+    child: widget.child,
     builder: (context, m, child) {
-      final gone = m != null && covers(m);
+      final up = m != null && widget.covers(m);
+      if (up && widget.band != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+      }
+      final gone = up && (widget.band == null || _under);
       return IgnorePointer(
         ignoring: gone,
         child: AnimatedOpacity(
           key: const ValueKey('moment-cleared'),
           opacity: gone ? 0 : 1,
-          duration: reduced ? Duration.zero : MotionDurations.instant,
+          duration: widget.reduced ? Duration.zero : MotionDurations.instant,
           alwaysIncludeSemantics: true,
           child: child,
         ),

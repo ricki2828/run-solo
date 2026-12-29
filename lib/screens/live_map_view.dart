@@ -14,6 +14,7 @@ import '../map/retrace_tracker.dart' show RetraceInput;
 import '../map/route_builder.dart';
 import '../state/live_route.dart';
 import '../theme/theme.dart';
+import '../widgets/fit_column.dart';
 
 /// The biggest number for the phase, as the NUMBERS layout would show it.
 ///
@@ -411,8 +412,9 @@ class _LiveMapViewState extends State<LiveMapView> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final numbers = widget.numbers;
     Widget clear(Widget w) => widget.cleared?.call(w) ?? w;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Every trail and route readout at once, at large text on a short phone,
+    // is taller than the page.
+    return FitColumn(
       children: [
         for (final r in widget.readouts) ...[
           clear(r),
