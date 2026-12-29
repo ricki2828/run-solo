@@ -17,6 +17,7 @@ import '../helpers.dart';
 /// The odometer distance is a decision for Ricki: off in the app, drawn here
 /// only. PNGs come from the CI goldens like the others.
 Future<void> golden(WidgetTester tester, String name) async {
+  await settleMoment(tester);
   final file = File('test/golden/goldens/$name.png');
   expect(
     file.existsSync() || autoUpdateGoldenFiles,

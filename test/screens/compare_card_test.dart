@@ -17,7 +17,6 @@ import 'package:run_solo/widgets/gps_bar.dart';
 import 'package:run_solo/widgets/zone_ladder.dart';
 
 import '../helpers.dart';
-import 'inrun_moment_test.dart' show gone;
 
 /// LV2 (design brief A10.1 / A10.8 widget tests): the live compare card's
 /// bounds, brightness, timing and when it must not show; the in-app Mute
@@ -82,6 +81,8 @@ Future<void> show(
   FakeRecorderGateway fake,
   CompareEvent e,
 ) async {
+  // A km mark or halfway band still up would hold the card back.
+  await settleMoment(tester);
   fake.emitCompare(e);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 16));
@@ -238,9 +239,6 @@ void main() {
         // C1b: warm up, then BEGIN TEST; minute 6 of the test.
         await fake.startReps();
         await step(tester, fake, 360);
-        // Minute 6 is also the halfway moment, which clears the page.
-        await gone(tester);
-        await tester.pump(const Duration(milliseconds: 200));
         await show(tester, fake, km3(kind: 'cooper'));
         // The countdown is primary; the card sits over the metres.
         expectClear(tester, timer());
@@ -351,8 +349,10 @@ void main() {
 
   testWidgets('2 s in all: fades in, holds, is gone', (tester) async {
     final (fake, _) = await openRun(tester, seconds: 900);
+    await settleMoment(tester);
     fake.emitCompare(km3());
     await tester.pump();
+    await tester.pump(); // the fade's first tick
     await tester.pump(const Duration(milliseconds: 16));
     expect(opacity(tester), inExclusiveRange(0, 1)); // mid fade in
     await tester.pump(const Duration(milliseconds: 1000));
@@ -367,6 +367,7 @@ void main() {
       seconds: 900,
       settings: const AppSettings(onboardingDone: true, reducedMotion: true),
     );
+    await settleMoment(tester);
     fake.emitCompare(km3());
     await pumpTimes(tester, 2);
     expect(opacity(tester), 1);

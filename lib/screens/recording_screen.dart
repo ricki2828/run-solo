@@ -681,6 +681,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             receivedAt: () => ctl.lastCompareAt,
             now: ctl.now,
             enabled: cardEnabled,
+            hold: ctl.moment,
             compact: compact,
             reduced: reduced,
             units: settings.units,
@@ -1356,7 +1357,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                       Space.recordGutter -
                       rightGutter,
                   anchorBottom: !s.isPreset && s.lapsEnabled,
-                  card: cleared(card),
+                  card: card,
                 ),
                 // The in-run moment (km / mile, rep done, halfway, last
                 // 400 m, goal reached): about 1.5 s, over the numbers, no
@@ -3338,6 +3339,7 @@ class _MomentCleared extends StatelessWidget {
     valueListenable: moment,
     child: child,
     builder: (context, m, child) => AnimatedOpacity(
+      key: const ValueKey('moment-cleared'),
       opacity: m != null && covers(m) ? 0 : 1,
       duration: reduced ? Duration.zero : MotionDurations.instant,
       alwaysIncludeSemantics: true,

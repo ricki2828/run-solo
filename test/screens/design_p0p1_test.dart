@@ -19,6 +19,7 @@ import 'package:run_solo/widgets/inrun_moment.dart';
 
 import '../helpers.dart';
 import '../run_fixtures.dart';
+import 'compare_card_test.dart' show km3;
 import 'home_hero_support.dart';
 import 'inrun_moment_test.dart' show eventSpec, gone, moment, openRun, step;
 
@@ -177,6 +178,44 @@ void main() {
     await gone(tester);
     await tester.pump(const Duration(milliseconds: 200));
     expect(opacity(), 1);
+  });
+
+  testWidgets('P0-1: a split card waits for the band, then gets its 2 s', (
+    tester,
+  ) async {
+    var clock = testNow;
+    final fake = FakeRecorderGateway(now: () => clock);
+    final services = fakeServices(
+      recorder: fake,
+      settings: const AppSettings(onboardingDone: true),
+      clock: () => clock,
+    );
+    Future<void> pass(int ms) async {
+      clock = clock.add(Duration(milliseconds: ms));
+      await tester.pump(Duration(milliseconds: ms));
+      await tester.pump();
+    }
+
+    await services.recording.start(RecordMode.free, null, Units.km);
+    await pumpApp(tester, services, pushRoute: Routes.recording);
+    await pumpTimes(tester, 4);
+    await step(tester, fake, 340);
+    expect(moment(InrunMomentKind.distanceMark), findsOneWidget);
+    fake.emitCompare(km3());
+    final card = find.byKey(const ValueKey('compare-card'));
+    await pass(200);
+    expect(card, findsNothing);
+    final band = find.byType(InrunMomentOverlay);
+    for (var i = 0; i < 30 && band.evaluate().isNotEmpty; i++) {
+      expect(card, findsNothing, reason: 'nothing behind the band');
+      await pass(50);
+    }
+    expect(band, findsNothing);
+    expect(card, findsOneWidget);
+    await pass(1700);
+    expect(card, findsOneWidget, reason: 'its full time after the band');
+    await pass(500);
+    expect(card, findsNothing);
   });
 
   testWidgets('P0-1: a moment cut off by a pause does not play again', (

@@ -486,7 +486,9 @@ class RecordingController extends ChangeNotifier {
     ZoneMementoStore? zoneMemento,
   }) : _now = now ?? DateTime.now,
        _zones = zones ?? (() => engine.HrZones.percentMax(190)),
-       _zoneMemento = zoneMemento ?? MemoryZoneMementoStore();
+       _zoneMemento = zoneMemento ?? MemoryZoneMementoStore() {
+    moment.addListener(_holdCompare);
+  }
 
   final RecorderGateway _gateway;
   final DateTime Function() _now;
@@ -702,6 +704,22 @@ class RecordingController extends ChangeNotifier {
   /// When [lastCompare] arrived: a card older than 2 s is never shown (a
   /// screen that wakes or is recreated late drops it, A10.1).
   DateTime? lastCompareAt;
+
+  DateTime? _momentAt;
+
+  /// The in-run moment clears the page, the compare card included, so the
+  /// card's 2 s stop while one is up: a km split still gets its full time.
+  void _holdCompare() {
+    if (moment.value != null) {
+      _momentAt ??= _now();
+      return;
+    }
+    final from = _momentAt;
+    final at = lastCompareAt;
+    _momentAt = null;
+    if (from == null || at == null) return;
+    lastCompareAt = at.add(_now().difference(at.isAfter(from) ? at : from));
+  }
 
   /// The controller's clock ([lastCompareAt] is on it).
   DateTime now() => _now();
