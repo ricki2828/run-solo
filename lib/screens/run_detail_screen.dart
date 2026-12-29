@@ -1080,6 +1080,21 @@ class _MapSlot extends StatefulWidget {
 class _MapSlotState extends State<_MapSlot> {
   bool _failed = false;
   int _attempt = 0;
+  bool _asked = false;
+
+  /// Play services on this phone; assumed until the check answers, so a
+  /// normal phone's map never changes height.
+  bool _gms = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    AppServices.of(context).permissions.status().then((p) {
+      if (mounted && !p.gmsAvailable) setState(() => _gms = false);
+    }, onError: (_) {});
+  }
 
   /// The map, with the route drawing itself over it on a just-finished run.
   Widget _revealed(Widget map) {
@@ -1143,7 +1158,12 @@ class _MapSlotState extends State<_MapSlot> {
       child: _MapFrame(
         key: ValueKey('map-card-$_attempt'),
         strip:
-            !AppServices.of(context).maps.available &&
+            !drawsRealMap(
+              AppServices.of(context).maps,
+              widget.route,
+              terrain: widget.terrain,
+              gms: _gms,
+            ) &&
             widget.plan == null &&
             routeIsFlat(widget.route),
         child: _revealed(

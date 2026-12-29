@@ -31,6 +31,9 @@ class GoogleMapSurfaceFactory implements MapSurfaceFactory {
   bool get available => kMapsApiKey.isNotEmpty;
 
   @override
+  bool get googleAvailable => available;
+
+  @override
   Widget build(
     BuildContext context,
     RouteGeometry route, {
