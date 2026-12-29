@@ -2497,8 +2497,6 @@ class _FreeRunBlock extends StatelessWidget {
             _FreePlan(RunSoloType.runSize(compact ? 52 : 56), 112),
             _FreePlan(RunSoloType.runSize(44), 112),
             _FreePlan(RunSoloType.runSize(40), 96),
-            // No room for a leading distance: all three alike.
-            _FreePlan(RunSoloType.runSize(40), 96, lead: 1),
           ];
           double heightOf(_FreePlan p, {required double slot}) =>
               _planH(p, width, minGap, MediaQuery.textScalerOf(context)) + slot;
@@ -2514,13 +2512,23 @@ class _FreeRunBlock extends StatelessWidget {
               break;
             }
           }
-          final plan = fit ?? plans.last;
-          final size = EqualFigures.sizeFor(
-            width,
-            plan.trioCap,
-            time: liveHero(s, ctl, units).figures[1].value,
-            pace: liveHero(s, ctl, units).figures[2].value,
-          );
+          var plan = fit ?? plans.last;
+          // Then the distance takes the biggest lead that leaves the other
+          // figures as they are: with a route banner up, or on a small
+          // phone, it gives up its lead before anything else gets smaller.
+          final keep = _figureSize(plan, width);
+          grow:
+          for (final lead in const [1.5, 1.35, 1.2]) {
+            for (final p in plans) {
+              final led = p.withLead(lead);
+              if (_figureSize(led, width) == keep &&
+                  heightOf(led, slot: slot) <= c.maxHeight) {
+                plan = led;
+                break grow;
+              }
+            }
+          }
+          final size = keep;
           final dial = plan.big
               ? Center(
                   child: SizedBox(
@@ -2634,13 +2642,19 @@ class _FreeRunBlock extends StatelessWidget {
     );
   }
 
-  double _planH(_FreePlan p, double width, double minGap, TextScaler scaler) {
-    final size = EqualFigures.sizeFor(
+  /// The size of time, average pace and the dial's pace in plan [p].
+  double _figureSize(_FreePlan p, double width) {
+    final figures = liveHero(s, ctl, units).figures;
+    return EqualFigures.sizeFor(
       width,
       p.trioCap,
-      time: liveHero(s, ctl, units).figures[1].value,
-      pace: liveHero(s, ctl, units).figures[2].value,
+      time: figures[1].value,
+      pace: figures[2].value,
     );
+  }
+
+  double _planH(_FreePlan p, double width, double minGap, TextScaler scaler) {
+    final size = _figureSize(p, width);
     final label = _textH(RunSoloType.runLabel, scaler);
     final double pace;
     if (p.big) {
@@ -2759,12 +2773,15 @@ class _FreePlan {
     this.trioCap,
     this.dialWidth, {
     this.big = false,
-    this.lead = 1.5,
+    this.lead = 1,
   });
 
   /// How much bigger the distance is than time and average pace, where the
   /// row is wide enough.
   final double lead;
+
+  _FreePlan withLead(double lead) =>
+      _FreePlan(trioCap, dialWidth, big: big, lead: lead);
 
   /// The distance's size beside figures of [size] on a row [width] wide.
   double heroFor(double size, double width, TextScaler scaler) {
