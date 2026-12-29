@@ -2034,19 +2034,22 @@ void main() {
       expect(http.to('PATCH', path(run.id)), isEmpty);
     });
 
-    test('a dead key: the companion goes off and nothing more is asked', () async {
-      final other = fourByFourFile(
-        n: 2,
-        start: start.add(const Duration(days: 1)),
-      );
-      store = MemoryRunStore(files: [run, other], now: now);
-      await enrolNow(ctl);
-      await sent(run.id);
-      await sent(other.id);
-      http.handler = (_) => const CompanionReply(401);
-      expect(await flush(), 0);
-      expect(http.requests.where((r) => r.method == 'PATCH'), hasLength(1));
-      expect(ctl.enrolled, isFalse);
-    });
+    test(
+      'a dead key: the companion goes off and nothing more is asked',
+      () async {
+        final other = fourByFourFile(
+          n: 2,
+          start: start.add(const Duration(days: 1)),
+        );
+        store = MemoryRunStore(files: [run, other], now: now);
+        await enrolNow(ctl);
+        await sent(run.id);
+        await sent(other.id);
+        http.handler = (_) => const CompanionReply(401);
+        expect(await flush(), 0);
+        expect(http.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+        expect(ctl.enrolled, isFalse);
+      },
+    );
   });
 }
