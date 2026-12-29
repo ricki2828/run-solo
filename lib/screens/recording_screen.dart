@@ -29,6 +29,7 @@ import '../theme/zones.dart';
 import '../widgets/compare_card.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/gps_bar.dart';
+import '../widgets/fit_column.dart';
 import '../widgets/inrun_moment.dart';
 import '../widgets/inrun_prompt.dart';
 import '../widgets/lap_button.dart';
@@ -650,7 +651,16 @@ class _RecordingScreenState extends State<RecordingScreen>
           final rightGutter = ladderShown
               ? ZoneLadder.reserve
               : Space.recordGutter;
-          final compact = MediaQuery.sizeOf(context).height < 720;
+          final height = MediaQuery.sizeOf(context).height;
+          final textScale = MediaQuery.textScalerOf(context).scale(100) / 100;
+          // Reps, a goal or laps stack two big numbers over the small ones:
+          // they step down on a mid-size phone too, and at a large text size
+          // (which makes them as big again). Free runs and the test fit
+          // themselves.
+          final stacked = s.isPreset || s.isGoal || s.lapsEnabled;
+          final compact =
+              height < 720 ||
+              (stacked && (height < 760 || height / textScale < 640));
           // 148 on short screens: the 36 sp last-lap line (A8) needs the room.
           final lapHeight = compact ? 148.0 : 200.0;
           // LV2 (A10.1): the live compare card, in the secondary slot of
@@ -739,8 +749,9 @@ class _RecordingScreenState extends State<RecordingScreen>
               (s.isCooper ||
                   (s.isPreset && !(s.phase == Phase.warmup || s.showEndRep)) ||
                   (!s.isPreset && !s.lapsEnabled));
-          // Laps on a short phone at large text: the fixed numbers are taller
-          // than the screen, so the countdown scales down.
+          // Laps on a short phone at large text, or with a last lap to show:
+          // the fixed numbers are taller than the screen, so the countdown
+          // scales down.
           final lapsTight =
               compact &&
               s.lapsEnabled &&
@@ -748,7 +759,7 @@ class _RecordingScreenState extends State<RecordingScreen>
               !s.isCooper &&
               !isEventRun(s) &&
               !s.isGoal &&
-              MediaQuery.textScalerOf(context).scale(100) > 100;
+              (textScale > 1 || s.lastRepPaceSecPerKm != null);
           const Widget gap = SizedBox.shrink();
           // A route cue (turn around, off route, route done) outranks every
           // moment but the goal's: the moment is dropped, so a km mark never
@@ -763,6 +774,15 @@ class _RecordingScreenState extends State<RecordingScreen>
             reduced: reduced,
             child: child,
           );
+          // The same for a page's own children: the flex stays outermost.
+          Widget clearedInFlex(Widget w) => switch (w) {
+            Spacer() => w,
+            Expanded(:final flex, :final child) => Expanded(
+              flex: flex,
+              child: cleared(child),
+            ),
+            _ => cleared(w),
+          };
           // Page 2: the map and every route readout (none of it is on page 1).
           final route = s.route;
           final retraceSt = s.retrace;
@@ -865,7 +885,7 @@ class _RecordingScreenState extends State<RecordingScreen>
               ],
             ],
           );
-          final page1 = <Widget>[
+          final page1Figures = <Widget>[
             // The Free / Trail block takes the room itself.
             if (!freeBlock && !(s.isPreset && s.indoor) && !lapsTight)
               const Spacer(),
@@ -896,7 +916,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                   child: _EventStats(s: s, ctl: ctl, units: settings.units),
                 ),
               ],
-              _CoachSlot(coach),
+              _coachSlot(coach),
             ] else if (s.isGoal && s.phase == Phase.cooldown) ...[
               // G3: after the goal, the cool-down's time is
               // primary and the goal's result sits locked below.
@@ -939,7 +959,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                   },
                 ),
               ),
-              _CoachSlot(coach, flex: s.indoor ? 1 : 3),
+              _coachSlot(coach, flex: s.indoor ? 1 : 3),
               if (s.indoor)
                 // The belt panel takes what the timer leaves and scales down
                 // inside it (no Spacers around it on a belt).
@@ -1022,7 +1042,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                 ),
               ),
               // No slot without a coach: an empty one would still take room.
-              if (coach != null) _CoachSlot(coach, flex: 1),
+              if (coach != null) _coachSlot(coach, flex: 1),
               CompareSlot(
                 link: _cardLink,
                 child: Visibility(
@@ -1038,7 +1058,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                 paused: s.paused,
                 child: _TimerBlock(s: s, ctl: ctl),
               ),
-              _CoachSlot(coach),
+              _coachSlot(coach),
               // The PAUSED card sits here; keep the space, hide
               // the numbers so nothing peeks out around it.
               CompareSlot(
@@ -1064,18 +1084,24 @@ class _RecordingScreenState extends State<RecordingScreen>
             ] else ...[
               // The big gap to your best on a known trail; absent (no gap)
               // until one is matched.
-              _FreeRunBlock(
-                s: s,
-                ctl: ctl,
-                units: settings.units,
-                maxHr: maxHr,
-                compact: compact,
-                card: _cardLink,
-                reserveCard: settings.showWhileRunning && s.tipsMuted != true,
-                cardShowing: cardShowing,
-                trail: s.trail,
+              Expanded(
+                child: _FreeRunBlock(
+                  s: s,
+                  ctl: ctl,
+                  units: settings.units,
+                  maxHr: maxHr,
+                  compact: compact,
+                  card: _cardLink,
+                  reserveCard: settings.showWhileRunning && s.tipsMuted != true,
+                  cardShowing: cardShowing,
+                  trail: s.trail,
+                ),
               ),
             ],
+          ];
+          // Under the numbers, clear of the moment band: these stay put (and
+          // stay tappable) while it is up.
+          final page1Controls = <Widget>[
             // Page 1's way to the map, matching NUMBERS on page 2. Not in a
             // structured session: its 4x4 layout has no 60 dp to spare (the
             // dots and the swipe still work there). Nor on a short phone with
@@ -1208,12 +1234,12 @@ class _RecordingScreenState extends State<RecordingScreen>
                               controller: _pageCtl!,
                               twoPages: hasPage2,
                               onPage: (p) => _onPage(runType, p),
-                              one: cleared(
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: page1,
-                                ),
+                              one: FitColumn(
+                                children: [
+                                  for (final w in page1Figures)
+                                    clearedInFlex(w),
+                                  ...page1Controls,
+                                ],
                               ),
                               two: page2,
                             ),
@@ -2336,7 +2362,10 @@ class _CooperBlock extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minHeight: testing
-                    ? CompareCard.heightFor(compact: compact)
+                    ? CompareCard.heightFor(
+                        compact: compact,
+                        scaler: MediaQuery.textScalerOf(context),
+                      )
                     : 0,
               ),
               child: Align(
@@ -2439,170 +2468,162 @@ class _FreeRunBlock extends StatelessWidget {
     // Page 1 is the run numbers only (Ricki 11-Oct): distance, time and
     // average pace big, then the current-pace dial. Climb, route and
     // retrace readouts live on the map page; TRUE PACE is post-run only.
-    final cardH = CompareCard.heightFor(compact: compact);
+    final cardH = CompareCard.heightFor(
+      compact: compact,
+      scaler: MediaQuery.textScalerOf(context),
+    );
     // The card's slot is zero tall until a card shows, then opens (and
     // closes) over ~250 ms, pushing the pace cluster down instead of
     // covering it. Reduced motion: instant.
     final slotOpen = reserveCard && cardShowing;
-    return Expanded(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: slotOpen ? 1.0 : 0.0),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-        builder: (context, open, _) => LayoutBuilder(
-          builder: (context, c) {
-            const divider = 1.0;
-            const minGap = Space.x8 + divider;
-            final width = c.maxWidth;
-            final half = (width - Space.x16) / 2;
-            // Plans from the roomiest to the leanest. The numbers are
-            // bigger than before the route readouts moved off this page.
-            final plans = <_FreePlan>[
-              _FreePlan(
-                RunSoloType.runSize(compact ? 76 : 96),
-                half,
-                big: true,
-              ),
-              _FreePlan(
-                RunSoloType.runSize(compact ? 60 : 72),
-                half,
-                big: true,
-              ),
-              _FreePlan(RunSoloType.runSize(compact ? 60 : 72), half),
-              _FreePlan(RunSoloType.runSize(compact ? 56 : 64), half),
-              _FreePlan(RunSoloType.runSize(compact ? 52 : 56), 112),
-              _FreePlan(RunSoloType.runSize(44), 112),
-              _FreePlan(RunSoloType.runSize(40), 96),
-            ];
-            double heightOf(_FreePlan p, {required double slot}) =>
-                _planH(p, width, minGap, MediaQuery.textScalerOf(context)) +
-                slot;
-            final full = minGap + cardH;
-            final reserve =
-                reserveCard &&
-                plans.any((p) => heightOf(p, slot: full) <= c.maxHeight);
-            final slot = reserve ? open * full : 0.0;
-            _FreePlan? fit;
-            for (final p in plans) {
-              if (heightOf(p, slot: slot) <= c.maxHeight) {
-                fit = p;
-                break;
-              }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: slotOpen ? 1.0 : 0.0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+      builder: (context, open, _) => LayoutBuilder(
+        builder: (context, c) {
+          const divider = 1.0;
+          const minGap = Space.x8 + divider;
+          final width = c.maxWidth;
+          final half = (width - Space.x16) / 2;
+          // Plans from the roomiest to the leanest. The numbers are
+          // bigger than before the route readouts moved off this page.
+          final plans = <_FreePlan>[
+            _FreePlan(RunSoloType.runSize(compact ? 76 : 96), half, big: true),
+            _FreePlan(RunSoloType.runSize(compact ? 60 : 72), half, big: true),
+            _FreePlan(RunSoloType.runSize(compact ? 60 : 72), half),
+            _FreePlan(RunSoloType.runSize(compact ? 56 : 64), half),
+            _FreePlan(RunSoloType.runSize(compact ? 52 : 56), 112),
+            _FreePlan(RunSoloType.runSize(44), 112),
+            _FreePlan(RunSoloType.runSize(40), 96),
+          ];
+          double heightOf(_FreePlan p, {required double slot}) =>
+              _planH(p, width, minGap, MediaQuery.textScalerOf(context)) + slot;
+          final full = minGap + cardH;
+          final reserve =
+              reserveCard &&
+              plans.any((p) => heightOf(p, slot: full) <= c.maxHeight);
+          final slot = reserve ? open * full : 0.0;
+          _FreePlan? fit;
+          for (final p in plans) {
+            if (heightOf(p, slot: slot) <= c.maxHeight) {
+              fit = p;
+              break;
             }
-            final plan = fit ?? plans.last;
-            final size = EqualFigures.sizeFor(
-              width,
-              plan.trioCap,
-              time: liveHero(s, ctl, units).figures[1].value,
-              pace: liveHero(s, ctl, units).figures[2].value,
-            );
-            final dial = plan.big
-                ? Center(
-                    child: SizedBox(
-                      width: width * 0.6,
-                      child: PaceDial(
-                        currentSecPerKm: s.livePaceSecPerKm,
-                        referenceSecPerKm: runAverage,
-                        units: units,
-                        onZone: true,
-                        paceStyle: AuxFigure.style.copyWith(
-                          fontSize: _dialPaceSize(size),
-                        ),
+          }
+          final plan = fit ?? plans.last;
+          final size = EqualFigures.sizeFor(
+            width,
+            plan.trioCap,
+            time: liveHero(s, ctl, units).figures[1].value,
+            pace: liveHero(s, ctl, units).figures[2].value,
+          );
+          final dial = plan.big
+              ? Center(
+                  child: SizedBox(
+                    width: width * 0.6,
+                    child: PaceDial(
+                      currentSecPerKm: s.livePaceSecPerKm,
+                      referenceSecPerKm: runAverage,
+                      units: units,
+                      onZone: true,
+                      paceStyle: AuxFigure.style.copyWith(
+                        fontSize: _dialPaceSize(size),
                       ),
                     ),
-                  )
-                : PaceDial(
-                    currentSecPerKm: s.livePaceSecPerKm,
-                    referenceSecPerKm: runAverage,
-                    units: units,
-                    onZone: true,
-                    beside: true,
-                    dialWidth: plan.dialWidth == half ? null : plan.dialWidth,
-                    paceStyle: AuxFigure.style.copyWith(
-                      fontSize: _dialPaceSize(size),
-                    ),
-                  );
-            final clusters = <Widget>[
-              _FreeFigures(
-                figures: liveHero(s, ctl, units).figures,
-                valueKeys: const [
-                  ValueKey('free-distance'),
-                  ValueKey('timer'),
-                  ValueKey('run-average'),
-                ],
-                size: size,
-                labelColor: secondary,
-                valueColor: t.inkPrimary,
-                odometer: kOdometerDistance
-                    ? (style) => FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: OdometerDistance(
-                          value: liveHero(s, ctl, units).figures.first.value,
-                          style: style,
-                        ),
-                      )
-                    : null,
-              ),
-              dial,
-            ];
-            final contentH = heightOf(plan, slot: slot);
-            final gaps = clusters.length - 1 + (reserve ? open : 0);
-            final share = (c.maxHeight - contentH) / (gaps + 2);
-            final top = share.clamp(0.0, Space.x32);
-            final between = (minGap + share).clamp(minGap, 96.0);
-            Widget sep() => SizedBox(
-              height: between,
-              child: Center(
-                child: Container(height: divider, color: t.lineHair),
-              ),
-            );
-            final children = <Widget>[
-              SizedBox(height: top),
-              // The gap to the run being raced, at TIME's size.
-              if (trail case final tr?)
-                TrailGhostReadout(trail: tr, valueSize: size),
-            ];
-            // Without a slot of its own the card covers the pace cluster
-            // while it shows; it hides then.
-            final cover = !reserve && reserveCard;
-            for (var i = 0; i < clusters.length; i++) {
-              if (i == 1) children.add(sep());
-              if (i == 1 && cover) {
-                children.add(
-                  CompareSlot(
-                    link: card,
-                    child: Visibility(
-                      visible: !cardShowing,
-                      maintainSize: true,
-                      maintainAnimation: true,
-                      maintainState: true,
-                      child: clusters[i],
-                    ),
+                  ),
+                )
+              : PaceDial(
+                  currentSecPerKm: s.livePaceSecPerKm,
+                  referenceSecPerKm: runAverage,
+                  units: units,
+                  onZone: true,
+                  beside: true,
+                  dialWidth: plan.dialWidth == half ? null : plan.dialWidth,
+                  paceStyle: AuxFigure.style.copyWith(
+                    fontSize: _dialPaceSize(size),
                   ),
                 );
-              } else {
-                children.add(clusters[i]);
-              }
-            }
-            if (reserve) {
-              children.add(SizedBox(height: open * between));
+          final clusters = <Widget>[
+            _FreeFigures(
+              figures: liveHero(s, ctl, units).figures,
+              valueKeys: const [
+                ValueKey('free-distance'),
+                ValueKey('timer'),
+                ValueKey('run-average'),
+              ],
+              size: size,
+              labelColor: secondary,
+              valueColor: t.inkPrimary,
+              odometer: kOdometerDistance
+                  ? (style) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: OdometerDistance(
+                        value: liveHero(s, ctl, units).figures.first.value,
+                        style: style,
+                      ),
+                    )
+                  : null,
+            ),
+            dial,
+          ];
+          final contentH = heightOf(plan, slot: slot);
+          final gaps = clusters.length - 1 + (reserve ? open : 0);
+          final share = (c.maxHeight - contentH) / (gaps + 2);
+          final top = share.clamp(0.0, Space.x32);
+          final between = (minGap + share).clamp(minGap, 96.0);
+          Widget sep() => SizedBox(
+            height: between,
+            child: Center(
+              child: Container(height: divider, color: t.lineHair),
+            ),
+          );
+          final children = <Widget>[
+            SizedBox(height: top),
+            // The gap to the run being raced, at TIME's size.
+            if (trail case final tr?)
+              TrailGhostReadout(trail: tr, valueSize: size),
+          ];
+          // Without a slot of its own the card covers the pace cluster
+          // while it shows; it hides then.
+          final cover = !reserve && reserveCard;
+          for (var i = 0; i < clusters.length; i++) {
+            if (i == 1) children.add(sep());
+            if (i == 1 && cover) {
               children.add(
                 CompareSlot(
                   link: card,
-                  child: SizedBox(width: double.infinity, height: open * cardH),
+                  child: Visibility(
+                    visible: !cardShowing,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: clusters[i],
+                  ),
                 ),
               );
+            } else {
+              children.add(clusters[i]);
             }
-            return Column(
-              key: const ValueKey('free-run-block'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+          }
+          if (reserve) {
+            children.add(SizedBox(height: open * between));
+            children.add(
+              CompareSlot(
+                link: card,
+                child: SizedBox(width: double.infinity, height: open * cardH),
+              ),
             );
-          },
-        ),
+          }
+          return Column(
+            key: const ValueKey('free-run-block'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          );
+        },
       ),
     );
   }
@@ -3322,7 +3343,8 @@ class _Banner extends StatelessWidget {
 
 /// Clears what the in-run moment's band would cut through: [child] fades out
 /// while a moment that [covers] accepts is up and back in when it is gone. It
-/// keeps its place, its semantics and its taps; only the paint goes.
+/// keeps its place and its semantics. It takes no taps meanwhile: a button
+/// that cannot be seen must not work (the treadmill's markers and REP DONE).
 class _MomentCleared extends StatelessWidget {
   const _MomentCleared({
     required this.moment,
@@ -3339,13 +3361,19 @@ class _MomentCleared extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<InrunMoment?>(
     valueListenable: moment,
     child: child,
-    builder: (context, m, child) => AnimatedOpacity(
-      key: const ValueKey('moment-cleared'),
-      opacity: m != null && covers(m) ? 0 : 1,
-      duration: reduced ? Duration.zero : MotionDurations.instant,
-      alwaysIncludeSemantics: true,
-      child: child,
-    ),
+    builder: (context, m, child) {
+      final gone = m != null && covers(m);
+      return IgnorePointer(
+        ignoring: gone,
+        child: AnimatedOpacity(
+          key: const ValueKey('moment-cleared'),
+          opacity: gone ? 0 : 1,
+          duration: reduced ? Duration.zero : MotionDurations.instant,
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
+      );
+    },
   );
 }
 
@@ -3575,35 +3603,34 @@ class _FinishScreen extends StatelessWidget {
 /// it fits, and the room stays empty when it does not (short phones), so it
 /// never pushes the numbers or the controls.
 class _CoachSlot extends StatelessWidget {
-  const _CoachSlot(this.coach, {this.flex = 3});
+  const _CoachSlot(this.coach);
   final _CoachLayer? coach;
 
-  /// 3, or 1 where the treadmill panel below needs the room.
-  final int flex;
-
   @override
-  // Flex 3 against the lone Spacer above the numbers: the coach layer gets
-  // the room first, so the 16 sp label floor never costs the next-step line.
-  Widget build(BuildContext context) => Expanded(
-    flex: flex,
-    child: LayoutBuilder(
-      builder: (context, box) {
-        final c = coach;
-        // Short phones scale it down a little rather than lose it.
-        if (c == null || box.maxHeight < c.height * 0.75) {
-          return const SizedBox.shrink();
-        }
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox(width: box.maxWidth, child: c),
-          ),
-        );
-      },
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final c = coach;
+      // Short phones scale it down a little rather than lose it.
+      if (c == null || box.maxHeight < c.height * 0.75) {
+        return const SizedBox.shrink();
+      }
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(width: box.maxWidth, child: c),
+        ),
+      );
+    },
   );
 }
+
+/// [_CoachSlot] with its share of the page. Flex 3 against the lone Spacer
+/// above the numbers: the coach layer gets the room first, so the 16 sp label
+/// floor never costs the next-step line. 1 where the treadmill panel below
+/// needs the room.
+Expanded _coachSlot(_CoachLayer? coach, {int flex = 3}) =>
+    Expanded(flex: flex, child: _CoachSlot(coach));
 
 /// The coach layer under the numbers (Full Instrument): the target band bar
 /// and the next-step line. Built only for a session with something to say;
