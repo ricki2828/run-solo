@@ -860,7 +860,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                         // A short phone with the big LAP button leaves the
                         // map under ~100 dp: numbers only there. A 4x4 has
                         // no LAP button, so its map keeps the room.
-                        hideMap: compact && s.lapsEnabled && !s.isPreset,
+                        hideMap: height < 720 && s.lapsEnabled && !s.isPreset,
                         numbers: EqualFigures(
                           figures: runSoFarFigures(s, ctl, settings.units),
                           valueKeys: const [
@@ -1125,7 +1125,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             // structured session: its 4x4 layout has no 60 dp to spare (the
             // dots and the swipe still work there). Nor on a short phone with
             // the big LAP button: the 60 dp overflowed page 1 by ~30 px.
-            if (canMap && !s.isPreset && !(compact && s.lapsEnabled)) ...[
+            if (canMap && !s.isPreset && !(height < 720 && s.lapsEnabled)) ...[
               SizedBox(height: compact ? Space.x4 : Space.x8),
               steady(PageSwitchButton.map(onTap: () => _goPage(1))),
             ],

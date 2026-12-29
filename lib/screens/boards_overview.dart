@@ -426,7 +426,6 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                 // Say so where the cards below are on the clock.
                 labelTrue: labelTrue,
                 // The row under it is not drawn: its figure flies from here.
-                hero: repeats,
                 onTap: () => _openBoard(strip.key, data),
               ),
               const SizedBox(height: Space.x16),
@@ -675,14 +674,10 @@ class _LatestBestStrip extends StatelessWidget {
     required this.spot,
     required this.units,
     required this.labelTrue,
-    required this.hero,
     required this.onTap,
   });
   final _SpotData spot;
 
-  /// The figure flies into the board's detail. Only where no row for the same
-  /// board is drawn: one hero per board.
-  final bool hero;
   final Units units;
   final bool labelTrue;
   final VoidCallback onTap;
@@ -719,10 +714,7 @@ class _LatestBestStrip extends StatelessWidget {
             style: RunSoloType.kicker.copyWith(color: t.accentArc),
           ),
           const SizedBox(height: Space.x4),
-          if (hero)
-            BoardFigureHero(boardKey: spot.key, child: figure)
-          else
-            figure,
+          figure,
           Text(
             '${Fmt.dayDate(pb.date)} · $how than ${Fmt.dayDate(spot.previous.date)}',
             style: RunSoloType.body15.copyWith(color: t.inkSecondary),

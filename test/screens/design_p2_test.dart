@@ -392,6 +392,44 @@ void main() {
     }
   });
 
+  group('laps on a phone of 720 or more keep MAP and the live map', () {
+    for (final (h, scale) in [
+      (720.0, 1.0),
+      (720.0, 1.3),
+      (800.0, 1.0),
+      (800.0, 1.3),
+    ]) {
+      testWidgets('360x$h x$scale', (tester) async {
+        final fake = FakeRecorderGateway(now: () => testNow)
+          ..scriptedHr = 150
+          ..liveSecPerKm = 300;
+        final services = fakeServices(
+          recorder: fake,
+          settings: const AppSettings(onboardingDone: true),
+          maps: const FakeMapSurfaceFactory(available: true),
+        );
+        await services.recording.start(RecordMode.laps, null, Units.km);
+        await pumpApp(tester, services, pushRoute: Routes.recording);
+        view(tester, h, scale);
+        await pumpTimes(tester, 6);
+        await step(tester, fake, 100);
+        await fake.lap(LapSource.button);
+        await step(tester, fake, 60);
+        await gone(tester);
+        // The countdown gives way first, and stays the biggest number.
+        final lap = tester.getRect(find.byKey(const ValueKey('timer')));
+        expect(lap.height, greaterThan(60));
+        await tester.tap(find.byKey(const ValueKey('page-map-button')));
+        await settleAnimations(tester);
+        final live = tester.getRect(
+          find.byKey(const ValueKey('map-ignore-touches')),
+        );
+        expect(live.height, greaterThanOrEqualTo(LiveMapView.minMapHeight));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('Free Run: the distance leads on every phone', () {
     for (final (w, h) in [
       (360.0, 640.0),
