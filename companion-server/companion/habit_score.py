@@ -965,15 +965,17 @@ def _serialize_day(cd: ComputedDay) -> dict[str, Any]:
     }
 
 
+def average_of(finals: Sequence[tuple[date, float]], h_today: date, days: int) -> tuple[int | None, int]:
+    """(average, how many) of the final scores in the `days` days before today; the average is None without any."""
+    got = [v for d, v in finals if h_today - timedelta(days=days) <= d < h_today]
+    return (round(sum(got) / len(got)) if got else None), len(got)
+
+
 def _summary_stats(days: Sequence[ComputedDay], h_today: date) -> dict[str, Any]:
     """7d / 30d averages and green streak strictly from 'final' days (P1-2: incomplete/unlogged excluded)."""
     finals = [cd for cd in days if cd.result.status == "final" and cd.result.score is not None]
-    last_7_lo = h_today - timedelta(days=7)
-    last_30_lo = h_today - timedelta(days=30)
-    f7 = [cd.result.score for cd in finals if last_7_lo <= cd.day < h_today and cd.result.score is not None]
-    f30 = [cd.result.score for cd in finals if last_30_lo <= cd.day < h_today and cd.result.score is not None]
-    avg_7d = round(sum(f7) / len(f7)) if f7 else None
-    avg_30d = round(sum(f30) / len(f30)) if f30 else None
+    scores = [(cd.day, cd.result.score) for cd in finals]
+    (avg_7d, n_7d), (avg_30d, n_30d) = average_of(scores, h_today, 7), average_of(scores, h_today, 30)
 
     by_day = {cd.day: cd for cd in days}
     streak = 0
@@ -988,9 +990,9 @@ def _summary_stats(days: Sequence[ComputedDay], h_today: date) -> dict[str, Any]
             break
     return {
         "avg_7d": avg_7d,
-        "avg_7d_n": len(f7),
+        "avg_7d_n": n_7d,
         "avg_30d": avg_30d,
-        "avg_30d_n": len(f30),
+        "avg_30d_n": n_30d,
         "green_streak": streak,
     }
 

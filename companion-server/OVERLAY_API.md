@@ -405,7 +405,9 @@ seeded, and `GET /v1/overlay` is unchanged byte for byte.
     day in `[day-183, day]`, at most 184, rounded like `value` with `chin_ups` whole; two runs on one day use the fastest;
     `strain` carries no target; `"older"` is optional and omitted when empty: `"estimated"` for backfilled `fitness_age`
     rows, `"WHOOP"` from `whoop_daily` strictly before the first own reading for `recovery` and `strain`, never for other
-    metrics, with no day in both lists).
+    metrics, with no day in both lists). `habit_score` also has today's score while it can still change, uses the habit day
+    (to 04:00) as `day`, leaves out a day without a score, and adds `"live_day"` (today when it has a point, else null) and
+    `"avg_7d"` / `"avg_30d"` (whole numbers over final days before today, or null).
   - `POST /internal/coach/message` `{"msg_id": "...", "text": "..."}` -> 200 `{"status": "accepted"}` (idempotent per
     `msg_id`) or 409 `{"status": "off"}` when the coach gate says no. Routes through `CoachChat.accept` and sends the reply
     to Telegram as normal.
