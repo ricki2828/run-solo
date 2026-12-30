@@ -80,34 +80,107 @@ void main() {
       },
     );
 
-    test('off: DELETE /v1/overlay, then the local copy and flags go', () async {
-      final rig = await overlayRig(switchedOn: true);
-      addTearDown(rig.dispose);
-      await rig.host.overlay.setHabit(
-        DateTime(2026, 9, 23),
-        HabitRow.food,
-        'yes',
-      );
-      expect(await rig.host.setOn(false), isTrue);
-      expect(rig.server.to('DELETE', '/v1/overlay'), hasLength(1));
-      expect(rig.host.on, isFalse);
-      expect(rig.host.overlay.visible, isFalse);
-      expect(rig.secrets.values.containsKey(OverlayHost.switchName), isFalse);
-      expect(File('${rig.dir.path}/overlay_state.json').existsSync(), isFalse);
-    });
-
     test(
-      'off with no answer from the server deletes nothing locally',
+      'off: the server keeps the rows; the phone copy and the switch go',
       () async {
         final rig = await overlayRig(switchedOn: true);
         addTearDown(rig.dispose);
-        rig.http.offline = true;
-        expect(await rig.host.setOn(false), isFalse);
-        expect(rig.host.problem, contains('Nothing was deleted'));
-        expect(rig.secrets.values[OverlayHost.switchName], '1');
-        expect(File('${rig.dir.path}/overlay_state.json').existsSync(), isTrue);
+        await rig.host.overlay.setHabit(
+          DateTime(2026, 9, 23),
+          HabitRow.food,
+          'yes',
+        );
+        expect(await rig.host.setOn(false), isTrue);
+        expect(rig.server.to('POST', '/v1/overlay/off'), hasLength(1));
+        expect([
+          for (final r in rig.server.seen)
+            if (r.method == 'DELETE') r.uri.path,
+        ], isEmpty);
+        expect(rig.server.rows, isNotEmpty); // the queued answer went first
+        expect(rig.host.on, isFalse);
+        expect(rig.host.overlay.visible, isFalse);
+        expect(rig.secrets.values.containsKey(OverlayHost.switchName), isFalse);
+        expect(
+          File('${rig.dir.path}/overlay_state.json').existsSync(),
+          isFalse,
+        );
       },
     );
+
+    test('off and on again: nothing the server kept is cleared', () async {
+      final rig = await overlayRig(
+        switchedOn: true,
+        settingsOf: () =>
+            const AppSettings(birthYear: 1980, profileSex: ProfileSex.male),
+      );
+      addTearDown(rig.dispose);
+      Future<void> vo2() => rig.host.sendVo2(
+        vo2: 48.5,
+        sourceLabel: 'Cooper test',
+        asOf: DateTime(2026, 9, 20),
+      );
+      await rig.host.setAgeSex(true);
+      await vo2();
+      rig.server.seen.clear();
+      expect(await rig.host.setOn(false), isTrue);
+      expect(await rig.host.setOn(true), isTrue);
+      expect(rig.host.ageSexOn, isTrue);
+      await vo2();
+      await rig.host.syncProfile();
+      expect(rig.server.to('PUT', '/v1/overlay/profile'), isEmpty);
+    });
+
+    test('unlinked while switched off: what was sent is forgotten', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      await rig.host.sendVo2(
+        vo2: 48.5,
+        sourceLabel: 'Cooper test',
+        asOf: DateTime(2026, 9, 20),
+      );
+      expect(await rig.host.setOn(false), isTrue);
+      expect(rig.secrets.values.containsKey(OverlayHost.vo2SentName), isTrue);
+      expect(await rig.companion.deleteEverything(), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(rig.secrets.values.containsKey(OverlayHost.vo2SentName), isFalse);
+    });
+
+    test('an older server is never asked to DELETE instead', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      rig.server.overlayStatus = 404;
+      expect(await rig.host.setOn(false), isFalse);
+      expect(rig.host.on, isTrue);
+      expect(rig.host.problem, contains('Could not switch it off'));
+      expect(rig.server.seen.where((r) => r.method == 'DELETE'), isEmpty);
+    });
+
+    test('delete: DELETE /v1/overlay/data, on or off, and it is off', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      for (final on in [true, false]) {
+        expect(rig.host.on, on);
+        rig.server.rows['2026-09-23|food'] = {'day': '2026-09-23'};
+        expect(await rig.host.deleteData(), isTrue);
+        expect(rig.server.rows, isEmpty);
+        expect(rig.host.on, isFalse);
+      }
+      expect(rig.server.to('DELETE', '/v1/overlay/data'), hasLength(2));
+      expect(rig.secrets.values.containsKey(OverlayHost.switchName), isFalse);
+      rig.http.offline = true;
+      expect(await rig.host.deleteData(), isFalse);
+      expect(rig.host.problem, contains('Could not delete'));
+    });
+
+    test('off with no answer from the server changes nothing', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      rig.http.offline = true;
+      expect(await rig.host.setOn(false), isFalse);
+      expect(rig.host.problem, contains('Could not switch it off'));
+      expect(rig.secrets.values[OverlayHost.switchName], '1');
+      expect(File('${rig.dir.path}/overlay_state.json').existsSync(), isTrue);
+    });
 
     test(
       'turning on when the server says 404 explains and stays off',

@@ -145,6 +145,10 @@ FakeTransport serverLike(Map<String, Object?> Function() get) {
 
   t.handler = (r) {
     if (r.method == 'GET') return jsonReply(current());
+    if (r.path == '/v1/overlay/off') {
+      return jsonReply({'status': 'off', 'data': 'kept'});
+    }
+    if (r.path == '/v1/overlay/data') return jsonReply({'status': 'deleted'});
     if (r.method == 'POST') {
       current();
       final body = jsonDecode(r.body!) as Map;

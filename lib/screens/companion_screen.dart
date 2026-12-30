@@ -14,13 +14,25 @@ import '../widgets/section_card.dart';
 const String kOverlayBlurb =
     'Three quick taps each morning about yesterday, and a Health Age. Your '
     'answers and Health Age are kept on your own server until you delete '
-    'them or switch this off. Your coach (Claude) can see them.';
+    'them. While this is on, your coach (Claude) can see your answers.';
 
 const String kOverlayOffTitle = 'Switch off daily check-in?';
 const String kOverlayOffBody =
-    'This deletes your daily answers, your week plan and your Health Age '
-    'from your server, and the copy on this phone. The habit history is '
-    'deleted for good. Your runs are not touched.';
+    'It is hidden, and your apps stop sending to it. Your health data '
+    'stays private on your server and comes back when you switch this on '
+    'again. Your runs are not touched.';
+
+const String kOverlayDeleteLabel = 'Delete my health data';
+const String kOverlayDeleteBlurb =
+    'Separate from the switch above, which keeps everything.';
+const String kOverlayDeleteTitle = 'Delete your health data?';
+const String kOverlayDeleteBody =
+    'This deletes for good from your server: your daily answers, habit '
+    'scores, week plan and Health Age, everything Health Supreme and Gym '
+    'Supreme sent, and your imported WHOOP history. It also switches the '
+    'daily check-in off. Your runs, and what the other apps keep on this '
+    'phone, are not touched. Backups are gone within 15 days.';
+const String kOverlayDeleted = 'Your health data is deleted from your server.';
 
 const String kOverlayAgeSexBlurb =
     'Sends your birth year and sex to your server so Health Age can work '
@@ -600,6 +612,9 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
   bool _busy = false;
   String? _problem;
 
+  /// "Delete my health data" went through on this visit.
+  bool _overlayDeleted = false;
+
   @override
   void initState() {
     super.initState();
@@ -685,20 +700,62 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
               child: const Text('Keep it on'),
             ),
             TextButton(
-              style: dialogButton(DialogAction.destructive),
+              style: dialogButton(),
               key: const ValueKey('companion-overlay-off-confirm'),
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Delete and switch off'),
+              child: const Text('Switch off'),
             ),
           ],
         ),
       );
       if (yes != true || !mounted) return;
     }
-    setState(() => _problem = null);
+    setState(() {
+      _problem = null;
+      _overlayDeleted = false;
+    });
     await host.setOn(on);
     if (!mounted) return;
     setState(() => _problem = host.problem);
+  }
+
+  Future<void> _deleteOverlayData() async {
+    final host = AppServices.of(context).overlay!;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('companion-overlay-delete-dialog'),
+        scrollable: true,
+        actionsOverflowButtonSpacing: Space.x8,
+        title: const Text(kOverlayDeleteTitle),
+        content: const Text(kOverlayDeleteBody),
+        actions: [
+          TextButton(
+            style: dialogButton(),
+            key: const ValueKey('companion-overlay-delete-cancel'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep my data'),
+          ),
+          TextButton(
+            style: dialogButton(DialogAction.destructive),
+            key: const ValueKey('companion-overlay-delete-confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete for good'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      _problem = null;
+      _overlayDeleted = false;
+    });
+    final done = await host.deleteData();
+    if (!mounted) return;
+    setState(() {
+      _problem = host.problem;
+      _overlayDeleted = done;
+    });
   }
 
   Future<void> _remove() async {
@@ -943,6 +1000,23 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
                       on: host.ageSexOn,
                       onChanged: host.busy ? null : host.setAgeSex,
                     ),
+                  const SizedBox(height: Space.x12),
+                  // On offer switched off too: the data is still there then.
+                  _ChoiceButton(
+                    key: const ValueKey('companion-overlay-delete'),
+                    label: kOverlayDeleteLabel,
+                    onTap: _busy || host.busy ? null : _deleteOverlayData,
+                  ),
+                  const SizedBox(height: Space.x8),
+                  Text(
+                    _overlayDeleted ? kOverlayDeleted : kOverlayDeleteBlurb,
+                    key: const ValueKey('companion-overlay-delete-note'),
+                    style: RunSoloType.body15.copyWith(
+                      color: Theme.of(context)
+                          .extension<RunSoloTokens>()!
+                          .inkSecondary,
+                    ),
+                  ),
                 ],
               );
             },

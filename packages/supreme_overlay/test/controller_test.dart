@@ -233,9 +233,28 @@ void main() {
     await c.open();
     await c.setHabit(yesterday, HabitRow.food, 'no');
     expect(await c.turnOff(), OverlayOutcome.ok);
+    expect(t.to('POST', '/v1/overlay/habits'), hasLength(1)); // sent first
     expect(File('${dir.path}/overlay_state.json').existsSync(), isFalse);
     expect(c.visible, isFalse);
     expect(c.hasPending, isFalse);
+  });
+
+  test('turnOff stays on while an answer cannot be sent', () async {
+    final t = serverLike(() => overlayJson());
+    final c = makeController(t, dir);
+    await c.open();
+    final answer = t.handler!;
+    t.handler = (r) =>
+        r.path == '/v1/overlay/habits' ? const OverlayReply(503) : answer(r);
+    await c.setHabit(yesterday, HabitRow.food, 'no');
+    expect(await c.turnOff(), OverlayOutcome.retry);
+    expect(t.to('POST', '/v1/overlay/off'), isEmpty);
+    expect(c.enabled, isTrue);
+    expect(c.valueOf(yesterday, HabitRow.food), 'no');
+    // Deleting does not wait for it: the answer is to go anyway.
+    expect(await c.deleteData(), OverlayOutcome.ok);
+    expect(c.hasPending, isFalse);
+    expect(c.enabled, isFalse);
   });
 
   test('turnOff keeps everything if the server did not answer', () async {
@@ -280,7 +299,7 @@ void main() {
       final t = _GatedTransport(gate);
       t.handler = (r) => r.method == 'GET'
           ? jsonReply(overlayJson())
-          : jsonReply({'status': 'ok'});
+          : jsonReply({'status': 'off', 'data': 'kept'});
       final c = makeController(t, dir);
       await c.open(); // first GET passes (gate not armed)
       t.armed = true;

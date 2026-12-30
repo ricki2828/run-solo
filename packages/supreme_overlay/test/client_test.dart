@@ -101,11 +101,33 @@ void main() {
     expect(res.statuses, {'aaaaaaaa-1': 'applied', 'bbbbbbbb-2': 'rejected'});
   });
 
-  test('turnOff is a DELETE and profile omits what it is not given', () async {
-    t.handler = (r) => jsonReply({'status': 'off'});
-    await client.turnOff();
-    expect(t.sent.last.method, 'DELETE');
-    expect(t.sent.last.body, isNull);
+  test(
+    'turnOff keeps, deleteData deletes; only the server\'s own words count',
+    () async {
+      t.handler = (r) => jsonReply({'status': 'off', 'data': 'kept'});
+      expect(await client.turnOff(), OverlayOutcome.ok);
+      expect(
+        (t.sent.last.method, t.sent.last.path),
+        ('POST', '/v1/overlay/off'),
+      );
+      expect(t.sent.last.body, isNull);
+      expect(await client.deleteData(), OverlayOutcome.retry);
+      expect(
+        (t.sent.last.method, t.sent.last.path),
+        ('DELETE', '/v1/overlay/data'),
+      );
+      t.handler = (r) => jsonReply({'status': 'deleted'});
+      expect(await client.deleteData(), OverlayOutcome.ok);
+      expect(await client.turnOff(), OverlayOutcome.retry);
+      // An older server has neither route.
+      t.handler = (r) => const OverlayReply(404, '{"detail":"not found"}');
+      expect(await client.turnOff(), OverlayOutcome.retry);
+      expect(await client.deleteData(), OverlayOutcome.retry);
+    },
+  );
+
+  test('profile omits what it is not given', () async {
+    t.handler = (r) => jsonReply({'status': 'ok'});
     await client.putProfile({
       'vo2': {'value': 48.5, 'method': 'vdot', 'as_of': '2026-11-20'},
     });

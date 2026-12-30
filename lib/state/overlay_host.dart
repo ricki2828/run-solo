@@ -276,7 +276,8 @@ class OverlayHost extends ChangeNotifier {
     if (companion.enrolled) _wasEnrolled = true;
     // Only on a real transition from linked to not linked (unlinked, or the
     // token was wiped), never on the not-yet-loaded state at start-up.
-    if (_wasEnrolled && !companion.enrolled && (_switch || _ageSex)) {
+    // Switched off too: what was sent is still written down then.
+    if (_wasEnrolled && !companion.enrolled) {
       _wasEnrolled = false;
       // Unlinked or token wiped: forget this runner's overlay locally. The
       // server side goes with the companion's own delete.
@@ -288,14 +289,20 @@ class OverlayHost extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _forgetLocal() async {
+  /// What the server was sent and "Health Age uses my birth year and sex" stay
+  /// on the phone while the server keeps its rows ([serverKeeps]): without them
+  /// the next switch-on would clear the VO2 the server holds and show that
+  /// switch off.
+  Future<void> _forgetLocal({bool serverKeeps = false}) async {
     for (final n in [
       switchName,
-      ageSexName,
-      planSentName,
-      vo2SentName,
-      profileSentName,
-      profileNullPendingName,
+      if (!serverKeeps) ...[
+        ageSexName,
+        planSentName,
+        vo2SentName,
+        profileSentName,
+        profileNullPendingName,
+      ],
     ]) {
       try {
         await companion.store.delete(n);
@@ -329,8 +336,35 @@ class OverlayHost extends ChangeNotifier {
         return true;
       }
       final o = await overlay.turnOff();
-      if (o != OverlayOutcome.ok && o != OverlayOutcome.off) {
-        problem = 'Nothing was deleted yet. Try again.';
+      if (o != OverlayOutcome.ok) {
+        problem = overlay.hasPending
+            ? 'Still on: an answer has not reached your server yet. Try again.'
+            : 'Could not switch it off. Try again.';
+        return false;
+      }
+      _switch = false;
+      companion.sportsWentOff();
+      await _forgetLocal(serverKeeps: true);
+      _apply();
+      return true;
+    } finally {
+      _turningOn = false;
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Settings: "Delete my health data". `DELETE /v1/overlay/data`; it is
+  /// switched off with it, or the next visit to Home would send some again.
+  Future<bool> deleteData() async {
+    if (_busy) return false;
+    _busy = true;
+    problem = null;
+    notifyListeners();
+    try {
+      final o = await overlay.deleteData();
+      if (o != OverlayOutcome.ok) {
+        problem = 'Could not delete your health data. Try again.';
         return false;
       }
       _switch = false;
@@ -340,7 +374,6 @@ class OverlayHost extends ChangeNotifier {
       _apply();
       return true;
     } finally {
-      _turningOn = false;
       _busy = false;
       notifyListeners();
     }
