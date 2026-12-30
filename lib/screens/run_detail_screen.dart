@@ -742,7 +742,12 @@ class _HeaderState extends State<_Header> {
                       figures: [
                         // A test's own window (27-Sep field test: total time
                         // counted the cool-down).
-                        (label: 'time', value: timeValue, spoken: null),
+                        (
+                          label: 'time',
+                          value: timeValue,
+                          spoken: null,
+                          wrap: null,
+                        ),
                         (
                           label: 'distance',
                           value: Fmt.distance(
@@ -750,24 +755,28 @@ class _HeaderState extends State<_Header> {
                             units,
                           ),
                           spoken: null,
+                          wrap: null,
                         ),
                         if (cooper?.primeVo2 case final vo2?)
                           (
                             label: 'VO2 est.',
                             value: '${vo2.round()}',
                             spoken: null,
+                            wrap: null,
                           )
                         else if (avgHr == null)
                           (
                             label: 'pace',
                             value: Fmt.pace(movingAverageOf(d, clock), units),
                             spoken: null,
+                            wrap: null,
                           )
                         else
                           (
                             label: 'avg hr',
                             value: '${avgHr.round()}',
                             spoken: null,
+                            wrap: null,
                           ),
                         // Health Supreme's band-HR strain, only when it has
                         // one.
@@ -776,7 +785,12 @@ class _HeaderState extends State<_Header> {
                           (
                             label: 'strain',
                             value: strainText(strain),
-                            spoken: strainSpoken(strain),
+                            spoken: null,
+                            wrap: (child) => OpenRunInHealth(
+                              runId: d.run.id,
+                              record: strain,
+                              child: child,
+                            ),
                           ),
                       ],
                     ),
@@ -830,7 +844,12 @@ class _HeaderState extends State<_Header> {
   }
 }
 
-typedef _HeroFigure = ({String label, String value, String? spoken});
+typedef _HeroFigure = ({
+  String label,
+  String value,
+  String? spoken,
+  Widget Function(Widget)? wrap,
+});
 
 /// The hero's figures, all at one size, in equal columns when they fit and
 /// else side by side at their own widths, at the largest size that fits. A
@@ -900,7 +919,11 @@ class _HeroFigures extends StatelessWidget {
     for (var size = _size; size >= _floor; size--) {
       final numbers = at(size);
       final widths = [
-        for (var i = 0; i < n; i++) math.max(numbers[i], labels[i]),
+        for (var i = 0; i < n; i++)
+          math.max(
+            math.max(numbers[i], labels[i]),
+            figures[i].wrap != null ? 48.0 : 0.0,
+          ),
       ];
       if (widths.fold(_gap * (n - 1), (a, b) => a + b) <= width) {
         return (size, widths);
@@ -942,6 +965,7 @@ class _HeroFigures extends StatelessWidget {
         Text(f.label.toUpperCase(), style: _label),
       ],
     );
+    if (f.wrap case final wrap?) return wrap(column);
     return f.spoken == null
         ? column
         : Semantics(

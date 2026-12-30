@@ -31,7 +31,9 @@ class ReadinessLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Stale is judged when it is shown, not only when it was read.
-    final fresh = brief != null && !hsBriefStale(brief!, now) ? brief : null;
+    final fresh = brief != null && !hsBriefStale(brief!, now)
+        ? hsBriefForToday(brief!, now)
+        : null;
     final hs = fresh == null ? null : hsReadinessLine(fresh);
     if (hs != null) return _hsLine(context, hs, hsBriefTakeItEasy(fresh!));
     final r = engine.Readiness.of([

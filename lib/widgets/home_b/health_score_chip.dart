@@ -6,18 +6,29 @@ import 'package:supreme_overlay/supreme_overlay.dart';
 
 import '../../platform/deep_links.dart';
 import '../../platform/health_app.dart';
+import '../../platform/hs_brief.dart';
 import '../../state/overlay_host.dart';
 import '../../theme/theme.dart';
 import '../section_card.dart';
 
 /// Health Supreme's score on Home: today's number (by the phone's local date)
-/// or a dash, never an older one. Nothing at all without Health Supreme, with
-/// the overlay off (or 404) or against a server that does not send the field.
-/// A tap opens Health.
+/// or a dash, never an older one. Read from Health Supreme on this phone; its
+/// copy on the runner's server ([host], when linked) stands in when the phone's
+/// is missing or from an earlier day. "No score yet" from the phone is today's
+/// answer, so it is a dash whatever the server has. Nothing at all without Health Supreme, or when neither
+/// has the field. A tap opens Health.
 class HealthScoreChip extends StatefulWidget {
-  const HealthScoreChip({super.key, required this.host, required this.now});
+  const HealthScoreChip({
+    super.key,
+    required this.host,
+    required this.now,
+    this.brief,
+  });
 
-  final OverlayHost host;
+  final OverlayHost? host;
+
+  /// Health Supreme's fresh brief, null when there is none.
+  final HsBrief? brief;
   final DateTime Function() now;
 
   /// "+12 vs last week", with a real minus sign.
@@ -55,7 +66,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
   /// Left open over midnight, yesterday's number turns into a dash.
   void _atMidnight() {
     _midnight?.cancel();
-    final n = widget.now();
+    final n = widget.now().toLocal();
     final next = DateTime(n.year, n.month, n.day + 1);
     _midnight = Timer(next.difference(n), () {
       if (!mounted) return;
@@ -79,21 +90,24 @@ class _HealthScoreChipState extends State<HealthScoreChip>
   @override
   Widget build(BuildContext context) {
     final host = widget.host;
-    final c = host.overlay;
+    final c = host?.overlay;
     return ListenableBuilder(
       listenable: Listenable.merge([host, c]),
       builder: (context, _) {
-        final snap = c.snapshot;
-        if (!_installed ||
-            !host.on ||
-            !c.visible ||
-            snap == null ||
-            !snap.hasProgress) {
-          return const SizedBox.shrink();
+        if (!_installed) return const SizedBox.shrink();
+        // The phone's date decides, never a reply's own "today". Staleness is
+        // judged when shown too, matching ReadinessLine and Gym's HealthBrief.
+        final now = widget.now().toLocal();
+        final raw = widget.brief;
+        final b = raw != null && !hsBriefStale(raw, now) ? raw : null;
+        if (b?.scoreDay != null && b!.scoreDay == dayKey(now)) {
+          return _chip(context, score: b.score, delta: b.scoreDelta);
         }
-        // The phone's date decides, never the reply's own "today".
-        final p = snap.progress;
-        final today = p != null && dayKey(p.day) == dayKey(c.today);
+        final snap = host != null && host.on && c!.visible ? c.snapshot : null;
+        final linked = snap != null && snap.hasProgress;
+        if (!linked && b?.scoreDay == null) return const SizedBox.shrink();
+        final p = linked ? snap.progress : null;
+        final today = p != null && dayKey(p.day) == dayKey(c!.today);
         return _chip(
           context,
           score: today ? p.score : null,

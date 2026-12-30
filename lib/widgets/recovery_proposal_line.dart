@@ -15,7 +15,8 @@ class RecoveryProposalLine extends StatelessWidget {
     this.now,
   });
 
-  /// The clock for the 18 h staleness check; null skips it.
+  /// The clock for the 18 h staleness check and for leaving out yesterday's
+  /// figures; null skips both.
   final DateTime? now;
 
   final HsBrief? brief;
@@ -36,10 +37,11 @@ class RecoveryProposalLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final b = brief;
-    final text = b != null && now != null && hsBriefStale(b, now!)
-        ? null
-        : textFor(b);
+    var b = brief;
+    if (b != null && now != null) {
+      b = hsBriefStale(b, now!) ? null : hsBriefForToday(b, now!);
+    }
+    final text = textFor(b);
     if (text == null) return const SizedBox.shrink();
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     return Padding(

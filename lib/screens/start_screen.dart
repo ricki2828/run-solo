@@ -39,6 +39,7 @@ import '../theme/theme.dart';
 import '../widgets/chrome.dart';
 import '../widgets/goal_picker.dart';
 import '../widgets/mode_chip.dart';
+import '../widgets/rebuild_at_midnight.dart';
 import '../widgets/recovery_proposal_line.dart';
 import '../widgets/start_load_line.dart';
 import '../widgets/start_today_card.dart';
@@ -1796,17 +1797,20 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                         // a plain free run.
                         FutureBuilder<HsBrief?>(
                           future: _brief,
-                          builder: (context, brief) => RecoveryProposalLine(
-                            brief: brief.data,
-                            now: services.now(),
-                            onEasy: s.goalRun || mode != RecordMode.free
-                                ? () {
-                                    _madeEasy = true;
-                                    services.settings
-                                        .update(PlanStart.easyRun)
-                                        .then((_) => _syncProbe());
-                                  }
-                                : null,
+                          builder: (context, brief) => RebuildAtMidnight(
+                            now: services.now,
+                            builder: (_) => RecoveryProposalLine(
+                              brief: brief.data,
+                              now: services.now(),
+                              onEasy: s.goalRun || mode != RecordMode.free
+                                  ? () {
+                                      _madeEasy = true;
+                                      services.settings
+                                          .update(PlanStart.easyRun)
+                                          .then((_) => _syncProbe());
+                                    }
+                                  : null,
+                            ),
                           ),
                         ),
                         if (goal ||

@@ -15,6 +15,7 @@ HsBrief brief({
   int? restingHr,
   double? strainHi,
   int ageS = 3600,
+  String? day = '2026-12-18',
 }) => HsBrief(
   asOf: nowS - ageS,
   deriveVersion: 1,
@@ -24,6 +25,7 @@ HsBrief brief({
   restingHr: restingHr,
   strainLo: strainHi == null ? null : strainHi - 3,
   strainHi: strainHi,
+  readinessDay: day,
 );
 
 engine.BlockSession session(engine.BlockKind kind) => engine.BlockSession(
@@ -130,6 +132,16 @@ void main() {
         build(b: brief(recovery: 10, ageS: 64800)).recoveryGuardrail,
         isTrue,
       );
+    });
+    test("yesterday's morning, freshly sent: no guardrail, no ceiling", () {
+      HsBrief b(String day) =>
+          brief(recovery: 10, illness: true, strainHi: 12, day: day);
+      final today = build(b: b('2026-12-18'));
+      expect(today.recoveryGuardrail, isTrue);
+      expect(today.strainTargetHi, isNotNull);
+      final old = build(b: b('2026-12-17'));
+      expect(old.recoveryGuardrail, isNull);
+      expect(old.strainTargetHi, isNull);
     });
     test('stamped in the future beyond the slack', () {
       expect(
