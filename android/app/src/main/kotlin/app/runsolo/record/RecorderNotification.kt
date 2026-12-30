@@ -10,8 +10,11 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import app.runsolo.MainActivity
 import app.runsolo.R
+import app.runsolo.core.live.LiveWords
+import app.runsolo.core.live.PlaceWatch
 import app.runsolo.core.model.Phase
 import app.runsolo.core.model.RecorderState
+import app.runsolo.core.record.CueWords
 
 /**
  * The recording notification (plan §3): elapsed as a chronometer (no per-second notify),
@@ -53,11 +56,16 @@ class RecorderNotification(private val context: Context) {
         val muteTipsAction: Boolean = false,
         /** The pause in force is the recorder's (the runner stopped), not the runner's. */
         val autoPaused: Boolean = false,
+        /** A distance goal or the event: one stretch, so place and pace in place of "Rep 1/1". */
+        val goal: Boolean = false,
+        val place: PlaceWatch.State? = null,
+        val paceSecPerKm: Double? = null,
+        val avgSecPerKm: Double? = null,
     )
 
     fun build(c: Content): Notification {
         val title = title(c)
-        val text = buildString {
+        val text = if (c.goal && c.phase == Phase.work) goalText(c) else buildString {
             if (c.lapAction) append("Lap ${c.lapIndex + 1}") else append("Free run")
             c.hr?.let { append("  ·  $it bpm") }
         }
@@ -100,6 +108,7 @@ class RecorderNotification(private val context: Context) {
         return when {
             c.state == RecorderState.paused -> (if (c.autoPaused) "Auto-paused" else "Paused") + " · tap to finish"
             c.cooper && c.phase == Phase.work -> "12-minute test"
+            c.goal && c.phase == Phase.work -> goalTitle(c)
             c.phase == Phase.work -> rep + (toGo ?: " · work")
             c.phase == Phase.recovery -> "Recover" + (toGo ?: " · $rep")
             c.phase == Phase.warmup -> if (c.cooper) "Warm up · start the test when ready" else "Warm up · start reps when ready"
@@ -107,6 +116,31 @@ class RecorderNotification(private val context: Context) {
             else -> "Recording"
         }
     }
+
+    /** "3rd · 20 s behind 2nd · 6:20 /km": place first, the live pace last; "5:20 /km" with no board to race. */
+    private fun goalTitle(c: Content): String {
+        val p = c.place
+        val pace = c.paceSecPerKm?.let { "${CueWords.clock(it * 1_000)} /km" }
+        fun s(ms: Long) = CueWords.clock(ms.toDouble()).takeIf { ms >= 60_000 } ?: "${(ms + 500) / 1_000} s"
+        val place = p?.let {
+            val up = it.upGapMs
+            val down = it.downGapMs
+            when {
+                it.of <= 2 && up != null -> "${s(up)} behind ${it.lone ?: "your best"}"
+                it.of <= 2 && down != null -> "${s(down)} ahead of ${it.lone ?: "your best"}"
+                up != null -> "${LiveWords.ordinal(it.rank)} · ${s(up)} behind ${LiveWords.ordinal(it.rank - 1)}"
+                down != null -> "1st · ${s(down)} clear of 2nd"
+                else -> null
+            }
+        }
+        return listOfNotNull(place, pace).joinToString(" · ").ifEmpty { "Recording" }
+    }
+
+    private fun goalText(c: Content): String = listOfNotNull(
+        c.metresToGo?.let { if (it >= 1_000) "${(it / 100).toInt() / 10.0} km to go" else "${it.toInt()} m to go" },
+        c.avgSecPerKm?.let { "avg ${CueWords.clock(it * 1_000)}" },
+        c.hr?.let { "$it bpm" },
+    ).joinToString("  ·  ")
 
     /** Momentary notification for a service start that has nothing to record. */
     fun buildIdle(): Notification = NotificationCompat.Builder(context, CHANNEL_ID)

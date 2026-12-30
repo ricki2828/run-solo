@@ -112,6 +112,65 @@ object LiveWords {
         return candidates.firstOrNull { CueComposer.words(it) <= room } ?: candidates.last()
     }
 
+    /** A goal's km when its place line follows: "5 k, 6:20." ([splitMs] = this km; unknown after a gap: "5 k."). */
+    fun goalKm(km: Int, splitMs: Long?): String =
+        if (splitMs == null || splitMs <= 0) goalKm(km) else "$km k, ${CueWords.clock(splitMs.toDouble())}."
+
+    /**
+     * A goal's or the event's place line (founder, 30-Dec): the place and whether it moved since he was last told
+     * ([told]), his average beside the average of the run above (1st: the run below), then the pace that takes the place
+     * above, or, when that is out of reach, the pace that holds this one. "Down to 3rd. Average 6:06, 2nd averaged 6:01.
+     * 6:40 holds 3rd." The longest wording that fits [room] words; the place is never dropped.
+     */
+    fun goalPlace(r: CompareResult, told: Int?, room: Int): String {
+        val p = r.place ?: PlaceFacts()
+        val avg = p.avgPaceMs
+        fun clock(ms: Long) = CueWords.clock(ms.toDouble())
+        val alone = r.of <= 2
+        val best = if (r.holdsBest) "your best" else "a past run"
+        val head = when {
+            alone && p.upGapMs != null -> "Behind $best."
+            alone -> "Ahead of $best."
+            told != null && r.rank > told -> "Down to ${ordinal(r.rank)}."
+            told != null && r.rank < told -> "Up to ${ordinal(r.rank)}."
+            else -> "${ordinal(r.rank)}."
+        }
+        val other = p.upGapMs?.let { avg?.minus(it / r.index) } ?: p.downGapMs?.let { avg?.plus(it / r.index) }
+        val who = if (alone) "it" else ordinal(if (p.upGapMs != null) r.rank - 1 else r.rank + 1)
+        val averages = if (avg != null && other != null) "Average ${clock(avg)}, $who averaged ${clock(other)}." else null
+        val take = p.upPaceMs?.takeIf { avg == null || it >= avg - UNREALISTIC_MS }
+        val need = when {
+            take != null -> "${clock(take)} takes ${if (alone) "it" else ordinal(r.rank - 1)}."
+            p.downPaceMs != null -> "${clock(p.downPaceMs)} holds ${if (alone) "it" else ordinal(r.rank)}."
+            // No distance left on the board: the gap is all there is.
+            p.upGapMs != null && !alone -> "${CueWords.gap(seconds(p.upGapMs))} off ${ordinal(r.rank - 1)}."
+            else -> null
+        }
+        return listOf(listOfNotNull(head, averages, need), listOfNotNull(head, need), listOfNotNull(head, averages), listOf(head))
+            .map { it.joinToString(" ") }.firstOrNull { CueComposer.words(it) <= room } ?: head
+    }
+
+    /** What a [PlaceWatch] event says between the km marks. */
+    fun placeEvent(e: PlaceWatch.Event): String {
+        val s = e.state
+        val alone = s.of <= 2
+        val other = s.lone ?: "your best"
+        val above = if (alone) other else ordinal(s.rank - 1)
+        val below = if (alone) other else ordinal(s.rank + 1)
+        fun gap(ms: Long?) = CueWords.gap(maxOf(1L, seconds(ms ?: 0)))
+        val left = e.leftM?.takeIf { it in 50.0..1_000.0 }?.let { ", ${(it / 50).roundToInt() * 50} metres left" } ?: ""
+        return when (e.kind) {
+            PlaceWatch.Kind.change -> if (s.rank > e.from) {
+                if (alone) "Behind $other now. ${gap(s.upGapMs)}$left." else "Down to ${ordinal(s.rank)}. ${gap(s.upGapMs)} behind $above$left."
+            } else {
+                val clear = s.downGapMs?.let { "${gap(it)} clear" } ?: ""
+                if (alone) "Ahead of $other now. $clear$left." else "Up to ${ordinal(s.rank)}. $clear of $below$left."
+            }
+            PlaceWatch.Kind.caught -> "${below.replaceFirstChar { it.uppercase() }} is ${gap(s.downGapMs)} back and closing$left."
+            PlaceWatch.Kind.catching -> "${gap(s.upGapMs)} off $above and closing$left."
+        }
+    }
+
     /** A place needing a pace this much (ms a km) quicker than the run's average so far is out of reach. */
     const val UNREALISTIC_MS = 15_000L
 

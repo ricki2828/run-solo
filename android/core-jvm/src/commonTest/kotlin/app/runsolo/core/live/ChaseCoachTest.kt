@@ -420,7 +420,7 @@ class ChaseCoachTest {
         assertNull(coach.chaseAtCue(CueKind.projection, 2, 570_000), "no gap vs the best on top of the place line")
         val km3 = assertNotNull(coach.atCue(CueKind.projection, 3, 1.0, Phase.work, 0, 850_000, null))
         val toGo = assertNotNull(coach.chaseAtCue(CueKind.projection, 3, 850_000))
-        assertTrue(toGo.text.startsWith("2 k to go. 20 seconds up on your best"), toGo.text)
+        assertTrue(toGo.text.startsWith("2 k to go. Ahead of your best."), toGo.text)
         assertEquals("2 k to go.", toGo.shortText)
         // The whole cue fits the 16 words with the km, so the place line is not cut back to the bare line.
         val fitted = ChaseFit.fit(km3.base, toGo)
@@ -437,12 +437,14 @@ class ChaseCoachTest {
             entries = (0 until 7).map { i -> List(5) { k -> (k + 1) * (280_000L + i * 4_000L) } }.mapIndexed { i, s -> LiveEntry("r$i", 0, fromStartSplitsMs = s, finalMetric = s.last().toDouble()) },
         )
         val coach = LiveCoach(ctx("chase", seven), RunMode.intervals, spec)
+        // 3rd at km 2, 4th at km 3: "Down to 4th." with both averages is the longest line.
+        assertNotNull(coach.atCue(CueKind.projection, 2, 1.0, Phase.work, 0, 575_000, null))
         val km3 = assertNotNull(coach.atCue(CueKind.projection, 3, 1.0, Phase.work, 0, 870_000, null))
         assertTrue(CueComposer.words(km3.text) > 10, km3.text)
         val toGo = assertNotNull(coach.chaseAtCue(CueKind.projection, 3, 870_000))
         val fitted = ChaseFit.fit(km3.base, toGo)
         assertEquals(toGo.text, fitted.chase, "fits whole, never the bare line")
-        assertTrue(fitted.chase.startsWith("2 k to go. 4th."), fitted.chase)
+        assertTrue(fitted.chase.startsWith("2 k to go. Down to 4th."), fitted.chase)
         assertTrue(CueComposer.words(fitted.base) + CueComposer.words(fitted.chase) <= CueComposer.MAX_WORDS)
     }
 

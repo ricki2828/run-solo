@@ -415,7 +415,47 @@ class LiveCoach(
     private val placeAllowed: Boolean get() = chase == null || chase.choice == CoachChoice.chase
 
     /** A place line said at [km]: its compare, the words of the km cue it rides, and whether it may push. */
-    private class PlaceLine(val km: Int, val result: CompareResult, val baseWords: Int, val push: Boolean)
+    private class PlaceLine(val km: Int, val result: CompareResult, val baseWords: Int, val push: Boolean, val words: ((Int) -> String)? = null)
+
+    /** The place the runner was last told, by a km line or a call between marks: what "Down to 3rd" is measured from. */
+    var placeTold: Int? = null
+        private set
+
+    /** The place was said outside a km line ([PlaceWatch]). */
+    fun placeSaid(rank: Int) {
+        placeTold = rank
+    }
+
+    /** The goal's or the event's last km split (ms), left at its km cue for the pace calls; [takeKmSplit] hands it over once. */
+    private var kmSplit: Long? = null
+
+    fun takeKmSplit(): Long? = kmSplit.also { kmSplit = null }
+
+    /** The board to watch between the km marks: a distance goal's or the event's, unless "steady" asked for no comparison. */
+    fun watchBoard(): LiveBoard? {
+        val s = spec ?: return null
+        if (!(s.isGoal || s.isEvent) || !placeAllowed) return null
+        return placeBoard(s)?.takeIf { it.entries.isNotEmpty() }
+    }
+
+    /** Whether a place may be said now: not muted, not Minimal, not easing off, the goal still ahead. */
+    val placeSpeaks: Boolean get() = !muted && !minimalVoice && !easeMode && !goalReached
+
+    /** Whether pace changes may be said now (Steady too: a pace compares nothing). */
+    val paceSpeaks: Boolean get() = placeSpeaks && (spec?.isGoal == true || spec?.isEvent == true)
+
+    /** The split ending at km [index], [activeMs] from Start; null when the km before was not seen. */
+    private fun splitAt(index: Int, activeMs: Long): Long? {
+        val split = if (index == splitKm + 1) activeMs - splitMs else null
+        if (index > splitKm) {
+            splitKm = index
+            splitMs = activeMs
+        }
+        return split?.takeIf { it >= ChaseCompare.MIN_KM_MS }?.also { kmSplit = it }
+    }
+
+    private var splitKm = 0
+    private var splitMs = 0L
 
     /**
      * The place line said at a km, so the chase line for that km does not say a second gap: in chase mode the runner
@@ -435,7 +475,7 @@ class LiveCoach(
             ChaseKind.last2k -> {
                 val bare = cue.shortText ?: cue.text
                 val room = CueComposer.MAX_WORDS - p.baseWords - CueComposer.words(bare)
-                val text = LiveWords.compare(p.result, room = room, push = p.push)
+                val text = p.words?.invoke(room) ?: LiveWords.compare(p.result, room = room, push = p.push)
                 if (CueComposer.words(text) > room) ChaseCue(ChaseKind.last2k, km, bare) else ChaseCue(ChaseKind.last2k, km, "$bare $text", shortText = bare)
             }
             // One line a km: the place line spoke (and the furthest would be journaled as said without being heard).
@@ -613,6 +653,7 @@ class LiveCoach(
             return Fire(r, LiveWords.compare(r), overlay = !shortRecovery, speak = !muted && !quiet && !minimalVoice)
         }
         if (kind != CueKind.projection || index == null || value == null) return null
+        val eventSplit = if (s.isEvent && index >= 1) splitAt(index, stepElapsedMs) else null
         if (s.cueProfile == CueProfile.cooper) {
             if (index !in COOPER_RANK_MINUTES) return null
             val r = LiveCompare.cooper(context.cooperHistory.orEmpty(), index, CooperProjection.vo2(value)) ?: return null
@@ -629,8 +670,10 @@ class LiveCoach(
         if (!claim(r)) return null
         val speak = !muted && !minimalVoice
         if (pr != null) {
-            val base = LiveWords.goalKm(index)
-            return Fire(r, LiveWords.compare(pr, room = CueComposer.MAX_WORDS - CueComposer.words(base)), overlay = tr != null, speak = speak, base = base)
+            val base = LiveWords.goalKm(index, eventSplit)
+            val text = LiveWords.goalPlace(pr, placeTold, CueComposer.MAX_WORDS - CueComposer.words(base))
+            if (speak) placeTold = pr.rank
+            return Fire(r, text, overlay = tr != null, speak = speak, base = base)
         }
         return Fire(r, LiveWords.compare(r), speak = speak)
     }
@@ -671,19 +714,25 @@ class LiveCoach(
      */
     private fun goalKm(kind: CueKind, index: Int?, s: SessionSpec, activeMs: Long): Fire? {
         if (kind != CueKind.projection || index == null || index < 1 || goalReached) return null
+        val split = splitAt(index, activeMs)
         val r = placeAt(s, index, activeMs) ?: return null
         val named = nameable(r)
         // Easing off: only a place to hold is news; with nobody behind, or past 10th, there is nothing to say.
         if (easeMode && (r.place?.downGapMs == null || !named)) return null
         if (!claim(r)) return null
         // Easing off, the cue keeps its own line (the projected finish) and the hold line rides it when it fits.
-        val base = if (easeMode) null else LiveWords.goalKm(index)
+        val base = if (easeMode) null else LiveWords.goalKm(index, split)
         val room = if (easeMode) EASE_PLACE_WORDS else CueComposer.MAX_WORDS - CueComposer.words(base)
-        val text = LiveWords.compare(r, room = room, push = !easeMode)
+        val told = placeTold
+        val words: ((Int) -> String)? = if (easeMode) null else { n -> LiveWords.goalPlace(r, told, n) }
+        val text = words?.invoke(room) ?: LiveWords.compare(r, room = room, push = false)
         val placed = placeAllowed
         // Past 10th the place is not said: the cue keeps its own line (the progress and finish, [placeLeadsAt] false).
         val speak = !muted && !minimalVoice && placed && named
-        if (speak) placeLine = PlaceLine(index, r, CueComposer.words(base), push = !easeMode)
+        if (speak) {
+            placeLine = PlaceLine(index, r, CueComposer.words(base), push = !easeMode, words = words)
+            placeTold = r.rank
+        }
         // Easing off showed no card before; the hold line is voice only (the card would name the place above).
         return Fire(r, text, overlay = placed && !easeMode, speak = speak, base = base)
     }

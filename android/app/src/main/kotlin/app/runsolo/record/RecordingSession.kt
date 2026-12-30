@@ -35,6 +35,7 @@ import app.runsolo.core.model.RunMode
 import app.runsolo.core.model.Units
 import app.runsolo.core.live.ChaseCue
 import app.runsolo.core.live.ChaseKind
+import app.runsolo.core.live.CompareKind
 import app.runsolo.core.live.CheckInPlan
 import app.runsolo.core.live.CoachPrompter
 import app.runsolo.core.live.HeadsetKeys
@@ -52,6 +53,9 @@ import app.runsolo.core.live.CooperCurve
 import app.runsolo.core.live.CueSlot
 import app.runsolo.core.live.GoalCoach
 import app.runsolo.core.live.LiveCoach
+import app.runsolo.core.live.LiveWords
+import app.runsolo.core.live.PaceShift
+import app.runsolo.core.live.PlaceWatch
 import app.runsolo.core.live.LiveTruePace
 import app.runsolo.core.live.MomentInput
 import app.runsolo.core.live.QuestBeat
@@ -735,6 +739,8 @@ class RecordingSession(
             if (wasMoving && !isMoving) autoPauseNow(t) else if (!wasMoving && isMoving) autoResumeNow(t, speak = true)
         }
         checkInFeed(if (lost) null else pace)
+        lastPace = if (lost) null else pace
+        if (lost) hidePlace() else placeTick(t)
         coachTick(t, if (lost) null else pace, last.hr)
         val step = core.stepIndex
         if (lost && step != null && core.status(t).stepRemainingM != null && gpsWeakStep != step && r == null) {
@@ -1177,9 +1183,14 @@ class RecordingSession(
         val km = o.index?.let { it >= 1 } ?: true
         val fire = if (km) coach.atCue(o.kind, o.index, o.value, core.phase, core.stepIndex, st.phaseActiveMs, next) else null
         val chase = if (km) coach.chaseAtCue(o.kind, o.index, st.phaseActiveMs) else null
-        val prompted = promptDecide(o.t)
+        val keepPlace = fire?.result?.kind == CompareKind.distance
+        val prompted = promptDecide(o.t, placeSaid = keepPlace && fire?.speak == true)
         // A prompt at this km says its own gap: the place line goes quiet then (the overlay still shows it).
-        speakFire(o.kind, cueText(o), if (prompted) fire?.copy(speak = false) else fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
+        // The question opens once this has been said, so a goal's place line still speaks before it (30-Dec: at the last 2 km
+        // the question used to replace the place).
+        val split = coach.takeKmSplit()?.also { paceShift.told(it) }
+        val cueBase = cueText(o)?.let { b -> if (split != null) "Last k ${CueWords.clock(split.toDouble())}. $b" else b }
+        speakFire(o.kind, cueBase, if (prompted && !keepPlace) fire?.copy(speak = false) else fire, o.t, coach.nudgeAtCue(o.kind, core.phase), chase = if (prompted) null else chase)
         RecorderEventBus.emit(CueEvent(kind = o.kind.toPigeon(), value = o.value))
     }
 
@@ -1464,6 +1475,91 @@ class RecordingSession(
         }
     }
 
+    // ---- place and pace between the km marks (30-Dec) ----
+
+    private val placeWatch: PlaceWatch? by lazy { coach.watchBoard()?.let { PlaceWatch(it) } }
+    private val paceShift = PaceShift()
+
+    /** A place event waiting for a quiet moment, and when it came. */
+    private var placePending: Pair<PlaceWatch.Event, Long>? = null
+    private var placeEmitted: PlaceWatch.State? = null
+    private var placeEmittedAt = 0L
+
+    private var placeD = 0.0
+
+    private fun hidePlace() {
+        if (placeEmitted == null) return
+        placeEmitted = null
+        placePending = null
+        RecorderEventBus.emit(CompareEvent(boardKey = "", boardLabel = "", kind = "place", index = 0, rank = 0, of = 0, text = "", overlay = false))
+        onNotificationChanged?.invoke()
+    }
+
+    private fun placeTick(t: Long) {
+        if (replay != null || spec == null || core.state != RecorderState.recording || core.autoPaused || core.phase != Phase.work) return
+        // Both from the goal's own Start, as the km lines are.
+        val st = core.status(t)
+        val total = spec?.steps?.getOrNull(st.stepIndex ?: return)?.value ?: return
+        val d = total - (st.stepRemainingM ?: return)
+        val active = st.phaseActiveMs
+        val quiet = cues.speechBusyUntil <= t && !cues.nudgePending && prompter.pending == null && prompter.open == null
+        // Weak GPS holds the distance still while the clock runs: that is no place lost and no slowing down. The next
+        // metres are judged over the whole gap.
+        val moved = d > placeD
+        placeD = d
+        val event = if (moved) placeWatch?.tick(d, active) else null
+        // Easing off: the runner let the race go, so nothing about it stays up.
+        val state = if (coach.easeMode) null else placeWatch?.state
+        if (event != null && coach.placeSpeaks && event.state.rank <= GoalCoach.HONEST_PLACE) {
+            // The buzz comes at once; the words wait for a gap in the speech.
+            if (event.kind == PlaceWatch.Kind.change) cues.buzz(if (event.state.rank > event.from) PlaceWatch.DOWN_BUZZ else PlaceWatch.UP_BUZZ)
+            placePending = event to t
+        }
+        placePending?.let { (e, at) ->
+            // Only a km mark that has a line of its own (none within 250 m of the goal).
+            val toMark = if (total - d < 300) 1_000.0 else 1_000 - d % 1_000
+            val change = e.kind == PlaceWatch.Kind.change
+            when {
+                // The place moved on, the moment has passed, or the km line is about to say it.
+                state == null || state.rank != e.state.rank || t - at > PLACE_STALE_MS || toMark < PLACE_NEAR_MARK_M || !coach.placeSpeaks -> placePending = null
+                // A km line said this place while the watch was still making sure of it.
+                change && coach.placeTold == state.rank -> placePending = null
+                quiet -> {
+                    placePending = null
+                    val text = LiveWords.placeEvent(e.copy(state = state))
+                    if (cues.announce(text, CueSlot.structure)) {
+                        if (change) coach.placeSaid(state.rank)
+                        logSaid(text)
+                        Log.i(TAG, "place ${e.kind} rank ${state.rank}/${state.of}")
+                    }
+                }
+            }
+        }
+        val quietStill = quiet && placePending == null && cues.speechBusyUntil <= t
+        if (moved && coach.paceSpeaks && cues.enabled) {
+            paceShift.tick(d, active, quietStill)?.let {
+                if (cues.announce(it, CueSlot.structure)) logSaid(it)
+            }
+        }
+        // No past run left to race (or a GPS jump): the panel goes, never a stale place.
+        if (state == null) hidePlace()
+        // The screen's place panel: at once when the place moves, else every few seconds.
+        if (state != null && state != placeEmitted && (state.rank != placeEmitted?.rank || t - placeEmittedAt >= PLACE_EVERY_MS)) {
+            val moved = state.rank != placeEmitted?.rank
+            placeEmitted = state
+            placeEmittedAt = t
+            val b = coach.watchBoard() ?: return
+            RecorderEventBus.emit(
+                CompareEvent(
+                    boardKey = b.key, boardLabel = b.label, kind = "place", index = (d / 1_000).toLong(),
+                    rank = state.rank.toLong(), of = state.of.toLong(), deltaMs = state.upGapMs,
+                    deltaSecPerKm = active / d, value = state.downGapMs?.toDouble(), text = state.lone ?: "", overlay = false,
+                ),
+            )
+            if (moved) onNotificationChanged?.invoke()
+        }
+    }
+
     // ---- mid-run two-button prompts (decisions 22-Oct) ----
 
     /**
@@ -1471,8 +1567,8 @@ class RecordingSession(
      * question opens is ignored, never a lap); the question opens when the km cue's speech is done (never stacked on it
      * or on a moment overlay), only in a recording, never in a replay.
      */
-    private fun promptDecide(t: Long): Boolean {
-        val facts = coach.takeKmFacts()
+    private fun promptDecide(t: Long, placeSaid: Boolean = false): Boolean {
+        val facts = coach.takeKmFacts()?.copy(placeSaid = placeSaid)
         val rep = coach.takeRepEnd()
         if (replay != null || !cues.enabled) return false
         val st = core.status(t)
@@ -1919,8 +2015,16 @@ class RecordingSession(
             lapAction = mode.lapInput,
             muteTipsAction = coach.active && !coach.muted,
             autoPaused = core.autoPaused,
+            goal = (spec?.isGoal == true || spec?.isEvent == true) && st.stepRemainingM != null,
+            place = placeEmitted?.takeIf { st.phase == Phase.work },
+            paceSecPerKm = lastPace,
+            avgSecPerKm = if (ticker.distanceM > 20) st.activeMs / ticker.distanceM else null,
         )
     }
+
+    /** The live pace of the last tick, for the notification; null when GPS is lost. */
+    @Volatile
+    private var lastPace: Double? = null
 
     val state: RecorderState get() = if (::core.isInitialized) core.state else RecorderState.idle
 
@@ -1933,6 +2037,15 @@ class RecordingSession(
 
         /** The answer window starts at the latest this long after the question's estimated end, if no TTS done ever comes. */
         private const val PROMPT_SLACK_MS = 2_000L
+
+        /** A place call that could not be said within this is old news. */
+        private const val PLACE_STALE_MS = 30_000L
+
+        /** This close to a km mark the km line says the place. */
+        private const val PLACE_NEAR_MARK_M = 40.0
+
+        /** The screen's gap refreshes this often. */
+        private const val PLACE_EVERY_MS = 2_000L
 
         /** A known climb is called out from this far ahead. */
         private const val GHOST_CLIMB_AHEAD_M = 200.0

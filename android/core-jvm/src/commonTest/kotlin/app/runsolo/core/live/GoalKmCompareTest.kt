@@ -41,10 +41,10 @@ class GoalKmCompareTest {
         assertEquals(2, f.result.rank)
         assertEquals(4, f.result.of)
         assertEquals("5 k.", f.base)
-        assertEquals("2nd. 40 seconds off 1st, 4:43 takes it. 7 seconds clear of 3rd.", f.text)
+        assertEquals("2nd. Average 4:50, 1st averaged 4:42. 4:43 takes 1st.", f.text)
         assertTrue(f.speak)
         val line = CueComposer.compose(f.base, f.text).text!!
-        assertEquals("5 k. 2nd. 40 seconds off 1st, 4:43 takes it. 7 seconds clear of 3rd.", line)
+        assertEquals("5 k. 2nd. Average 4:50, 1st averaged 4:42. 4:43 takes 1st.", line)
         assertTrue(CueComposer.words(line) <= CueComposer.MAX_WORDS)
     }
 
@@ -52,7 +52,7 @@ class GoalKmCompareTest {
     fun `ahead of every run - best so far`() {
         val f = assertNotNull(km(LiveCoach(half, RunMode.intervals, halfGoal), 1, 270_000))
         assertEquals(1, f.result.rank)
-        assertEquals("1st. 12 seconds clear of 2nd, 4:45 holds it.", f.text)
+        assertEquals("1st. Average 4:30, 2nd averaged 4:42. 4:45 holds 1st.", f.text)
     }
 
     @Test
@@ -62,7 +62,7 @@ class GoalKmCompareTest {
         // 11-Dec: the next place up (2nd, 43 s), never the all-time best 2 minutes 17 away. Beating 2nd's finish
         // (its own split at 21 km, from Start) needs about 4:17 a km over the last 1.1 km against 4:58 so far: out of
         // reach, so no pace is offered, only the gap.
-        assertEquals("3rd. 43 seconds off 2nd.", f.text)
+        assertEquals("3rd. Average 4:58, 2nd averaged 4:56. 43 seconds off 2nd.", f.text)
     }
 
     @Test

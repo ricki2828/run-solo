@@ -675,7 +675,19 @@ class _RecordingScreenState extends State<RecordingScreen>
           final lapHeight = compact ? 148.0 : 200.0;
           // LV2 (A10.1): the live compare card, in the secondary slot of
           // whichever layout is showing.
+          // 30-Dec: with a place to show, the goal screen leads with it all
+          // run, so the 2 s card would only repeat it.
+          final livePlace =
+              settings.showWhileRunning &&
+                  s.tipsMuted != true &&
+                  !compact &&
+                  (isEventRun(s) || s.isGoal) &&
+                  s.phase == Phase.work &&
+                  (s.distanceStep || s.metresToGo != null)
+              ? ctl.livePlace.value
+              : null;
           final cardEnabled =
+              livePlace == null &&
               settings.showWhileRunning &&
               compareCardAllowed(s, ctl.displayRemainingMs);
           // While the card shows, the recovery average's label under it is
@@ -907,7 +919,20 @@ class _RecordingScreenState extends State<RecordingScreen>
             // The Free / Trail block takes the room itself.
             if (!freeBlock && !(s.isPreset && s.indoor) && !lapsTight)
               const Spacer(),
-            if ((isEventRun(s) || s.isGoal) && s.phase == Phase.work) ...[
+            if (livePlace != null) ...[
+              _PausedHidden(
+                paused: s.paused,
+                child: GoalPlaceBlock(
+                  s: s,
+                  ctl: ctl,
+                  units: settings.units,
+                  place: livePlace,
+                  targetMs: s.isGoal ? _goalTargetFor(s) : null,
+                ),
+              ),
+              _coachSlot(coach),
+            ] else if ((isEventRun(s) || s.isGoal) &&
+                s.phase == Phase.work) ...[
               // K1 / A10.10, G3 (A8): distance or time to go is
               // the biggest number, projected finish second;
               // they never swap: the last 400 m / last minute only tints
@@ -4194,6 +4219,141 @@ class _EventStats extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The goal screen while there is a board to race (founder, 30-Dec): place and
+/// current pace are the big things, held all run. Every number is 36 sp or
+/// more; the dial stays so pace never looks like the other figures.
+class GoalPlaceBlock extends StatelessWidget {
+  const GoalPlaceBlock({
+    super.key,
+    required this.s,
+    required this.ctl,
+    required this.units,
+    required this.place,
+    this.targetMs,
+  });
+  final RecordingSnapshot s;
+  final RecordingController ctl;
+  final Units units;
+  final LivePlace place;
+  final int? targetMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    final avg = place.avgSecPerKm;
+    final target = targetMs;
+    Widget fit(String text, TextStyle style, {Key? key, Alignment? at}) =>
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: at ?? Alignment.centerLeft,
+          child: Text(text, key: key, softWrap: false, style: style),
+        );
+    Widget label(String text) => Text(
+      text,
+      style: RunSoloType.runCaption.copyWith(color: t.inkSecondary),
+    );
+    Widget figure(String name, String value, int flex) => Expanded(
+      flex: flex,
+      child: AuxFigure(
+        label: name,
+        value: value,
+        labelColor: t.inkSecondary,
+        valueColor: t.inkPrimary,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(right: Space.x8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          label('TO GO'),
+          fit(
+            eventToGoText(s, ctl, units),
+            RunSoloType.display64.copyWith(color: t.inkPrimary),
+            key: const ValueKey('event-to-go'),
+          ),
+          const SizedBox(height: Space.x8),
+          Semantics(
+            container: true,
+            label: '${place.place}, ${place.gap} ${place.against}',
+            excludeSemantics: true,
+            child: Container(
+              key: const ValueKey('live-place'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.x16,
+                vertical: Space.x8,
+              ),
+              decoration: BoxDecoration(
+                color: CompareCard.ground,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: CompareCard.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: fit(
+                      place.place,
+                      RunSoloType.display96.copyWith(
+                        color: NightSession.inkPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: Space.x8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        fit(
+                          place.gap,
+                          RunSoloType.display64.copyWith(
+                            color: NightSession.inkPrimary,
+                          ),
+                          at: Alignment.centerRight,
+                        ),
+                        Text(
+                          place.against,
+                          style: RunSoloType.runCaption.copyWith(
+                            color: NightSession.inkPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.x16),
+          PaceDial(
+            currentSecPerKm: s.livePaceSecPerKm,
+            referenceSecPerKm: avg,
+            units: units,
+            onZone: true,
+            label: 'CURRENT PACE',
+            beside: true,
+            dialWidth: 104,
+            paceStyle: RunSoloType.timer120,
+          ),
+          const SizedBox(height: Space.x16),
+          Row(
+            children: [
+              if (target != null) ...[
+                figure('TARGET', _targetClock(target), 10),
+                const SizedBox(width: Space.x8),
+              ],
+              figure('ON PACE FOR', eventFinishText(s, ctl, units), 13),
+              const SizedBox(width: Space.x8),
+              figure('AVG', avg == null ? '--' : Fmt.pace(avg, units), 8),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
