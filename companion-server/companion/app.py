@@ -21,8 +21,8 @@ from .channels import Inbound, TelegramChannel, WhatsAppChannel, verify_wa_signa
 from .coach import llmhealth
 from .config import Settings
 from .notes import clean as clean_note
-from .overlay import (ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymBestsIn, GymSessionIn, HabitsIn,
-                      HealthVitalsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn,
+from .overlay import (ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymBestsIn, GymSessionIn, HabitLogIn, HabitsIn,
+                      HabitsV2In, HealthVitalsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn,
                       UserLimiter, WeekPlanIn)
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
@@ -525,6 +525,38 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
+    @app.post("/v1/overlay/habits/v2")
+    def overlay_habits_v2(body: HabitsV2In, dev: tuple[str, str] = Depends(overlay_write)):
+        out = svc.overlay.apply_v2_edits(dev[0], body.edits, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/v1/overlay/habits/today")
+    @app.get("/api/habits/today")
+    def api_habits_today(dev: tuple[str, str] = Depends(overlay_read)):
+        out = svc.overlay.get_habits_today(dev[0])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/habits/log")
+    @app.post("/api/habits/log")
+    def api_habits_log(body: HabitLogIn, dev: tuple[str, str] = Depends(overlay_write)):
+        out = svc.overlay.apply_habit_log(dev[0], body, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/v1/overlay/habits/history")
+    @app.get("/api/habits/history")
+    def api_habits_history(days: int = Query(default=30, ge=1, le=183),
+                           dev: tuple[str, str] = Depends(overlay_read)):
+        out = svc.overlay.get_habits_history(dev[0], days=days)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
     @app.put("/v1/overlay/week-plan")
     def overlay_week_plan(body: WeekPlanIn, dev: tuple[str, str] = Depends(overlay_week_plan_dev)):
         n = svc.overlay.put_week_plan(dev[0], body, dev[1])   # the owner is the token's app, never a request field
@@ -668,6 +700,23 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/internal/deck/habits", include_in_schema=False)
+    def internal_deck_habits(uid: str = Depends(deck_internal)):
+        out = svc.overlay.get_deck_habits(uid)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/internal/deck/habits", include_in_schema=False)
+    def internal_deck_habits_tap(body: HabitLogIn, uid: str = Depends(deck_internal)):
+        out = svc.overlay.apply_habit_log(uid, body, "deck")
+        if out is None:
+            raise _404()
+        deck_state = svc.overlay.get_deck_habits(uid)
+        if deck_state is None:
+            raise _404()
+        return JSONResponse({"results": out["results"], "habits": deck_state}, headers=NO_STORE)
 
     @app.post("/internal/coach/message", include_in_schema=False)
     def internal_coach_message(body: DeckCoachMessageIn, uid: str = Depends(deck_internal)):

@@ -1024,6 +1024,9 @@ class CheckinMixin:
                 else:
                     row = kind[2:]
                     self.overlay.upsert_habit(c, uid, for_date, row, value, now, "telegram", None, now)
+                    if row in ("food", "alcohol"):
+                        from . import habit_score as hs
+                        hs.recompute_from(c, uid, for_date, now, user["zone_id"])
                     if len(self.overlay.day_rows(c, uid, for_date)) == 3:
                         c.execute("UPDATE cards SET answered_at=COALESCE(answered_at, ?) WHERE card_id=?", (iso(now), card["card_id"]))
                         if (for_date == today - timedelta(days=1) and self._ci_wanted(c, user, "today", today, now)

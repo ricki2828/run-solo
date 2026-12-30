@@ -231,6 +231,8 @@ def fill_every_overlay_table(c):
     y = today_of(c) - timedelta(days=1)
     c.post("/v1/overlay/habits", json={"edits": [{"op_id": "op-fill-0001", "day": y.isoformat(), "row": "food", "value": "yes",
                                                   "edited_at": iso(now_utc())}]}, headers=auth(c.hub))
+    c.post("/v1/overlay/habits/v2", json={"edits": [{"op_id": "op-fill-v2-0001", "day": y.isoformat(), "pillar": "sugar",
+                                                     "value": "none", "edited_at": iso(now_utc())}]}, headers=auth(c.hub))
     c.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [
         {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}]}, headers=auth(c.token))
     c.put("/v1/overlay/profile", json={"birth_year": 1982, "sex": "m"}, headers=auth(c.token))

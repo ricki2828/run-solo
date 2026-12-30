@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from . import activities as act
 from . import db
 from . import deck_fitness as df
+from . import habit_score as hs
 from . import checkin_copy as cc
 from . import default_week as dw
 from .health_age import FORMULA_V
@@ -44,7 +45,8 @@ ROW_VALUES: dict[str, frozenset[str]] = {
 }
 ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
-OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
+OVERLAY_TABLES = ("daily_habits", "habit_ops", "habit_entries", "habit_entries_ops", "habit_score_daily",
+                  "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
                   "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress",
                   "overlay_vitals")
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
@@ -87,6 +89,62 @@ class HabitEdit(BaseModel):
 class HabitsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     edits: list[HabitEdit] = Field(min_length=1, max_length=MAX_EDITS)
+
+
+class HabitV2Edit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-_]+$")
+    day: date
+    pillar: Literal["alcohol", "nutrition", "sugar", "sleep_night", "exercise"]
+    value: Literal["none", "few", "mod", "lot", "clean", "mixed", "poor", "little", "great", "okay", "workout", "active", "rest"] | None
+    edited_at: datetime
+
+    @field_validator("edited_at")
+    @classmethod
+    def _aware(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("edited_at needs a timezone")
+        return v
+
+
+class HabitsV2In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    edits: list[HabitV2Edit] = Field(min_length=1, max_length=MAX_EDITS)
+
+
+class HabitLogIn(BaseModel):
+    """POST /api/habits/log, /v1/overlay/habits/log, and /internal/deck/habits.
+
+    Supports single-pillar tap, 'clean_day' preset, 'reset' day clear, or batch 'edits'.
+    """
+    model_config = ConfigDict(extra="forbid")
+    day: date | None = None
+    pillar: Literal["alcohol", "nutrition", "sugar", "sleep_night", "exercise"] | None = None
+    value: Literal["none", "few", "mod", "lot", "clean", "mixed", "poor", "little", "great", "okay", "workout", "active", "rest"] | None = None
+    action: Literal["tap", "clean_day", "reset"] = "tap"
+    op_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-_]+$")
+    edited_at: datetime | None = None
+    edits: list[HabitV2Edit] | None = Field(default=None, min_length=1, max_length=MAX_EDITS)
+
+    @field_validator("edited_at")
+    @classmethod
+    def _aware(cls, v: datetime | None) -> datetime | None:
+        if v is not None and v.tzinfo is None:
+            raise ValueError("edited_at needs a timezone")
+        return v
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if self.edits is not None:
+            if self.pillar is not None or self.action != "tap":
+                raise ValueError("send either edits or single tap/action")
+            return self
+        if self.action == "tap":
+            if self.pillar is None:
+                raise ValueError("pillar is required for tap")
+            if self.value is not None and self.value not in hs.PILLAR_VALUES[self.pillar]:
+                raise ValueError("invalid value for pillar")
+        return self
 
 
 def _clean_text(v: str | None) -> str | None:
@@ -515,10 +573,129 @@ class Overlay:
                 st = self.upsert_habit(c, uid, e.day, e.row, e.value, clamp_edited_at(e.edited_at.astimezone(now.tzinfo), now),
                                        source, e.op_id, now)
                 results.append({"op_id": e.op_id, "status": st})
+            touched_days = [e.day for e, r in zip(edits, results) if r["status"] == "applied" and e.row in ("food", "alcohol")]
+            if touched_days:
+                hs.recompute_from(c, uid, min(touched_days), now, zone_id)
             habits = self._habits(c, uid, today)
         n = {k: sum(1 for r in results if r["status"] == k) for k in ("applied", "stale", "rejected")}
         log.info("overlay habits user=%s applied=%s stale=%s rejected=%s", uid, n["applied"], n["stale"], n["rejected"])
         return {"results": results, "habits": habits}
+
+    def apply_v2_edits(self, uid: str, edits: list[HabitV2Edit], source: str, now: datetime | None = None) -> dict | None:
+        """Shared validator & writer for POST /v1/overlay/habits/v2, /api/habits/log, and /internal/deck/habits."""
+        now = now or now_utc()
+        results: list[dict] = []
+        with db.tx(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+            h_today = hs.habit_today(zone_id, now)
+            window = set(hs.editable_days_v2(h_today))
+            touched: list[date] = []
+            for e in edits:
+                if e.day not in window:
+                    results.append({"op_id": e.op_id, "status": "rejected", "reason": "day"})
+                    continue
+                if e.value is not None and e.value not in hs.PILLAR_VALUES[e.pillar]:
+                    results.append({"op_id": e.op_id, "status": "rejected", "reason": "value"})
+                    continue
+                st = hs.upsert_entry(
+                    c, uid, e.day, e.pillar, e.value,
+                    clamp_edited_at(e.edited_at.astimezone(now.tzinfo), now),
+                    source, e.op_id, now,
+                )
+                results.append({"op_id": e.op_id, "status": st})
+                if st == "applied":
+                    touched.append(e.day)
+            if touched:
+                hs.recompute_from(c, uid, min(touched), now, zone_id)
+            snap = hs.build_snapshot_c(c, uid, now, history_days=30)
+        n = {k: sum(1 for r in results if r["status"] == k) for k in ("applied", "stale", "rejected")}
+        log.info("overlay habits_v2 user=%s source=%s applied=%s stale=%s rejected=%s",
+                 uid, source, n["applied"], n["stale"], n["rejected"])
+        return {"results": results, "habit_score": snap}
+
+    def apply_habit_log(self, uid: str, body: HabitLogIn, source: str, now: datetime | None = None) -> dict | None:
+        """Apply a tap, clean_day preset, reset, or batch edits through the shared validator."""
+        now = now or now_utc()
+        if body.edits is not None:
+            return self.apply_v2_edits(uid, body.edits, source, now=now)
+
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+            zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+        target_day = body.day or hs.habit_today(zone_id, now)
+        ts = body.edited_at or now
+        base_op = body.op_id
+
+        if body.action == "clean_day":
+            pairs = (("alcohol", "none"), ("nutrition", "clean"), ("sugar", "none"))
+            edits = [
+                HabitV2Edit(
+                    op_id=f"{base_op}-{p}"[:64] if base_op else f"clean-{target_day.isoformat()}-{p}-{int(now.timestamp()*1000)}",
+                    day=target_day, pillar=p, value=v, edited_at=ts,
+                )
+                for p, v in pairs
+            ]
+            return self.apply_v2_edits(uid, edits, source, now=now)
+
+        if body.action == "reset":
+            # B3: RESET clears all 5 habit_entries pillars AND projects clears into daily_habits (food, alcohol).
+            edits = [
+                HabitV2Edit(
+                    op_id=f"{base_op}-{p}"[:64] if base_op else f"reset-{target_day.isoformat()}-{p}-{int(now.timestamp()*1000)}",
+                    day=target_day, pillar=p, value=None, edited_at=ts,
+                )
+                for p in hs.PILLARS
+            ]
+            return self.apply_v2_edits(uid, edits, source, now=now)
+
+        assert body.pillar is not None
+        edit = HabitV2Edit(
+            op_id=base_op or f"tap-{target_day.isoformat()}-{body.pillar}-{int(now.timestamp()*1000)}",
+            day=target_day, pillar=body.pillar, value=body.value, edited_at=ts,
+        )
+        return self.apply_v2_edits(uid, [edit], source, now=now)
+
+    def get_habits_today(self, uid: str, now: datetime | None = None) -> dict | None:
+        """GET /api/habits/today & /v1/overlay/habits/today."""
+        now = now or now_utc()
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+        return hs.read_snapshot(self.s.db_path, uid, now, history_days=30)
+
+    def get_habits_history(self, uid: str, days: int = 30, now: datetime | None = None) -> dict | None:
+        """GET /api/habits/history?days=30 & /v1/overlay/habits/history?days=30."""
+        now = now or now_utc()
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+        snap = hs.read_snapshot(self.s.db_path, uid, now, history_days=days)
+        if snap is None:
+            return None
+        n = max(1, min(hs.HISTORY_MAX_DAYS, int(days)))
+        return {
+            "v": 1,
+            "formula_v": hs.FORMULA_V,
+            "today_day": snap["today_day"],
+            "days": n,
+            "avg_7d": snap["avg_7d"],
+            "avg_7d_n": snap["avg_7d_n"],
+            "avg_30d": snap["avg_30d"],
+            "avg_30d_n": snap["avg_30d_n"],
+            "green_streak": snap["green_streak"],
+            "items": snap["history"][-n:],
+        }
+
+    def get_deck_habits(self, uid: str, now: datetime | None = None) -> dict | None:
+        """GET /internal/deck/habits (enforces overlay gate)."""
+        now = now or now_utc()
+        with db.ro(self.s.db_path) as c:
+            if self.gate(c, uid) is not None:
+                return None
+        return hs.read_deck_habits(self.s.db_path, uid, now)
 
     @staticmethod
     def _habits(c, uid: str, today: date) -> list[dict]:
@@ -730,6 +907,8 @@ class Overlay:
                 c.execute(f"UPDATE overlay_measured SET {sets} WHERE user_id=? AND day=? AND source=?",
                           (*(getattr(body, k) for k in keys), at, *key))
                 wrote = True
+            if wrote:
+                hs.recompute_from(c, uid, body.day, now, zone_id)
             status = "stale" if stale and not wrote else "applied"
         log.info("overlay measured user=%s status=%s", uid, status)
         return {"status": status}
@@ -784,6 +963,7 @@ class Overlay:
             return None
         now = now or now_utc()
         applied = stale = rejected = 0
+        strain_days: list[date] = []
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
                 return None
@@ -807,8 +987,12 @@ class Overlay:
                 ).rowcount
                 if n:
                     applied += 1
+                    if item.metric == "strain":
+                        strain_days.append(item.day)
                 else:
                     stale += 1
+            if strain_days:
+                hs.recompute_from(c, uid, min(strain_days), now, zone_id)
         log.info("overlay vitals user=%s app=%s applied=%s stale=%s rejected=%s", uid, app, applied, stale, rejected)
         return {"status": "ok", "applied": applied, "stale": stale, "rejected": rejected}
 
@@ -817,6 +1001,11 @@ class Overlay:
         Works with the switch off and with the overlay off."""
         with db.tx(self.s.db_path) as c:
             removed = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
+            if removed and app == "health":
+                u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
+                if u and u["overlay_optin"]:
+                    now = now_utc()
+                    hs.recompute_from(c, uid, hs.habit_today(u["zone_id"], now) - timedelta(days=30), now, u["zone_id"])
         db.checkpoint_truncate(self.s.db_path)
         log.info("overlay vitals delete user=%s app=%s removed=%s", uid, app, removed)
         return {"status": "ok", "removed": removed}
@@ -861,6 +1050,7 @@ class Overlay:
                        int(body.estimated or body.strain is None), body.slot_id, iso(now), hard, legs))
             if body.slot_id is not None:   # it did happen after all
                 c.execute("DELETE FROM overlay_slot_missed WHERE user_id=? AND slot_id=?", (uid, body.slot_id))
+            hs.recompute_from(c, uid, local_today(zone_id, body.start), now, zone_id)
         log.info("overlay activity user=%s stored", uid)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}
@@ -871,11 +1061,16 @@ class Overlay:
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None:   # also with coach_sports off: a delete must never be lost
                 return None
+            prev = c.execute("SELECT start_utc FROM overlay_activities WHERE user_id=? AND op_id=? AND owner_app=?",
+                             (uid, op_id, app)).fetchone()
             c.execute("INSERT INTO overlay_activities (user_id, op_id, deleted_at, created_at, owner_app) VALUES (?,?,?,?,?) "
                       "ON CONFLICT(user_id, op_id) DO UPDATE SET start_utc=NULL, end_utc=NULL, kind=NULL, source=NULL, "
                       "avg_hr=NULL, strain=NULL, estimated=NULL, slot_id=NULL, hard=NULL, legs=NULL, "
                       "deleted_at=COALESCE(deleted_at, excluded.deleted_at) WHERE owner_app=excluded.owner_app",
                       (uid, op_id, iso(now), iso(now), app))
+            if prev and prev["start_utc"]:
+                zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
+                hs.recompute_from(c, uid, local_today(zone_id, parse_iso(prev["start_utc"])), now, zone_id)
         log.info("overlay activity user=%s app=%s deleted", uid, app)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "deleted"}
@@ -901,6 +1096,7 @@ class Overlay:
                       "legs=excluded.legs",
                       (uid, op_id, iso(body.start), iso(body.end),
                        act.estimate_strain("gym", (body.end - body.start).total_seconds()), iso(now), body.hard, body.legs))
+            hs.recompute_from(c, uid, local_today(zone_id, body.start), now, zone_id)
         log.info("overlay gym session user=%s stored", uid)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}
@@ -985,6 +1181,7 @@ class Overlay:
             if self.gate(c, uid) is not None:
                 return None
         ha.ensure_today(self.s.db_path, uid, now)
+        hs.ensure_finalized(self.s.db_path, uid, now)
         self.svc.coach_week.refresh(uid, now)
         with db.ro(self.s.db_path) as c:
             if self.gate(c, uid) is not None:
@@ -995,11 +1192,13 @@ class Overlay:
             coach_week = self.svc.coach_week.view(c, uid, now) if app == "run" else None
             # the hub's own settings, so a new phone can show and change them: its PUT replaces all of them
             fixed = {"fixed_slots": self._fixed_as_sent(c, uid)} if app == "health" and self.s.coach_sports else {}
+            habit_snap = hs.build_snapshot_c(c, uid, now, history_days=30)
             return {**({"coach_week": coach_week} if coach_week else {}), **fixed, "v": 1, "generated_at": iso(now), "today": today.isoformat(),
                     "editable_days": [d.isoformat() for d in editable_days(today)],
                     "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now, app, others),
                     "next_week": self._next_week(c, uid, today, app, others), "caps": {"plan_ownership": True, **({"coach_sports": True} if self.s.coach_sports else {})},
-                    "health_age": tile, "why": why, "formula_v": FORMULA_V, "progress": self._progress(c, uid, today)}
+                    "health_age": tile, "why": why, "formula_v": FORMULA_V, "progress": self._progress(c, uid, today),
+                    "habit_score": habit_snap}
 
     # ---- export (GET /v1/me)
     @staticmethod
@@ -1007,6 +1206,11 @@ class Overlay:
         return {
             "habits": [dict(r) for r in c.execute("SELECT day, row, value, edited_at, source FROM daily_habits WHERE user_id=? "
                                                   "ORDER BY day, row", (uid,))],
+            "habit_entries": [dict(r) for r in c.execute("SELECT day, pillar, value, edited_at, source FROM habit_entries WHERE user_id=? "
+                                                         "ORDER BY day, pillar", (uid,))],
+            "habit_scores": [dict(r) for r in c.execute("SELECT day, formula_v, score, band, status, base_score, alcohol_mult, "
+                                                        "logged_n, total_n, used_neutral_rest, parts_json, computed_at "
+                                                        "FROM habit_score_daily WHERE user_id=? ORDER BY day, formula_v", (uid,))],
             "week_slots": [dict(r) for r in c.execute("SELECT slot_id, week_monday, date, kind, title, size, state, source, owner_app, effort, filled_by, updated_at "
                                                       "FROM week_slots WHERE user_id=? ORDER BY date, slot_id", (uid,))],
             "overlay_profile": next((dict(r) for r in c.execute(

@@ -466,6 +466,54 @@ CREATE TABLE IF NOT EXISTS habit_ops (
   PRIMARY KEY (user_id, op_id)
 );
 CREATE INDEX IF NOT EXISTS habit_ops_age ON habit_ops (applied_at);
+-- Daily Habit Score v2 entries (additive, zero mutation to daily_habits). sleep_night is strictly the night ENDING morning
+-- of day D (completely isolated from legacy daily_habits.sleep). Value 'cleared' is a tombstone preserving edited_at.
+CREATE TABLE IF NOT EXISTS habit_entries (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  pillar TEXT NOT NULL CHECK (pillar IN ('alcohol','nutrition','sugar','sleep_night','exercise')),
+  value TEXT NOT NULL CHECK (
+    (pillar = 'alcohol' AND value IN ('none','few','mod','lot','cleared')) OR
+    (pillar = 'nutrition' AND value IN ('clean','mixed','poor','cleared')) OR
+    (pillar = 'sugar' AND value IN ('none','little','lot','cleared')) OR
+    (pillar = 'sleep_night' AND value IN ('great','okay','poor','cleared')) OR
+    (pillar = 'exercise' AND value IN ('workout','active','rest','none','cleared'))
+  ),
+  edited_at TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('run','gym','health','telegram','deck')),
+  op_id TEXT,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day, pillar)
+);
+CREATE INDEX IF NOT EXISTS habit_entries_user_day ON habit_entries (user_id, day);
+-- op_ids already applied for habit_entries (8d replay dedupe; ids and dates only, no value).
+CREATE TABLE IF NOT EXISTS habit_entries_ops (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  op_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  pillar TEXT NOT NULL,
+  applied_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, op_id)
+);
+CREATE INDEX IF NOT EXISTS habit_entries_ops_age ON habit_entries_ops (applied_at);
+-- Materialized Daily Habit Score (0-100), formula_v=1. Recomputed lazily on read after 04:00 rollover and on writes.
+CREATE TABLE IF NOT EXISTS habit_score_daily (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  formula_v INTEGER NOT NULL,
+  score INTEGER CHECK (score IS NULL OR score BETWEEN 0 AND 100),
+  band TEXT NOT NULL CHECK (band IN ('green','amber','red','none')),
+  status TEXT NOT NULL CHECK (status IN ('final','provisional','incomplete','unlogged')),
+  base_score REAL,
+  alcohol_mult REAL NOT NULL,
+  logged_n INTEGER NOT NULL,
+  total_n INTEGER NOT NULL,
+  used_neutral_rest INTEGER NOT NULL DEFAULT 0,
+  parts_json TEXT NOT NULL,
+  computed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, day, formula_v)
+);
+CREATE INDEX IF NOT EXISTS habit_score_daily_status ON habit_score_daily (user_id, formula_v, status, day);
 -- The runner's week: the app's planned sessions (source app_plan, replaced whole by each PUT /v1/overlay/week-plan, B3).
 CREATE TABLE IF NOT EXISTS week_slots (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

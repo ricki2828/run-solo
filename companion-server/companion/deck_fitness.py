@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Sequence
 
 from . import db
+from . import habit_score as hs
 from .coach import validator
 from .health_age import merge_nights
 from .timeutil import iso, now_utc, parse_iso, to_local
@@ -28,6 +29,7 @@ METRICS: tuple[str, ...] = (
     "run_8k_s",
     "x4_pace_s",
     "sleep_min",
+    "habit_score",
 )
 
 HEALTH_METRICS: frozenset[str] = frozenset({"recovery", "strain", "weight_kg", "body_fat_pct"})
@@ -60,6 +62,7 @@ BASE_MIN: dict[str, int] = {
     "bench_1rm_kg": 3,
     "chin_ups": 3,
     "vo2": 1,
+    "habit_score": 14,
 }
 
 DAY_METRICS = frozenset({"recovery", "strain", "fitness_age"})
@@ -170,6 +173,17 @@ def compute_value(
         best_day, best_val = min(recent, key=lambda p: (p[1], -p[0].toordinal()))
         return best_val, best_day, None, None
 
+    if metric == "habit_score":
+        # Show today's score if logged, else fall back to yesterday's final score (never red morning 0)
+        todays = [v for d, v in valid if d == today]
+        if todays:
+            return todays[-1], today, "day", today
+        yday = today - timedelta(days=1)
+        ydays = [v for d, v in valid if d == yday]
+        if ydays:
+            return ydays[-1], yday, "day", yday
+        return None, None, "day", today
+
     if metric == "vo2":
         if not valid:
             return None, None, "latest", None
@@ -223,6 +237,9 @@ def compute_colour(
     if metric == "sleep_min":
         shown = math.floor(value + 0.5)
         return "ok", "green" if shown >= SLEEP_GREEN_MIN else "amber" if shown >= SLEEP_AMBER_MIN else "red"
+    if metric == "habit_score":
+        shown = math.floor(value + 0.5)
+        return "ok", hs.band_of(shown)
 
     if base is None or base_n < BASE_MIN[metric]:
         return "building", "none"
@@ -239,6 +256,17 @@ def compute_colour(
         if value >= base + 0.5 - _EPS:
             return "ok", "red"
         return "ok", "amber"
+    if metric == "habit_score":
+        # Show today's score if logged, else fall back to yesterday's final score (never red morning 0)
+        todays = [v for d, v in valid if d == today]
+        if todays:
+            return todays[-1], today, "day", today
+        yday = today - timedelta(days=1)
+        ydays = [v for d, v in valid if d == yday]
+        if ydays:
+            return ydays[-1], yday, "day", yday
+        return None, None, "day", today
+
     if metric == "vo2":
         if value > base + 0.5 + _EPS:
             return "ok", "green"
@@ -287,7 +315,7 @@ def compute_dir(metric: str, value: float | None, base: float | None, base_n: in
 def _round_out(metric: str, v: float | None, *, is_value: bool = False) -> int | float | None:
     if v is None:
         return None
-    if is_value and metric == "chin_ups":
+    if is_value and metric in ("chin_ups", "habit_score"):
         return int(round(v))
     return round(float(v), 2)
 
@@ -409,7 +437,7 @@ def _read_source_rows_c(
     strain_high: float | None = None
     max_v: int | None = None
 
-    if wanted - {"fitness_age", "run_5k_s", "run_8k_s", "x4_pace_s", "sleep_min"}:
+    if wanted - {"fitness_age", "run_5k_s", "run_8k_s", "x4_pace_s", "sleep_min", "habit_score"}:
         for r in c.execute(
             "SELECT day, metric, value, low, high FROM overlay_vitals WHERE user_id=? AND value IS NOT NULL",
             (uid,),
@@ -477,6 +505,22 @@ def _read_source_rows_c(
                 if best is not None:
                     vital_points[m].append((run_day, best))
 
+    if "habit_score" in wanted:
+        # Trend uses strictly final days (P1-2); summary uses today's live score or yesterday's final score.
+        if all_runs:
+            vital_points["habit_score"] = hs.read_habit_score_points_c(c, uid, now)
+        else:
+            lo_h = (today - timedelta(days=TREND_DAYS)).isoformat()
+            for r in c.execute(
+                "SELECT day, score FROM habit_score_daily "
+                "WHERE user_id=? AND formula_v=? AND status='final' AND score IS NOT NULL AND day>=?",
+                (uid, hs.FORMULA_V, lo_h),
+            ):
+                try:
+                    vital_points["habit_score"].append((date.fromisoformat(r["day"]), float(r["score"])))
+                except (TypeError, ValueError):
+                    continue
+
     return today, vital_points, strain_low, strain_high, max_v
 
 
@@ -490,6 +534,8 @@ def _read_source_rows(
 ) -> tuple[date, dict[str, list[tuple[date, float]]], float | None, float | None] | None:
     """Read raw (local_day, value) points for `metrics` (plus today's strain target), or None if `uid` does not exist."""
     seed_vo2_once(db_path, enabled=enabled, now=now)
+    if "habit_score" in metrics:
+        hs.ensure_finalized(db_path, uid, now)
     with db.ro(db_path) as c:
         loaded = _read_source_rows_c(c, uid, now, metrics=metrics, all_runs=True)
     if loaded is None:
@@ -587,6 +633,8 @@ def read_trend(
         raise ValueError(f"unknown metric: {metric}")
     now = now or now_utc()
     seed_vo2_once(db_path, enabled=enabled, now=now)
+    if metric == "habit_score":
+        hs.ensure_finalized(db_path, uid, now)
     with db.ro(db_path) as c:
         c.execute("BEGIN")
         try:
