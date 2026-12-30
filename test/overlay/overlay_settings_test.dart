@@ -130,6 +130,12 @@ void main() {
       await pumpTimes(tester, 4);
     }
 
+    current!.http.offline = true;
+    await press('confirm');
+    const problem = ValueKey('companion-overlay-problem');
+    await settle(tester, () => find.byKey(problem).evaluate().isNotEmpty);
+    expect(find.byKey(problem), findsOneWidget); // under the button
+    current!.http.offline = false;
     await press('cancel');
     expect(current!.server.to('DELETE', '/v1/overlay/data'), isEmpty);
     await press('confirm');

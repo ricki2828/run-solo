@@ -715,8 +715,6 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
       _overlayDeleted = false;
     });
     await host.setOn(on);
-    if (!mounted) return;
-    setState(() => _problem = host.problem);
   }
 
   Future<void> _deleteOverlayData() async {
@@ -752,10 +750,7 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
     });
     final done = await host.deleteData();
     if (!mounted) return;
-    setState(() {
-      _problem = host.problem;
-      _overlayDeleted = done;
-    });
+    setState(() => _overlayDeleted = done);
   }
 
   Future<void> _remove() async {
@@ -1017,6 +1012,16 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
                           .inkSecondary,
                     ),
                   ),
+                  // Here, not at the top of the page: that is off screen.
+                  if (host.problem != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.x8),
+                      child: Text(
+                        host.problem!,
+                        key: const ValueKey('companion-overlay-problem'),
+                        style: RunSoloType.body15.copyWith(color: t.semDanger),
+                      ),
+                    ),
                 ],
               );
             },

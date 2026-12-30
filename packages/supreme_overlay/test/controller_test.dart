@@ -257,6 +257,32 @@ void main() {
     expect(c.enabled, isFalse);
   });
 
+  test(
+    'turnOff before the file was read still sends what waits in it',
+    () async {
+      final t = serverLike(() => overlayJson());
+      final first = makeController(t, dir);
+      await first.open();
+      final answer = t.handler!;
+      t.handler = (r) =>
+          r.path == '/v1/overlay/habits' ? const OverlayReply(503) : answer(r);
+      await first.setHabit(yesterday, HabitRow.food, 'no');
+      first.dispose();
+
+      final c = makeController(t, dir); // started again, not opened yet
+      expect(c.loaded, isFalse);
+      expect(await c.turnOff(), OverlayOutcome.retry);
+      expect(File('${dir.path}/overlay_state.json').existsSync(), isTrue);
+      t.handler = answer;
+      t.sent.clear();
+      expect(await c.turnOff(), OverlayOutcome.ok);
+      expect(
+        [for (final r in t.sent) r.path],
+        ['/v1/overlay/habits', '/v1/overlay/off'],
+      );
+    },
+  );
+
   test('turnOff keeps everything if the server did not answer', () async {
     final t = serverLike(() => overlayJson());
     final c = makeController(t, dir);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -170,6 +171,51 @@ void main() {
       rig.http.offline = true;
       expect(await rig.host.deleteData(), isFalse);
       expect(rig.host.problem, contains('Could not delete'));
+    });
+
+    test('a send still out when it is deleted leaves no record', () async {
+      final rig = await overlayRig(switchedOn: true);
+      addTearDown(rig.dispose);
+      final gate = Completer<void>();
+      rig.http.gate = gate;
+      final sending = rig.host.sendVo2(
+        vo2: 48.5,
+        sourceLabel: 'Cooper test',
+        asOf: DateTime(2026, 9, 20),
+      );
+      await pumpEventQueue();
+      rig.http.gate = null; // only that one waits
+      expect(await rig.host.deleteData(), isTrue);
+      gate.complete();
+      await sending;
+      expect(rig.secrets.values.containsKey(OverlayHost.vo2SentName), isFalse);
+      expect(File('${rig.dir.path}/overlay_state.json').existsSync(), isFalse);
+      expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(1));
+    });
+
+    test('birth year taken back must be gone before it goes off', () async {
+      final rig = await overlayRig(
+        switchedOn: true,
+        settingsOf: () =>
+            const AppSettings(birthYear: 1980, profileSex: ProfileSex.male),
+      );
+      addTearDown(rig.dispose);
+      await rig.host.setAgeSex(true);
+      final plain = rig.server.handle;
+      rig.http.handler = (r) =>
+          r.method == 'PUT' && r.uri.path == '/v1/overlay/profile'
+          ? const CompanionReply(503, '')
+          : plain(r);
+      await rig.host.setAgeSex(false);
+      expect(await rig.host.setOn(false), isFalse);
+      expect(rig.host.problem, contains('birth year and sex'));
+      expect(rig.server.to('POST', '/v1/overlay/off'), isEmpty);
+      rig.http.handler = plain;
+      expect(await rig.host.setOn(false), isTrue);
+      expect(
+        utf8.decode(rig.server.to('PUT', '/v1/overlay/profile').last.body!),
+        contains('"birth_year":null'),
+      );
     });
 
     test('off with no answer from the server changes nothing', () async {
