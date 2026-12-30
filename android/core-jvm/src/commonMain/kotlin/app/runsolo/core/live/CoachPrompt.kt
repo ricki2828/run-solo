@@ -209,6 +209,8 @@ data class KmFacts(
     val chase: Boolean,
     /** A distance goal's target time (ms), set only when the target is for the goal's own distance; null = no goal time. */
     val goalTimeMs: Long? = null,
+    /** The km line just said the place and its averages: the question names no second gap (they are measured differently). */
+    val placeSaid: Boolean = false,
 )
 
 /**
@@ -282,7 +284,7 @@ class CoachPrompter(restored: List<PromptAnswer> = emptyList(), private val dist
         val prevBehind = prevBehindMs
         prevBehindMs = f.behindTargetMs
         if (!gapOk(nowMs, distanceM)) return null
-        val phrase = gapPhrase(f)
+        val phrase = if (f.placeSaid) null else gapPhrase(f)
         val toGo = f.goalDistanceM?.let { goal -> toGoText(goal, f.km) }
         // A goal with a target time names it, Steady included (the status line does too): where he stands against that clock.
         val goalTime = f.goalTimeMs?.takeIf { f.behindTargetMs != null }

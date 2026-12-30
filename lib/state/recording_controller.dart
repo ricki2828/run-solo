@@ -487,6 +487,7 @@ class LivePlace {
     required this.of,
     this.behindMs,
     this.clearMs,
+    this.avgSecPerKm,
     this.lone = 'your best',
   });
 
@@ -495,6 +496,7 @@ class LivePlace {
     of: e.of,
     behindMs: e.deltaMs,
     clearMs: e.value?.round(),
+    avgSecPerKm: e.deltaSecPerKm,
     lone: e.text.isEmpty ? 'your best' : e.text,
   );
 
@@ -502,6 +504,9 @@ class LivePlace {
   final int of;
   final int? behindMs;
   final int? clearMs;
+
+  /// The run's own average, pauses out (as the voice says it).
+  final double? avgSecPerKm;
 
   /// What the only other run is called when [of] is 2.
   final String lone;
@@ -545,10 +550,11 @@ class LivePlace {
       other.of == of &&
       other.behindMs == behindMs &&
       other.clearMs == clearMs &&
+      other.avgSecPerKm == avgSecPerKm &&
       other.lone == lone;
 
   @override
-  int get hashCode => Object.hash(rank, of, behindMs, clearMs, lone);
+  int get hashCode => Object.hash(rank, of, behindMs, clearMs, avgSecPerKm, lone);
 }
 
 class RecordingController extends ChangeNotifier {

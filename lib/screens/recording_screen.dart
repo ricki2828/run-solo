@@ -679,6 +679,7 @@ class _RecordingScreenState extends State<RecordingScreen>
           // run, so the 2 s card would only repeat it.
           final livePlace =
               settings.showWhileRunning &&
+                  s.tipsMuted != true &&
                   !compact &&
                   (isEventRun(s) || s.isGoal) &&
                   s.phase == Phase.work &&
@@ -4243,10 +4244,7 @@ class GoalPlaceBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
-    final activeMs = ctl.displayElapsedMs;
-    final avg = s.totalDistanceM > 20 && activeMs > 0
-        ? activeMs / s.totalDistanceM
-        : null;
+    final avg = place.avgSecPerKm;
     final target = targetMs;
     Widget fit(String text, TextStyle style, {Key? key, Alignment? at}) =>
         FittedBox(

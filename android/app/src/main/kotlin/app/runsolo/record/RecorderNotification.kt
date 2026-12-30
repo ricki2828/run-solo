@@ -56,7 +56,7 @@ class RecorderNotification(private val context: Context) {
         val muteTipsAction: Boolean = false,
         /** The pause in force is the recorder's (the runner stopped), not the runner's. */
         val autoPaused: Boolean = false,
-        /** A goal or the event: one stretch, so no LAP action and no "Rep 1/1". */
+        /** A distance goal or the event: one stretch, so place and pace in place of "Rep 1/1". */
         val goal: Boolean = false,
         val place: PlaceWatch.State? = null,
         val paceSecPerKm: Double? = null,
@@ -82,10 +82,10 @@ class RecorderNotification(private val context: Context) {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             // Paused (the notification's Stop, or Pause): a tap opens the app on its finish screen.
             .setContentIntent(if (c.state == RecorderState.paused) finishInApp() else openApp())
-        if (c.lapAction && !c.goal) b.addAction(0, "LAP", serviceAction(RecorderService.ACTION_LAP))
+        if (c.lapAction) b.addAction(0, "LAP", serviceAction(RecorderService.ACTION_LAP))
         b.addAction(0, if (c.state == RecorderState.paused) "Resume" else "Pause", serviceAction(if (c.state == RecorderState.paused) RecorderService.ACTION_RESUME else RecorderService.ACTION_PAUSE))
             .addAction(0, "Stop", serviceAction(RecorderService.ACTION_STOP))
-        if (c.muteTipsAction && (!c.lapAction || c.goal)) b.addAction(0, "Mute tips", serviceAction(RecorderService.ACTION_MUTE_TIPS))
+        if (c.muteTipsAction && !c.lapAction) b.addAction(0, "Mute tips", serviceAction(RecorderService.ACTION_MUTE_TIPS))
         if (c.state == RecorderState.paused) {
             b.setUsesChronometer(false)
         } else if (c.phaseRemainingMs != null) {

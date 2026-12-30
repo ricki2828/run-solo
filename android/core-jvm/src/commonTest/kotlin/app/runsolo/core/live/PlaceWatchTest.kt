@@ -48,6 +48,22 @@ class PlaceWatchTest {
     }
 
     @Test
+    fun `a slow catch is warned too`() {
+        // The past run closes 20 s a km.
+        val e = run(PlaceWatch(board(350_000)), 2_000.0 to 335.0, 4_900.0 to 370.0)
+        assertEquals(listOf(PlaceWatch.Kind.caught, PlaceWatch.Kind.change), e.map { it.second.kind })
+    }
+
+    @Test
+    fun `metres that come late after weak GPS are not a jump`() {
+        val w = PlaceWatch(board(340_000))
+        for (i in 1..400) w.tick(i * 1_000 / 300.0, i * 1_000L)
+        // 40 seconds with no metres (not ticked), then all of them at once.
+        assertNull(w.tick(440 * 1_000 / 300.0, 440_000))
+        assertEquals(1, assertNotNull(w.state).rank)
+    }
+
+    @Test
     fun `catching and passing`() {
         val e = run(PlaceWatch(board(320_000, 325_000)), 2_000.0 to 335.0, 5_000.0 to 295.0)
         assertTrue(e.any { it.second.kind == PlaceWatch.Kind.catching })

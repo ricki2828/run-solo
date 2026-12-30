@@ -111,14 +111,15 @@ class PlaceWatch(private val board: LiveBoard) {
         return near(s, distanceM, activeMs)
     }
 
-    /** A place about to change: within [NEAR_MS] and [CLOSED_MS] nearer than [LOOKBACK_MS] ago. At most one a km. */
+    /** A place about to change: the gap, closing as it has over [LOOKBACK_MS], is gone within [CATCH_MS]. At most one a km. */
     private fun near(s: State, distanceM: Double, activeMs: Long): Event? {
         history.addLast(Triple(activeMs, s.upGapMs, s.downGapMs))
         while (history.size > 1 && activeMs - history.first().first > LOOKBACK_MS) history.removeFirst()
         val then = history.first()
         val km = floor(distanceM / 1_000).toInt()
         if (km == nearKm || activeMs - then.first < LOOKBACK_MS - 2_000) return null
-        fun closing(now: Long?, was: Long?) = now != null && was != null && now in 1_000..NEAR_MS && was - now >= CLOSED_MS
+        fun closing(now: Long?, was: Long?) = 
+            now != null && was != null && now in 1_000..NEAR_MS && was - now >= CLOSED_MS && now * LOOKBACK_MS <= (was - now) * CATCH_MS
         val kind = when {
             closing(s.downGapMs, then.third) -> Kind.caught
             closing(s.upGapMs, then.second) -> Kind.catching
@@ -147,9 +148,10 @@ class PlaceWatch(private val board: LiveBoard) {
         /** Places before this mean nothing: a fast first minute is not a lead. */
         const val START_M = 500.0
         const val HOLD_MS = 10_000L
-        const val NEAR_MS = 10_000L
-        const val CLOSED_MS = 3_000L
-        const val LOOKBACK_MS = 30_000L
+        const val NEAR_MS = 15_000L
+        const val CLOSED_MS = 2_500L
+        const val LOOKBACK_MS = 80_000L
+        const val CATCH_MS = 150_000L
         const val SETTLE_MS = 30_000L
         const val JUMP_M = 30.0
 
@@ -187,7 +189,11 @@ class PaceShift {
             ms.removeFirst()
         }
         val span = distanceM - m.first()
-        val base = ref ?: return null
+        // Before the first km line, or after a restore: the average so far is what the runner goes by.
+        val base = ref ?: run {
+            if (distanceM >= PlaceWatch.START_M) ref = activeMs * 1_000.0 / distanceM
+            return null
+        }
         if (span < WINDOW_M) return null
         val pace = (activeMs - ms.first()) * 1_000.0 / span
         if (abs(pace - base) < SHIFT_MS) {
