@@ -46,7 +46,7 @@ ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
                   "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress",
-                  "overlay_vitals")
+                  "overlay_vitals", "whoop_daily", "whoop_runs")
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
