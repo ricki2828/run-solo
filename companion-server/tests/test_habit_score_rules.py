@@ -280,3 +280,23 @@ def test_last_nights_own_answer_counts_for_health_age(dc):  # noqa: F811
         assert "need_answers" not in ha.tile(c, dc.uid, t)[1]
     res = ha.ensure_today(dc.svc.s.db_path, dc.uid, now)
     assert res is not None and res["why"] == []
+
+
+def test_switched_on_again_the_kept_scores_count_the_runs_that_came_in_while_off(dc):  # noqa: F811
+    seq(dc, "RWRWRRR")
+    t = hs.habit_today("UTC", now_utc())
+    days = [t - timedelta(days=n) for n in (2, 1)]
+    with db.tx(dc.svc.s.db_path) as c:
+        for d in days:
+            hs.upsert_entry(c, dc.uid, d, "exercise", None, now_utc() + timedelta(minutes=1), "health", f"auto-{d}", now_utc())
+        hs.recompute_from(c, dc.uid, days[0], now_utc(), "UTC")
+    before = [stored(dc, d) for d in days]
+    assert dc.post("/v1/overlay/off", headers=auth(dc.token)).json()["status"] == "off"
+    add_run(dc, "while-off", days[0])
+    assert [stored(dc, d) for d in days] == before
+    assert dc.put("/v1/overlay", json={}, headers=auth(dc.token)).status_code == 200
+    after = [stored(dc, d) for d in days]
+    assert after[0][0] > before[0][0]
+    with db.tx(dc.svc.s.db_path) as c:
+        hs.recompute_from(c, dc.uid, days[0], now_utc(), "UTC")
+    assert [stored(dc, d) for d in days] == after

@@ -517,7 +517,12 @@ class Overlay:
         with db.tx(self.s.db_path) as c:
             if not self.available_for(c, uid):
                 return False
+            was = c.execute("SELECT overlay_optin, zone_id FROM users WHERE id=?", (uid,)).fetchone()
             c.execute("UPDATE users SET overlay_optin=1, last_overlay_at=? WHERE id=?", (iso(now), uid))
+            if not was["overlay_optin"]:   # runs that came in while off are not in the kept scores yet
+                first = c.execute("SELECT MIN(day) AS d FROM habit_score_daily WHERE user_id=?", (uid,)).fetchone()["d"]
+                if first is not None:
+                    hs.recompute_from(c, uid, date.fromisoformat(first), now, was["zone_id"])
         log.info("overlay on user=%s", uid)
         return True
 
