@@ -1364,6 +1364,8 @@ def test_privacy_page_switching_off_resend_and_gym_paragraph_no_repeat():
     assert "send my bests to my desk deck" in gone and "still on" in gone
     assert "sends those figures again" in gone and "within about a day" in gone
     assert "health supreme" in gone and "sends its figures again" in gone
+    assert 'if you tap "delete my health data" in run and turn "daily check-in & health age" on again' in gone
+    assert "while a desk deck switch is still on" in gone
     assert "copies in backups are gone within 15 days" in gone
 
     gym = _section_li(html, "Gym Supreme.")
