@@ -137,10 +137,28 @@ void main() {
     const key = ValueKey('companion-overlay-switch');
     await scrollTo(tester, find.byKey(key));
     await press(tester, find.byKey(key));
+    await shoot(tester, 'companion_overlay_off_dialog');
+  });
+
+  testWidgets('companion: delete health data dialog', (tester) async {
+    late final OverlayRig rig;
+    await tester.runAsync(() async {
+      rig = await overlayRig(memoryStore: true);
+    });
+    addTearDown(rig.dispose);
+    await pumpApp(
+      tester,
+      fakeServices(companion: rig.companion, overlay: rig.host),
+      home: const CompanionScreen(),
+    );
+    await phone(tester);
+    const key = ValueKey('companion-overlay-delete');
+    await scrollTo(tester, find.byKey(key));
+    await press(tester, find.byKey(key));
     await shoot(
       tester,
-      'companion_overlay_off_dialog',
-      destroys: 'Delete and switch off',
+      'companion_overlay_delete_dialog',
+      destroys: 'Delete for good',
     );
   });
 

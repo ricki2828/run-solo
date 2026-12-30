@@ -148,9 +148,29 @@ class OverlayClient {
     body: const <String, Object?>{},
   )).outcome;
 
-  /// `DELETE /v1/overlay` (turn off, delete the server's rows). Idempotent.
+  /// `POST /v1/overlay/off`: hidden and nothing more is sent, every row stays
+  /// on the server. Idempotent. Only the server's own words count: an older
+  /// server answers 404, and falling back to `DELETE /v1/overlay` there would
+  /// wipe the rows.
   Future<OverlayOutcome> turnOff() async =>
-      (await _call('DELETE', '/v1/overlay')).outcome;
+      _said(await _call('POST', '/v1/overlay/off'), 'data', 'kept');
+
+  /// `DELETE /v1/overlay/data`: every app's rows on the server go, and it is
+  /// switched off. Only from a button that says so. Idempotent.
+  Future<OverlayOutcome> deleteData() async =>
+      _said(await _call('DELETE', '/v1/overlay/data'), 'status', 'deleted');
+
+  static OverlayOutcome _said(
+    ({OverlayOutcome outcome, OverlayReply? reply}) r,
+    String key,
+    String value,
+  ) {
+    if (r.outcome == OverlayOutcome.unauthorized) return r.outcome;
+    final j = r.outcome == OverlayOutcome.ok ? r.reply?.json : null;
+    return j is Map && j[key] == value
+        ? OverlayOutcome.ok
+        : OverlayOutcome.retry;
+  }
 
   /// `POST /v1/overlay/habits` with up to 20 edits.
   Future<HabitsResult> postHabits(List<HabitEdit> edits) async {

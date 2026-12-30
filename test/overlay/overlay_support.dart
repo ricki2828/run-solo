@@ -247,10 +247,13 @@ class FakeOverlayServer {
         case ('PUT', '/v1/overlay'):
           overlayOn = true;
           return CompanionReply(200, jsonEncode(_withRows()));
-        case ('DELETE', '/v1/overlay'):
+        case ('POST', '/v1/overlay/off'):
+          overlayOn = false;
+          return const CompanionReply(200, '{"status":"off","data":"kept"}');
+        case ('DELETE', '/v1/overlay/data'):
           overlayOn = false;
           rows.clear();
-          return const CompanionReply(200, '{"status":"off"}');
+          return const CompanionReply(200, '{"status":"deleted"}');
         case ('GET', '/v1/overlay'):
           return overlayOn
               ? CompanionReply(200, jsonEncode(_withRows()))

@@ -147,15 +147,26 @@ class OverlayController extends ChangeNotifier {
 
   /// Loads the file, then sends what is queued and fetches. Call on open.
   Future<void> open() async {
-    if (!_loaded) {
-      final doc = await _file.read();
-      _cache = OverlayCache.fromJson(doc);
-      _outbox = OverlayOutbox.fromJson(doc);
-      if (_outbox.prune(_now()) > 0) await _persist();
-      _loaded = true;
-      notifyListeners();
-    }
+    await _load();
     await sync();
+  }
+
+  Future<void>? _loading;
+
+  Future<void> _load() => _loaded
+      ? Future.value()
+      : _loading ??= _read().whenComplete(() => _loading = null);
+
+  Future<void> _read() async {
+    final epoch = _epoch;
+    final doc = await _file.read();
+    if (_disposed || epoch != _epoch) return; // deleted meanwhile
+    _cache = OverlayCache.fromJson(doc);
+    _outbox = OverlayOutbox.fromJson(doc);
+    if (_outbox.prune(_now()) > 0) await _persist();
+    if (_disposed || epoch != _epoch) return;
+    _loaded = true;
+    notifyListeners();
   }
 
   /// App came back to the front.
@@ -326,11 +337,26 @@ class OverlayController extends ChangeNotifier {
     return o;
   }
 
-  /// `DELETE /v1/overlay`, then forgets everything held here. The local copy
-  /// goes only once the server has said yes (or that it is already off).
+  /// Switched off: the server keeps every row and the phone's copy goes, once
+  /// the server has said yes. Queued answers are sent first; while any cannot
+  /// be, it stays on, since they would be lost with the copy.
   Future<OverlayOutcome> turnOff() async {
-    final o = await client.turnOff();
-    if (o == OverlayOutcome.ok || o == OverlayOutcome.off) {
+    if (_enabled) {
+      // The queue may still be only in the file, just after a start.
+      await _load();
+      await flush();
+      if (hasPending && !serverOff) return OverlayOutcome.retry;
+    }
+    return _off(client.turnOff);
+  }
+
+  /// Deletes every row on the server, then the phone's copy. Works switched
+  /// off too.
+  Future<OverlayOutcome> deleteData() => _off(client.deleteData);
+
+  Future<OverlayOutcome> _off(Future<OverlayOutcome> Function() call) async {
+    final o = await call();
+    if (o == OverlayOutcome.ok) {
       await clearLocal();
       _enabled = false;
       notifyListeners();

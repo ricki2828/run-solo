@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +22,9 @@ class FakeCompanionHttp implements CompanionHttp {
   final List<CompanionRequest> requests = [];
   bool offline = false;
 
+  /// While set, a reply is held until it completes (the server has acted).
+  Completer<void>? gate;
+
   List<CompanionRequest> to(String method, String path) => [
     for (final r in requests)
       if (r.method == method && r.uri.path == path) r,
@@ -33,8 +37,9 @@ class FakeCompanionHttp implements CompanionHttp {
   Future<CompanionReply> send(CompanionRequest req) async {
     requests.add(req);
     if (offline) throw const CompanionNetworkError();
-    if (handler != null) return handler!(req);
-    return defaultReply(req);
+    final reply = handler != null ? handler!(req) : defaultReply(req);
+    await gate?.future;
+    return reply;
   }
 
   CompanionReply defaultReply(CompanionRequest req) {

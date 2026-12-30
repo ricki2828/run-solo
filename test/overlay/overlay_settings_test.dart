@@ -52,11 +52,8 @@ void main() {
       expect(sw(tester).value, isFalse);
       expect(current!.server.to('PUT', '/v1/overlay'), isEmpty);
       expect(kOverlayBlurb, contains('on your own server'));
-      expect(
-        kOverlayBlurb,
-        contains('until you delete them or switch this off'),
-      );
-      expect(kOverlayBlurb, contains('Your coach (Claude) can see them'));
+      expect(kOverlayBlurb, contains('until you delete them.'));
+      expect(kOverlayBlurb, contains('While this is on, your coach (Claude)'));
       expect(find.text(kOverlayBlurb), findsOneWidget);
       // The age and sex sub-switch only shows once the overlay is on.
       expect(
@@ -76,33 +73,31 @@ void main() {
     expect(current!.host.on, isTrue);
   });
 
-  testWidgets(
-    'off: asks first, says the habit history is deleted; Keep it on does nothing',
-    (tester) async {
-      await open(tester);
-      await tester.runAsync(() => current!.host.setOn(true));
-      await pumpTimes(tester, 4);
-      await scrollTo(tester, find.byKey(key));
-      expect(sw(tester).value, isTrue);
-      await tester.tap(find.byKey(key));
-      await pumpTimes(tester, 4);
-      expect(
-        find.byKey(const ValueKey('companion-overlay-off-dialog')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('habit history is deleted'), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey('companion-overlay-off-cancel')),
-      );
-      await pumpTimes(tester, 4);
-      expect(current!.server.to('DELETE', '/v1/overlay'), isEmpty);
-      expect(current!.host.on, isTrue);
-    },
-  );
-
-  testWidgets('off: confirm sends DELETE /v1/overlay and clears it', (
+  testWidgets('off: asks first, says the data stays; Keep it on does nothing', (
     tester,
   ) async {
+    await open(tester);
+    await tester.runAsync(() => current!.host.setOn(true));
+    await pumpTimes(tester, 4);
+    await scrollTo(tester, find.byKey(key));
+    expect(sw(tester).value, isTrue);
+    await tester.tap(find.byKey(key));
+    await pumpTimes(tester, 4);
+    expect(
+      find.byKey(const ValueKey('companion-overlay-off-dialog')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('stays private on your server'), findsOneWidget);
+    expect(kOverlayOffBody.toLowerCase(), isNot(contains('delete')));
+    await tester.tap(
+      find.byKey(const ValueKey('companion-overlay-off-cancel')),
+    );
+    await pumpTimes(tester, 4);
+    expect(current!.server.to('POST', '/v1/overlay/off'), isEmpty);
+    expect(current!.host.on, isTrue);
+  });
+
+  testWidgets('off: confirm switches off and deletes nothing', (tester) async {
     await open(tester);
     await tester.runAsync(() => current!.host.setOn(true));
     await pumpTimes(tester, 4);
@@ -113,9 +108,43 @@ void main() {
       find.byKey(const ValueKey('companion-overlay-off-confirm')),
     );
     await settle(tester, () => !current!.host.on);
-    expect(current!.server.to('DELETE', '/v1/overlay'), hasLength(1));
+    expect(current!.server.to('POST', '/v1/overlay/off'), hasLength(1));
+    expect(current!.server.seen.where((r) => r.method == 'DELETE'), isEmpty);
     expect(current!.host.on, isFalse);
     expect(sw(tester).value, isFalse);
+  });
+
+  testWidgets('delete: its own button, on offer switched off, asks first', (
+    tester,
+  ) async {
+    await open(tester);
+    const button = ValueKey('companion-overlay-delete');
+    await scrollTo(tester, find.byKey(button));
+    expect(sw(tester).value, isFalse);
+    expect(find.text(kOverlayDeleteBlurb), findsOneWidget);
+    Future<void> press(String which) async {
+      await tester.tap(find.byKey(button));
+      await pumpTimes(tester, 4);
+      expect(find.text(kOverlayDeleteBody), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('companion-overlay-delete-$which')));
+      await pumpTimes(tester, 4);
+    }
+
+    current!.http.offline = true;
+    await press('confirm');
+    const problem = ValueKey('companion-overlay-problem');
+    await settle(tester, () => find.byKey(problem).evaluate().isNotEmpty);
+    expect(find.byKey(problem), findsOneWidget); // under the button
+    current!.http.offline = false;
+    await press('cancel');
+    expect(current!.server.to('DELETE', '/v1/overlay/data'), isEmpty);
+    await press('confirm');
+    await settle(
+      tester,
+      () => current!.server.to('DELETE', '/v1/overlay/data').isNotEmpty,
+    );
+    expect(current!.server.to('DELETE', '/v1/overlay/data'), hasLength(1));
+    expect(find.text(kOverlayDeleted), findsOneWidget);
   });
 
   testWidgets('never says the H-word anywhere in the copy', (tester) async {
@@ -123,6 +152,7 @@ void main() {
       kOverlayBlurb,
       kOverlayOffBody,
       kOverlayOffTitle,
+      kOverlayDeleteBody,
       kOverlayAgeSexBlurb,
     ]) {
       expect(s.toLowerCase(), isNot(contains('hyrox')));
