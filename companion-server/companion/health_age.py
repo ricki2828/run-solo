@@ -314,9 +314,9 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
     for d_str, rows in by_day.items():
         has_food = "food" in rows
         has_alc = "alcohol" in rows
-        # P0-2: a valid measured night (night ending morning of D or D+1) or sleep_night override satisfies sleep.
+        # The sleep answer of day D is the night after it, so the night that ENDS on D+1 stands in for it. One night, one day.
         next_day = (date.fromisoformat(d_str) + timedelta(days=1)).isoformat()
-        has_sleep = ("sleep" in rows) or (d_str in measured_sleep) or (next_day in measured_sleep) or (d_str in sleep_night_days)
+        has_sleep = ("sleep" in rows) or (next_day in measured_sleep) or (next_day in sleep_night_days)
         if has_food and has_alc and has_sleep:
             answered_days += 1
     if answered_days < MIN_ANSWERED_OF_7:
@@ -485,7 +485,7 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
                 yday = (today - timedelta(days=1)).isoformat()
                 y_rows = {r["row"] for r in rows if r["day"] == yday}
                 meas_days = _valid_measured_sleep_days(nights)
-                has_sleep = ("sleep" in y_rows) or (today.isoformat() in meas_days) or (yday in meas_days) or (yday in sleep_night_days)
+                has_sleep = ("sleep" in y_rows) or (today.isoformat() in meas_days) or (today.isoformat() in sleep_night_days)
                 ready = ("food" in y_rows) and ("alcohol" in y_rows) and has_sleep
             if not ready:
                 return None   # wait (the tile keeps showing the newest stored snapshot)

@@ -5,6 +5,7 @@ the route (B6: the app wipes its token on 401/403). Logs carry counts only, neve
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
@@ -419,6 +420,12 @@ def editable_days(today: date) -> list[date]:
     return [today - timedelta(days=k) for k in range(EDIT_BACK_DAYS, 0, -1)]
 
 
+def _part_op(base: str, pillar: str) -> str:
+    """The op_id of one habit of a preset: the same for a second try, and never cut off into the id of another habit."""
+    full = f"{base}-{pillar}"
+    return full if len(full) <= 64 else f"{hashlib.sha256(base.encode()).hexdigest()[:40]}-{pillar}"
+
+
 def clamp_edited_at(edited_at: datetime, now: datetime) -> datetime:
     return min(max(edited_at, now - EDIT_PAST_CLAMP), now + EDIT_FUTURE_CLAMP)
 
@@ -633,7 +640,7 @@ class Overlay:
             pairs = (("alcohol", "none"), ("nutrition", "clean"), ("sugar", "none"))
             edits = [
                 HabitV2Edit(
-                    op_id=f"{base_op}-{p}"[:64] if base_op else f"clean-{target_day.isoformat()}-{p}-{int(now.timestamp()*1000)}",
+                    op_id=_part_op(base_op, p) if base_op else f"clean-{target_day.isoformat()}-{p}-{int(now.timestamp()*1000)}",
                     day=target_day, pillar=p, value=v, edited_at=ts,
                 )
                 for p, v in pairs
@@ -644,7 +651,7 @@ class Overlay:
             # B3: RESET clears all 5 habit_entries pillars AND projects clears into daily_habits (food, alcohol).
             edits = [
                 HabitV2Edit(
-                    op_id=f"{base_op}-{p}"[:64] if base_op else f"reset-{target_day.isoformat()}-{p}-{int(now.timestamp()*1000)}",
+                    op_id=_part_op(base_op, p) if base_op else f"reset-{target_day.isoformat()}-{p}-{int(now.timestamp()*1000)}",
                     day=target_day, pillar=p, value=None, edited_at=ts,
                 )
                 for p in hs.PILLARS
@@ -1000,12 +1007,14 @@ class Overlay:
         """DELETE /v1/overlay/vitals (health) and DELETE /v1/gym/bests (gym): remove all this app's metrics.
         Works with the switch off and with the overlay off."""
         with db.tx(self.s.db_path) as c:
+            first = c.execute("SELECT MIN(day) AS d FROM overlay_vitals WHERE user_id=? AND owner_app=? AND metric='strain'",
+                              (uid, app)).fetchone()["d"]
             removed = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
-            if removed and app == "health":
+            if first is not None:
                 u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
                 if u and u["overlay_optin"]:
                     now = now_utc()
-                    hs.recompute_from(c, uid, hs.habit_today(u["zone_id"], now) - timedelta(days=30), now, u["zone_id"])
+                    hs.recompute_from(c, uid, date.fromisoformat(first), now, u["zone_id"])
         db.checkpoint_truncate(self.s.db_path)
         log.info("overlay vitals delete user=%s app=%s removed=%s", uid, app, removed)
         return {"status": "ok", "removed": removed}
@@ -1050,7 +1059,7 @@ class Overlay:
                        int(body.estimated or body.strain is None), body.slot_id, iso(now), hard, legs))
             if body.slot_id is not None:   # it did happen after all
                 c.execute("DELETE FROM overlay_slot_missed WHERE user_id=? AND slot_id=?", (uid, body.slot_id))
-            hs.recompute_from(c, uid, local_today(zone_id, body.start), now, zone_id)
+            hs.recompute_from(c, uid, hs.habit_today(zone_id, body.start), now, zone_id)
         log.info("overlay activity user=%s stored", uid)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}
@@ -1070,7 +1079,7 @@ class Overlay:
                       (uid, op_id, iso(now), iso(now), app))
             if prev and prev["start_utc"]:
                 zone_id = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()["zone_id"]
-                hs.recompute_from(c, uid, local_today(zone_id, parse_iso(prev["start_utc"])), now, zone_id)
+                hs.recompute_from(c, uid, hs.habit_today(zone_id, parse_iso(prev["start_utc"])), now, zone_id)
         log.info("overlay activity user=%s app=%s deleted", uid, app)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "deleted"}
@@ -1096,7 +1105,7 @@ class Overlay:
                       "legs=excluded.legs",
                       (uid, op_id, iso(body.start), iso(body.end),
                        act.estimate_strain("gym", (body.end - body.start).total_seconds()), iso(now), body.hard, body.legs))
-            hs.recompute_from(c, uid, local_today(zone_id, body.start), now, zone_id)
+            hs.recompute_from(c, uid, hs.habit_today(zone_id, body.start), now, zone_id)
         log.info("overlay gym session user=%s stored", uid)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}

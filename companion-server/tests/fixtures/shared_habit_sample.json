@@ -757,7 +757,7 @@
         "status": "final",
         "base_score": 100.0,
         "alcohol_mult": 1.0,
-        "logged_n": 5,
+        "logged_n": 4,
         "total_n": 4,
         "used_neutral_rest": true,
         "parts": {
@@ -859,7 +859,7 @@
         "status": "final",
         "base_score": 100.0,
         "alcohol_mult": 1.0,
-        "logged_n": 5,
+        "logged_n": 4,
         "total_n": 4,
         "used_neutral_rest": true,
         "parts": {
@@ -1155,7 +1155,7 @@
         "status": "final",
         "base_score": 100.0,
         "alcohol_mult": 1.0,
-        "logged_n": 5,
+        "logged_n": 4,
         "total_n": 4,
         "used_neutral_rest": true,
         "parts": {
@@ -1257,7 +1257,7 @@
         "status": "final",
         "base_score": 100.0,
         "alcohol_mult": 1.0,
-        "logged_n": 5,
+        "logged_n": 4,
         "total_n": 4,
         "used_neutral_rest": true,
         "parts": {

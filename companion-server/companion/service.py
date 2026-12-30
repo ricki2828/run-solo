@@ -1489,7 +1489,7 @@ class Service(CheckinMixin, MeasureMixin):
             if not replay and run.duration_s >= cv_habit_score.MIN_RUN_DURATION_S:
                 ov_u = c.execute("SELECT overlay_optin, zone_id FROM users WHERE id=?", (uid,)).fetchone()
                 if ov_u and ov_u["overlay_optin"]:
-                    run_day = to_local(run.start_utc, run.zone_id or ov_u["zone_id"]).date()
+                    run_day = cv_habit_score.habit_today(run.zone_id or ov_u["zone_id"], run.start_utc)
                     cv_habit_score.recompute_from(c, uid, run_day, now, ov_u["zone_id"])
             if not stale:
                 c.execute("INSERT OR IGNORE INTO outbox (user_id, kind, due_at, dedupe_key, ref) VALUES (?,?,?,?,?)",

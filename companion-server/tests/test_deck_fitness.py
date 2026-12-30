@@ -1073,6 +1073,8 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
         },
     }
     got = df.read_fitness(db_path, uid, now=now, enabled=True)
+    habits = got["metrics"].pop("habit_score")   # newer than this snapshot; nothing is logged here
+    assert habits["value"] is None
     assert got == expected_fitness
     assert json.dumps(got, sort_keys=True) == json.dumps(expected_fitness, sort_keys=True)
     assert isinstance(got["metrics"]["chin_ups"]["value"], int)
@@ -1080,7 +1082,9 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
     # Reading trend on the same DB shows hard runs only (the easy best is not in it) and leaves read_fitness unchanged
     r5_trend = df.read_trend(db_path, uid, "run_5k_s", now=now, enabled=True)
     assert r5_trend["points"][-1] == ["2030-01-13", 1240.0]
-    assert df.read_fitness(db_path, uid, now=now, enabled=True) == expected_fitness
+    again = df.read_fitness(db_path, uid, now=now, enabled=True)
+    again["metrics"].pop("habit_score")
+    assert again == expected_fitness
 
 
 def test_internal_deck_trend_never_logs_values_or_token(dc, caplog):

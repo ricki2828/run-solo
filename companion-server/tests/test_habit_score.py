@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -438,7 +437,11 @@ def test_distinct_workout_days_and_cascade_on_run_and_measured(dc):  # noqa: F81
 @pytest.mark.skipif(not LIVE_COMPANION_DB.is_file(), reason="live companion.db not present")
 def test_additive_migration_and_replay_on_copy_of_live_companion_db(tmp_path):
     copy_db = tmp_path / "companion_copy.db"
-    shutil.copy2(LIVE_COMPANION_DB, copy_db)
+    # The backup call also takes what is still in the write-ahead log; a plain file copy does not.
+    src, dst = sqlite3.connect(f"file:{LIVE_COMPANION_DB}?mode=ro", uri=True), sqlite3.connect(copy_db)
+    src.backup(dst)
+    src.close()
+    dst.close()
     # Additive init must succeed cleanly on a copy of the live production DB without mutating daily_habits
     db.init(str(copy_db))
     with db.ro(str(copy_db)) as c:
@@ -555,7 +558,7 @@ def test_generate_and_verify_shared_habit_sample(tmp_path, fakes):
             "deck_fitness_habit_score": deck_fitness["metrics"]["habit_score"],
             "deck_trend_habit_score": deck_trend,
         }
-        if os.environ.get("WRITE_SHARED_HABIT_SAMPLE") == "1" or not FIXTURE_PATH.exists():
-            FIXTURE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        if os.environ.get("WRITE_SHARED_HABIT_SAMPLE") == "1":   # writes only: never counts as a pass
             FIXTURE_PATH.write_text(json.dumps(sample, indent=2) + "\n")
+            pytest.skip("sample written; run again without the switch")
         assert json.loads(FIXTURE_PATH.read_text()) == sample

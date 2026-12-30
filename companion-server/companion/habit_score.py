@@ -38,7 +38,8 @@ ROLLOVER_HOUR = 4
 EDIT_BACK_DAYS_V2 = 3  # editable v2 window: [H-3 .. H]
 HISTORY_DEFAULT_DAYS = 30
 HISTORY_MAX_DAYS = 183
-CASCADE_AHEAD_DAYS = 14
+WARM_MAX_DAYS = 730
+STATS_DAYS = 90   # the green streak counts up to this many days
 CLEARED = "cleared"
 
 WEIGHTS: dict[str, float] = {
@@ -406,7 +407,7 @@ def score_day(inp: DayInput) -> ScoreResult:
     else:
         status = "incomplete"
 
-    logged_n = manual_logged + (1 if sleep_pts is not None else 0) + (1 if (ex_pts is not None or ex_excluded) else 0)
+    logged_n = manual_logged + (1 if sleep_pts is not None else 0) + (1 if (ex_pts is not None and not ex_excluded) else 0)
     total_n = 4 if ex_excluded else 5
 
     return ScoreResult(
@@ -499,7 +500,7 @@ def _load_workouts(c: Any, uid: str, zone_id: str | None, lo: date, hi: date) ->
         if (r["duration_s"] or 0) < MIN_RUN_DURATION_S:
             continue
         try:
-            d = to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date()
+            d = habit_today(r["zone_id"] or zone_id, parse_iso(r["start_utc"]))   # 01:00 belongs to the evening before
         except (TypeError, ValueError):
             continue
         if lo <= d <= hi:
@@ -514,8 +515,7 @@ def _load_workouts(c: Any, uid: str, zone_id: str | None, lo: date, hi: date) ->
         (uid, since_utc, until_utc),
     ):
         try:
-            dt = parse_iso(r["start_utc"])
-            d = to_local(dt, zone_id).date()
+            d = habit_today(zone_id, parse_iso(r["start_utc"]))
         except (TypeError, ValueError):
             continue
         if lo <= d <= hi:
@@ -564,9 +564,17 @@ def compute_days_window(
     end_day: date,
     now: datetime,
 ) -> list[ComputedDay]:
-    """Chronologically compute daily habit scores for [start_day .. end_day] with exact 14d warm-up."""
+    """Chronologically compute daily habit scores for [start_day .. end_day] . The same day comes out the same whatever the window.
+
+    Which rests are neutral depends on the neutral rests before them, so a fixed warm-up is never enough. A day without any
+    answer has no score and no neutral rest, so the first answered day is the exact place to start."""
     h_today = habit_today(zone_id, now)
+    first = c.execute(
+        "SELECT MIN(d) AS d FROM (SELECT MIN(day) AS d FROM habit_entries WHERE user_id=? "
+        "UNION ALL SELECT MIN(day) FROM daily_habits WHERE user_id=?)", (uid, uid)).fetchone()["d"]
     warm_lo = start_day - timedelta(days=14)
+    if first is not None:
+        warm_lo = max(min(warm_lo, date.fromisoformat(first)), start_day - timedelta(days=WARM_MAX_DAYS))
     meas_lo = warm_lo - timedelta(days=14)  # extra 14d for sleep midpoint regularity
 
     measured = _load_measured(c, uid, meas_lo, end_day)
@@ -793,14 +801,15 @@ def _persist_computed(c: Any, uid: str, computed: Sequence[ComputedDay], now: da
 
 
 def recompute_from(c: Any, uid: str, start_day: date, now: datetime, zone_id: str | None = None) -> list[ComputedDay]:
-    """Cascade recompute [start_day .. min(h_today, start_day + 14)] and persist habit_score_daily (P1-6, B3)."""
+    """Recompute [start_day .. today] and store it. A change can move earned rests for longer than two weeks, and several
+    days can change in one request, so it always runs to today."""
     if zone_id is None:
         u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
         if u is None:
             return []
         zone_id = u["zone_id"]
     h_today = habit_today(zone_id, now)
-    end_day = min(h_today, start_day + timedelta(days=CASCADE_AHEAD_DAYS))
+    end_day = h_today
     if start_day > end_day:
         start_day = end_day
     computed = compute_days_window(c, uid, zone_id, start_day, end_day, now)
@@ -831,8 +840,7 @@ def ensure_finalized(db_path: str, uid: str, now: datetime) -> int:
             return 0
         h_today = habit_today(u["zone_id"], now)
         # Recompute from the oldest unfinalized provisional day up through h_today so earned-rest cascades cleanly.
-        end = min(h_today, start + timedelta(days=35))
-        computed = compute_days_window(c, uid, u["zone_id"], start, end, now)
+        computed = compute_days_window(c, uid, u["zone_id"], start, h_today, now)
         _persist_computed(c, uid, computed, now)
         return len(computed)
 
@@ -994,8 +1002,8 @@ def build_snapshot_c(c: Any, uid: str, now: datetime, history_days: int = 30) ->
     zone_id = u["zone_id"]
     h_today = habit_today(zone_id, now)
     n_days = max(14, min(HISTORY_MAX_DAYS, int(history_days)))
-    start = h_today - timedelta(days=n_days - 1)
-    computed = compute_days_window(c, uid, zone_id, start, h_today, now)
+    # The averages and the streak look at the same days however much history is asked for.
+    computed = compute_days_window(c, uid, zone_id, h_today - timedelta(days=max(STATS_DAYS, n_days - 1)), h_today, now)
     by_day = {cd.day: cd for cd in computed}
     today_cd = by_day[h_today]
     yday_cd = by_day[h_today - timedelta(days=1)]
@@ -1014,7 +1022,7 @@ def build_snapshot_c(c: Any, uid: str, now: datetime, history_days: int = 30) ->
             "used_neutral_rest": cd.result.used_neutral_rest,
             "parts": cd.result.parts,
         }
-        for cd in computed
+        for cd in computed[-n_days:]
     ]
     editable = editable_days_v2(h_today)
     editable_details = {d.isoformat(): _serialize_day(by_day[d]) for d in editable if d in by_day}
