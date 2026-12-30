@@ -66,7 +66,7 @@ class _HealthScoreChipState extends State<HealthScoreChip>
   /// Left open over midnight, yesterday's number turns into a dash.
   void _atMidnight() {
     _midnight?.cancel();
-    final n = widget.now();
+    final n = widget.now().toLocal();
     final next = DateTime(n.year, n.month, n.day + 1);
     _midnight = Timer(next.difference(n), () {
       if (!mounted) return;
@@ -95,9 +95,12 @@ class _HealthScoreChipState extends State<HealthScoreChip>
       listenable: Listenable.merge([host, c]),
       builder: (context, _) {
         if (!_installed) return const SizedBox.shrink();
-        // The phone's date decides, never a reply's own "today".
-        final b = widget.brief;
-        if (b?.scoreDay != null && b!.scoreDay == dayKey(widget.now())) {
+        // The phone's date decides, never a reply's own "today". Staleness is
+        // judged when shown too, matching ReadinessLine and Gym's HealthBrief.
+        final now = widget.now().toLocal();
+        final raw = widget.brief;
+        final b = raw != null && !hsBriefStale(raw, now) ? raw : null;
+        if (b?.scoreDay != null && b!.scoreDay == dayKey(now)) {
           return _chip(context, score: b.score, delta: b.scoreDelta);
         }
         final snap = host != null && host.on && c!.visible ? c.snapshot : null;

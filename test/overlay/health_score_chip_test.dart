@@ -202,6 +202,23 @@ void main() {
       expect(find.text('71'), findsNothing);
     });
 
+    testWidgets(
+      "a stale local brief (>18h) is ignored and falls back to server",
+      (tester) async {
+        final stale = HsBrief(
+          asOf:
+              now().millisecondsSinceEpoch ~/ 1000 - kHsBriefStaleSeconds - 60,
+          deriveVersion: 142,
+          scoreDay: '2026-09-24',
+          score: 71,
+          scoreDelta: 3,
+        );
+        await pumpLocal(tester, stale);
+        expect(find.text('60'), findsOneWidget);
+        expect(find.text('71'), findsNothing);
+      },
+    );
+
     testWidgets('works with no server at all', (tester) async {
       await pump(tester, () => with_(progress()));
       Future<void> alone(HsBrief? brief) async {
