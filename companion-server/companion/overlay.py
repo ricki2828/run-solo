@@ -520,9 +520,10 @@ class Overlay:
             was = c.execute("SELECT overlay_optin, zone_id FROM users WHERE id=?", (uid,)).fetchone()
             c.execute("UPDATE users SET overlay_optin=1, last_overlay_at=? WHERE id=?", (iso(now), uid))
             if not was["overlay_optin"]:   # runs that came in while off are not in the kept scores yet
-                first = c.execute("SELECT MIN(day) AS d FROM habit_score_daily WHERE user_id=?", (uid,)).fetchone()["d"]
+                first = c.execute("SELECT MIN(start_utc) AS s FROM runs WHERE user_id=? AND received_at >= "
+                                  "(SELECT MAX(computed_at) FROM habit_score_daily WHERE user_id=?)", (uid, uid)).fetchone()["s"]
                 if first is not None:
-                    hs.recompute_from(c, uid, date.fromisoformat(first), now, was["zone_id"])
+                    hs.recompute_from(c, uid, hs.habit_today(was["zone_id"], parse_iso(first)), now, was["zone_id"])
         log.info("overlay on user=%s", uid)
         return True
 
