@@ -621,6 +621,16 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _fetch());
   }
 
+  bool _shown = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shown) return;
+    _shown = true;
+    AppServices.of(context).overlay?.clearProblem();
+  }
+
   Future<void> _fetch() async {
     final ctl = AppServices.of(context).companion!;
     final me = await ctl.fetchMe();
@@ -1006,11 +1016,7 @@ class _CompanionKnowsViewState extends State<CompanionKnowsView> {
                   Text(
                     _overlayDeleted ? kOverlayDeleted : kOverlayDeleteBlurb,
                     key: const ValueKey('companion-overlay-delete-note'),
-                    style: RunSoloType.body15.copyWith(
-                      color: Theme.of(context)
-                          .extension<RunSoloTokens>()!
-                          .inkSecondary,
-                    ),
+                    style: RunSoloType.body15.copyWith(color: t.inkSecondary),
                   ),
                   // Here, not at the top of the page: that is off screen.
                   if (host.problem != null)

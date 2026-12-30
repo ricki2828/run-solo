@@ -164,6 +164,7 @@ class OverlayController extends ChangeNotifier {
     _cache = OverlayCache.fromJson(doc);
     _outbox = OverlayOutbox.fromJson(doc);
     if (_outbox.prune(_now()) > 0) await _persist();
+    if (_disposed) return;
     _loaded = true;
     notifyListeners();
   }

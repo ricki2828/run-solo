@@ -283,6 +283,7 @@ class OverlayHost extends ChangeNotifier {
       // server side goes with the companion's own delete.
       _switch = false;
       _ageSex = false;
+      problem = null;
       _forgetLocal();
     }
     _apply();
@@ -340,10 +341,11 @@ class OverlayHost extends ChangeNotifier {
         await _readTrainingWeek();
         return true;
       }
-      if (await _nullPending()) {
+      if (await _nullUnsent()) {
         // The runner took these back: the server must not keep them.
         await syncProfile();
-        if (await _nullPending() && !overlay.serverOff) {
+        if (await _nullUnsent() && !overlay.serverOff) {
+          if (!companion.enrolled) return false; // unlinked meanwhile
           problem =
               'Still on: your birth year and sex are not off your server yet. '
               'Try again.';
@@ -353,7 +355,8 @@ class OverlayHost extends ChangeNotifier {
       _epoch++;
       final o = await overlay.turnOff();
       if (o != OverlayOutcome.ok) {
-        problem = overlay.hasPending
+        if (!companion.enrolled) return false; // unlinked meanwhile
+        problem = overlay.hasPending && !overlay.serverOff
             ? 'Still on: an answer has not reached your server yet. Try again.'
             : 'Could not switch it off. Try again.';
         return false;
@@ -381,6 +384,7 @@ class OverlayHost extends ChangeNotifier {
       _epoch++;
       final o = await overlay.deleteData();
       if (o != OverlayOutcome.ok) {
+        if (!companion.enrolled) return false; // unlinked meanwhile
         problem = 'Could not delete your health data. Try again.';
         return false;
       }
@@ -448,6 +452,7 @@ class OverlayHost extends ChangeNotifier {
   /// [view] null (no plan) clears the server's copy once.
   Future<void> syncPlan(engine.BlockView? view) async {
     if (!on) return;
+    final epoch = _epoch;
     final today = engine.dateOnly(_now());
     final monday = engine.addDays(today, 1 - today.weekday);
     final slots = planSlots(view, monday);
@@ -456,11 +461,10 @@ class OverlayHost extends ChangeNotifier {
     try {
       sent = await companion.store.read(planSentName);
     } catch (_) {}
-    if (sent == key) return;
+    if (epoch != _epoch || sent == key) return;
     // Nothing planned and nothing ever sent: nothing to clear.
     if (slots.isEmpty && sent == null) return;
     // Same plan, new day: only the date part differs, resend once a day.
-    final epoch = _epoch;
     final o = await overlay.client.putWeekPlan(dayKey(monday), slots);
     if (epoch != _epoch) return;
     if (o == OverlayOutcome.ok) {
@@ -535,6 +539,7 @@ class OverlayHost extends ChangeNotifier {
     required DateTime asOf,
   }) async {
     if (!on) return;
+    final epoch = _epoch;
     final day = engine.dateOnly(asOf);
     if (day.isAfter(engine.dateOnly(_now()))) return;
     final value = (vo2 * 10).round() / 10;
@@ -545,12 +550,11 @@ class OverlayHost extends ChangeNotifier {
     try {
       sent = await companion.store.read(vo2SentName);
     } catch (_) {}
-    if (sent == key) return;
+    if (epoch != _epoch || sent == key) return;
     // The server ignores an as_of older than the one it holds, so a reading
     // that moved back (run deleted or re-judged), or with no record of what
     // it holds (relink, reinstall), clears it first. A null is only ever
     // sent ahead of a value.
-    final epoch = _epoch;
     final sentDay = sent?.split('|').last;
     if (sentDay == null || dayKey(day).compareTo(sentDay) < 0) {
       final cleared = await overlay.client.putProfile({'vo2': null});
@@ -558,6 +562,7 @@ class OverlayHost extends ChangeNotifier {
       if (cleared == OverlayOutcome.off) await overlay.markServerOff();
       if (cleared != OverlayOutcome.ok) return;
       await companion.store.delete(vo2SentName);
+      if (epoch != _epoch) return;
     }
     final o = await overlay.client.putProfile({
       'vo2': {'value': value, 'method': method, 'as_of': dayKey(day)},
@@ -586,16 +591,8 @@ class OverlayHost extends ChangeNotifier {
 
   Future<void>? _profileTail;
 
-  Future<bool> _nullPending() async {
-    try {
-      return await companion.store.read(profileNullPendingName) == '1';
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> _syncProfileNow() async {
-    if (!on || !kOverlaySendsAgeSex) return;
+  /// The age and sex body the server does not have yet, or null.
+  Future<Map<String, Object?>?> _profileToSend() async {
     final s = _settings?.call();
     String? sent;
     var nullPending = false;
@@ -619,11 +616,28 @@ class OverlayHost extends ChangeNotifier {
           sent != null &&
           sent.contains('"birth_year":') &&
           !sent.contains('"birth_year":null');
-      if (!nullPending && !sentData) return;
+      if (!nullPending && !sentData) return null;
     }
-    final key = jsonEncode(body);
-    if (sent == key && !nullPending) return;
+    return sent == jsonEncode(body) && !nullPending ? null : body;
+  }
+
+  /// Birth year and sex were taken back, here or in the profile settings, and
+  /// the server still holds them.
+  Future<bool> _nullUnsent() async {
+    if (!kOverlaySendsAgeSex) return false;
+    final body = await _profileToSend();
+    return body != null && body['birth_year'] == null;
+  }
+
+  /// The page that shows [problem] was opened again.
+  void clearProblem() => problem = null;
+
+  Future<void> _syncProfileNow() async {
+    if (!on || !kOverlaySendsAgeSex) return;
     final epoch = _epoch;
+    final body = await _profileToSend();
+    if (body == null || epoch != _epoch) return;
+    final key = jsonEncode(body);
     final o = await overlay.client.putProfile(body);
     if (epoch != _epoch) return;
     if (o == OverlayOutcome.ok) {

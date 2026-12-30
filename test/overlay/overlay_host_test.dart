@@ -193,6 +193,25 @@ void main() {
       expect(rig.server.to('PUT', '/v1/overlay/profile'), hasLength(1));
     });
 
+    test('birth year cleared in the profile is taken back too', () async {
+      var settings = const AppSettings(
+        birthYear: 1980,
+        profileSex: ProfileSex.male,
+      );
+      final rig = await overlayRig(
+        switchedOn: true,
+        settingsOf: () => settings,
+      );
+      addTearDown(rig.dispose);
+      await rig.host.setAgeSex(true);
+      settings = const AppSettings(profileSex: ProfileSex.male);
+      expect(await rig.host.setOn(false), isTrue);
+      expect(
+        utf8.decode(rig.server.to('PUT', '/v1/overlay/profile').last.body!),
+        contains('"birth_year":null'),
+      );
+    });
+
     test('birth year taken back must be gone before it goes off', () async {
       final rig = await overlayRig(
         switchedOn: true,
