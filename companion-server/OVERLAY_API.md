@@ -67,7 +67,8 @@ Body: `{}` or no body. Gate: available. Sets `overlay_optin=1`. Reply: 200, the 
 ### `POST /v1/overlay/off` (turn off; `DELETE /v1/overlay` from installed apps does the same)
 No body. Gate: none beyond the token (switching off always works, even with the flag off). Sets `overlay_optin=0` and
 **keeps every row**: every read route, the desk deck and the coach stop showing them, every write answers 404, and
-`PUT /v1/overlay` brings them back. `GET /v1/me` still exports them. Reply: 200 `{"status":"off","data":"kept"}`. Idempotent.
+`PUT /v1/overlay` brings them back. One exception: `overlay_coach_weeks` is worked out from the other rows, so while off it loses
+the moves made for other sports, and is worked out again once on. `GET /v1/me` still exports them. Reply: 200 `{"status":"off","data":"kept"}`. Idempotent.
 Run's token only. Until 30-Dec-2026 `DELETE /v1/overlay` also wiped the rows; new clients use `POST .../off`, which such a
 server answers with 404 instead of wiping. Any new reader of an overlay table must check `overlay_optin`.
 
@@ -173,7 +174,7 @@ Gate: on. Body: this week's and next week's planned sessions; the latest call re
 Any valid device token; not gated, never rate limited (switching off must always work). Deletes only the calling token's app's
 overlay rows: its `week_slots` (`owner_app` = token app) and, for the Gym token, that user's `workout_summaries` rows (when that
 table exists). Never the other app's slots, habits, the profile, Health Age or the opt-in. Gym's switch-off calls this, not
-`DELETE /v1/overlay` (which stays per user and wipes every app's rows). Reply 200
+`DELETE /v1/overlay/data` (which stays per user and wipes every app's rows). Reply 200
 `{"status": "ok", "app": "gym", "slots": 2, "workout_summaries": 5}`.
 
 A `health` token is revoked by this call (the hub unlinks on `ok`). Repeating it with the same token answers `ok` with zero counts
@@ -344,7 +345,7 @@ Gym keeps a delete queued until it gets a `200`.
   - Turning it off stops the server from handing out the sports. It does not take back what was said: the chat keeps its messages up to 30 days
     and later answers can build on them, the coach's memory (its own switch) may hold a note for longer, and an answer being written may still use them.
 - An app deletes only its own rows: `DELETE /v1/overlay/app` with Gym's token removes the Gym sessions (`gym_sessions` count), with the
-  hub's token everything of the hub's (`slots_missed` count added) but no Gym session. `DELETE /v1/overlay` removes all.
+  hub's token everything of the hub's (`slots_missed` count added) but no Gym session. `DELETE /v1/overlay/data` removes all.
 
 ### `PUT /v1/overlay/progress` (hub token only, else `404`)
 ```json
