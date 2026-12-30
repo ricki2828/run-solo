@@ -1,4 +1,5 @@
 """Health Supreme S2: the `health` app's enrolment and POST /v1/overlay/measured (B3, B7). Synthetic values only."""
+import re
 import sqlite3
 from datetime import timedelta
 
@@ -158,8 +159,10 @@ def test_an_old_database_is_widened_once_and_keeps_its_rows(tmp_path):
     for _, narrow, wide in db._WIDEN_CHECKS:
         old = old.replace(wide, narrow)
     old = old.replace("  owner_app TEXT NOT NULL DEFAULT 'health',  -- whose token wrote it: health | gym. An app deletes only its own rows\n", "")
-    a = old.index("CREATE TABLE IF NOT EXISTS overlay_vitals (")
-    old = old[:a] + old[old.index(");", a) + 2:]
+    old = re.sub(r"CREATE INDEX IF NOT EXISTS habit_(entries|score)\w* ON [^;]*;", "", old)
+    for table in ("overlay_vitals", "habit_entries", "habit_entries_ops", "habit_score_daily"):   # newer than that database
+        a = old.index(f"CREATE TABLE IF NOT EXISTS {table} (")
+        old = old[:a] + old[old.index("\n);", a) + 3:]
     assert "'health'" not in old
     c = sqlite3.connect(path)
     c.executescript(old)
@@ -178,6 +181,7 @@ def test_an_old_database_is_widened_once_and_keeps_its_rows(tmp_path):
         c.execute("INSERT INTO devices (token_hash, user_id, created_at, app) VALUES ('h2','u_old','t','health')")
         c.execute("INSERT INTO enrolments (nonce, created_at, expires_at, poll_hash, app) VALUES ('n','t','t','p','health')")
         c.execute("UPDATE daily_habits SET source='health'")
+        assert c.execute("SELECT COUNT(*) FROM habit_entries").fetchone()[0] == 0
         assert c.execute("PRAGMA foreign_key_check").fetchall() == []
         assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert c.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='daily_habits' AND sql LIKE '%ON DELETE CASCADE%'").fetchone()[0] == 1
