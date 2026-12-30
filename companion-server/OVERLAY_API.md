@@ -269,7 +269,7 @@ One day from one source per call:
   `{"status": "deleted"}` (that `op_id` was deleted: drop it), or `{"status": "rejected", "reason": "time" | "slot"}`
   (`time`: ends in the future or starts more than 35 days back).
 
-`DELETE /v1/overlay/activities/{op_id}` -> `{"status": "deleted"}`. Leaves a tombstone, also for an `op_id` not yet received.
+`DELETE /v1/overlay/activities/{op_id}` -> `{"status": "deleted"}`. Leaves a tombstone, also for an `op_id` not yet received. While switched off it still deletes a row that is kept (`404` for one it does not hold).
 
 `GET /v1/overlay/activities?from=YYYY-MM-DD&to=YYYY-MM-DD` (local days, at most 62 apart; the hub's token only, else `404`):
 ```json
