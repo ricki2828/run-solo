@@ -474,7 +474,7 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
             if newest is not None and newest > stamp:
                 stamp = newest
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
-        lo_m, hi_m = (today - timedelta(days=WINDOW_DAYS)).isoformat(), (today - timedelta(days=1)).isoformat()
+        lo_m, hi_m = (today - timedelta(days=WINDOW_DAYS)).isoformat(), today.isoformat()   # last night is stored under today
         _, sleep_night_days = _merge_habit_rows(c, uid, lo_m, hi_m)
         if existing is None and loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN:
             if c.execute("SELECT 1 FROM devices WHERE user_id=? AND app='health' AND instr(token_hash, ':')=0", (uid,)).fetchone():
@@ -513,7 +513,7 @@ def tile(c, uid: str, today: date) -> tuple[dict | None, list[str]]:
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"] if u else "UTC",
                                    parse_iso(f"{today.isoformat()}T23:59:59Z"))
         nights = _nights(c, uid, today)
-        lo_m, hi_m = (today - timedelta(days=WINDOW_DAYS)).isoformat(), (today - timedelta(days=1)).isoformat()
+        lo_m, hi_m = (today - timedelta(days=WINDOW_DAYS)).isoformat(), today.isoformat()   # last night is stored under today
         _, sleep_night_days = _merge_habit_rows(c, uid, lo_m, hi_m)
         last7 = {(today - timedelta(days=k)).isoformat() for k in range(1, 8)}
         return None, gates(prof, [r for r in rows if r["day"] in last7], runs, today,

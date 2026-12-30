@@ -234,3 +234,49 @@ def test_one_measured_night_answers_for_one_day_of_health_age():
     night = lambda d: {"day": f"2030-01-0{d}", "source": "strap", "sleep_min": 440, "coverage_pct": 99.0}  # noqa: E731
     assert "need_answers" in ha.gates({}, rows, [], today, [night(4), night(6)])
     assert "need_answers" not in ha.gates({}, rows, [], today, [night(4), night(5), night(6), night(7)])
+
+
+def test_workouts_before_the_first_answer_count_the_same_in_the_store_and_on_the_screen(dc):  # noqa: F811
+    now = now_utc()
+    t = hs.habit_today("UTC", now)
+    runs = {0, 1, 2, 4, 5, 6, 9, 10, 11, 13, 16, 17, 18, 20}   # days since the first run; the first answer is on day 3
+    with db.tx(dc.svc.s.db_path) as c:
+        for i in runs:
+            at = datetime(t.year, t.month, t.day, 10, tzinfo=timezone.utc) - timedelta(days=24 - i)
+            c.execute("INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, "
+                      "stale, real_upload) VALUES (?,?,?,?,0,'UTC','easy',1800,5000,?,0,1)",
+                      (dc.uid, f"first-{i}", iso(at), iso(at + timedelta(minutes=30)), iso(at)))
+        for i in range(3, 24):
+            for p, v in (("alcohol", "none"), ("nutrition", "clean"), ("sugar", "none"), ("sleep_night", "great"),
+                         *((("exercise", "rest"),) if i not in runs else ())):
+                hs.upsert_entry(c, dc.uid, t - timedelta(days=24 - i), p, v, now, "health", f"first-{i}-{p}", now)
+        for lo in (90, 24, 2):
+            win = {d.day: d.result.score for d in hs.compute_days_window(c, dc.uid, "UTC", t - timedelta(days=lo), t, now)}
+            if lo == 90:
+                whole = win
+            assert {d: whole[d] for d in win if d in whole} == {d: s for d, s in win.items() if d in whole}, lo
+
+
+def test_the_streak_stops_at_ninety_whatever_history_is_asked_for(dc):  # noqa: F811
+    seq(dc, "W" * 100)
+    for days in (30, 183):
+        assert dc.get(f"/api/habits/history?days={days}", headers=auth(dc.hub)).json()["green_streak"] == 90
+
+
+def test_last_nights_own_answer_counts_for_health_age(dc):  # noqa: F811
+    from companion import health_age as ha
+    now = now_utc().replace(hour=8, minute=0)   # before noon: only a complete day is worked out
+    t = now.date()
+    with db.tx(dc.svc.s.db_path) as c:
+        c.execute("DELETE FROM devices WHERE user_id=? AND app='health'", (dc.uid,))
+        c.execute("INSERT OR REPLACE INTO overlay_profile (user_id, birth_year, sex, vo2, vo2_method, vo2_as_of, updated_at) "
+                  "VALUES (?,1980,'m',45.0,'cooper',?,?)", (dc.uid, (t - timedelta(days=5)).isoformat(), iso(now)))
+        at = now - timedelta(days=2)
+        c.execute("INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, "
+                  "stale, real_upload) VALUES (?,'ha-1',?,?,0,'UTC','easy',1800,5000,?,0,1)", (dc.uid, iso(at), iso(at + timedelta(minutes=30)), iso(at)))
+        for k in range(1, 5):
+            for d, p, v in ((k, "nutrition", "clean"), (k, "alcohol", "none"), (k - 1, "sleep_night", "great")):
+                hs.upsert_entry(c, dc.uid, t - timedelta(days=d), p, v, now, "health", f"ha-{k}-{p}", now)
+        assert "need_answers" not in ha.tile(c, dc.uid, t)[1]
+    res = ha.ensure_today(dc.svc.s.db_path, dc.uid, now)
+    assert res is not None and res["why"] == []

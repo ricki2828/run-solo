@@ -1090,7 +1090,7 @@ class Overlay:
         with db.tx(self.s.db_path) as c:
             if self.gate(c, uid) is not None or not self.s.coach_sports:
                 return None
-            known = c.execute("SELECT deleted_at, owner_app FROM overlay_activities WHERE user_id=? AND op_id=?", (uid, op_id)).fetchone()
+            known = c.execute("SELECT deleted_at, owner_app, start_utc FROM overlay_activities WHERE user_id=? AND op_id=?", (uid, op_id)).fetchone()
             if known is not None and known["owner_app"] != "gym":
                 return {"status": "rejected", "reason": "op_id"}
             if known is not None and known["deleted_at"]:
@@ -1105,7 +1105,8 @@ class Overlay:
                       "legs=excluded.legs",
                       (uid, op_id, iso(body.start), iso(body.end),
                        act.estimate_strain("gym", (body.end - body.start).total_seconds()), iso(now), body.hard, body.legs))
-            hs.recompute_from(c, uid, hs.habit_today(zone_id, body.start), now, zone_id)
+            starts = [body.start] + ([parse_iso(known["start_utc"])] if known is not None else [])   # an edit can move it to a later day
+            hs.recompute_from(c, uid, min(hs.habit_today(zone_id, t) for t in starts), now, zone_id)
         log.info("overlay gym session user=%s stored", uid)
         self.svc.coach_week.refresh(uid, now)
         return {"status": "applied"}

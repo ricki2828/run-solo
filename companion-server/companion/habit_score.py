@@ -574,7 +574,8 @@ def compute_days_window(
         "UNION ALL SELECT MIN(day) FROM daily_habits WHERE user_id=?)", (uid, uid)).fetchone()["d"]
     warm_lo = start_day - timedelta(days=14)
     if first is not None:
-        warm_lo = max(min(warm_lo, date.fromisoformat(first)), start_day - timedelta(days=WARM_MAX_DAYS))
+        # its own rest can be earned by the workouts of the six days before it
+        warm_lo = max(min(warm_lo, date.fromisoformat(first) - timedelta(days=6)), start_day - timedelta(days=WARM_MAX_DAYS))
     meas_lo = warm_lo - timedelta(days=14)  # extra 14d for sleep midpoint regularity
 
     measured = _load_measured(c, uid, meas_lo, end_day)
@@ -978,7 +979,7 @@ def _summary_stats(days: Sequence[ComputedDay], h_today: date) -> dict[str, Any]
     streak = 0
     # Count consecutive 'final' green days ending at yesterday (plus today if already >=75 provisional? Keep strict final streak from yesterday back).
     cursor = h_today - timedelta(days=1)
-    while cursor in by_day:
+    while cursor in by_day and streak < STATS_DAYS:
         cd = by_day[cursor]
         if cd.result.status == "final" and cd.result.score is not None and cd.result.score >= GREEN_MIN:
             streak += 1
