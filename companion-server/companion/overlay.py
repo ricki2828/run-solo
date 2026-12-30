@@ -749,12 +749,32 @@ class Overlay:
         log.info("overlay week plan user=%s app=%s slots=%s", uid, app, len(body.slots))
         return len(body.slots)
 
+    @staticmethod
+    def _first_scored_day(c, uid: str, app: str, zone_id: str | None) -> date | None:
+        """The first habit day whose score uses a row that `delete_app_rows` removes for this app, or None."""
+        days = []
+        start = c.execute("SELECT MIN(start_utc) AS s FROM overlay_activities WHERE user_id=? AND owner_app=? AND deleted_at IS NULL",
+                          (uid, app)).fetchone()["s"]
+        if start:
+            days.append(hs.habit_today(zone_id, parse_iso(start)))
+        strain = c.execute("SELECT MIN(day) AS d FROM overlay_vitals WHERE user_id=? AND owner_app=? AND metric='strain'",
+                           (uid, app)).fetchone()["d"]
+        if strain:
+            days.append(date.fromisoformat(strain))
+        if app == "health":
+            night = c.execute("SELECT MIN(day) AS d FROM overlay_measured WHERE user_id=?", (uid,)).fetchone()["d"]
+            if night:
+                days.append(date.fromisoformat(night))
+        return min(days, default=None)
+
     def delete_app_rows(self, uid: str, app: str, token_hash: str | None = None) -> dict:
         """DELETE /v1/overlay/app: only this app's overlay-owned rows (its week slots; for Gym its workout summaries and sessions; for the
         hub its measured values, activities and fixed slots, with `measured`, `activities`, `fixed_slots` counts in the reply).
         Never the other app's slots, habits, the profile or the opt-in. Works with the flag off (switching off must never fail).
         The hub unlinks on this call, so its token is revoked in the same transaction (see Service.revoke_device)."""
         with db.tx(self.s.db_path) as c:
+            u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
+            first = self._first_scored_day(c, uid, app, u["zone_id"]) if u else None
             n = c.execute("DELETE FROM week_slots WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
             w = 0
             if app == "gym" and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workout_summaries'").fetchone():
@@ -773,6 +793,8 @@ class Overlay:
             vitals_n = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
             if vitals_n > 0:
                 hub["vitals"] = vitals_n
+            if first is not None:   # switched off too: the scores are kept, so they must follow
+                hs.recompute_from(c, uid, first, now_utc(), u["zone_id"])
         for key in ("gym_sessions", "slots_missed"):   # with the switch off the reply is what it was before they existed
             if not self.s.coach_sports and not hub.get(key):
                 hub.pop(key, None)
