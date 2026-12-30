@@ -312,7 +312,7 @@ Gym keeps a delete queued until it gets a `200`.
 - `PUT /v1/gym/session/{op_id}` (Gym's token only) `{"start": "...", "end": "...", "legs": true, "hard": false}`: a finished Gym session.
   This route takes no set, weight, note or heart rate (daily bench 1RM and chin-up bests go separately through `POST /v1/gym/bests` behind `COMPANION_DECK_FITNESS`). Sent again it replaces the row. Reply `applied`, `deleted` (deleted earlier: drop it) or
   `rejected`, `time | op_id`. It has its own 120 calls an hour. Before Gym calls `DELETE /v1/overlay/app` it drops what it has queued: a late
-  `PUT` would store the session again. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`.
+  `PUT` would store the session again. `DELETE /v1/gym/session/{op_id}` -> `{"status": "deleted"}`. While switched off it still deletes a kept one.
 - **The coach's week** (`coach_week` in `GET /v1/overlay`, Run's token only; absent when there is nothing to plan around or the runner has a
   4-week plan in the app): `{"weeks": [{"monday": "2026-11-23", "days": [{"date": "2026-11-23", "type": "quality", "title": "Tempo",
   "size": "8 km", "state": "planned" | "done" | "past", "from": "2026-11-24", "why": "Tuesday is the day after legs.", "undo": ["quality"]}]}]}`,

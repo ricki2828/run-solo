@@ -289,3 +289,15 @@ def test_a_kept_session_can_still_be_deleted_while_switched_off(hub):
     assert hub.delete("/v1/overlay/activities/op-off-002", headers=auth(hub.hub)).status_code == 404   # not held: the phone asks again
     assert hub.delete("/v1/overlay/activities/op-off-001", headers=auth(hub.hub)).json() == {"status": "deleted"}
     assert q(hub, "SELECT start_utc FROM overlay_activities WHERE op_id='op-off-001'")[0]["start_utc"] is None
+
+
+def test_vitals_deleted_while_switched_off_take_their_points_with_them(hub, monkeypatch):
+    from companion import habit_score as hs
+    days = []
+    monkeypatch.setattr(hs, "recompute_from", lambda c, uid, day, *a: days.append(day.isoformat()) or [])
+    with db.tx(hub.svc.s.db_path) as c:
+        c.execute("INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, computed_at) "
+                  "SELECT id, '2026-11-20', 'strain', 'health', 9, '2026-11-20T10:00:00Z' FROM users")
+    assert hub.post("/v1/overlay/off", headers=auth(hub.token)).status_code == 200
+    assert hub.delete("/v1/overlay/vitals", headers=auth(hub.hub)).json()["removed"] == 1
+    assert days == ["2026-11-20"]

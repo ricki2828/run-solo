@@ -1022,8 +1022,8 @@ class Overlay:
                               (uid, app)).fetchone()["d"]
             removed = c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND owner_app=?", (uid, app)).rowcount
             if first is not None:
-                u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
-                if u and u["overlay_optin"]:
+                u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
+                if u:   # switched off too: the scores are kept, so they must follow
                     now = now_utc()
                     hs.recompute_from(c, uid, date.fromisoformat(first), now, u["zone_id"])
         db.checkpoint_truncate(self.s.db_path)
