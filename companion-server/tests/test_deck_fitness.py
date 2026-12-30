@@ -102,6 +102,7 @@ def test_feature_switch_off_returns_404_and_leaves_get_overlay_unchanged(oc):
     assert oc.post("/v1/overlay/vitals", json={"items": [vital_item(t, "recovery", 65)]}, headers=auth(hub)).status_code == 404
     assert oc.post("/v1/gym/bests", json={"items": [vital_item(t, "chin_ups", 10)]}, headers=auth(gym)).status_code == 404
     assert oc.get("/internal/deck/fitness", headers=deck_auth()).status_code == 404
+    assert oc.get("/internal/deck/trend?metric=weight_kg", headers=deck_auth()).status_code == 404
     assert oc.post("/internal/coach/message", json={"msg_id": "deckmsg-0001", "text": "hello"}, headers=deck_auth()).status_code == 404
     assert oc.get("/internal/coach/reply?msg_id=deckmsg-0001", headers=deck_auth()).status_code == 404
 
@@ -583,12 +584,13 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
 def test_internal_routes_refusals_forwarded_headers_and_not_in_openapi(dc):
     # Not in OpenAPI paths
     schema = dc.app.openapi()
-    for p in ("/internal/deck/fitness", "/internal/coach/message", "/internal/coach/reply"):
+    for p in ("/internal/deck/fitness", "/internal/deck/trend", "/internal/coach/message", "/internal/coach/reply"):
         assert p not in schema.get("paths", {})
 
     # Missing / wrong / non-Bearer auth -> 404 (never 401!)
     for hdrs in ({}, {"Authorization": "Basic abc"}, deck_auth("wrong-token")):
         assert dc.get("/internal/deck/fitness", headers=hdrs).status_code == 404
+        assert dc.get("/internal/deck/trend?metric=weight_kg", headers=hdrs).status_code == 404
         assert dc.post("/internal/coach/message", json={"msg_id": "deckmsg-0001", "text": "hi"}, headers=hdrs).status_code == 404
         assert dc.get("/internal/coach/reply?msg_id=deckmsg-0001", headers=hdrs).status_code == 404
 
@@ -597,15 +599,18 @@ def test_internal_routes_refusals_forwarded_headers_and_not_in_openapi(dc):
         for val in ("127.0.0.1", ""):
             hdrs = {**deck_auth(), h: val}
             assert dc.get("/internal/deck/fitness", headers=hdrs).status_code == 404
+            assert dc.get("/internal/deck/trend?metric=weight_kg", headers=hdrs).status_code == 404
             assert dc.post("/internal/coach/message", json={"msg_id": "deckmsg-0001", "text": "hi"}, headers=hdrs).status_code == 404
             assert dc.get("/internal/coach/reply?msg_id=deckmsg-0001", headers=hdrs).status_code == 404
 
     # Empty token or unknown deck_user -> 404
     object.__setattr__(dc.svc.s, "deck_token", "")
     assert dc.get("/internal/deck/fitness", headers=deck_auth("")).status_code == 404
+    assert dc.get("/internal/deck/trend?metric=weight_kg", headers=deck_auth("")).status_code == 404
     object.__setattr__(dc.svc.s, "deck_token", DECK_TOKEN)
     object.__setattr__(dc.svc.s, "deck_user", "u_doesnotexist")
     assert dc.get("/internal/deck/fitness", headers=deck_auth()).status_code == 404
+    assert dc.get("/internal/deck/trend?metric=weight_kg", headers=deck_auth()).status_code == 404
 
 
 def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc):
@@ -623,11 +628,14 @@ def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc)
 
     # Health age: insert old formula_v=1 and newer formula_v=2; only v2 must be read
     with db.tx(dc.svc.s.db_path) as c:
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
         for k in range(1, 15):
-            c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,0.0,40.0,'[]','t')",
+            c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                      "VALUES (?,?,2,40,0.0,40.0,'[]','t')",
                       (dc.uid, (t - timedelta(days=k)).isoformat()))
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,2,40,-1.0,39.0,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-1.0,39.0,'[]','t')", (dc.uid, t.isoformat()))
 
         # Runs: 3 baseline tempo/race runs, 1 recent interval run, 1 easy run (ignored), 1 stale run (ignored), 1 bad json run (skipped!)
         def add_run(rid, days_ago, rtype, dist_m, splits_str, stale=0):
@@ -690,6 +698,423 @@ def test_internal_deck_fitness_dst_local_day(tmp_path, fakes):
         out = df.read_fitness(s.db_path, uid, now=dst_now, enabled=True)
         assert out["day"] == "2026-09-27"
         assert out["metrics"]["recovery"]["value"] == 71.0
+
+
+# ================================================================================================= deck trend (contract v1, section 1)
+def test_internal_deck_trend_guard_and_unknown_or_missing_metric(dc):
+    # Unknown or missing metric -> 404 (never 422), no-store
+    for url in (
+        "/internal/deck/trend",
+        "/internal/deck/trend?metric=",
+        "/internal/deck/trend?metric=weight",
+        "/internal/deck/trend?metric=run5k",
+        "/internal/deck/trend?metric=fitage",
+        "/internal/deck/trend?metric=chinups",
+        "/internal/deck/trend?metric=bodyfat",
+        "/internal/deck/trend?metric=steps",
+        "/internal/deck/trend?metric=RECOVERY",
+    ):
+        r = dc.get(url, headers=deck_auth())
+        assert r.status_code == 404 and r.headers["cache-control"] == "no-store", url
+
+    # Wrong / missing token -> 404, no-store
+    for hdrs in ({}, {"Authorization": "Basic abc"}, deck_auth("wrong-token")):
+        r = dc.get("/internal/deck/trend?metric=recovery", headers=hdrs)
+        assert r.status_code == 404 and r.headers["cache-control"] == "no-store"
+
+    # Forwarded header (came through tunnel) -> 404, no-store
+    for h in ("cf-connecting-ip", "x-forwarded-for", "forwarded", "x-real-ip", "X-Forwarded-For", "CF-Connecting-IP"):
+        for val in ("127.0.0.1", ""):
+            r = dc.get("/internal/deck/trend?metric=recovery", headers={**deck_auth(), h: val})
+            assert r.status_code == 404 and r.headers["cache-control"] == "no-store"
+
+    # Feature switch off -> 404, no-store
+    object.__setattr__(dc.svc.s, "deck_fitness", False)
+    r_off = dc.get("/internal/deck/trend?metric=recovery", headers=deck_auth())
+    assert r_off.status_code == 404 and r_off.headers["cache-control"] == "no-store"
+
+    # Pure / direct helpers reject unknown metric
+    with pytest.raises(ValueError):
+        df.compute_trend("not_a_metric", [], date(2030, 1, 5))
+    with pytest.raises(ValueError):
+        df.read_trend(dc.svc.s.db_path, dc.uid, "not_a_metric", enabled=True)
+
+
+def test_internal_deck_trend_all_nine_metrics_rounding_and_no_strain_target(dc):
+    t = today_of(dc)
+    # Empty state: every metric answers 200 with points=[] and no-store
+    for m in df.METRICS:
+        r = dc.get(f"/internal/deck/trend?metric={m}", headers=deck_auth())
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+        assert r.json() == {"v": 1, "day": t.isoformat(), "metric": m, "points": []}
+
+    # Health vitals (gaps left empty; strain has target that must NOT appear in trend)
+    assert dc.post("/v1/overlay/vitals", json={"items": [
+        vital_item(t - timedelta(days=10), "recovery", 58.334),
+        vital_item(t - timedelta(days=2), "recovery", 66.666),
+        vital_item(t - timedelta(days=5), "strain", 9.124, low=7.5, high=11.5),
+        vital_item(t, "strain", 11.456, low=9.0, high=13.5),
+        vital_item(t - timedelta(days=8), "weight_kg", 80.444),
+        vital_item(t - timedelta(days=1), "weight_kg", 79.856),
+        vital_item(t - timedelta(days=6), "body_fat_pct", 15.678),
+        vital_item(t, "body_fat_pct", 15.123),
+    ]}, headers=auth(dc.hub)).status_code == 200
+
+    # Gym bests (chin_ups whole int, bench_1rm_kg rounded to 2 dp)
+    assert dc.post("/v1/gym/bests", json={"items": [
+        vital_item(t - timedelta(days=9), "bench_1rm_kg", 91.234),
+        vital_item(t - timedelta(days=1), "bench_1rm_kg", 95.678),
+        vital_item(t - timedelta(days=7), "chin_ups", 11),
+        vital_item(t, "chin_ups", 13),
+    ]}, headers=auth(dc.gym)).status_code == 200
+
+    # VO2 via profile mirroring (oldest first)
+    assert dc.put("/v1/overlay/profile", json={
+        "birth_year": 1984, "sex": "m",
+        "vo2": {"value": 48.234, "method": "vdot", "as_of": (t - timedelta(days=40)).isoformat()},
+    }, headers=auth(dc.token)).status_code == 200
+    assert dc.put("/v1/overlay/profile", json={
+        "vo2": {"value": 50.678, "method": "vdot", "as_of": (t - timedelta(days=3)).isoformat()},
+    }, headers=auth(dc.token)).status_code == 200
+
+    # Health age (formula_v=1 ignored; NULL health_age ignored; only max formula_v=2 read)
+    with db.tx(dc.svc.s.db_path) as c:
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,1,40,-5.0,35.0,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-1.0,39.456,'[]','t')",
+                  (dc.uid, (t - timedelta(days=4)).isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,0.0,NULL,'[]','t')",
+                  (dc.uid, (t - timedelta(days=2)).isoformat()))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-1.5,38.5,'[]','t')", (dc.uid, t.isoformat()))
+
+        # Runs: qualifying tempo + interval; non-qualifying easy, stale, short, bad JSON ignored
+        def add_run(rid, days_ago, rtype, dist_m, splits_str, stale=0):
+            start = iso(now_utc() - timedelta(days=days_ago, hours=2))
+            end = iso(now_utc() - timedelta(days=days_ago, hours=1))
+            c.execute(
+                "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, stale) "
+                "VALUES (?,?,?,?,0,'UTC',?,?,?,'t',?)",
+                (dc.uid, rid, start, end, rtype, 1500, dist_m, stale),
+            )
+            if splits_str is not None:
+                c.execute("INSERT INTO run_shape (user_id, run_id, splits_json) VALUES (?,?,?)", (dc.uid, rid, splits_str))
+
+        add_run("t_old", 14, "tempo", 6000, json.dumps([{"km": 1.0, "pace_s": 260.334}] * 5))
+        add_run("t_new", 2, "race", 5500, json.dumps([{"km": 1.0, "pace_s": 250.0}] * 5 + [{"km": 0.4, "pace_s": 140.0}]))
+        add_run("t_easy", 1, "easy", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
+        add_run("t_stale", 1, "race", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5), stale=1)
+        add_run("t_short", 1, "race", 4900, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
+        add_run("t_bad", 1, "interval", 6000, "{broken")
+
+    expected = {
+        "recovery": [[(t - timedelta(days=10)).isoformat(), 58.33], [(t - timedelta(days=2)).isoformat(), 66.67]],
+        "strain": [[(t - timedelta(days=5)).isoformat(), 9.12], [t.isoformat(), 11.46]],
+        "weight_kg": [[(t - timedelta(days=8)).isoformat(), 80.44], [(t - timedelta(days=1)).isoformat(), 79.86]],
+        "body_fat_pct": [[(t - timedelta(days=6)).isoformat(), 15.68], [t.isoformat(), 15.12]],
+        "bench_1rm_kg": [[(t - timedelta(days=9)).isoformat(), 91.23], [(t - timedelta(days=1)).isoformat(), 95.68]],
+        "chin_ups": [[(t - timedelta(days=7)).isoformat(), 11], [t.isoformat(), 13]],
+        "vo2": [[(t - timedelta(days=40)).isoformat(), 48.23], [(t - timedelta(days=3)).isoformat(), 50.68]],
+        "fitness_age": [[(t - timedelta(days=4)).isoformat(), 39.46], [t.isoformat(), 38.5]],
+        "run_5k_s": [[(t - timedelta(days=14)).isoformat(), 1301.67], [(t - timedelta(days=2)).isoformat(), 1250.0]],
+    }
+    for m, exp_pts in expected.items():
+        r = dc.get(f"/internal/deck/trend?metric={m}", headers=deck_auth())
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+        body = r.json()
+        assert body == {"v": 1, "day": t.isoformat(), "metric": m, "points": exp_pts}, m
+        for pt in body["points"]:
+            assert len(pt) == 2
+        if m == "chin_ups":
+            assert all(isinstance(v, int) and not isinstance(v, bool) for _, v in body["points"])
+
+
+def test_internal_deck_trend_183_day_edges_future_and_tombstones(dc):
+    t = today_of(dc)
+    # 184 consecutive days [t-183..t] plus out-of-window t-184 and future t+1, t+5
+    with db.tx(dc.svc.s.db_path) as c:
+        for offset in range(-184, 2):
+            d = t + timedelta(days=offset)
+            c.execute(
+                "INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
+                "VALUES (?, ?, 'weight_kg', 'health', ?, NULL, NULL, '2026-11-24T09:00:00Z')",
+                (dc.uid, d.isoformat(), 75.0 + (offset + 184) * 0.01),
+            )
+        c.execute(
+            "INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
+            "VALUES (?, ?, 'weight_kg', 'health', 88.0, NULL, NULL, '2026-11-24T09:00:00Z')",
+            (dc.uid, (t + timedelta(days=5)).isoformat()),
+        )
+        # Same edge checks for fitness_age and run_5k_s
+        for offset, val in ((-184, 42.0), (-183, 41.0), (0, 39.0), (1, 38.0)):
+            c.execute(
+                "INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                "VALUES (?,?,2,40,0.0,?,'[]','t')",
+                (dc.uid, (t + timedelta(days=offset)).isoformat(), val),
+            )
+        for rid, offset, pace in (("r_old", -184, 280.0), ("r_edge", -183, 270.0), ("r_today", 0, 250.0), ("r_fut", 1, 240.0)):
+            start = iso(now_utc() + timedelta(days=offset) - timedelta(hours=1))
+            end = iso(now_utc() + timedelta(days=offset))
+            c.execute(
+                "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, stale) "
+                "VALUES (?,?,?,?,0,'UTC','tempo',1500,6000,'t',0)",
+                (dc.uid, rid, start, end),
+            )
+            c.execute(
+                "INSERT INTO run_shape (user_id, run_id, splits_json) VALUES (?,?,?)",
+                (dc.uid, rid, json.dumps([{"km": 1.0, "pace_s": pace}] * 5)),
+            )
+
+    w_pts = dc.get("/internal/deck/trend?metric=weight_kg", headers=deck_auth()).json()["points"]
+    assert len(w_pts) == 184
+    assert w_pts[0][0] == (t - timedelta(days=183)).isoformat()
+    assert w_pts[-1][0] == t.isoformat()
+    days = [d for d, _ in w_pts]
+    assert (t - timedelta(days=184)).isoformat() not in days
+    assert (t + timedelta(days=1)).isoformat() not in days
+    assert (t + timedelta(days=5)).isoformat() not in days
+    assert days == sorted(set(days))
+
+    fa_pts = dc.get("/internal/deck/trend?metric=fitness_age", headers=deck_auth()).json()["points"]
+    assert fa_pts == [[(t - timedelta(days=183)).isoformat(), 41.0], [t.isoformat(), 39.0]]
+
+    r5_pts = dc.get("/internal/deck/trend?metric=run_5k_s", headers=deck_auth()).json()["points"]
+    assert r5_pts == [[(t - timedelta(days=183)).isoformat(), 1350.0], [t.isoformat(), 1250.0]]
+
+    # Tombstone (value: null) leaves that day out of trend
+    t_write = now_utc() - timedelta(minutes=10)
+    t_del = now_utc() - timedelta(minutes=2)
+    assert dc.post("/v1/overlay/vitals", json={"items": [
+        vital_item(t - timedelta(days=2), "recovery", 64, at=t_write),
+        vital_item(t, "recovery", 71, at=t_write),
+    ]}, headers=auth(dc.hub)).status_code == 200
+    assert dc.post("/v1/overlay/vitals", json={"items": [
+        vital_item(t - timedelta(days=2), "recovery", None, at=t_del),
+    ]}, headers=auth(dc.hub)).status_code == 200
+    rec_pts = dc.get("/internal/deck/trend?metric=recovery", headers=deck_auth()).json()["points"]
+    assert rec_pts == [[t.isoformat(), 71.0]]
+
+
+def test_internal_deck_trend_two_runs_same_day_and_same_day_rules(dc):
+    t = today_of(dc)
+    with db.tx(dc.svc.s.db_path) as c:
+        def add_run(rid, days_ago, hours_ago, rtype, pace_s):
+            start = iso(now_utc() - timedelta(days=days_ago, hours=hours_ago))
+            end = iso(now_utc() - timedelta(days=days_ago, hours=hours_ago) + timedelta(minutes=30))
+            c.execute(
+                "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, stale) "
+                "VALUES (?,?,?,?,0,'UTC',?,1500,6000,'t',0)",
+                (dc.uid, rid, start, end, rtype),
+            )
+            c.execute(
+                "INSERT INTO run_shape (user_id, run_id, splits_json) VALUES (?,?,?)",
+                (dc.uid, rid, json.dumps([{"km": 1.0, "pace_s": pace_s}] * 5)),
+            )
+
+        # Day t-3: slower run inserted first, faster second -> fastest wins
+        add_run("d3_slow", 3, 4, "tempo", 264.0)      # 1320.0 s
+        add_run("d3_fast", 3, 2, "interval", 249.1)   # 1245.5 s
+        # Day t-1: faster run inserted first, slower second, plus faster easy run (ignored) -> fastest qualifying wins
+        add_run("d1_fast", 1, 5, "race", 252.0)       # 1260.0 s
+        add_run("d1_slow", 1, 2, "tempo", 270.0)      # 1350.0 s
+        add_run("d1_easy", 1, 1, "easy", 210.0)       # ignored
+
+    r = dc.get("/internal/deck/trend?metric=run_5k_s", headers=deck_auth())
+    assert r.status_code == 200
+    assert r.json()["points"] == [
+        [(t - timedelta(days=3)).isoformat(), 1245.5],
+        [(t - timedelta(days=1)).isoformat(), 1260.0],
+    ]
+
+    # Pure helper: same-day tie-breaking matches contract across metric groups
+    d = date(2030, 1, 5)
+    assert df.compute_trend("run_5k_s", [(d, 1300.0), (d, 1240.0)], d) == [["2030-01-05", 1240.0]]
+    assert df.compute_trend("run_5k_s", [(d, 1240.0), (d, 1300.0)], d) == [["2030-01-05", 1240.0]]
+    assert df.compute_trend("bench_1rm_kg", [(d, 95.0), (d, 90.0)], d) == [["2030-01-05", 95.0]]
+    assert df.compute_trend("chin_ups", [(d, 12.0), (d, 10.0)], d) == [["2030-01-05", 12]]
+    assert df.compute_trend("recovery", [(d, 55.0), (d, 68.0)], d) == [["2030-01-05", 68.0]]
+    assert df.compute_trend("strain", [(d, 8.0), (d, 11.2)], d) == [["2030-01-05", 11.2]]
+    assert df.compute_trend("fitness_age", [(d, 39.0), (d, 38.4)], d) == [["2030-01-05", 38.4]]
+
+
+def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
+    """Compare full read_fitness output against the exact pre-refactor snapshot on fixed synthetic data."""
+    db_path = str(tmp_path / "fixed.db")
+    db.init(db_path)
+    uid = "u_fixed000001"
+    now = datetime(2030, 1, 15, 10, 0, tzinfo=timezone.utc)
+    today = date(2030, 1, 15)
+    with db.tx(db_path) as c:
+        c.execute(
+            "INSERT INTO users (id, channel, chat_ref, zone_id, created_at) VALUES (?,?,?,?,?)",
+            (uid, "telegram", "111222333", "UTC", "2029-01-01T00:00:00Z"),
+        )
+        for k in range(1, 16):
+            c.execute(
+                "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+                (uid, (today - timedelta(days=k)).isoformat(), "recovery", "health", 56.0),
+            )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, today.isoformat(), "recovery", "health", 64.25),
+        )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,NULL,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=20)).isoformat(), "recovery", "health"),
+        )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,?,?,'2030-01-15T09:00:00Z')",
+            (uid, today.isoformat(), "strain", "health", 11.456, 9.0, 13.5),
+        )
+        for k in range(10, 24):
+            c.execute(
+                "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+                (uid, (today - timedelta(days=k)).isoformat(), "weight_kg", "health", 80.0),
+            )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=3)).isoformat(), "weight_kg", "health", 79.2),
+        )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=1)).isoformat(), "weight_kg", "health", 79.4),
+        )
+        for k in range(30, 44):
+            c.execute(
+                "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+                (uid, (today - timedelta(days=k)).isoformat(), "body_fat_pct", "health", 16.0),
+            )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=12)).isoformat(), "body_fat_pct", "health", 15.2),
+        )
+        for k in (20, 30, 40):
+            c.execute(
+                "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+                (uid, (today - timedelta(days=k)).isoformat(), "bench_1rm_kg", "gym", 90.0),
+            )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=4)).isoformat(), "bench_1rm_kg", "gym", 94.5),
+        )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=2)).isoformat(), "bench_1rm_kg", "gym", 92.0),
+        )
+        for k in (20, 30, 40):
+            c.execute(
+                "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+                (uid, (today - timedelta(days=k)).isoformat(), "chin_ups", "gym", 10),
+            )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=3)).isoformat(), "chin_ups", "gym", 12),
+        )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=60)).isoformat(), "vo2", "server", 48.0),
+        )
+        c.execute(
+            "INSERT INTO overlay_vitals VALUES (?,?,?,?,?,NULL,NULL,'2030-01-15T09:00:00Z')",
+            (uid, (today - timedelta(days=5)).isoformat(), "vo2", "server", 49.5),
+        )
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,1,38,-4.0,34.0,'[]','t')", (uid, today.isoformat()))
+        for k in range(1, 15):
+            c.execute(
+                "INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                "VALUES (?,?,2,38,0.0,38.0,'[]','t')",
+                (uid, (today - timedelta(days=k)).isoformat()),
+            )
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,38,-0.8,37.2,'[]','t')", (uid, today.isoformat()))
+
+        def add_run(rid, days_ago, rtype, dist_m, splits_str, stale=0):
+            start = iso(now - timedelta(days=days_ago, hours=2))
+            end = iso(now - timedelta(days=days_ago, hours=1))
+            c.execute(
+                "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, stale) "
+                "VALUES (?,?,?,?,0,'UTC',?,?,?,'t',?)",
+                (uid, rid, start, end, rtype, 1500, dist_m, stale),
+            )
+            if splits_str is not None:
+                c.execute("INSERT INTO run_shape (user_id, run_id, splits_json) VALUES (?,?,?)", (uid, rid, splits_str))
+
+        for i, d_ago in enumerate((25, 45, 65)):
+            add_run(f"b{i}", d_ago, "tempo", 6000, json.dumps([{"km": 1.0, "pace_s": 264.0}] * 5))
+        add_run("r_slow", 2, "interval", 6000, json.dumps([{"km": 1.0, "pace_s": 260.0}] * 5))
+        add_run("r_fast", 2, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 248.0}] * 5))
+        add_run("r_easy", 1, "easy", 6000, json.dumps([{"km": 1.0, "pace_s": 210.0}] * 5))
+        add_run("r_stale", 1, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 210.0}] * 5), stale=1)
+        add_run("r_bad", 1, "tempo", 6000, "{bad")
+
+    expected_fitness = {
+        "v": 1,
+        "day": "2030-01-15",
+        "metrics": {
+            "recovery": {"value": 64.25, "base": 56.0, "base_n": 15, "base_from": "2029-12-31", "as_of": "2030-01-15", "window": "day", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
+            "strain": {"value": 11.46, "base": None, "base_n": 0, "base_from": None, "as_of": "2030-01-15", "window": "day", "state": "ok", "colour": "green", "dir": None, "low": 9.0, "high": 13.5},
+            "weight_kg": {"value": 79.3, "base": 80.0, "base_n": 14, "base_from": "2029-12-23", "as_of": "2030-01-14", "window": "7d", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
+            "body_fat_pct": {"value": 15.2, "base": 16.0, "base_n": 14, "base_from": "2029-12-03", "as_of": "2030-01-03", "window": "28d", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
+            "bench_1rm_kg": {"value": 94.5, "base": 90.0, "base_n": 3, "base_from": "2029-12-06", "as_of": "2030-01-11", "window": "7d", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
+            "chin_ups": {"value": 12, "base": 10.0, "base_n": 3, "base_from": "2029-12-06", "as_of": "2030-01-12", "window": "7d", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
+            "vo2": {"value": 49.5, "base": 48.0, "base_n": 1, "base_from": "2029-11-16", "as_of": "2030-01-10", "window": "latest", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
+            "fitness_age": {"value": 37.2, "base": 38.0, "base_n": 14, "base_from": "2030-01-01", "as_of": "2030-01-15", "window": "day", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
+            "run_5k_s": {"value": 1270.0, "base": 1320.0, "base_n": 3, "base_from": "2029-11-11", "as_of": "2030-01-13", "window": "7d", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
+        },
+    }
+    got = df.read_fitness(db_path, uid, now=now, enabled=True)
+    assert got == expected_fitness
+    assert json.dumps(got, sort_keys=True) == json.dumps(expected_fitness, sort_keys=True)
+    assert isinstance(got["metrics"]["chin_ups"]["value"], int)
+
+    # Reading trend on the same DB uses the same source rows (fastest for run_5k_s) and leaves read_fitness unchanged
+    r5_trend = df.read_trend(db_path, uid, "run_5k_s", now=now, enabled=True)
+    assert r5_trend["points"][-1] == ["2030-01-13", 1240.0]
+    assert df.read_fitness(db_path, uid, now=now, enabled=True) == expected_fitness
+
+
+def test_internal_deck_trend_never_logs_values_or_token(dc, caplog):
+    t = today_of(dc)
+    assert dc.post("/v1/overlay/vitals", json={"items": [
+        vital_item(t, "recovery", 71.42),
+        vital_item(t, "strain", 13.64, low=9.25, high=15.75),
+        vital_item(t, "weight_kg", 83.71),
+        vital_item(t, "body_fat_pct", 16.83),
+    ]}, headers=auth(dc.hub)).status_code == 200
+    assert dc.post("/v1/gym/bests", json={"items": [
+        vital_item(t, "bench_1rm_kg", 96.25),
+        vital_item(t, "chin_ups", 17),
+    ]}, headers=auth(dc.gym)).status_code == 200
+    assert dc.put("/v1/overlay/profile", json={
+        "birth_year": 1984, "sex": "m",
+        "vo2": {"value": 53.47, "method": "vdot", "as_of": t.isoformat()},
+    }, headers=auth(dc.token)).status_code == 200
+    with db.tx(dc.svc.s.db_path) as c:
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,2,40,-3.15,36.85,'[]','t')", (dc.uid, t.isoformat()))
+        c.execute(
+            "INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, received_at, stale) "
+            "VALUES (?,?,?,?,0,'UTC','tempo',1500,6000,'t',0)",
+            (dc.uid, "log_run", iso(now_utc() - timedelta(hours=2)), iso(now_utc() - timedelta(hours=1))),
+        )
+        c.execute(
+            "INSERT INTO run_shape (user_id, run_id, splits_json) VALUES (?,?,?)",
+            (dc.uid, "log_run", json.dumps([{"km": 1.0, "pace_s": 247.5}] * 5)),
+        )
+
+    caplog.clear()
+    caplog.set_level(logging.DEBUG)
+    for m in df.METRICS:
+        assert dc.get(f"/internal/deck/trend?metric={m}", headers=deck_auth()).status_code == 200
+    assert dc.get("/internal/deck/trend?metric=unknown", headers=deck_auth()).status_code == 404
+    assert dc.get("/internal/deck/trend?metric=weight_kg", headers=deck_auth("wrong-token")).status_code == 404
+
+    logs_text = " ".join(rec.getMessage() for rec in caplog.records)
+    for secret in ("71.42", "13.64", "9.25", "15.75", "83.71", "16.83", "96.25", "53.47", "36.85", "1237.5", DECK_TOKEN):
+        assert secret not in logs_text
 
 
 # ================================================================================================= section 4: talk to coach

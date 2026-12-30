@@ -245,6 +245,10 @@ def fill_every_overlay_table(c):
         con.execute("INSERT INTO overlay_coach_weeks (user_id, monday, week_json, updated_at) VALUES (?,'2026-11-23','{}','t')", (c.uid,))
         con.execute("INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
                     "VALUES (?,'2026-11-23','recovery','health',60,NULL,NULL,'t')", (c.uid,))
+        con.execute("INSERT INTO whoop_daily (user_id, day, recovery, strain, rhr, hrv_ms, sleep_min, sleep_mid_min) "
+                    "VALUES (?,'2026-10-15',65.0,10.5,55.0,62.0,420.0,180.0)", (c.uid,))
+        con.execute("INSERT INTO whoop_runs (user_id, start_utc, duration_s, z45_min) "
+                    "VALUES (?,'2026-10-15T06:00:00Z',1800,12.0)", (c.uid,))
 
 
 def counts(c, tables):

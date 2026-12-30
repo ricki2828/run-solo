@@ -423,6 +423,7 @@ EXPORTED_TABLES = {
     "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
     "overlay_measured": "measured",
     "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_coach_weeks": "coach_weeks", "overlay_progress": "progress", "overlay_vitals": "vitals",
+    "whoop_daily": "whoop_daily", "whoop_runs": "whoop_runs",
 }
 NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message content of its own
     "devices": "hashed device tokens", "enrolments": "short-lived sign-up nonces", "outbox": "send queue, ids only",
@@ -1167,6 +1168,12 @@ class Service(CheckinMixin, MeasureMixin):
                                                       "FROM coach_proposals WHERE user_id=? ORDER BY id", (uid,))]
             coach_on = self.coach.gate(c, uid) in (None, "paused")
             overlay_rows = self.overlay.export(c, uid)
+            whoop_daily = [dict(r) for r in c.execute(
+                "SELECT day, recovery, strain, rhr, hrv_ms, sleep_min, sleep_mid_min FROM whoop_daily "
+                "WHERE user_id=? ORDER BY day", (uid,))]
+            whoop_runs = [dict(r) for r in c.execute(
+                "SELECT start_utc, duration_s, z45_min FROM whoop_runs "
+                "WHERE user_id=? ORDER BY start_utc", (uid,))]
             overlay_on = self.overlay.gate(c, uid) is None
             sports_on = coach_on and self.coach_week.active(c, uid) and bool(u["sports_optin"])
             shapes = [{"run_id": r["run_id"], "route": json.loads(r["route_json"]) if r["route_json"] else None,
@@ -1188,7 +1195,7 @@ class Service(CheckinMixin, MeasureMixin):
             "runs_received": runs, "run_shapes": shapes, "run_notes": run_notes, "feedback": feedback, "activity": activity, "survey_answers": survey, "memory": memory, "suggestion_outcomes": outcomes,
             "messages_sent_30d": msgs, "areas": areas, "conversation_log": convo, "checkins": checkins, "quests": quests, "ops_messages": ops_msgs,
             "coach_chat_30d": coach_chat, "health_flags": flags, "coach_memory": coach_mem, "coach_proposals": coach_props,
-            **overlay_rows,
+            **overlay_rows, "whoop_daily": whoop_daily, "whoop_runs": whoop_runs,
             "goes_to": [*self._model_recipients(coach_on, overlay_on), *([SPORTS_TO_COACH] if sports_on else []),
                         "Telegram" if u["channel"] == "telegram" else "Meta (WhatsApp Cloud API, keeps messages up to 30 days)",
                         *(["Open-Meteo (a location rounded to about 11 km and a timezone, no identifier)"]

@@ -46,7 +46,7 @@ ROWS = ("food", "sleep", "alcohol")
 CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
                   "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress",
-                  "overlay_vitals")
+                  "overlay_vitals", "whoop_daily", "whoop_runs")
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
@@ -1012,7 +1012,7 @@ class Overlay:
             "overlay_profile": next((dict(r) for r in c.execute(
                 "SELECT birth_year, sex, vo2, vo2_method, vo2_as_of, updated_at FROM overlay_profile WHERE user_id=?", (uid,))), None),
             "health_age": [dict(r) for r in c.execute(
-                "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at FROM health_age_daily "
+                "SELECT local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at, estimated FROM health_age_daily "
                 "WHERE user_id=? ORDER BY local_date, formula_v", (uid,))],
             "measured": [dict(r) for r in c.execute(
                 f"SELECT day, source, night_at, steps_at, {', '.join(MEASURED_FIELDS)} FROM overlay_measured WHERE user_id=? "

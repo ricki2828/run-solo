@@ -494,7 +494,7 @@ CREATE TABLE IF NOT EXISTS overlay_profile (
   vo2_as_of TEXT,
   updated_at TEXT NOT NULL
 );
--- Health Age, computed once per local day and stored; a new formula_v starts a new series and is never recomputed backwards.
+-- Health Age, computed once per local day (recomputed same day on newer measured rows) and stored; a new formula_v starts a new series and is never recomputed backwards.
 CREATE TABLE IF NOT EXISTS health_age_daily (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   local_date TEXT NOT NULL,
@@ -504,6 +504,7 @@ CREATE TABLE IF NOT EXISTS health_age_daily (
   health_age REAL,
   factors_json TEXT NOT NULL,
   computed_at TEXT NOT NULL,
+  estimated INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, local_date, formula_v)
 );
 -- Measured nightly values from the hub (POST /v1/overlay/measured, B3). day: the night ENDING that morning for sleep, rhr
@@ -616,6 +617,26 @@ CREATE TABLE IF NOT EXISTS overlay_vitals (
     (metric = 'vo2' AND value >= 10 AND value <= 90)
   ),
   PRIMARY KEY (user_id, day, metric)
+);
+-- Imported WHOOP history (scripts/import_whoop.py): used for Health Age backfill and deck trend "older" points.
+-- Health data: never logged, never in a model prompt. Exported under whoop_daily / whoop_runs; deleted with the user.
+CREATE TABLE IF NOT EXISTS whoop_daily (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  recovery REAL,
+  strain REAL,
+  rhr REAL,
+  hrv_ms REAL,
+  sleep_min REAL,
+  sleep_mid_min REAL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS whoop_runs (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  start_utc TEXT NOT NULL,
+  duration_s REAL NOT NULL,
+  z45_min REAL,
+  PRIMARY KEY (user_id, start_utc)
 );
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
@@ -866,6 +887,12 @@ def init(path: str) -> None:
                 except sqlite3.OperationalError as e:
                     if "duplicate column" not in str(e):
                         raise
+        if "estimated" not in {r["name"] for r in c.execute("PRAGMA table_info(health_age_daily)")}:
+            try:
+                c.execute("ALTER TABLE health_age_daily ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e):
+                    raise
         c.commit()
     finally:
         c.close()

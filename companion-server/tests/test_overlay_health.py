@@ -77,20 +77,25 @@ def run(z=None, typ="easy", dur=1800):
     return {"type": typ, "duration_s": dur, "zone_min": json.dumps(z) if z is not None else None}
 
 
-def test_zone_factors_follow_the_knots_and_estimate_runs_without_zones():
-    z13, z45 = ha.zone_factors([run({"z2": 150 * 4})])          # 150 min/wk Z1-3, 0 Z4-5
-    assert z13["years"] == 0 and z13["status"] == "ok" and z45["years"] == 1.0
-    z13, _ = ha.zone_factors([run({"z2": 75 * 4})])
+def test_zone_factors_follow_the_knots_and_count_all_runs_for_volume():
+    # Changed for v3 (FORMULA_V=3): Z13_KNOTS come from Arem 2015 (150 moderate = 75 vigorous min/wk).
+    # Running is vigorous (>6 MET), so z13 takes 2 x all running minutes a week across every real run
+    # (any type, with or without zones, status "ok"), while z45 stays from runs with zones only.
+    z13, z45 = ha.zone_factors([run({"z2": 75 * 4}, dur=75 * 4 * 60)])       # 75 run min/wk -> 150 mod-eq min/wk, 0 Z4-5
+    assert z13["years"] == pytest.approx(0.0) and z13["status"] == "ok" and z45["years"] == 1.0 and z45["status"] == "ok"
+    z13, _ = ha.zone_factors([run({"z2": 37.5 * 4}, dur=int(37.5 * 4 * 60))])  # 37.5 run min/wk -> 75 mod-eq min/wk
     assert z13["years"] == pytest.approx(1.5)
-    z13, z45 = ha.zone_factors([run({"z2": 600 * 4, "z5": 75 * 4})])
+    z13, z45 = ha.zone_factors([run({"z2": 300 * 4, "z5": 75 * 4}, dur=375 * 4 * 60)])
     assert z13["years"] == -1.2 and z45["years"] == -1.0
-    z13, _ = ha.zone_factors([run(None, "easy", dur=150 * 4 * 60)])   # no zones: an easy run counts its duration
-    assert z13["years"] == pytest.approx(0) and z13["status"] == "estimated"
-    z13, z45 = ha.zone_factors([run(None, "tempo", dur=3600)])         # review P3-4: no zones and nothing easy = unknown
-    assert z13 == {"key": "z13", "years": None, "status": "missing"} and z45["status"] == "missing"
-    z13, _ = ha.zone_factors([run(None, "tempo", dur=3600), run({"z2": 0.0})])   # a zone-bearing run, even all zero, counts
-    assert z13["status"] == "ok" and z13["years"] == 3.7
-    assert ha.zone_factors([])[0]["status"] == "missing"
+    z13, z45 = ha.zone_factors([run(None, "easy", dur=75 * 4 * 60)])        # no zones: z13 ok, z45 missing
+    assert z13["years"] == pytest.approx(0.0) and z13["status"] == "ok" and z45 == {"key": "z45", "years": None, "status": "missing"}
+    z13, z45 = ha.zone_factors([run(None, "tempo", dur=3600)])              # tempo without zones still counts for z13 (2x60/4=30)
+    assert z13["status"] == "ok" and z13["years"] == pytest.approx(ha._interp(ha.Z13_KNOTS, 30.0))
+    assert z45 == {"key": "z45", "years": None, "status": "missing"}
+    z13, z45 = ha.zone_factors([run(None, "tempo", dur=3600), run({"z2": 0.0}, dur=0)])  # zone-bearing run (even 0) activates z45
+    assert z13["status"] == "ok" and z45["status"] == "ok" and z45["years"] == 1.0
+    assert ha.zone_factors([]) == ({"key": "z13", "years": None, "status": "missing"},
+                                   {"key": "z45", "years": None, "status": "missing"})
 
 
 def rows(row, *values):
@@ -174,7 +179,7 @@ def test_ensure_today_stores_once_and_the_tile_reads_it(store):
     assert ha.ensure_today(store, "u_x", NOW + timedelta(hours=1)) is None        # already stored today
     with db.ro(store) as c:
         rows = c.execute("SELECT * FROM health_age_daily").fetchall()
-        assert len(rows) == 1 and rows[0]["formula_v"] == 2 and rows[0]["local_date"] == "2026-11-24"
+        assert len(rows) == 1 and rows[0]["formula_v"] == 3 and rows[0]["local_date"] == "2026-11-24" and rows[0]["estimated"] == 0
         tile, why = ha.tile(c, "u_x", TODAY)
     assert why == [] and tile["band_y"] == 3 and tile["change_28d"] is None and tile["trend"] is False
     assert tile["label"] == ha.LABEL and tile["value"] == pytest.approx(44 + tile["offset_y"], abs=0.06)
@@ -184,7 +189,8 @@ def test_change_28d_and_trend_after_14_snapshots(store):
     with db.tx(store) as c:
         for i in range(1, 30):
             d = (TODAY - timedelta(days=i)).isoformat()
-            c.execute("INSERT INTO health_age_daily VALUES ('u_x',?,2,44,?,?, '[]', ?)", (d, -1.0, 43.0, iso(NOW)))
+            c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                      "VALUES ('u_x',?,3,44,?,?, '[]', ?)", (d, -1.0, 43.0, iso(NOW)))
     ha.ensure_today(store, "u_x", NOW)
     with db.ro(store) as c:
         tile, _ = ha.tile(c, "u_x", TODAY)
@@ -248,9 +254,11 @@ def test_no_snapshot_without_birth_year_or_sex(store):
         assert ha.tile(c, "u_x", TODAY) == (None, ["need_profile"])
 
 
-def test_zone_minutes_are_missing_when_no_run_counts():
-    """Review P3-4: only runs without zones that are not easy or long: unknown, not 0 minutes (+3.7 y)."""
-    z13, z45 = ha.zone_factors([run(None, "tempo"), run(None, "interval")])
-    assert z13 == {"key": "z13", "years": None, "status": "missing"} and z45["status"] == "missing"
-    z13, _ = ha.zone_factors([run(None, "tempo"), run({"z2": 0.0})])   # one run with zone data (even 0) counts
-    assert z13["years"] == 3.7
+def test_z45_is_missing_when_no_run_has_zones_while_z13_counts_all_runs():
+    """Changed for v3 (FORMULA_V=3): runs without zones still enter z13 as 2 x running minutes (status ok),
+    while z45 stays missing when no run carries zone data."""
+    z13, z45 = ha.zone_factors([run(None, "tempo", dur=1800), run(None, "interval", dur=1800)])
+    assert z13["status"] == "ok" and z13["years"] == pytest.approx(ha._interp(ha.Z13_KNOTS, 30.0))
+    assert z45 == {"key": "z45", "years": None, "status": "missing"}
+    z13, z45 = ha.zone_factors([run(None, "tempo", dur=1800), run({"z2": 0.0}, dur=0)])  # one run with zone data (even 0) activates z45
+    assert z13["status"] == "ok" and z45["status"] == "ok" and z45["years"] == 1.0

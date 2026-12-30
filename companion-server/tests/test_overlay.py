@@ -79,7 +79,7 @@ def test_every_gate_miss_is_404_and_the_switch_turns_it_on(oc):
         r = getattr(oc, m)(p, headers=h, **({"json": body} if body is not None else {}))
         assert r.status_code == 404, (p, r.status_code)   # opted out: 404
     body = on(oc)
-    assert body["v"] == 1 and body["formula_v"] == 2 and body["health_age"] is None
+    assert body["v"] == 1 and body["formula_v"] == 3 and body["health_age"] is None
     assert oc.get("/v1/overlay", headers=h).status_code == 200
     assert oc.get("/v1/overlay", headers=h).headers["cache-control"] == "no-store"
     assert oc.get("/v1/overlay", headers=auth("nope-nope-nope")).status_code == 401
@@ -261,7 +261,8 @@ def test_profile_set_omit_and_null_delete(oc):
     p = q(oc, "SELECT birth_year, sex, vo2, vo2_method, vo2_as_of FROM overlay_profile")[0]
     assert p == {"birth_year": 1982, "sex": "f", "vo2": 48.5, "vo2_method": "vdot", "vo2_as_of": "2026-11-20"}
     with db.tx(oc.svc.s.db_path) as c:   # a stored number from before the switch went off
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,?,?,?,?,?,?)",
                   (oc.uid, (today_of(oc) - timedelta(days=1)).isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
     assert oc.put("/v1/overlay/profile", json={"vo2": None}, headers=h).status_code == 200
     assert len(q(oc, "SELECT * FROM health_age_daily")) == 1   # profile still complete: the snapshot stays
@@ -301,7 +302,8 @@ def test_delete_overlay_wipes_the_four_tables_and_switches_off(oc):
     oc.put("/v1/overlay/week-plan", json={"monday": (y - timedelta(days=y.weekday())).isoformat(),
                                           "slots": [{"slot_id": "a", "date": y.isoformat(), "kind": "run", "title": "x"}]}, headers=h)
     with db.tx(oc.svc.s.db_path) as c:
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,?,?,?,?,?,?)", (oc.uid, y.isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,?,?,?,?,?,?)", (oc.uid, y.isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
     assert oc.delete("/v1/overlay", headers=h).json() == {"status": "off"}
     for t in ("daily_habits", "week_slots", "overlay_profile", "health_age_daily"):
         assert q(oc, f"SELECT COUNT(*) n FROM {t}")[0]["n"] == 0, t
@@ -395,7 +397,8 @@ def test_the_nightly_backup_keeps_the_overlay_tables(oc, tmp_path):
     oc.put("/v1/overlay/week-plan", json={"monday": (y - timedelta(days=y.weekday())).isoformat(),
                                           "slots": [{"slot_id": "a", "date": y.isoformat(), "kind": "run", "title": "x"}]}, headers=h)
     with db.tx(oc.svc.s.db_path) as c:
-        c.execute("INSERT INTO health_age_daily VALUES (?,?,?,?,?,?,?,?)", (oc.uid, y.isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
+        c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
+                  "VALUES (?,?,?,?,?,?,?,?)", (oc.uid, y.isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
     key = tmp_path / "k.key"
     key.write_bytes(b"k" * 32)
     enc = backup(oc.svc.s.db_path, str(tmp_path / "bk"), str(key))

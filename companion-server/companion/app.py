@@ -638,6 +638,15 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
 
+    @app.get("/internal/deck/trend", include_in_schema=False)
+    def internal_deck_trend(metric: str | None = Query(default=None), uid: str = Depends(deck_internal)):
+        if not metric or metric not in deck_fitness.METRICS:
+            raise _404()
+        out = deck_fitness.read_trend(svc.s.db_path, uid, metric, enabled=svc.s.deck_fitness)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
     @app.post("/internal/coach/message", include_in_schema=False)
     def internal_coach_message(body: DeckCoachMessageIn, uid: str = Depends(deck_internal)):
         with db.ro(svc.s.db_path) as c:
