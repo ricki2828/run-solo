@@ -125,8 +125,8 @@ class PlacePastTenTest {
             val coach = LiveCoach(ctx(boardWithShortRun(quickMs), predicted, "chase"), RunMode.intervals, goal)
             return assertNotNull(coach.atCue(CueKind.projection, 3, 1_460_000.0, Phase.work, 0, 880_000, null)).text
         }
-        assertTrue(said(1_400_000.0).startsWith("20 seconds up on your 5K pace"), said(1_400_000.0))
-        assertTrue(said(1_600_000.0).startsWith("20 seconds up on your best"), said(1_600_000.0))
+        assertTrue(said(1_400_000.0).startsWith("Ahead of a past run."), said(1_400_000.0))
+        assertTrue(said(1_600_000.0).startsWith("Ahead of your best."), said(1_600_000.0))
         assertEquals(false, LiveCompare.distance(boardWithShortRun(1_400_000.0), 3, 880_000)?.holdsBest)
     }
 }

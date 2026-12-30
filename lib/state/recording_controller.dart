@@ -478,6 +478,79 @@ class RecordingSnapshot {
   );
 }
 
+/// A live place on the goal's board (`CompareEvent` of kind `place`): the gap
+/// to the run above, or, in 1st, to the run below.
+@immutable
+class LivePlace {
+  const LivePlace({
+    required this.rank,
+    required this.of,
+    this.behindMs,
+    this.clearMs,
+    this.lone = 'your best',
+  });
+
+  factory LivePlace.of(CompareEvent e) => LivePlace(
+    rank: e.rank,
+    of: e.of,
+    behindMs: e.deltaMs,
+    clearMs: e.value?.round(),
+    lone: e.text.isEmpty ? 'your best' : e.text,
+  );
+
+  final int rank;
+  final int of;
+  final int? behindMs;
+  final int? clearMs;
+
+  /// What the only other run is called when [of] is 2.
+  final String lone;
+
+  static String ordinal(int n) {
+    final teen = n % 100 >= 11 && n % 100 <= 13;
+    return '$n${teen ? 'TH' : switch (n % 10) {
+            1 => 'ST',
+            2 => 'ND',
+            3 => 'RD',
+            _ => 'TH',
+          }}';
+  }
+
+  String get place => ordinal(rank);
+
+  /// "20 s", "1:20".
+  String get gap {
+    final s = ((behindMs ?? clearMs ?? 0) / 1000).round();
+    return s < 60
+        ? '$s s'
+        : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// "behind 2nd", "clear of 2nd"; one other run is [lone].
+  String get against {
+    final other = of <= 2
+        ? lone
+        : ordinal(behindMs != null ? rank - 1 : rank + 1).toLowerCase();
+    return behindMs != null
+        ? 'behind $other'
+        : of <= 2
+        ? 'ahead of $other'
+        : 'clear of $other';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is LivePlace &&
+      other.rank == rank &&
+      other.of == of &&
+      other.behindMs == behindMs &&
+      other.clearMs == clearMs &&
+      other.lone == lone;
+
+  @override
+  int get hashCode => Object.hash(rank, of, behindMs, clearMs, lone);
+}
+
 class RecordingController extends ChangeNotifier {
   RecordingController(
     this._gateway, {
@@ -526,6 +599,10 @@ class RecordingController extends ChangeNotifier {
   /// The latest live "you vs you" compare (Phase 4 §3.2, LV1), for the overlay
   /// card (LV2). Muted tips still arrive here; `overlay` false = voice only.
   final ValueNotifier<CompareEvent?> lastCompare = ValueNotifier(null);
+
+  /// Where the runner stands on the goal's board right now; null with no
+  /// board to race, or before the first 500 m.
+  final ValueNotifier<LivePlace?> livePlace = ValueNotifier(null);
 
   /// The in-run moment due now (km / mile, rep done, halfway, last 400 m,
   /// goal reached), for the record screen's overlay. Set per event; the
@@ -1005,6 +1082,7 @@ class RecordingController extends ChangeNotifier {
     _oneRepTarget = false;
     _oneRepSeenWork = false;
     lastCompare.value = null; // never a card from the previous run
+    livePlace.value = null;
     lastCompareAt = null;
     _tracker = engine.HrZoneTracker(zones: _zones());
     _snap = RecordingSnapshot(
@@ -1220,6 +1298,10 @@ class RecordingController extends ChangeNotifier {
         _onState(e);
       case CueEvent():
         break; // audio + haptics are the service's job (plan §3)
+      // The live place between the km marks: the goal screen's panel, never the
+      // card.
+      case CompareEvent(kind: 'place'):
+        livePlace.value = e.rank < 1 ? null : LivePlace.of(e);
       case CompareEvent():
         lastCompareAt = _now();
         lastCompare.value = e;
@@ -1230,6 +1312,7 @@ class RecordingController extends ChangeNotifier {
         // Ease off on a goal run: the runner let the goal go on purpose, so
         // the debrief never judges the finish against it.
         if (e.eased) _goal = _goal?.withEased();
+        if (e.eased) livePlace.value = null;
         // A hold changes nothing; a push or ease off moves the band the voice now judges by.
         if (e.choice != 'hold') _applyTargetFactor(e.paceFactor, e.oneRep);
         if (e.eased) _dropTargetBand();
@@ -1557,6 +1640,7 @@ class RecordingController extends ChangeNotifier {
     prompt.dispose();
     moment.dispose();
     lastCompare.dispose();
+    livePlace.dispose();
     lastGoal.dispose();
     repCompletePulse.dispose();
     repStartPulse.dispose();

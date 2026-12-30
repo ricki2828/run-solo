@@ -301,7 +301,7 @@ class LiveCoachTest {
         val coach = LiveCoach(ctx(eventBoard, target = LiveTarget(5_000.0, 1_470_000, predicted = true)), RunMode.intervals, event)
         val f = assertNotNull(coach.atCue(CueKind.projection, 2, 1_450_000.0, Phase.work, 0, 580_000, null))
         assertEquals("2 k.", f.base, "the km replaces On pace for")
-        assertEquals("1st. 10 seconds clear of 2nd, 5:03 holds it.", f.text)
+        assertEquals("1st. Average 4:50, 2nd averaged 4:55. 5:03 holds 1st.", f.text)
         assertTrue(f.speak)
         // The card is the live screen's and stays as it was: the target's even split.
         assertEquals(CompareKind.target, f.result.kind)
@@ -314,7 +314,7 @@ class LiveCoachTest {
         val coach = LiveCoach(ctx(eventBoard), RunMode.intervals, event)
         val f = assertNotNull(coach.atCue(CueKind.projection, 2, 1_450_000.0, Phase.work, 0, 580_000, null))
         assertEquals("2 k.", f.base)
-        assertEquals("1st. 10 seconds clear of 2nd, 5:03 holds it.", f.text)
+        assertEquals("1st. Average 4:50, 2nd averaged 4:55. 5:03 holds 1st.", f.text)
         assertFalse(f.overlay, "no card came up here before")
     }
 

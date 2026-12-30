@@ -580,6 +580,12 @@ class CuePlayer(
         say(CueKind.phaseEnd, text, "goal")
     }
 
+    /** A buzz with no words of its own (a place gained or lost, PlaceWatch); silent when cues are off. */
+    @Synchronized
+    fun buzz(pattern: LongArray) {
+        if (enabled) vibrate(pattern)
+    }
+
     /**
      * A route alert (off route, back on route, a turn ahead): the buzz always (a pocketed phone, music playing), the
      * words only when cues are on. Never drops or delays a cue already queued: it is said in order like any line.
