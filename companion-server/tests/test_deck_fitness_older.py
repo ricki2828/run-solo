@@ -233,7 +233,7 @@ def test_switched_off_the_deck_shows_nothing_kept_and_all_of_it_again_when_on(dc
             c.execute("INSERT INTO overlay_measured (user_id, day, source, sleep_min, coverage_pct) VALUES (?,?,'strap',430,100)",
                       (dc.uid, (t - timedelta(days=k)).isoformat()))
         c.execute("INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, session_name, "
-                  "reps_done, work_pace_s_per_km, received_at) SELECT ?, 'r4', ?, ?, 0, zone_id, 'interval', 2400, 6000, ?, ?, 250, 's' FROM users "
+                  "reps_done, work_pace_s_per_km, received_at) SELECT ?, 'r4', ?, ?, 0, zone_id, 'interval', 2400, 6000, ?, ?, 250, 't' FROM users "
                   "WHERE id=?", (dc.uid, *[df.iso(now_utc() - timedelta(days=1))] * 2, df.X4_NAME, df.X4_REPS, dc.uid))
     assert dc.post("/v1/overlay/vitals", json={"items": [vital_item(t, "recovery", 64.0)]}, headers=auth(dc.hub)).status_code == 200
 

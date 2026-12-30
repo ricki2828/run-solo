@@ -282,7 +282,7 @@ def test_last_nights_own_answer_counts_for_health_age(dc):  # noqa: F811
     assert res is not None and res["why"] == []
 
 
-def test_switched_on_again_the_kept_scores_count_the_runs_that_came_in_while_off(dc):  # noqa: F811
+def test_the_kept_scores_follow_a_run_that_comes_in_while_switched_off(dc):  # noqa: F811
     seq(dc, "RWRWRRR")
     t = hs.habit_today("UTC", now_utc())
     days = [t - timedelta(days=n) for n in (2, 1)]
@@ -293,10 +293,17 @@ def test_switched_on_again_the_kept_scores_count_the_runs_that_came_in_while_off
     before = [stored(dc, d) for d in days]
     assert dc.post("/v1/overlay/off", headers=auth(dc.token)).json()["status"] == "off"
     add_run(dc, "while-off", days[0])
-    assert [stored(dc, d) for d in days] == before
-    assert dc.put("/v1/overlay", json={}, headers=auth(dc.token)).status_code == 200
     after = [stored(dc, d) for d in days]
     assert after[0][0] > before[0][0]
+    assert dc.put("/v1/overlay", json={}, headers=auth(dc.token)).status_code == 200
     with db.tx(dc.svc.s.db_path) as c:
         hs.recompute_from(c, dc.uid, days[0], now_utc(), "UTC")
     assert [stored(dc, d) for d in days] == after
+
+
+def test_a_run_while_off_makes_no_scores_where_none_are_kept(dc):  # noqa: F811
+    seq(dc, "WW")
+    assert dc.delete("/v1/overlay/data", headers=auth(dc.token)).status_code == 200
+    day = hs.habit_today("UTC", now_utc()) - timedelta(days=1)
+    add_run(dc, "after-delete", day)
+    assert stored(dc, day) is None

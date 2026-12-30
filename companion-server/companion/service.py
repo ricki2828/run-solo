@@ -1488,7 +1488,8 @@ class Service(CheckinMixin, MeasureMixin):
             self._keep_quest(c, uid, run, now, stale)   # after the zone update: the offer card's evening is the runner's own
             if not replay and run.duration_s >= cv_habit_score.MIN_RUN_DURATION_S:
                 ov_u = c.execute("SELECT overlay_optin, zone_id FROM users WHERE id=?", (uid,)).fetchone()
-                if ov_u and ov_u["overlay_optin"]:
+                # switched off the scores are kept, so they must follow the runs
+                if ov_u and (ov_u["overlay_optin"] or c.execute("SELECT 1 FROM habit_score_daily WHERE user_id=?", (uid,)).fetchone()):
                     run_day = cv_habit_score.habit_today(run.zone_id or ov_u["zone_id"], run.start_utc)
                     cv_habit_score.recompute_from(c, uid, run_day, now, ov_u["zone_id"])
             if not stale:
