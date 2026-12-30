@@ -522,7 +522,7 @@ class Overlay:
         return True
 
     def turn_off(self, uid: str) -> None:
-        """Switch off: hidden everywhere and nothing new is taken, but every row stays for the next switch-on (Ricki, 30-Dec-2026).
+        """Switch off: hidden everywhere and nothing new is taken, but every row stays for the next switch-on.
         Works with the flag off too (switching off must always work). Every reader of these rows must check overlay_optin."""
         with db.tx(self.s.db_path) as c:
             c.execute("UPDATE users SET overlay_optin=0, sports_optin=0 WHERE id=?", (uid,))
