@@ -1354,15 +1354,19 @@ def test_privacy_page_talk_to_coach_and_deepgram_disclosure():
 def test_privacy_page_switching_off_resend_and_gym_paragraph_no_repeat():
     html = _privacy_html()
 
-    off = _section_li(html, "Switching off.")
-    assert "stop and remove" in off and "send my gym sessions" in off
-    assert "send my bests to my desk deck" in off and "still on" in off
-    assert "sends those figures again" in off and "within about a day" in off
-    assert "turned off in run and on again" in off
-    assert "health supreme" in off and "sends its figures again" in off
+    off = _section_li(html, "Switching off keeps your data.")
+    assert "stays there" in off and "comes back when you turn it on again" in off
+    assert "stops the apps sending" in off and "stops claude reading" in off
+
+    gone = _section_li(html, "Deleting.")
+    assert "delete my health data" in gone and "delete everything" in gone and "whoop history" in gone
+    assert "stop and remove" in gone and "send my gym sessions" in gone
+    assert "send my bests to my desk deck" in gone and "still on" in gone
+    assert "sends those figures again" in gone and "within about a day" in gone
+    assert "health supreme" in gone and "sends its figures again" in gone
+    assert "copies in backups are gone within 15 days" in gone
 
     gym = _section_li(html, "Gym Supreme.")
-    assert "turning that switch off" not in gym
     assert "choosing delete everything" not in gym
     assert "copies in backups are gone within 15 days" not in gym
-    assert "switching off" in gym
+    assert "deleting" in gym and "switching off" not in gym   # the section it points to
