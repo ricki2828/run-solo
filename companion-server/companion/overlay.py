@@ -49,7 +49,7 @@ CLEARED = "cleared"
 OVERLAY_TABLES = ("daily_habits", "habit_ops", "habit_entries", "habit_entries_ops", "habit_score_daily",
                   "week_slots", "overlay_profile", "health_age_daily", "overlay_measured",
                   "overlay_activities", "overlay_fixed_slots", "overlay_slot_missed", "overlay_coach_weeks", "overlay_progress",
-                  "overlay_vitals")
+                  "overlay_vitals", "whoop_daily", "whoop_runs")   # emptied only by DELETE /v1/overlay/data (and with the runner)
 NIGHT_FIELDS = ("rhr", "hrv_ms", "sleep_min", "sleep_mid_min", "coverage_pct")
 MEASURED_GROUPS = (("night_at", NIGHT_FIELDS), ("steps_at", ("steps",)))
 MEASURED_FIELDS = (*NIGHT_FIELDS, "steps")
@@ -522,12 +522,20 @@ class Overlay:
         return True
 
     def turn_off(self, uid: str) -> None:
-        """Delete every overlay row and switch off. Works with the flag off too (switching off must always work)."""
+        """Switch off: hidden everywhere and nothing new is taken, but every row stays for the next switch-on (Ricki, 30-Dec-2026).
+        Works with the flag off too (switching off must always work). Every reader of these rows must check overlay_optin."""
+        with db.tx(self.s.db_path) as c:
+            c.execute("UPDATE users SET overlay_optin=0, sports_optin=0 WHERE id=?", (uid,))
+        log.info("overlay off user=%s", uid)
+
+    def delete_data(self, uid: str) -> None:
+        """DELETE /v1/overlay/data: the runner asked for it by name. Every app's overlay rows and the imported WHOOP history go, and
+        it is switched off, so no app sends them again. Works with the overlay or the flag already off."""
         with db.tx(self.s.db_path) as c:
             self.delete_rows(c, uid)
             c.execute("UPDATE users SET overlay_optin=0, sports_optin=0 WHERE id=?", (uid,))
-        db.checkpoint_truncate(self.s.db_path)
-        log.info("overlay off user=%s", uid)
+        db.checkpoint_truncate(self.s.db_path)   # health values must not linger in the WAL
+        log.info("overlay data deleted user=%s", uid)
 
     @staticmethod
     def delete_rows(c, uid: str) -> None:
@@ -866,7 +874,10 @@ class Overlay:
                 if del_ha or del_vo2:
                     wipe_wal = True
             elif "vo2" in sent and body.vo2 is None:
-                if c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND metric='vo2'", (uid,)).rowcount:
+                # Only the reading it clears. Run sends null ahead of a value it has no record of (relink, reinstall, or an older
+                # app switched off and on again), and that must not take the kept history with it.
+                if c.execute("DELETE FROM overlay_vitals WHERE user_id=? AND metric='vo2' AND day=?",
+                             (uid, prev["vo2_as_of"] if prev else None)).rowcount:
                     wipe_wal = True
             elif self.s.deck_fitness and p["vo2"] is not None and p["vo2_as_of"] is not None:
                 vo2_changed = (prev is None or prev["vo2"] != p["vo2"] or prev["vo2_as_of"] != p["vo2_as_of"]

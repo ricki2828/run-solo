@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS users (
   memory_health_optin INTEGER NOT NULL DEFAULT 0,  -- consent v4 "Keep health notes too" tick (default off); only meaningful at consent >= 4
   memory_sync_optin INTEGER NOT NULL DEFAULT 1,    -- consent v4 training-numbers sync switch (default on); only meaningful at consent >= 4
   sports_optin INTEGER NOT NULL DEFAULT 0,         -- "The coach may see my other sports": the coach model gets them only while 1
-  overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT/DELETE /v1/overlay)
+  overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT /v1/overlay, POST /v1/overlay/off); 0 hides the kept rows
   last_overlay_at TEXT,                            -- last overlay write; the idle purge counts it as activity (B5b)
   UNIQUE (channel, chat_ref)
 );
@@ -440,7 +440,7 @@ CREATE TABLE IF NOT EXISTS cost_ledger (
 CREATE INDEX IF NOT EXISTS cost_ledger_ts ON cost_ledger (ts);
 CREATE INDEX IF NOT EXISTS cost_ledger_user ON cost_ledger (user_id, ts);
 -- Fitness overlay (companion.overlay, eng-review fitness-overlay-p1). Only for a runner past the overlay gate (flag, allowlist,
--- overlay_optin). Kept while the overlay is on: the 14-day check-in purge does not touch these (B5a). DELETE /v1/overlay and
+-- overlay_optin). Kept with the overlay on or off: the 14-day check-in purge does not touch these (B5a). DELETE /v1/overlay/data and
 -- DELETE /v1/me remove them. Exported under habits / week_slots / overlay_profile / health_age. In the nightly backup (B5c, Ricki 24-Nov).
 -- daily_habits: one row per (day, row). day = the local day the food and drink belong to; sleep = the night after day (B7).
 -- value 'cleared' is a tombstone that keeps edited_at, so an older queued edit cannot bring the row back. Readers treat it as unknown.
@@ -667,7 +667,7 @@ CREATE TABLE IF NOT EXISTS overlay_vitals (
   PRIMARY KEY (user_id, day, metric)
 );
 -- Imported WHOOP history (scripts/import_whoop.py): used for Health Age backfill and deck trend "older" points.
--- Health data: never logged, never in a model prompt. Exported under whoop_daily / whoop_runs; deleted with the user.
+-- Health data: never logged, never in a model prompt. Exported under whoop_daily / whoop_runs; deleted with the user or by DELETE /v1/overlay/data.
 CREATE TABLE IF NOT EXISTS whoop_daily (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   day TEXT NOT NULL,

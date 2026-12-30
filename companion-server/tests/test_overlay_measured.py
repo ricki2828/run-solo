@@ -125,8 +125,10 @@ def test_export_backup_and_switch_off(hub, tmp_path):
     snap.deserialize(backup._snapshot(hub.svc.s.db_path))
     assert snap.execute("SELECT COUNT(*) FROM overlay_measured").fetchone()[0] == 1   # in the backup, like the other overlay tables
     assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200   # Run's switch-off; the hub's is /app
+    assert post(hub, night(today_of(hub)), hub.hub).status_code == 404   # nothing new is taken
+    assert q(hub, "SELECT rhr FROM overlay_measured") == [{"rhr": 57}]     # and what was there stays
+    assert hub.delete("/v1/overlay/data", headers=auth(hub.token)).status_code == 200
     assert q(hub, "SELECT COUNT(*) n FROM overlay_measured")[0]["n"] == 0
-    assert post(hub, night(today_of(hub)), hub.hub).status_code == 404
 
 
 def test_devices_without_the_app_column_are_added_then_widened(tmp_path):

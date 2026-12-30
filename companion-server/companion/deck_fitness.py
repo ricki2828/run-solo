@@ -48,6 +48,7 @@ METRIC_BOUNDS: dict[str, tuple[float, float, bool]] = {
 }
 
 BASE_DAYS = 183
+RUN_METRICS = frozenset({"run_5k_s", "run_8k_s", "x4_pace_s"})   # from the runs table, not the overlay's
 TREND_DAYS = 183
 VO2_MAX_AGE_DAYS = 183
 VITALS_WINDOW_DAYS = 183
@@ -426,9 +427,11 @@ def _read_source_rows_c(
 ) -> tuple[date, dict[str, list[tuple[date, float]]], float | None, float | None, int | None] | None:
     """Read raw (local_day, value) points for `metrics` (5 km from every run with `all_runs`, else hard runs that arrived in time; plus today's strain target and fitness_age max_v) on an open connection."""
     wanted = frozenset(metrics)
-    u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
+    u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
     if u is None:
         return None
+    if not u["overlay_optin"]:   # switched off: the rows are kept but not shown; the runner's own runs still are
+        wanted &= RUN_METRICS
     zone_id = u["zone_id"]
     today = to_local(now, zone_id).date()
 
@@ -643,7 +646,8 @@ def read_trend(
                 return None
             today, vital_points, _, _, max_v = loaded
             points = compute_trend(metric, vital_points[metric], today)
-            older = _read_older_points(
+            shown = metric in RUN_METRICS or c.execute("SELECT overlay_optin FROM users WHERE id=?", (uid,)).fetchone()[0]
+            older = None if not shown else _read_older_points(
                 c,
                 uid,
                 metric,

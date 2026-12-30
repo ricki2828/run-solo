@@ -366,11 +366,33 @@ def test_deletes_export_backup_and_app_delete_vitals_key(dc):
     assert {r["metric"] for r in q(dc, "SELECT metric FROM overlay_vitals")} == {"vo2"}
     assert "vitals" not in dc.delete("/v1/overlay/app", headers=auth(dc.hub)).json()
 
-    # DELETE /v1/overlay removes vo2 as well, and WAL is truncated on delete
+    # DELETE /v1/overlay/data removes vo2 as well, and WAL is truncated on delete
     assert dc.delete("/v1/overlay", headers=auth(dc.token)).status_code == 200
+    assert {r["metric"] for r in q(dc, "SELECT metric FROM overlay_vitals")} == {"vo2"}   # switched off: kept
+    assert dc.delete("/v1/overlay/data", headers=auth(dc.token)).status_code == 200
     assert q(dc, "SELECT * FROM overlay_vitals") == []
     wal = dc.svc.s.db_path + "-wal"
     assert not os.path.exists(wal) or os.path.getsize(wal) == 0
+
+
+def test_an_older_run_app_switched_off_and_on_does_not_take_the_vo2_history_with_it(oc):
+    """It forgets what it sent when it is switched off, so its first send after is vo2 null, then the value."""
+    t, h = today_of(oc), auth(oc.token)
+    on(oc)
+    object.__setattr__(oc.svc.s, "deck_fitness", True)
+
+    def vo2(value, day):
+        return {"vo2": value and {"value": value, "method": "vdot", "as_of": day.isoformat()}}
+    oc.put("/v1/overlay/profile", json={"birth_year": 1984, "sex": "m", **vo2(49.0, t - timedelta(days=30))}, headers=h)
+    oc.put("/v1/overlay/profile", json=vo2(51.0, t), headers=h)
+    before = q(oc, "SELECT day, value FROM overlay_vitals WHERE metric='vo2' ORDER BY day")
+    assert len(before) == 2
+    oc.delete("/v1/overlay", headers=h)
+    on(oc)
+    oc.put("/v1/overlay/profile", json={"vo2": None}, headers=h)
+    assert q(oc, "SELECT day, value FROM overlay_vitals WHERE metric='vo2'") == before[:1]   # only the reading it clears
+    oc.put("/v1/overlay/profile", json=vo2(51.0, t), headers=h)
+    assert q(oc, "SELECT day, value FROM overlay_vitals WHERE metric='vo2' ORDER BY day") == before
 
 
 def test_vo2_mirroring_and_health_age_removal_and_one_time_seed(oc):
@@ -691,6 +713,7 @@ def test_internal_deck_fitness_dst_local_day(tmp_path, fakes):
     with TestClient(app) as c:
         tok = enrol(c)
         c.put("/v1/me/timezone", json={"zone_id": "Pacific/Auckland"}, headers=auth(tok))
+        c.put("/v1/overlay", headers=auth(tok))
         uid = sqlite3.connect(s.db_path).execute("SELECT id FROM users").fetchone()[0]
         object.__setattr__(app.state.svc.s, "deck_user", uid)
         with db.tx(s.db_path) as con:
@@ -952,7 +975,7 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
     today = date(2030, 1, 15)
     with db.tx(db_path) as c:
         c.execute(
-            "INSERT INTO users (id, channel, chat_ref, zone_id, created_at) VALUES (?,?,?,?,?)",
+            "INSERT INTO users (id, channel, chat_ref, zone_id, created_at, overlay_optin) VALUES (?,?,?,?,?,1)",
             (uid, "telegram", "111222333", "UTC", "2029-01-01T00:00:00Z"),
         )
         for k in range(1, 16):

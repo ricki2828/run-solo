@@ -20,7 +20,7 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 
 | Route | run | health | gym |
 |---|---|---|---|
-| `/v1/runs*`, `/v1/me*`, `DELETE /v1/overlay` | yes | 404 | 404 |
+| `/v1/runs*`, `/v1/me*`, `DELETE /v1/overlay`, `POST /v1/overlay/off`, `DELETE /v1/overlay/data` | yes | 404 | 404 |
 | `GET /v1/overlay` | yes | yes | 404 (Gym left it: a leaked Gym token must not read the overlay) |
 | `PUT /v1/overlay`, `POST /v1/overlay/habits`, `PUT /v1/overlay/profile` | yes | yes | 404 |
 | `PUT /v1/overlay/week-plan` | yes | 404 | 404 |
@@ -30,7 +30,7 @@ Health Supreme (the hub, token app `health`) added measured values, activities, 
 
   The table is `SCOPE` in `companion/app.py`; `tests/test_token_scope.py` checks every `/v1` route against it and replays the
   Run and Health clients' real calls.
-- Rate limit: 120 overlay calls per hour per runner, all overlay routes together except `DELETE /v1/overlay` (never limited). Over it: `429 {"detail":"slow down"}`.
+- Rate limit: 120 overlay calls per hour per runner, all overlay routes together except `DELETE /v1/overlay`, `POST /v1/overlay/off` and `DELETE /v1/overlay/data` (never limited). Over it: `429 {"detail":"slow down"}`.
   The client treats 429 like 5xx: keep the queue and retry with backoff.
 - Body cap 8 KB (all of `/v1`, except `POST /v1/overlay/vitals` and `POST /v1/gym/bests` at 64 KB to fit up to 200 items; `/internal/*` keeps 8 KB): `413`. Schema errors (unknown key, wrong type): `422`. Every model is `extra=forbid`.
 - Every reply carries `Cache-Control: no-store`.
@@ -64,10 +64,18 @@ cannot bring the row back). Replies show a cleared row as `"value": null`. Reade
 ### `PUT /v1/overlay` (turn on)
 Body: `{}` or no body. Gate: available. Sets `overlay_optin=1`. Reply: 200, the same body as `GET /v1/overlay`.
 
-### `DELETE /v1/overlay` (turn off)
-No body. Gate: none beyond the token (switching off always works, even with the flag off). Deletes the runner's rows in
-`daily_habits`, `week_slots`, `overlay_profile`, `health_age_daily` and sets `overlay_optin=0`. Reply: 200 `{"status":"off"}`.
-Idempotent. Run's token only (it wipes every app's rows); the hub and Gym use `DELETE /v1/overlay/app`.
+### `POST /v1/overlay/off` (turn off; `DELETE /v1/overlay` from installed apps does the same)
+No body. Gate: none beyond the token (switching off always works, even with the flag off). Sets `overlay_optin=0` and
+**keeps every row**: every read route, the desk deck and the coach stop showing them, every write answers 404, and
+`PUT /v1/overlay` brings them back. `GET /v1/me` still exports them. Reply: 200 `{"status":"off","data":"kept"}`. Idempotent.
+Run's token only. Until 30-Dec-2026 `DELETE /v1/overlay` also wiped the rows; new clients use `POST .../off`, which such a
+server answers with 404 instead of wiping. Any new reader of an overlay table must check `overlay_optin`.
+
+### `DELETE /v1/overlay/data` (delete the data)
+No body. Gate: none beyond the token (works switched off and with the flag off). Deletes the runner's rows in every one of
+`OVERLAY_TABLES` (all apps' rows and the imported WHOOP history) and sets `overlay_optin=0`. Reply: 200 `{"status":"deleted"}`.
+Idempotent. Run's token only (it wipes every app's rows); the hub and Gym use `DELETE /v1/overlay/app`, which deletes their own.
+A client calls it only from a button that says it deletes, after a confirmation.
 
 ### `GET /v1/overlay`
 Gate: on. Reply 200:
@@ -212,7 +220,7 @@ nightly encrypted backup (14-day retention; B5c, Ricki 24-Nov), so a deleted row
 
 ## Retention
 
-Overlay rows are kept while the overlay is on (no 14-day purge, B5a). `DELETE /v1/overlay` and `DELETE /v1/me` remove them for every app; `DELETE /v1/overlay/app` removes one app's rows. `week_slots` in the export carries `owner_app`, `effort` and `filled_by`, with the stored (prefixed) `slot_id`.
+Overlay rows are kept with the overlay on or off (no 14-day purge, B5a). `DELETE /v1/overlay/data` and `DELETE /v1/me` remove them for every app; `DELETE /v1/overlay/app` removes one app's rows. `week_slots` in the export carries `owner_app`, `effort` and `filled_by`, with the stored (prefixed) `slot_id`.
 The idle purge (183 days) counts overlay use as activity (B5b, `users.last_overlay_at`).
 
 ## Health Supreme additions
@@ -351,7 +359,7 @@ Gym keeps a delete queued until it gets a `200`.
 - Does not count as overlay use for the idle purge. Logged as a status only, never the score.
 
 ### Deletion and export
-`overlay_measured`, `overlay_activities` and `overlay_fixed_slots` go with `DELETE /v1/overlay`, `DELETE /v1/me` and the idle
+`overlay_measured`, `overlay_activities` and `overlay_fixed_slots` go with `DELETE /v1/overlay/data`, `DELETE /v1/me` and the idle
 purge, are in the nightly backup, and are exported as `measured`, `activities`, `fixed_slots` (`overlay_slot_missed` likewise, as
 `slots_missed`). Measured and activity writes do
 **not** count as overlay use for the idle purge. A client that gets the gate's 404 drops its queue and does not backfill by
@@ -382,9 +390,9 @@ seeded, and `GET /v1/overlay` is unchanged byte for byte.
 - `DELETE /v1/overlay/vitals` (hub) and `DELETE /v1/gym/bests` (Gym): delete all metrics owned by that app. Works even when
   the feature switch or overlay is off. Reply 200 `{"status": "ok", "removed": n}`.
 - `vo2` rows (owner `server`) are written to `overlay_vitals` when `PUT /v1/overlay/profile` updates a complete profile while
-  `COMPANION_DECK_FITNESS` is on, seeded once from complete stored profiles, and deleted when the Health Age switch or `vo2`
-  is removed.
-- `overlay_vitals` is in `OVERLAY_TABLES` (wiped by `DELETE /v1/overlay`, `DELETE /v1/me` and the idle purge), backed up
+  `COMPANION_DECK_FITNESS` is on, seeded once from complete stored profiles, and deleted when the Health Age switch
+  is removed; `vo2: null` deletes only the reading of the `as_of` it clears.
+- `overlay_vitals` is in `OVERLAY_TABLES` (wiped by `DELETE /v1/overlay/data`, `DELETE /v1/me` and the idle purge), backed up
   with the other overlay tables, exported under `vitals`, and removed per owning app in `DELETE /v1/overlay/app` (reply adds
   `vitals` only when `> 0`).
 - Local server-to-server routes (not in OpenAPI; `Authorization: Bearer <COMPANION_DECK_TOKEN>`, runner fixed by

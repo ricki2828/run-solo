@@ -94,7 +94,7 @@ def test_flag_off_or_not_allowlisted_is_404_and_delete_still_works(tmp_path, fak
             assert c.get("/v1/overlay", headers=auth(t)).status_code == 404
             ns = c.get("/v1/me/next-session", headers=auth(t)).json()
             assert "overlay" not in ns
-            assert c.delete("/v1/overlay", headers=auth(t)).json() == {"status": "off"}
+            assert c.delete("/v1/overlay", headers=auth(t)).json() == {"status": "off", "data": "kept"}
 
 
 def test_switching_on_then_the_flag_going_off_is_404_not_403(tmp_path, fakes):
@@ -293,7 +293,41 @@ def test_an_older_vo2_never_replaces_a_newer_one(oc):
     assert put(40.0, "2026-11-01")["vo2"] == 40.0   # after a delete there is nothing to be older than
 
 
-def test_delete_overlay_wipes_the_four_tables_and_switches_off(oc):
+@pytest.mark.parametrize("off", [("DELETE", "/v1/overlay"), ("POST", "/v1/overlay/off")])   # installed apps; new apps
+def test_switching_off_hides_and_keeps_every_row_and_on_brings_it_back(oc, off):
+    on(oc)
+    h = auth(oc.token)
+    y = today_of(oc) - timedelta(days=1)
+    oc.post("/v1/overlay/habits", json={"edits": [edit("op-keep01", y, "food", "yes")]}, headers=h)
+    oc.put("/v1/overlay/profile", json={"birth_year": 1982, "sex": "m"}, headers=h)
+    before = oc.get("/v1/overlay", headers=h).json()["habits"]
+    assert before
+    assert oc.request(*off, headers=h).json() == {"status": "off", "data": "kept"}
+    assert oc.get("/v1/overlay", headers=h).status_code == 404
+    assert oc.post("/v1/overlay/habits", json={"edits": [edit("op-keep02", y, "food", "no")]}, headers=h).status_code == 404
+    assert oc.get("/v1/me", headers=h).json()["habits"][0]["value"] == "yes"   # the export still shows what is kept
+    assert oc.request(*off, headers=h).status_code == 200                      # again: the same answer
+    assert oc.put("/v1/overlay", headers=h).json()["habits"] == before
+    assert q(oc, "SELECT birth_year, sex FROM overlay_profile") == [{"birth_year": 1982, "sex": "m"}]
+
+
+def test_deleting_the_data_works_switched_off_or_with_the_flag_off(oc):
+    on(oc)
+    h = auth(oc.token)
+    y = today_of(oc) - timedelta(days=1)
+    for flag in (True, False):
+        object.__setattr__(oc.svc.s, "overlay", True)
+        on(oc)
+        oc.post("/v1/overlay/habits", json={"edits": [edit(f"op-del-{flag}1", y, "food", "yes")]}, headers=h)
+        oc.delete("/v1/overlay", headers=h)
+        object.__setattr__(oc.svc.s, "overlay", flag)
+        assert q(oc, "SELECT COUNT(*) n FROM daily_habits")[0]["n"] == 1
+        assert oc.delete("/v1/overlay/data", headers=h).json() == {"status": "deleted"}
+        assert q(oc, "SELECT COUNT(*) n FROM daily_habits")[0]["n"] == 0
+    assert oc.delete("/v1/overlay/data").status_code == 401
+
+
+def test_delete_data_wipes_the_four_tables_and_switches_off(oc):
     on(oc)
     h = auth(oc.token)
     y = today_of(oc) - timedelta(days=1)
@@ -304,7 +338,7 @@ def test_delete_overlay_wipes_the_four_tables_and_switches_off(oc):
     with db.tx(oc.svc.s.db_path) as c:
         c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, factors_json, computed_at) "
                   "VALUES (?,?,?,?,?,?,?,?)", (oc.uid, y.isoformat(), 1, 44, -1.0, 43, "[]", iso(now_utc())))
-    assert oc.delete("/v1/overlay", headers=h).json() == {"status": "off"}
+    assert oc.delete("/v1/overlay/data", headers=h).json() == {"status": "deleted"}
     for t in ("daily_habits", "week_slots", "overlay_profile", "health_age_daily"):
         assert q(oc, f"SELECT COUNT(*) n FROM {t}")[0]["n"] == 0, t
     assert q(oc, "SELECT overlay_optin FROM users")[0]["overlay_optin"] == 0
@@ -621,7 +655,7 @@ def test_applied_op_ids_are_purged_after_8_days_and_go_with_the_overlay(oc):
     assert q(oc, "SELECT * FROM habit_ops") == []
     oc.post("/v1/overlay/habits", json={"edits": [edit("op-purg02", today_of(oc) - timedelta(days=1), "food", "no")]},
             headers=auth(oc.token))
-    oc.delete("/v1/overlay", headers=auth(oc.token))
+    oc.delete("/v1/overlay/data", headers=auth(oc.token))
     assert q(oc, "SELECT * FROM habit_ops") == []
 
 
@@ -646,6 +680,8 @@ def test_delete_is_never_rate_limited(oc):
     codes = [oc.get("/v1/overlay", headers=auth(oc.token)).status_code for _ in range(120)]
     assert codes[-1] == 429
     assert oc.delete("/v1/overlay", headers=auth(oc.token)).status_code == 200
+    assert oc.post("/v1/overlay/off", headers=auth(oc.token)).status_code == 200
+    assert oc.delete("/v1/overlay/data", headers=auth(oc.token)).status_code == 200
 
 
 def test_week_text_refuses_bidi_and_zero_width_characters(oc):

@@ -171,7 +171,7 @@ class SettingsIn(BaseModel):
 # app gets 404, never 401/403 (B6: the apps wipe their token on those). Unscoped on purpose: enrolment (no token yet),
 # DELETE /v1/overlay/app and POST /v1/devices/self/revoke (every app must be able to switch itself off and unlink).
 SCOPE: dict[str, frozenset[str]] = {
-    "account": frozenset({"run"}),                    # /v1/runs*, /v1/me*, DELETE /v1/overlay (wipes every app's rows)
+    "account": frozenset({"run"}),                    # /v1/runs*, /v1/me*, DELETE /v1/overlay, POST /v1/overlay/off, DELETE /v1/overlay/data (wipes every app's rows)
     "overlay_read": frozenset({"run", "health"}),     # GET /v1/overlay (gym removed: its token reaches only /v1/gym/edit plus the unscoped self-service routes)
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
@@ -480,9 +480,17 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         return JSONResponse(out, headers=NO_STORE)
 
     @app.delete("/v1/overlay")
+    @app.post("/v1/overlay/off")
     def overlay_off(uid: str = Depends(current_user)):   # not rate limited: switching off must never be refused
+        """Off, and every row is kept. Installed Run apps still send DELETE /v1/overlay for this; it deletes nothing any more.
+        New ones use POST .../off, which a server from before 30-Dec-2026 answers with 404 instead of wiping."""
         svc.overlay.turn_off(uid)   # always works, even with the flag off: switching off must never fail
-        return JSONResponse({"status": "off"}, headers=NO_STORE)
+        return JSONResponse({"status": "off", "data": "kept"}, headers=NO_STORE)
+
+    @app.delete("/v1/overlay/data")
+    def overlay_data_delete(uid: str = Depends(current_user)):   # not rate limited and not gated, like switching off
+        svc.overlay.delete_data(uid)
+        return JSONResponse({"status": "deleted"}, headers=NO_STORE)
 
     @app.delete("/v1/overlay/app")
     def overlay_app_off(authorization: str | None = Header(default=None)):

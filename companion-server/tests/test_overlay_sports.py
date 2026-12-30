@@ -171,7 +171,7 @@ def test_unlinking_health_keeps_the_gym_sessions(sc):
     out = sc.delete("/v1/overlay/app", headers=auth(sc.hub)).json()
     assert (out["activities"], out["fixed_slots"], out["slots_missed"]) == (1, 2, 1)
     assert [r["op_id"] for r in q(sc, "SELECT op_id FROM overlay_activities")] == ["gym-0001"]
-    assert sc.delete("/v1/overlay", headers=auth(sc.token)).status_code == 200
+    assert sc.delete("/v1/overlay/data", headers=auth(sc.token)).status_code == 200
     assert q(sc, "SELECT * FROM overlay_activities") == [] == q(sc, "SELECT * FROM overlay_slot_missed")
 
 

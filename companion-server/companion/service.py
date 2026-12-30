@@ -451,7 +451,7 @@ NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message con
 
 # goes_to line while the overlay is on and the coach is on: the coach model reads the habit answers (decision A2).
 HABITS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your daily habit answers "
-                   "(food, sleep, drinks) for the last 28 days, kept while the fitness overlay is on")
+                   "(food, sleep, drinks) for the last 28 days, only while the fitness overlay is on")
 # goes_to line while the runner's own switch for it is on (coach_week.for_coach).
 SPORTS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your other sports of this and last week and "
                    "your fixed days (which sport, day, length, hard or not, legs or not) and why a run was moved for them. What it said about them stays in "

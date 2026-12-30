@@ -247,6 +247,10 @@ def fill_every_overlay_table(c):
         con.execute("INSERT INTO overlay_coach_weeks (user_id, monday, week_json, updated_at) VALUES (?,'2026-11-23','{}','t')", (c.uid,))
         con.execute("INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, low, high, computed_at) "
                     "VALUES (?,'2026-11-23','recovery','health',60,NULL,NULL,'t')", (c.uid,))
+        con.execute("INSERT INTO whoop_daily (user_id, day, recovery, strain, rhr, hrv_ms, sleep_min, sleep_mid_min) "
+                    "VALUES (?,'2026-10-15',65.0,10.5,55.0,62.0,420.0,180.0)", (c.uid,))
+        con.execute("INSERT INTO whoop_runs (user_id, start_utc, duration_s, z45_min) "
+                    "VALUES (?,'2026-10-15T06:00:00Z',1800,12.0)", (c.uid,))
 
 
 def counts(c, tables):
@@ -254,7 +258,7 @@ def counts(c, tables):
         return {t: con.execute(f"SELECT COUNT(*) FROM {t} WHERE user_id=?", (c.uid,)).fetchone()[0] for t in tables}
 
 
-@pytest.mark.parametrize("path", ["overlay_off", "account_delete", "idle_purge"])
+@pytest.mark.parametrize("path", ["overlay_data", "account_delete", "idle_purge"])
 def test_every_user_keyed_table_is_emptied(hub, path):
     fill_every_overlay_table(hub)
     assert all(counts(hub, OVERLAY_TABLES).values()), counts(hub, OVERLAY_TABLES)
@@ -262,8 +266,12 @@ def test_every_user_keyed_table_is_emptied(hub, path):
         every = db.user_tables(con)
     assert set(OVERLAY_TABLES) <= set(every)
     assert {t for t in every if t.startswith("overlay_")} <= set(OVERLAY_TABLES)
-    if path == "overlay_off":
-        assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200   # Run's switch-off (token scope)
+    if path == "overlay_data":
+        for m, p in (("DELETE", "/v1/overlay"), ("POST", "/v1/overlay/off")):   # switching off empties none of them
+            before = counts(hub, OVERLAY_TABLES)
+            assert hub.request(m, p, headers=auth(hub.token)).status_code == 200
+            assert counts(hub, OVERLAY_TABLES) == before
+        assert hub.delete("/v1/overlay/data", headers=auth(hub.token)).status_code == 200   # Run's token only (token scope)
         tables = OVERLAY_TABLES
     elif path == "account_delete":
         hub.delete("/v1/me", headers=auth(hub.token))
