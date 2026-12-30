@@ -1201,13 +1201,14 @@ class Overlay:
             coach_week = self.svc.coach_week.view(c, uid, now) if app == "run" else None
             # the hub's own settings, so a new phone can show and change them: its PUT replaces all of them
             fixed = {"fixed_slots": self._fixed_as_sent(c, uid)} if app == "health" and self.s.coach_sports else {}
-            habit_snap = hs.build_snapshot_c(c, uid, now, history_days=30)
+            # only the hub shows it; the other apps would keep it on the phone for nothing
+            score = {"habit_score": hs.build_snapshot_c(c, uid, now, history_days=30)} if app == "health" else {}
             return {**({"coach_week": coach_week} if coach_week else {}), **fixed, "v": 1, "generated_at": iso(now), "today": today.isoformat(),
                     "editable_days": [d.isoformat() for d in editable_days(today)],
                     "habits": self._habits(c, uid, today), "week": self._week(c, uid, zone_id, today, now, app, others),
                     "next_week": self._next_week(c, uid, today, app, others), "caps": {"plan_ownership": True, **({"coach_sports": True} if self.s.coach_sports else {})},
                     "health_age": tile, "why": why, "formula_v": FORMULA_V, "progress": self._progress(c, uid, today),
-                    "habit_score": habit_snap}
+                    **score}
 
     # ---- export (GET /v1/me)
     @staticmethod

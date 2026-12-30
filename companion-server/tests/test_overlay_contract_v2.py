@@ -45,7 +45,9 @@ def test_v2_reply_matches_the_fixture(hub):
     factors = {f["key"]: f for f in got["health_age"]["factors"]}
     assert {f["status"] for f in factors.values()} <= {"ok", "estimated", "missing"}
     assert factors["rhr"]["source"] == "measured" and "sleep" not in factors
+    assert got.pop("habit_score")["v"] == 1   # its shape is held by fixtures/shared_habit_sample.json
     matches(got, FIX)
+    assert "habit_score" not in hub.get("/v1/overlay", headers=auth(hub.token)).json()   # only for the hub
 
 
 def test_the_activities_reply_matches_the_fixture(hub):
