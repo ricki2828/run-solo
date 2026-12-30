@@ -283,10 +283,16 @@ def test_every_user_keyed_table_is_emptied(hub, path):
     assert left == {}
 
 
-def test_a_kept_session_can_still_be_deleted_while_switched_off(hub):
+@pytest.mark.parametrize("off", ["optin", "flag", "allowlist"])
+def test_a_held_session_can_be_deleted_whatever_is_off(hub, off):
     assert add(hub, entry("op-off-001", 5)).status_code == 200
-    assert hub.post("/v1/overlay/off", headers=auth(hub.token)).status_code == 200
-    assert hub.delete("/v1/overlay/activities/op-off-002", headers=auth(hub.hub)).status_code == 404   # not held: the phone asks again
+    if off == "optin":
+        assert hub.post("/v1/overlay/off", headers=auth(hub.token)).status_code == 200
+    elif off == "flag":
+        object.__setattr__(hub.svc.s, "overlay", False)
+    else:
+        object.__setattr__(hub.svc.s, "overlay_allowlist", frozenset())
+    assert hub.delete("/v1/overlay/activities/op-off-002", headers=auth(hub.hub)).status_code == 404   # not held
     assert hub.delete("/v1/overlay/activities/op-off-001", headers=auth(hub.hub)).json() == {"status": "deleted"}
     assert q(hub, "SELECT start_utc FROM overlay_activities WHERE op_id='op-off-001'")[0]["start_utc"] is None
 

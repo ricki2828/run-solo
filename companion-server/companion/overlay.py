@@ -1079,10 +1079,10 @@ class Overlay:
         """A tombstone, also for an op_id not seen yet (its POST may still be queued). Another app's row is left alone."""
         now = now or now_utc()
         with db.tx(self.s.db_path) as c:
-            why = self.gate(c, uid)   # not coach_sports: a delete must never be lost
             prev = c.execute("SELECT start_utc FROM overlay_activities WHERE user_id=? AND op_id=? AND owner_app=?",
                              (uid, op_id, app)).fetchone()
-            if why is not None and not (why == "optin" and prev):   # switched off the row is kept, so it can still be deleted
+            # A row that is held can always be deleted, whatever is off: a 404 tells the phone the server does not hold it.
+            if not prev and self.gate(c, uid) is not None:
                 return None
             c.execute("INSERT INTO overlay_activities (user_id, op_id, deleted_at, created_at, owner_app) VALUES (?,?,?,?,?) "
                       "ON CONFLICT(user_id, op_id) DO UPDATE SET start_utc=NULL, end_utc=NULL, kind=NULL, source=NULL, "
