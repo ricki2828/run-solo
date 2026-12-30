@@ -546,49 +546,52 @@ void main() {
     expect(find.byType(RecordingScreen), findsOneWidget);
   });
 
-  // Founder 3-Oct, restored by the 24-Oct UI review (#1): distance, time and
-  // average pace at one size, distance first, time and pace side by side.
-  group('free and trail: distance, time and pace equal, then the dial', () {
-    for (final mode in [RecordMode.free, RecordMode.trail]) {
-      for (final h in [800, 640]) {
-        testWidgets('${mode.name} at 360 x $h', (tester) async {
-          final (fake, _) = await openRecording(tester, mode: mode);
-          tester.view.physicalSize = Size(1080, h * 3.0);
-          fake.advance(const Duration(seconds: 120));
-          await settle(tester);
-          Text fig(String k) => tester.widget<Text>(find.byKey(ValueKey(k)));
-          final distance = fig('free-distance');
-          final time = fig('timer');
-          final pace = fig('run-average');
-          final size = distance.style!.fontSize!;
-          expect(size, greaterThanOrEqualTo(48));
-          expect(time.style!.fontSize, size);
-          expect(pace.style!.fontSize, size);
-          // Same ink on all three, on the ink flood.
-          expect(distance.style!.color, HrZones.floodInk);
-          expect(time.style!.color, distance.style!.color);
-          expect(pace.style!.color, distance.style!.color);
-          // Distance first (above), then time and pace side by side.
-          Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
-          expect(at('free-distance').top, lessThan(at('timer').top));
-          expect(at('timer').top, at('run-average').top);
-          expect(at('timer').left, lessThan(at('run-average').left));
-          // The PACE cluster: the speedo is always there, at the trio's size.
-          expect(find.byType(PaceDial), findsOneWidget);
-          final dial = tester.widget<Text>(
-            find.byKey(const ValueKey('dial-pace')),
-          );
-          expect(dial.style!.fontSize, size);
-          expect(
-            at('dial-pace').top,
-            greaterThan(at('run-average').bottom),
-            reason: 'PACE cluster sits under the RUN trio',
-          );
-          expect(tester.takeException(), isNull);
-        });
+  // Distance leads (29-Dec review P2-3; before that all three were one size,
+  // founder 3-Oct and 24-Oct). Time and average pace stay equal, side by side.
+  group(
+    'free and trail: distance leads, time and pace equal, then the dial',
+    () {
+      for (final mode in [RecordMode.free, RecordMode.trail]) {
+        for (final h in [800, 640]) {
+          testWidgets('${mode.name} at 360 x $h', (tester) async {
+            final (fake, _) = await openRecording(tester, mode: mode);
+            tester.view.physicalSize = Size(1080, h * 3.0);
+            fake.advance(const Duration(seconds: 120));
+            await settle(tester);
+            Text fig(String k) => tester.widget<Text>(find.byKey(ValueKey(k)));
+            final distance = fig('free-distance');
+            final time = fig('timer');
+            final pace = fig('run-average');
+            final size = time.style!.fontSize!;
+            expect(size, greaterThanOrEqualTo(h == 800 ? 48 : 36));
+            expect(distance.style!.fontSize, greaterThan(size * 1.3));
+            expect(pace.style!.fontSize, size);
+            // Same ink on all three, on the ink flood.
+            expect(distance.style!.color, HrZones.floodInk);
+            expect(time.style!.color, distance.style!.color);
+            expect(pace.style!.color, distance.style!.color);
+            // Distance first (above), then time and pace side by side.
+            Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
+            expect(at('free-distance').top, lessThan(at('timer').top));
+            expect(at('timer').top, at('run-average').top);
+            expect(at('timer').left, lessThan(at('run-average').left));
+            // The PACE cluster: the speedo is always there, at the trio's size.
+            expect(find.byType(PaceDial), findsOneWidget);
+            final dial = tester.widget<Text>(
+              find.byKey(const ValueKey('dial-pace')),
+            );
+            expect(dial.style!.fontSize, size);
+            expect(
+              at('dial-pace').top,
+              greaterThan(at('run-average').bottom),
+              reason: 'PACE cluster sits under the RUN trio',
+            );
+            expect(tester.takeException(), isNull);
+          });
+        }
       }
-    }
-  });
+    },
+  );
 
   // 24-Oct review #10: the zone label under the bpm never runs into TOTAL,
   // at 360 x 640, and at font scale 1.3 (360 x 800: the whole screen at

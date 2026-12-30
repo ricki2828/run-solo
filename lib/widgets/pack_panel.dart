@@ -389,7 +389,7 @@ class _Pace extends StatelessWidget {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: HeroColour.panel,
+                          color: HeroColour.violetAction,
                           borderRadius: BorderRadius.circular(
                             SupremeShapes.rPill,
                           ),
@@ -668,7 +668,7 @@ class _CompactDistanceTile extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          'LAST WEEK',
+                          '7 DAYS',
                           maxLines: 1,
                           style: RunSoloType.kicker.copyWith(
                             color: HeroColour.onField,
@@ -680,7 +680,7 @@ class _CompactDistanceTile extends StatelessWidget {
                     Flexible(
                       flex: 0,
                       child: Text(
-                        '7 days ›',
+                        '›',
                         maxLines: 1,
                         textScaler: MediaQuery.textScalerOf(context)
                             .clamp(maxScaleFactor: 1.3),

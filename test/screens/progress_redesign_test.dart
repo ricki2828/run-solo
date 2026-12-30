@@ -345,14 +345,18 @@ void main() {
         addTearDown(tester.view.reset);
         await pumpTimes(tester, 8);
 
-        expect(find.text('8km board'), findsOneWidget);
         expect(find.text('45 min board'), findsOneWidget);
         expect(find.text('goal'), findsNothing);
         expect(find.textContaining('NEW BEST · 8KM BOARD'), findsOneWidget);
 
         // Visual vertical order matches last-done-first with primary tie-breaker.
+        // The newest best leads as the strip; its row is not repeated.
+        expect(
+          find.byKey(const ValueKey('board-card-goal:d8000')),
+          findsNothing,
+        );
         final y8k = tester
-            .getTopLeft(find.byKey(const ValueKey('board-card-goal:d8000')))
+            .getTopLeft(find.byKey(const ValueKey('boards-latest-best')))
             .dy;
         final y5k = tester
             .getTopLeft(find.byKey(const ValueKey('board-card-be:5000')))

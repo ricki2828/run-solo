@@ -7,9 +7,9 @@ import 'package:supreme_visuals/supreme_visuals.dart'
     show FirstVisible, PlayOnce, barRise, entranceDuration, motionStill;
 
 import '../../state/progress_snapshot.dart';
-import '../../theme/hero_colour.dart';
 import '../../theme/ledger_tokens.dart';
 import '../../theme/pack_look.dart';
+import '../../theme/supreme.dart';
 import '../../theme/theme.dart';
 import 'block_chip.dart';
 
@@ -90,7 +90,9 @@ class PackHistogram extends StatelessWidget {
 }
 
 /// The pack card: where you sit in your age-band pack, from published
-/// norms, with the calibrating level and age grade underneath. With no pack
+/// norms, with the calibrating level and age grade underneath. A calm white
+/// card with the pack's violet in its statement, ring and bars (29-Dec design
+/// review: the next session is Home's one colour field). With no pack
 /// yet it invites the first run instead of showing an empty chart.
 class PackHero extends StatelessWidget {
   const PackHero({
@@ -139,6 +141,7 @@ class PackHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final p = pack;
     final words = p == null ? null : _bandWords(p.band);
     final n = p?.fasterThanInTen.clamp(0, 9);
@@ -201,7 +204,9 @@ class PackHero extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(Ledger.cardPad),
         decoration: BoxDecoration(
-          color: HeroColour.violet,
+          color: t.bgRaised,
+          border:
+              SupremeTheme.cardBorder(context) ?? Border.all(color: t.lineHair),
           borderRadius: BorderRadius.circular(Ledger.radiusCard),
         ),
         child: Column(
@@ -226,16 +231,16 @@ class PackHero extends StatelessWidget {
                     // Wraps rather than truncates at 1.3 text beside the chip.
                     maxLines: 2,
                     style: RunSoloType.kicker.copyWith(
-                      color: PackLook.onViolet,
+                      color: t.inkSecondary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 if (level.calibrating && runCount > 0)
-                  const BlockChip(
+                  BlockChip(
                     label: 'CALIBRATING',
-                    fill: PackLook.onViolet,
-                    ink: PackLook.violet,
+                    fill: t.bgSunken,
+                    ink: t.inkPrimary,
                   ),
               ],
             ),
@@ -256,7 +261,7 @@ class PackHero extends StatelessWidget {
                           (compact
                                   ? RunSoloType.title28
                                   : RunSoloType.display44)
-                              .copyWith(color: PackLook.onViolet),
+                              .copyWith(color: PackLook.violet),
                     ),
                   ),
                 ),
@@ -271,9 +276,7 @@ class PackHero extends StatelessWidget {
               const SizedBox(height: Space.x8),
               Text(
                 sub,
-                style: RunSoloType.body15.copyWith(
-                  color: PackLook.onVioletSoft,
-                ),
+                style: RunSoloType.body15.copyWith(color: t.inkSecondary),
               ),
             ],
             if (moved != null) ...[
@@ -293,13 +296,13 @@ class PackHero extends StatelessWidget {
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: Space.x16),
                     decoration: BoxDecoration(
-                      color: PackLook.onViolet,
+                      color: PackLook.violet,
                       borderRadius: BorderRadius.circular(Radii.pill),
                     ),
                     child: Text(
                       noNorms ? 'Add your birth year' : 'Add your age band',
                       style: RunSoloType.body15.copyWith(
-                        color: PackLook.violet,
+                        color: PackLook.onViolet,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -308,39 +311,25 @@ class PackHero extends StatelessWidget {
               ),
             ],
             SizedBox(height: compact ? Space.x12 : Space.x16),
-            Container(
-              padding: EdgeInsets.all(compact ? Space.x8 : Space.x12),
-              decoration: BoxDecoration(
-                color: HeroColour.panel,
-                borderRadius: BorderRadius.circular(Radii.card),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PackHistogram(
-                    bins: p?.histogram ?? PackHistogram.placeholder,
-                    youBin: p?.youBin,
-                    crowd: HeroColour.mark,
-                    you: HeroColour.lime,
-                    height: compact ? 56 : 64,
-                    // Only real data rises; the placeholder bell just sits.
-                    rise: p != null,
+            PackHistogram(
+              bins: p?.histogram ?? PackHistogram.placeholder,
+              youBin: p?.youBin,
+              crowd: PackLook.crowdOnCard,
+              you: PackLook.youBar,
+              height: compact ? 56 : 64,
+              // Only real data rises; the placeholder bell just sits.
+              rise: p != null,
+            ),
+            SizedBox(height: compact ? Space.x4 : Space.x8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final s in [slowerLabel, fasterLabel])
+                  Text(
+                    s,
+                    style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                   ),
-                  SizedBox(height: compact ? Space.x4 : Space.x8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (final s in [slowerLabel, fasterLabel])
-                        Text(
-                          s,
-                          style: RunSoloType.label13.copyWith(
-                            color: PackLook.onViolet,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+              ],
             ),
             if (stats.isNotEmpty || level.calibrating) ...[
               const SizedBox(height: Space.x12),
@@ -350,11 +339,7 @@ class PackHero extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (final s in stats)
-                    BlockChip(
-                      label: s,
-                      fill: PackLook.onViolet,
-                      ink: PackLook.violet,
-                    ),
+                    BlockChip(label: s, fill: t.bgSunken, ink: t.inkPrimary),
                 ],
               ),
               if (level.calibrating && runCount > 0 && !compact) ...[
@@ -365,9 +350,7 @@ class PackHero extends StatelessWidget {
                             '${level.runsToSettle == 1 ? 'run' : 'runs'} or one '
                             'hard effort locks it in.'
                       : 'Still settling. One hard effort locks it in.',
-                  style: RunSoloType.label13.copyWith(
-                    color: PackLook.onVioletSoft,
-                  ),
+                  style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                 ),
               ],
             ],
@@ -378,7 +361,7 @@ class PackHero extends StatelessWidget {
   }
 }
 
-/// "6/10" in a ring: [tenths] of the way round in white on a faint track,
+/// "6/10" in a ring: [tenths] of the way round in violet on a faint track,
 /// the figure in the middle. Decorative: the card's semantics already say it.
 class PackRing extends StatelessWidget {
   const PackRing({super.key, required this.tenths, this.size = 88});
@@ -387,31 +370,35 @@ class PackRing extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox.square(
-      key: const ValueKey('pack-ring'),
-      dimension: size,
-      child: CustomPaint(
-        painter: _RingPainter(tenths / 10),
-        child: Center(
-          child: Text(
-            '$tenths/10',
-            // Sized to the ring, not to the text setting.
-            textScaler: TextScaler.noScaling,
-            style: RunSoloType.title28.copyWith(
-              color: PackLook.onViolet,
-              fontSize: size * 0.3,
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        key: const ValueKey('pack-ring'),
+        dimension: size,
+        child: CustomPaint(
+          painter: _RingPainter(tenths / 10, track: t.lineHair),
+          child: Center(
+            child: Text(
+              '$tenths/10',
+              // Sized to the ring, not to the text setting.
+              textScaler: TextScaler.noScaling,
+              style: RunSoloType.title28.copyWith(
+                color: t.inkPrimary,
+                fontSize: size * 0.3,
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _RingPainter extends CustomPainter {
-  _RingPainter(this.fraction);
+  _RingPainter(this.fraction, {required this.track});
   final double fraction;
+  final Color track;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -421,23 +408,24 @@ class _RingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = HeroColour.rail);
+    canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = track);
     canvas.drawArc(
       rect,
       -math.pi / 2,
       2 * math.pi * fraction,
       false,
-      paint..color = PackLook.onViolet,
+      paint..color = PackLook.violet,
     );
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) => old.fraction != fraction;
+  bool shouldRepaint(_RingPainter old) =>
+      old.fraction != fraction || old.track != track;
 }
 
-/// The month's move, above the pack: up is loud in the AEROBIC lane colour
-/// (the pack's lane), holding is a quiet outline, down is calm and never
-/// red, with the way back in the same line.
+/// The month's move, above the pack: up is a solid violet pill, holding is a
+/// quiet outline, down is calm and never red, with the way back in the same
+/// line.
 class _Delta extends StatelessWidget {
   const _Delta({required this.moved});
 
@@ -445,15 +433,15 @@ class _Delta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
     final up = moved > 0;
-    // Lime and ink on the violet field (14.8:1); the old lane green with white
-    // type was 3.38:1.
+    // White on violet, 6.1:1; ink on the stone chip.
     final fill = up
-        ? HeroColour.lime
+        ? PackLook.violet
         : moved == 0
         ? Colors.transparent
-        : HeroColour.panel;
-    final ink = up ? HeroColour.onLime : PackLook.onViolet;
+        : t.bgSunken;
+    final ink = up ? PackLook.onViolet : t.inkPrimary;
     final String label;
     if (up) {
       label = 'UP $moved ${moved == 1 ? 'LEVEL' : 'LEVELS'} IN 4 WEEKS';
@@ -471,9 +459,7 @@ class _Delta extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(Radii.pill),
-        border: moved == 0
-            ? Border.all(color: HeroColour.mark, width: 2)
-            : null,
+        border: moved == 0 ? Border.all(color: t.inkMuted, width: 2) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -503,7 +489,7 @@ class _Delta extends StatelessWidget {
         const SizedBox(height: Space.x4),
         Text(
           'Faster recent runs raise it.',
-          style: RunSoloType.label13.copyWith(color: PackLook.onVioletSoft),
+          style: RunSoloType.label13.copyWith(color: t.inkSecondary),
         ),
       ],
     );

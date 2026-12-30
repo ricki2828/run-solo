@@ -18,7 +18,9 @@ abstract final class Ledger {
   /// The quiet half of a two-tone line: readable grey, 4.9:1 on a card.
   static const Color textQuiet = Color(0xFF6B7080);
   static const Color text3 = Color(0xFF626878);
-  static const Color success = Color(0xFF1B7A44);
+
+  /// 4.58:1 on [card2]; the greener #1B7A44 was 4.45:1 there.
+  static const Color success = Color(0xFF1A7842);
   static const Color warning = Color(0xFF8A6100);
   static const Color error = Color(0xFFC42B2B);
 

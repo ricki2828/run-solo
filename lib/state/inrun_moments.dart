@@ -4,6 +4,9 @@ import '../app/format.dart';
 import '../platform/gateway.dart';
 import 'recording_controller.dart' show RecordingSnapshot;
 
+/// How long the overlay shows a moment.
+const Duration kMomentShownFor = Duration(milliseconds: 1500);
+
 /// What the in-run moment is about. Order is priority: when one snapshot
 /// trips several, the earliest here is shown (the others are consumed).
 enum InrunMomentKind {

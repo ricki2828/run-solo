@@ -366,6 +366,19 @@ class _BoardsOverviewState extends State<BoardsOverview> {
         final strip = activeFilter == null
             ? _latestBest(boards.byKey, titleOf, now)
             : null;
+        final labelTrue =
+            strip != null && actual && boards.offers(strip.key, units);
+        // The first row would say the strip's result again right under it.
+        // It stays when it has something else to say: the clock figure, or a
+        // newer run that was not the best.
+        final repeats =
+            strip != null &&
+            !labelTrue &&
+            visible.first.key == strip.key &&
+            !strip.board.ranked.any(
+              (r) => r.date.isAfter(strip.board.pb!.date),
+            );
+        final rows = repeats ? visible.skip(1) : visible;
 
         return ListView(
           key: const ValueKey('boards-overview'),
@@ -411,12 +424,12 @@ class _BoardsOverviewState extends State<BoardsOverview> {
                 spot: strip,
                 units: units,
                 // Say so where the cards below are on the clock.
-                labelTrue: actual && boards.offers(strip.key, units),
+                labelTrue: labelTrue,
                 onTap: () => _openBoard(strip.key, data),
               ),
               const SizedBox(height: Space.x16),
             ],
-            for (final item in visible) ...[
+            for (final item in rows) ...[
               if (item.trail case final g?)
                 _TrailCard(
                   item: item,
@@ -663,6 +676,7 @@ class _LatestBestStrip extends StatelessWidget {
     required this.onTap,
   });
   final _SpotData spot;
+
   final Units units;
   final bool labelTrue;
   final VoidCallback onTap;
@@ -673,6 +687,12 @@ class _LatestBestStrip extends StatelessWidget {
     final board = spot.board;
     final pb = board.pb!;
     final gap = (board.rankValue(pb) - board.rankValue(spot.previous)).abs();
+    // The earned moment of the screen: the new best rolls up once.
+    final figure = RollingText(
+      _value(board, board.rankValue(pb), units),
+      style: RunSoloType.display44.copyWith(color: t.inkPrimary),
+      fromZero: true,
+    );
     final how = switch (board.kind) {
       engine.BoardKind.cooper => 'up ${_gapText(board.kind, gap, units)}',
       engine.BoardKind.distanceInTime =>
@@ -693,12 +713,7 @@ class _LatestBestStrip extends StatelessWidget {
             style: RunSoloType.kicker.copyWith(color: t.accentArc),
           ),
           const SizedBox(height: Space.x4),
-          // The earned moment of the screen: the new best rolls up once.
-          RollingText(
-            _value(board, board.rankValue(pb), units),
-            style: RunSoloType.display44.copyWith(color: t.inkPrimary),
-            fromZero: true,
-          ),
+          figure,
           Text(
             '${Fmt.dayDate(pb.date)} · $how than ${Fmt.dayDate(spot.previous.date)}',
             style: RunSoloType.body15.copyWith(color: t.inkSecondary),
@@ -744,7 +759,7 @@ class _BoardCard extends StatelessWidget {
     final sub = n == 1
         ? '1 run · the next one races it'
         : rank == 1
-        ? '$n runs · last was your best'
+        ? '$n runs · best'
         : '$n runs · last #$rank, ${_gapText(board.kind, gap, units)} off';
     final spark = byDate.length > 8
         ? byDate.sublist(byDate.length - 8)
@@ -763,18 +778,9 @@ class _BoardCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Wrap(
-                  spacing: Space.x8,
-                  runSpacing: Space.x4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      item.title,
-                      style: RunSoloType.body15.copyWith(
-                        color: t.inkPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                child: _TitleTags(
+                  title: item.title,
+                  tags: [
                     _CategoryPill(
                       label: boardCategoryPillLabel(item.category),
                       dotColor: boardCategoryColor(t, item.category),
@@ -897,7 +903,7 @@ class _TrailCard extends StatelessWidget {
     final rank = 1 + group.runs.where((r) => ms(r) < ms(last)).length;
     final off = ms(last) - ms(best);
     final sub = rank == 1
-        ? '$n runs · last was your best'
+        ? '$n runs · best'
         : '$n runs · last #$rank, ${Fmt.clock(off)} off';
     final shown = group.runs.length > 8
         ? group.runs.sublist(group.runs.length - 8)
@@ -916,18 +922,9 @@ class _TrailCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Wrap(
-                  spacing: Space.x8,
-                  runSpacing: Space.x4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      group.name,
-                      style: RunSoloType.body15.copyWith(
-                        color: t.inkPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                child: _TitleTags(
+                  title: group.name,
+                  tags: [
                     _CategoryPill(
                       label: boardCategoryPillLabel(BoardCategory.trail),
                       dotColor: t.typeTrail,
@@ -990,6 +987,47 @@ class _TrailCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A card's title and its tags. The tags are one row and never break: beside
+/// the title where they fit, else on the line under it.
+class _TitleTags extends StatelessWidget {
+  const _TitleTags({required this.title, required this.tags});
+  final String title;
+  final List<Widget> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).extension<RunSoloTokens>()!;
+    return Wrap(
+      spacing: Space.x8,
+      runSpacing: Space.x4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          title,
+          style: RunSoloType.body15.copyWith(
+            color: t.inkPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        FittedBox(
+          key: const ValueKey('board-card-tags'),
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, tag) in tags.indexed) ...[
+                if (i > 0) const SizedBox(width: Space.x4),
+                tag,
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

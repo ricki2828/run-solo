@@ -13,15 +13,23 @@ import 'tokens.dart';
 abstract final class HrZones {
   static const int count = 5;
 
-  /// The design system's live washes, except Z1 (kept deep blue) and Z2
-  /// (kept green, as the ladder and charts draw it).
+  /// The one zone ramp (docs/design/ledger-spec.md section 3), shared with
+  /// Gym and Health: the live floods, the ladder and every light chart draw
+  /// these same five colours.
+  static const Color z1 = Color(0xFF2F6DB5); // blue, white foreground
+  static const Color z2 = Color(0xFF2E9E5B); // green, ink foreground
+  static const Color z3 = Color(0xFFBE8500); // gold, ink foreground
+  static const Color z4 = Color(0xFFE86A1C); // orange, ink foreground
+  static const Color z5 = Color(0xFFD6283B); // red, white foreground
+
+  /// The live floods; 0 is no HR.
   static const List<Color> backgrounds = [
-    NightSession.bgBase, // 0: no HR
-    Color(0xFF2F6DB5), // 1: deep blue, white foreground
-    Color(0xFF2E9E5B), // 2: green, ink foreground
-    Color(0xFFC98A16), // 3: gold, ink foreground
-    Color(0xFFE86320), // 4: orange, ink foreground
-    Color(0xFFD43838), // 5: red, white foreground
+    NightSession.bgBase,
+    z1,
+    z2,
+    z3,
+    z4,
+    z5,
   ];
 
   static const List<String> words = [
@@ -53,11 +61,11 @@ abstract final class HrZones {
   /// [distributionLightText] for zone-coloured text.
   static const List<Color> distributionLight = [
     NightSessionLight.semNoise,
-    Color(0xFF2F6DB5),
-    Color(0xFF2E9E5B),
-    Color(0xFFBE8500),
-    Color(0xFFE86A1C),
-    Color(0xFFD6283B),
+    z1,
+    z2,
+    z3,
+    z4,
+    z5,
   ];
 
   /// Darker zone hues for text on the light ground (>= 4.5:1 on every light

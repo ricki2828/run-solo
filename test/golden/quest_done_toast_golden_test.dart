@@ -17,6 +17,7 @@ import '../helpers.dart';
 /// "QUEST DONE · SADDLE ×5" on the record screen, on a hard-effort flood.
 /// PNGs come from the CI goldens like the others.
 Future<void> golden(WidgetTester tester, String name) async {
+  await settleMoment(tester);
   final file = File('test/golden/goldens/$name.png');
   expect(
     file.existsSync() || autoUpdateGoldenFiles,

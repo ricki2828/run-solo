@@ -53,6 +53,11 @@ import '../screens/settings_support.dart';
 /// A missing PNG fails: CI renders every golden into the `goldens` artifact
 /// on the same run, so the fix is to commit that artifact, never to skip.
 Future<void> golden(WidgetTester tester, String name) async {
+  // These two are about the moment itself; the rest check the page under it.
+  if (!name.startsWith('record_distance_recovery') &&
+      !name.contains('_last400')) {
+    await settleMoment(tester);
+  }
   if (name.startsWith('record_')) expectLabelFloor(tester, name);
   final file = File('test/golden/goldens/$name.png');
   expect(
@@ -2034,6 +2039,7 @@ void main() {
       CompareEvent e,
       String name,
     ) async {
+      await settleMoment(tester);
       fake.emitCompare(e);
       await tester.pump();
       // The fade's ticker starts on the next frame, then runs 150 ms.

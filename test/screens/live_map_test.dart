@@ -338,10 +338,11 @@ void main() {
     expect(find.byKey(const ValueKey('live-climb')), findsNothing);
     expect(find.byKey(_map), findsNothing);
     Text fig(String k) => tester.widget<Text>(find.byKey(ValueKey(k)));
-    final size = fig('free-distance').style!.fontSize!;
+    final size = fig('timer').style!.fontSize!;
     expect(size, greaterThanOrEqualTo(48));
-    // 24-Oct review #1: distance, time, average pace and the dial at one size.
-    expect(fig('timer').style!.fontSize, size);
+    // Distance leads (29-Dec review P2-3); time, average pace and the dial
+    // stay at one size (24-Oct review #1).
+    expect(fig('free-distance').style!.fontSize, greaterThan(size * 1.3));
     expect(fig('run-average').style!.fontSize, size);
     expect(fig('dial-pace').style!.fontSize, size);
 
