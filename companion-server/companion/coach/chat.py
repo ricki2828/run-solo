@@ -336,6 +336,7 @@ class CoachChat:
         c.execute("DELETE FROM coach_messages WHERE user_id=?", (uid,))
         c.execute("DELETE FROM coach_briefings WHERE user_id=?", (uid,))   # C2b: the briefing came from check-in data too
         coach_actions.purge(c, uid)   # PR4: memory, proposals and a waiting location request
+        c.execute("UPDATE users SET sports_optin=0 WHERE id=?", (uid,))   # a later yes to the coach is not a yes to this
         c.execute("UPDATE coach_jobs SET reply=NULL WHERE user_id=?", (uid,))
         c.execute("UPDATE coach_jobs SET state='cancelled', outcome='withdrawn' "
                   "WHERE user_id=? AND state IN ('pending','running','merged','replied','sending')", (uid,))   # briefing jobs too

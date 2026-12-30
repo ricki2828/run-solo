@@ -85,6 +85,13 @@ abstract final class RunSoloType {
     letterSpacing: 12 * 0.1,
     height: 1.4,
   );
+
+  /// The bottom bar's labels: ordinary letters, as in Gym and Health.
+  static final TextStyle navLabel = _ui(
+    13,
+    FontWeight.w600,
+  ).copyWith(height: 18 / 13);
+
   static final TextStyle micro11 = TextStyle(
     fontFamily: ui,
     fontSize: 11,

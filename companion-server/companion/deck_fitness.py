@@ -1,0 +1,432 @@
+"""Deck fitness: reading and pure metric summaries (contract v1, sections 1, 3 and 4).
+
+All metric math (value, base, colour, direction) lives in pure functions here. Health values and chat text are never
+logged.
+"""
+from __future__ import annotations
+
+import json
+import math
+from datetime import date, datetime, timedelta
+from typing import Any, Sequence
+
+from . import db
+from .coach import validator
+from .timeutil import iso, now_utc, parse_iso, to_local
+
+METRICS: tuple[str, ...] = (
+    "recovery",
+    "strain",
+    "weight_kg",
+    "body_fat_pct",
+    "bench_1rm_kg",
+    "chin_ups",
+    "vo2",
+    "fitness_age",
+    "run_5k_s",
+)
+
+HEALTH_METRICS: frozenset[str] = frozenset({"recovery", "strain", "weight_kg", "body_fat_pct"})
+GYM_METRICS: frozenset[str] = frozenset({"bench_1rm_kg", "chin_ups"})
+OWNER_METRICS: dict[str, frozenset[str]] = {"health": HEALTH_METRICS, "gym": GYM_METRICS}
+
+# metric -> (lo, hi, whole_only)
+METRIC_BOUNDS: dict[str, tuple[float, float, bool]] = {
+    "recovery": (0.0, 100.0, False),
+    "strain": (0.0, 21.0, False),
+    "weight_kg": (20.0, 400.0, False),
+    "body_fat_pct": (2.0, 70.0, False),
+    "bench_1rm_kg": (1.0, 500.0, False),
+    "chin_ups": (1.0, 100.0, True),
+    "vo2": (10.0, 90.0, False),
+}
+
+BASE_DAYS = 183
+VO2_MAX_AGE_DAYS = 183
+VITALS_WINDOW_DAYS = 183
+FLAT_EPS = 0.05
+
+BASE_MIN: dict[str, int] = {
+    "recovery": 14,
+    "strain": 14,
+    "fitness_age": 14,
+    "weight_kg": 14,
+    "body_fat_pct": 14,
+    "bench_1rm_kg": 3,
+    "chin_ups": 3,
+    "run_5k_s": 3,
+    "vo2": 1,
+}
+
+DAY_METRICS = frozenset({"recovery", "strain", "fitness_age"})
+AVG_WINDOW_METRICS = frozenset({"weight_kg", "body_fat_pct", "run_5k_s"})
+BEST_WINDOW_METRICS = frozenset({"bench_1rm_kg", "chin_ups"})
+RUN_TYPES = ("tempo", "interval", "race")
+VO2_SEED_KEY = "vo2_vitals_seeded"
+DECK_MSG_PREFIX = "deck:"
+
+
+def _is_finite_num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def fastest_5k_from_splits(splits_json: str | None) -> float | None:
+    """Fastest 5 neighbouring whole-kilometre splits (seconds), or None if bad JSON or fewer than 5 consecutive whole km."""
+    if not splits_json or not isinstance(splits_json, str):
+        return None
+    try:
+        raw = json.loads(splits_json)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(raw, list) or len(raw) < 5:
+        return None
+    parsed: list[tuple[bool, float]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            return None
+        km = item.get("km")
+        pace_s = item.get("pace_s")
+        if not (_is_finite_num(km) and _is_finite_num(pace_s) and pace_s > 0):
+            return None
+        whole = abs(float(km) - 1.0) <= 1e-3
+        parsed.append((whole, float(pace_s)))
+    best: float | None = None
+    for i in range(len(parsed) - 4):
+        window = parsed[i : i + 5]
+        if all(whole for whole, _ in window):
+            total = sum(pace for _, pace in window)
+            if best is None or total < best:
+                best = total
+    return best
+
+
+def compute_value(
+    metric: str,
+    points: Sequence[tuple[date, float]],
+    today: date,
+) -> tuple[float | None, date | None, str, date | None]:
+    """Return (value, as_of, window, win_start) for one metric on `today`."""
+    valid = [(d, float(v)) for d, v in points if d <= today]
+    if metric in DAY_METRICS:
+        todays = [v for d, v in valid if d == today]
+        if not todays:
+            return None, None, "day", today
+        return todays[-1], today, "day", today
+
+    if metric in AVG_WINDOW_METRICS:
+        for days, label in ((7, "7d"), (28, "28d")):
+            start = today - timedelta(days=days - 1)
+            win = [(d, v) for d, v in valid if start <= d <= today]
+            if win:
+                avg = sum(v for _, v in win) / len(win)
+                return avg, max(d for d, _ in win), label, start
+        return None, None, "28d", today - timedelta(days=27)
+
+    if metric in BEST_WINDOW_METRICS:
+        for days, label in ((7, "7d"), (28, "28d")):
+            start = today - timedelta(days=days - 1)
+            win = [(d, v) for d, v in valid if start <= d <= today]
+            if win:
+                best_day, best_val = max(win, key=lambda p: (p[1], p[0]))
+                return best_val, best_day, label, start
+        return None, None, "28d", today - timedelta(days=27)
+
+    if metric == "vo2":
+        if not valid:
+            return None, None, "latest", None
+        latest_day, latest_val = max(valid, key=lambda p: p[0])
+        if (today - latest_day).days > VO2_MAX_AGE_DAYS:
+            return None, None, "latest", None
+        return latest_val, latest_day, "latest", latest_day
+
+    raise ValueError(f"unknown metric: {metric}")
+
+
+def compute_base(
+    points: Sequence[tuple[date, float]],
+    win_start: date | None,
+) -> tuple[float | None, int, date | None]:
+    """Average of values in the 183 days strictly before `win_start`: [win_start-183, win_start-1]."""
+    if win_start is None:
+        return None, 0, None
+    lo = win_start - timedelta(days=BASE_DAYS)
+    hi = win_start - timedelta(days=1)
+    base_pts = [(d, float(v)) for d, v in points if lo <= d <= hi]
+    if not base_pts:
+        return None, 0, None
+    avg = sum(v for _, v in base_pts) / len(base_pts)
+    return avg, len(base_pts), min(d for d, _ in base_pts)
+
+
+_EPS = 1e-9
+
+
+def compute_colour(
+    metric: str,
+    value: float | None,
+    base: float | None,
+    base_n: int,
+    low: float | None = None,
+    high: float | None = None,
+) -> tuple[str, str]:
+    """Return (state, colour) for one metric according to section 3 of the contract."""
+    if value is None:
+        return "missing", "none"
+    if metric == "strain":
+        if low is not None and high is not None:
+            if low - _EPS <= value <= high + _EPS:
+                return "ok", "green"
+            return "ok", "amber" if value < low else "red"
+        return "ok", "none"
+
+    if base is None or base_n < BASE_MIN[metric]:
+        return "building", "none"
+
+    if metric == "recovery":
+        if value > base + 5 + _EPS:
+            return "ok", "green"
+        if value < base - 5 - _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+    if metric == "fitness_age":
+        if value <= base - 0.5 + _EPS:
+            return "ok", "green"
+        if value >= base + 0.5 - _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+    if metric == "vo2":
+        if value > base + 0.5 + _EPS:
+            return "ok", "green"
+        if value < base - 0.5 - _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+    if metric == "run_5k_s":
+        if value < base - 25 - _EPS:
+            return "ok", "green"
+        if value > base + 25 + _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+    if metric == "bench_1rm_kg":
+        if value > base * 1.025 + _EPS:
+            return "ok", "green"
+        if value < base * 0.975 - _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+    if metric == "chin_ups":
+        if value >= base + 1 - _EPS:
+            return "ok", "green"
+        if value <= base - 1 + _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+    if metric == "weight_kg":
+        diff = abs(value - base)
+        if diff <= 1.0 + _EPS:
+            return "ok", "green"
+        if diff <= 2.0 + _EPS:
+            return "ok", "amber"
+        return "ok", "red"
+    if metric == "body_fat_pct":
+        if value < base - 0.5 - _EPS:
+            return "ok", "green"
+        if value > base + 0.5 + _EPS:
+            return "ok", "red"
+        return "ok", "amber"
+
+    raise ValueError(f"unknown metric: {metric}")
+
+
+def compute_dir(metric: str, value: float | None, base: float | None, base_n: int) -> str | None:
+    """Direction of value against base: up | down | flat | None."""
+    if value is None or base is None or base_n < BASE_MIN[metric]:
+        return None
+    diff = value - base
+    if abs(diff) < FLAT_EPS:
+        return "flat"
+    return "up" if diff > 0 else "down"
+
+
+def _round_out(metric: str, v: float | None, *, is_value: bool = False) -> int | float | None:
+    if v is None:
+        return None
+    if is_value and metric == "chin_ups":
+        return int(round(v))
+    return round(float(v), 2)
+
+
+def summarize_metric(
+    metric: str,
+    points: Sequence[tuple[date, float]],
+    today: date,
+    *,
+    low: float | None = None,
+    high: float | None = None,
+) -> dict[str, Any]:
+    value, as_of, window, win_start = compute_value(metric, points, today)
+    base, base_n, base_from = compute_base(points, win_start)
+    use_low = low if (metric == "strain" and value is not None) else None
+    use_high = high if (metric == "strain" and value is not None) else None
+    state, colour = compute_colour(metric, value, base, base_n, use_low, use_high)
+    direction = compute_dir(metric, value, base, base_n)
+    return {
+        "value": _round_out(metric, value, is_value=True),
+        "base": _round_out(metric, base),
+        "base_n": base_n,
+        "base_from": base_from.isoformat() if base_from is not None else None,
+        "as_of": as_of.isoformat() if as_of is not None else None,
+        "window": window,
+        "state": state,
+        "colour": colour,
+        "dir": direction,
+        "low": _round_out("strain", use_low),
+        "high": _round_out("strain", use_high),
+    }
+
+
+def seed_vo2_once(db_path: str, *, enabled: bool, now: datetime | None = None) -> int:
+    """Seed overlay_vitals vo2 rows once from complete overlay_profile rows. Idempotent; never runs when disabled."""
+    if not enabled:
+        return 0
+    now = now or now_utc()
+    with db.ro(db_path) as c:
+        if c.execute("SELECT 1 FROM settings WHERE key=?", (VO2_SEED_KEY,)).fetchone():
+            return 0
+        if c.execute("SELECT 1 FROM overlay_profile LIMIT 1").fetchone() is None:
+            return 0
+    with db.tx(db_path) as c:
+        if c.execute("SELECT 1 FROM settings WHERE key=?", (VO2_SEED_KEY,)).fetchone():
+            return 0
+        rows = c.execute(
+            "SELECT user_id, vo2, vo2_as_of, updated_at FROM overlay_profile "
+            "WHERE birth_year IS NOT NULL AND sex IS NOT NULL "
+            "AND vo2 IS NOT NULL AND vo2_method IS NOT NULL AND vo2_as_of IS NOT NULL"
+        ).fetchall()
+        inserted = 0
+        for r in rows:
+            val = r["vo2"]
+            as_of = r["vo2_as_of"]
+            if not (_is_finite_num(val) and 10.0 <= float(val) <= 90.0):
+                continue
+            try:
+                date.fromisoformat(as_of)
+            except (TypeError, ValueError):
+                continue
+            inserted += c.execute(
+                "INSERT OR IGNORE INTO overlay_vitals "
+                "(user_id, day, metric, owner_app, value, low, high, computed_at) "
+                "VALUES (?, ?, 'vo2', 'server', ?, NULL, NULL, ?)",
+                (r["user_id"], as_of, float(val), r["updated_at"] or iso(now)),
+            ).rowcount
+        c.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (VO2_SEED_KEY,))
+        return inserted
+
+
+def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled: bool = True) -> dict[str, Any] | None:
+    """Read all nine deck fitness metrics for `uid` on their local day, or None if the runner does not exist."""
+    now = now or now_utc()
+    seed_vo2_once(db_path, enabled=enabled, now=now)
+    with db.ro(db_path) as c:
+        u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
+        if u is None:
+            return None
+        zone_id = u["zone_id"]
+        today = to_local(now, zone_id).date()
+
+        vital_points: dict[str, list[tuple[date, float]]] = {m: [] for m in METRICS}
+        strain_low: float | None = None
+        strain_high: float | None = None
+        for r in c.execute(
+            "SELECT day, metric, value, low, high FROM overlay_vitals WHERE user_id=? AND value IS NOT NULL",
+            (uid,),
+        ):
+            m = r["metric"]
+            if m not in vital_points:
+                continue
+            try:
+                d = date.fromisoformat(r["day"])
+            except (TypeError, ValueError):
+                continue
+            vital_points[m].append((d, float(r["value"])))
+            if m == "strain" and d == today:
+                strain_low = float(r["low"]) if r["low"] is not None else None
+                strain_high = float(r["high"]) if r["high"] is not None else None
+
+        max_v = c.execute("SELECT MAX(formula_v) FROM health_age_daily WHERE user_id=?", (uid,)).fetchone()[0]
+        if max_v is not None:
+            for r in c.execute(
+                "SELECT local_date, health_age FROM health_age_daily "
+                "WHERE user_id=? AND formula_v=? AND health_age IS NOT NULL",
+                (uid, max_v),
+            ):
+                try:
+                    d = date.fromisoformat(r["local_date"])
+                except (TypeError, ValueError):
+                    continue
+                vital_points["fitness_age"].append((d, float(r["health_age"])))
+
+        for r in c.execute(
+            "SELECT r.start_utc, r.zone_id, s.splits_json FROM runs r "
+            "JOIN run_shape s ON s.user_id = r.user_id AND s.run_id = r.run_id "
+            "WHERE r.user_id=? AND r.stale=0 AND r.distance_m>=5000 "
+            "AND r.type IN ('tempo','interval','race') AND s.splits_json IS NOT NULL",
+            (uid,),
+        ):
+            t5k = fastest_5k_from_splits(r["splits_json"])
+            if t5k is None:
+                continue
+            try:
+                run_day = to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date()
+            except (TypeError, ValueError):
+                continue
+            vital_points["run_5k_s"].append((run_day, t5k))
+
+    metrics = {
+        m: summarize_metric(
+            m,
+            vital_points[m],
+            today,
+            low=strain_low if m == "strain" else None,
+            high=strain_high if m == "strain" else None,
+        )
+        for m in METRICS
+    }
+    return {"v": 1, "day": today.isoformat(), "metrics": metrics}
+
+
+def read_coach_reply(db_path: str, uid: str, msg_mac: str) -> dict[str, Any] | None:
+    """Reply status for a job submitted through POST /internal/coach/message.
+
+    Returns None when unknown (404). Never returns a reply before the coach has actually sent it (state='sent'),
+    and treats cancelled / failed / missing jobs as failed.
+    """
+    with db.ro(db_path) as c:
+        job = c.execute(
+            "SELECT id, state, merged_into FROM coach_jobs WHERE user_id=? AND msg_mac=?",
+            (uid, msg_mac),
+        ).fetchone()
+        if job is None:
+            return None
+        seen: set[int] = {job["id"]}
+        while job["state"] == "merged":
+            nxt = job["merged_into"]
+            if nxt is None or nxt in seen:
+                return {"state": "failed"}
+            seen.add(nxt)
+            job = c.execute(
+                "SELECT id, state, merged_into FROM coach_jobs WHERE user_id=? AND id=?",
+                (uid, nxt),
+            ).fetchone()
+            if job is None:
+                return {"state": "failed"}
+        st = job["state"]
+        if st in ("pending", "running", "replied", "sending"):
+            return {"state": "pending"}
+        if st == "sent":
+            row = c.execute(
+                "SELECT text FROM coach_messages WHERE user_id=? AND job_id=? AND role='coach' "
+                "ORDER BY id DESC LIMIT 1",
+                (uid, job["id"]),
+            ).fetchone()
+            if row is None or not row["text"]:
+                return {"state": "failed"}
+            return {"state": "replied", "text": validator.plain(row["text"])}
+        return {"state": "failed"}

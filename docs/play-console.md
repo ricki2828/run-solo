@@ -194,11 +194,11 @@ For every type below: **Encrypted in transit: Yes. Deletion: Yes.**
 
 **Other user-generated content**
 - Run notes typed after "Add a note" (up to 500 characters, one per run), kept with the run. With coach chat on they are read by the coach (so they reach the AI provider); without it they are only quoted back in the weekly recap.
-- Coach memory (consent v4): up to 20 facts of up to 160 characters, and one chat summary of up to 700 characters. Kept until the runner deletes them (`/memory` in Telegram, Turn off memory, or Delete everything; `lib/screens/companion_screen.dart:1180`). In the encrypted nightly backup, which ages out in 14 days.
+- Coach memory (consent v4): up to 20 facts of up to 160 characters, and one chat summary of up to 700 characters. Kept until the runner deletes them (`/memory` in Telegram, Turn off memory, or Delete everything; `lib/screens/companion_screen.dart:1180`). In the encrypted nightly backup, which ages out within 15 days.
 - Feedback ("Tell Ricki" or `/feedback`): up to 1000 characters, 30 days, read by the operator only, not in backups.
 - Analytics: counted per tester (a kind and a time, never content).
 <!-- memory caps: companion-server/companion/coach/ext/memory.py:36-38; coach_memory table + backup note: db.py:379-393;
-     backup retention 14 days: backup.py:24 -->
+     backups gone within 15 days (daily run, copies older than 14 days deleted): backup.py:24 -->
 
 **App interactions**
 - Maps SDK: map interaction events (pan, zoom), Google's own collected item.

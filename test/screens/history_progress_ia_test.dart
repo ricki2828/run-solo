@@ -82,12 +82,12 @@ void main() {
         matching: find.byType(Ink),
       ),
     );
-    final raised = Theme.of(
+    final ink = Theme.of(
       tester.element(find.byKey(const ValueKey('history-track'))),
-    ).extension<RunSoloTokens>()!.bgRaised;
-    // Chronological is the picked tab: its fill is the raised card; Trends,
-    // not picked, has none.
-    expect((fill(1).decoration! as BoxDecoration).color, raised);
+    ).extension<RunSoloTokens>()!.inkPrimary;
+    // Chronological is the picked tab: its fill is ink, as on Progress;
+    // Trends, not picked, has none.
+    expect((fill(1).decoration! as BoxDecoration).color, ink);
     expect((fill(2).decoration! as BoxDecoration).color, isNull);
   });
 

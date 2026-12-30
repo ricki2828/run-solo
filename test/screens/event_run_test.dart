@@ -11,6 +11,7 @@ import 'package:run_solo/screens/verdict_screen.dart';
 import 'package:run_solo/state/recording_controller.dart';
 import 'package:run_solo/widgets/mode_chip.dart';
 import 'package:run_solo/theme/theme.dart';
+import 'package:run_solo/theme/zones.dart';
 
 import '../helpers.dart';
 
@@ -162,9 +163,25 @@ void main() {
     final tokens = Theme.of(tester.element(find.byType(RecordingScreen)))
         .extension<RunSoloTokens>()!;
     expect(toGoText.style!.fontSize, size('event-to-go'));
-    // And the accent itself: it reads on a dark flood, never on a bright one.
-    expect(lastStretchAccent(tokens, 5), tokens.accentArc);
-    expect(lastStretchAccent(tokens, 3), isNot(tokens.accentArc));
+    // And the accent itself reads on every flood that can be showing, the
+    // run types' included; zone 5 is always white.
+    for (final flood in [
+      ...HrZones.backgrounds.skip(1),
+      AuroraRunType.goal,
+      AuroraRunType.intervals,
+      AuroraRunType.tests,
+    ]) {
+      final zone = HrZones.backgrounds.indexOf(flood);
+      final on = RunFlood.of(zone < 0 ? 0 : zone, flood).tokens(tokens);
+      expect(
+        HrZones.contrast(lastStretchAccent(on, flood), flood),
+        greaterThanOrEqualTo(3),
+        reason: '$flood',
+      );
+      if (zone == 5) {
+        expect(lastStretchAccent(on, flood), const Color(0xFFFFFFFF));
+      }
+    }
 
     // Auto-stop at 5.00 km: the result replaces the record screen.
     for (var i = 0; i < 80; i++) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../app/services.dart';
 import '../platform/gateway.dart';
@@ -132,7 +133,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     ];
     final rows = <Widget>[
       SetupRow(
-        icon: Icons.location_on_outlined,
+        icon: LaneIcons.location,
         title: 'Location while using',
         why: 'GPS is the pace. Precise, only while you record.',
         state: locationState,
@@ -140,7 +141,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         onTap: () => _request(PermissionKind.location),
       ),
       SetupRow(
-        icon: Icons.notifications_none,
+        icon: LaneIcons.bell,
         title: 'Notifications',
         why: 'LAP and Pause from the lock screen, plus the phase countdown.',
         state: s.notifications ? SetupState.ok : SetupState.blocked,
@@ -157,7 +158,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
         key: _batteryKey,
         marked: _neededShown && !s.batteryUnrestricted,
         child: SetupRow(
-          icon: Icons.battery_saver_outlined,
+          icon: LaneIcons.battery,
           title: 'Battery optimisation off',
           why: 'Some phones end a recording once the screen is off.',
           state: s.batteryUnrestricted ? SetupState.ok : SetupState.needed,
@@ -171,7 +172,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
       ),
       if (HostCaps.strapPairing)
         SetupRow(
-          icon: Icons.bluetooth,
+          icon: LaneIcons.strap,
           title: 'Nearby devices',
           why: 'Only for a heart-rate strap.',
           detail: _deniedHint(

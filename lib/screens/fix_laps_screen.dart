@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -8,7 +9,6 @@ import '../state/history_store.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import '../widgets/chrome.dart';
-import '../widgets/supreme_icon.dart';
 
 /// Fix laps (plan §5, §6; design brief §4.7): a simple list of the laps the
 /// detector ran over, each with merge / split / keep / drop. Every edit is
@@ -324,7 +324,7 @@ class _LapRowTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: Space.x8),
-              Icon(Icons.drag_handle, size: 20, color: t.inkMuted),
+              LaneIcon(LaneIcons.drag, size: 20, color: t.inkMuted),
             ],
           ),
         ),
@@ -402,7 +402,7 @@ class _LapSheetState extends State<_LapSheet> {
                   ],
                 ),
               ),
-              SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+              LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
             ],
           ),
         ),

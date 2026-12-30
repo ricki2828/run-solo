@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../theme/lanes.dart';
@@ -123,7 +124,7 @@ class _WeeklyLoadPageState extends State<WeeklyLoadPage>
                   IconButton(
                     key: const ValueKey('story-close'),
                     tooltip: 'Close',
-                    icon: Icon(Icons.close, color: ink),
+                    icon: LaneIcon(LaneIcons.close, color: ink),
                     onPressed: _done,
                   ),
                 ],
@@ -193,8 +194,8 @@ class _WeeklyLoadPageState extends State<WeeklyLoadPage>
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(2),
-                                    child: Icon(
-                                      Icons.warning_amber,
+                                    child: LaneIcon(
+                                      LaneIcons.warning,
                                       size: 18,
                                       color: t.semWarn,
                                     ),

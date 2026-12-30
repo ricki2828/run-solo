@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
@@ -48,7 +49,7 @@ class StartLoadLine extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.warning_amber_rounded, size: 20, color: t.semWarn),
+              LaneIcon(LaneIcons.warning, size: 20, color: t.semWarn),
               const SizedBox(width: Space.x8),
               Expanded(
                 child: Text(

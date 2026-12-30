@@ -342,6 +342,20 @@ class _Pace extends StatelessWidget {
               ),
           ],
         ),
+        if (lvl.level > 0 || lvl.ageGradePct != null) ...[
+          const SizedBox(height: Space.x8),
+          Text(
+            [
+              if (lvl.level > 0) 'Level ${lvl.level}',
+              if (lvl.ageGradePct case final g?) 'Age grade ${g.round()}%',
+            ].join(' · '),
+            key: const ValueKey('pack-level-line'),
+            style: RunSoloType.body15.copyWith(
+              color: HeroColour.onField,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
         _Provenance(
           pack: pack,
           units: units,
@@ -375,7 +389,7 @@ class _Pace extends StatelessWidget {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: HeroColour.panel,
+                          color: HeroColour.violetAction,
                           borderRadius: BorderRadius.circular(
                             SupremeShapes.rPill,
                           ),
@@ -654,7 +668,7 @@ class _CompactDistanceTile extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          'LAST WEEK',
+                          '7 DAYS',
                           maxLines: 1,
                           style: RunSoloType.kicker.copyWith(
                             color: HeroColour.onField,
@@ -666,7 +680,7 @@ class _CompactDistanceTile extends StatelessWidget {
                     Flexible(
                       flex: 0,
                       child: Text(
-                        '7 days ›',
+                        '›',
                         maxLines: 1,
                         textScaler: MediaQuery.textScalerOf(context)
                             .clamp(maxScaleFactor: 1.3),

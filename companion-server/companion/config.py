@@ -236,6 +236,9 @@ class Settings:
     # telegram:<chat>, the coach allowlist's forms; the coach allowlist itself is NOT reused) AND the runner's overlay_optin.
     overlay: bool = False
     overlay_allowlist: frozenset[str] = frozenset()
+    # Other sports for the coach (OVERLAY_API.md "Other sports"): COMPANION_COACH_SPORTS=1 on top of the overlay's own gate. Off: gym
+    # sessions, the new kinds and the new fields are not taken or stored.
+    coach_sports: bool = False
     # Gym sentence box (companion.gym_edit): COMPANION_GYM_EDIT=1 (kill switch, default OFF) AND the runner on COMPANION_GYM_EDIT_ALLOWLIST
     # (u_..., T<n> or telegram:<chat>; empty = nobody). Its own list: the overlay and coach allowlists are not reused.
     gym_edit: bool = False
@@ -245,6 +248,11 @@ class Settings:
     # llm_backend). Anything else turns the route OFF (404), never a silent fall back to claude-cli. See gym_edit_route.
     gym_edit_backend: str = "openrouter"
     gym_edit_timeout_s: float = 12.0   # CLI_TIMEOUTS raises it to 30 s on claude-cli (a cold `claude -p` takes 3-8 s, plus a wait for a sidecar slot)
+
+    # Deck fitness (companion.deck_fitness): vitals/bests writes and local /internal/deck/* + /internal/coach/* routes. Default OFF.
+    deck_fitness: bool = False
+    deck_token: str | None = field(default=None, repr=False)
+    deck_user: str | None = None
 
     sends_paused: bool = False
     stale_card_hours: float = 6.0
@@ -377,8 +385,12 @@ class Settings:
             coach_dir=os.path.expanduser(e.get("COMPANION_COACH_DIR") or default_coach_dir()),
             overlay=_flag(e.get("COMPANION_OVERLAY")),
             overlay_allowlist=_csv(e.get("COMPANION_OVERLAY_ALLOWLIST")),
+            coach_sports=_flag(e.get("COMPANION_COACH_SPORTS")),
             gym_edit=_flag(e.get("COMPANION_GYM_EDIT")),
             gym_edit_allowlist=_csv(e.get("COMPANION_GYM_EDIT_ALLOWLIST")),
             gym_edit_backend=(e.get("COMPANION_GYM_EDIT_BACKEND") or "openrouter").strip().lower(),
             gym_edit_model=(e.get("COMPANION_GYM_EDIT_MODEL") or "anthropic/claude-haiku-5.5").strip(),
+            deck_fitness=_flag(e.get("COMPANION_DECK_FITNESS")),
+            deck_token=(e.get("COMPANION_DECK_TOKEN") or "").strip() or None,
+            deck_user=(e.get("COMPANION_DECK_USER") or "").strip() or None,
         )

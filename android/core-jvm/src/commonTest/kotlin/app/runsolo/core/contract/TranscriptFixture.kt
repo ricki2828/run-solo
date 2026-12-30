@@ -7,6 +7,7 @@ import app.runsolo.core.journal.RunEvent
 import app.runsolo.core.json.Json
 import app.runsolo.core.live.CooperCurve
 import app.runsolo.core.live.CueComposer
+import app.runsolo.core.live.CueSlot
 import app.runsolo.core.live.GoalCoach
 import app.runsolo.core.live.LiveCoach
 import app.runsolo.core.live.NudgeFollowUp
@@ -136,7 +137,7 @@ object TranscriptFixture {
             handle(core.tick(t, ticker.distanceM, !ticker.gpsLost(t)), t)
             dispatch.ticked(t, ticker.distanceM)
             coach.onTick(coachPrevT, coachPrevD, t, ticker.distanceM, samples.last().hr) { core.status(it).activeMs }
-                ?.let { speakFire(null, it.base, it.fire, t, it.nudge) }
+                ?.let { speakFire(null, it.base, it.fire, t, it.nudge, it.slot) }
             coachPrevT = t
             coachPrevD = ticker.distanceM
             // A nudge follows its cue as its own line (`CuePlayer.dueNudge`): done only once said.
@@ -184,22 +185,22 @@ object TranscriptFixture {
         }
 
         /** `RecordingSession.speakFire` + `CuePlayer.play`: a [nudge] waits to follow the cue. */
-        private fun speakFire(kind: CueKind?, cueBase: String?, fire: LiveCoach.Fire?, t: Long, nudge: LiveCoach.Nudge?) {
+        private fun speakFire(kind: CueKind?, cueBase: String?, fire: LiveCoach.Fire?, t: Long, nudge: LiveCoach.Nudge?, slot: CueSlot = CueSlot.structure) {
             val extra = fire?.takeIf { it.speak }?.text
             val base = fire?.takeIf { it.speak }?.base ?: cueBase
-            val composed = if (kind != null || base != null || extra != null) play(kind, base, extra, nudge) else null
+            val composed = if (kind != null || base != null || extra != null) play(kind, base, extra, nudge, slot) else null
             fire ?: return
             lines.add(JournalLine.CueFired(t, t, JournalLine.FiredKind.compare, fire.key, fire.index, core.status(t).elapsedMs))
             if (composed?.compareSpoken == true && extra != null) spokenExtras.add(Extra(now, "compare:${fire.key}#${fire.index}"))
         }
 
-        private fun play(kind: CueKind?, text: String?, extra: String?, nudge: LiveCoach.Nudge?): CueComposer.Composed? {
+        private fun play(kind: CueKind?, text: String?, extra: String?, nudge: LiveCoach.Nudge?, slot: CueSlot): CueComposer.Composed? {
             followUp.cancel()
             if (kind == CueKind.countdown) return null
             val fresh = speech.freshAt(now)
             val composed = CueComposer.compose(text, extra?.takeIf { fresh })
             val words = composed.text ?: return null
-            speech.queued(now, CueComposer.words(words))
+            speech.queued(now, CueComposer.beats(composed, kind, slot))
             said.add(Said(now, words))
             nudge?.let { followUp.offer(it, speech.busyUntil) }
             return composed

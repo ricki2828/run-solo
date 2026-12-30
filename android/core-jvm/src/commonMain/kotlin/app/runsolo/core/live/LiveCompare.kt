@@ -32,6 +32,11 @@ data class CompareResult(
     val value: Double? = null,
     /** distance: the places either side ([PlaceFacts]); null on every other kind. */
     val place: PlaceFacts? = null,
+    /**
+     * distance: false when the board holds a quicker finish than every run compared at this km (one whose splits stop
+     * short of it), so a lone compared run is not called "your best".
+     */
+    val holdsBest: Boolean = true,
 )
 
 /**
@@ -96,6 +101,9 @@ object LiveCompare {
             board.key, board.label, CompareKind.distance, km,
             rank = 1 + priors.count { it.first < activeMs }, of = priors.size + 1, deltaMs = activeMs - priors.minOf { it.first },
             value = neighbour?.toDouble(), place = place,
+            holdsBest = board.entries
+                .filter { it.fromStartSplitsMs?.getOrNull(km - 1) != null }
+                .minOf { it.finalMetric } <= board.entries.minOf { it.finalMetric },
         )
     }
 

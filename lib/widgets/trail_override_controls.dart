@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
 import '../platform/gateway.dart';
 import '../theme/theme.dart';
-import 'supreme_icon.dart';
 import 'run_card.dart';
 
 /// The quiet "looks off" hint for a run that sits near a matching gate of its
@@ -197,7 +197,7 @@ class _CandidateTile extends StatelessWidget {
                   ],
                 ),
               ),
-              SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+              LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
             ],
           ),
         ),

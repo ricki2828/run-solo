@@ -144,7 +144,8 @@ def test_every_route_needs_a_token_except_the_public_ones(client):
         path = re.sub(r"\{[^}]+\}", "x", r.path)
         for m in r.methods - {"HEAD", "OPTIONS"}:
             resp = client.request(m, path, json={})
-            assert resp.status_code == 401, (m, r.path, resp.status_code)
+            want = 404 if r.path.startswith("/internal/") else 401
+            assert resp.status_code == want, (m, r.path, resp.status_code)
             checked += 1
     assert checked >= 5
 

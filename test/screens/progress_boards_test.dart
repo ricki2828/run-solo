@@ -49,10 +49,11 @@ void main() {
         ),
         findsWidgets,
       );
-      expect(find.text('PARKRUN'), findsOneWidget);
+      // Its row is not repeated under the strip, so no PARKRUN pill here.
+      expect(find.text('PARKRUN'), findsNothing);
       expect(find.text('5K'), findsOneWidget);
       expect(find.byKey(const ValueKey('boards-latest-best')), findsOneWidget);
-      expect(find.text('2 runs · last was your best'), findsWidgets);
+      expect(find.text('2 runs · best'), findsWidgets);
       expect(find.text('NEW'), findsWidgets);
     },
   );
@@ -82,7 +83,8 @@ void main() {
         fourByFourFile(
           n: i + 1,
           start: base.add(Duration(days: 4 * i)),
-          workSecPerKm: 290 - 8 * i,
+          // The last run is not the best, so its row is drawn.
+          workSecPerKm: const [290, 274, 282][i],
         ),
     ];
     await pumpApp(

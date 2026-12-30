@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -16,7 +17,6 @@ import '../state/route_library.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import '../widgets/supreme_icon.dart';
 import '../widgets/chrome.dart';
 import '../widgets/route_preview.dart';
 import 'watch_sheet.dart';
@@ -425,14 +425,14 @@ class _RouteTile extends StatelessWidget {
             tooltip: 'Send to watch',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () => showWatchRouteSheet(context, route: route),
-            icon: Icon(Icons.watch_outlined, color: t.inkSecondary),
+            icon: LaneIcon(LaneIcons.watch, color: t.inkSecondary),
           ),
           IconButton(
             key: ValueKey('route-delete-${route.id}'),
             tooltip: 'Delete route',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: onDelete,
-            icon: Icon(Icons.delete_outline, color: t.inkSecondary),
+            icon: LaneIcon(LaneIcons.delete, color: t.inkSecondary),
           ),
         ],
       ),
@@ -550,8 +550,8 @@ class FollowRouteRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                SupremeIcon(
-                  SupremeGlyph.route,
+                LaneIcon(
+                  LaneIcons.route,
                   size: 28,
                   color: accent ?? t.inkPrimary,
                 ),
@@ -667,7 +667,7 @@ class FollowRouteRow extends StatelessWidget {
                     minHeight: 48,
                   ),
                   onPressed: onClear,
-                  icon: Icon(Icons.close, color: t.inkSecondary),
+                  icon: LaneIcon(LaneIcons.close, color: t.inkSecondary),
                 ),
               ],
             ),

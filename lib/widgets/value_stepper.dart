@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supreme_kit/supreme_kit.dart'
+    show LaneIcon, LaneIconData, LaneIcons;
 
 import '../theme/supreme.dart';
 import '../theme/ledger_tokens.dart';
@@ -32,7 +34,7 @@ class ValueStepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final locked = lockedNote != null;
-    Widget button(IconData icon, VoidCallback? cb, String semantic) =>
+    Widget button(LaneIconData icon, VoidCallback? cb, String semantic) =>
         Semantics(
           button: true,
           enabled: cb != null,
@@ -47,9 +49,10 @@ class ValueStepper extends StatelessWidget {
                 borderRadius: SupremeTheme.pill(context, Radii.button),
                 border: onLedger(t) ? null : Border.all(color: t.lineHair),
               ),
-              child: Icon(
+              child: LaneIcon(
                 icon,
                 size: 24,
+                stroke: LaneIcon.bold,
                 color: cb == null ? t.inkDisabled : t.inkPrimary,
               ),
             ),
@@ -87,9 +90,9 @@ class ValueStepper extends StatelessWidget {
             ),
           ),
           if (!locked) ...[
-            button(Icons.remove, onMinus, '$label minus'),
+            button(LaneIcons.minus, onMinus, '$label minus'),
             const SizedBox(width: Space.x12),
-            button(Icons.add, onPlus, '$label plus'),
+            button(LaneIcons.plus, onPlus, '$label plus'),
           ],
         ],
       ),

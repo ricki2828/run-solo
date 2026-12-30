@@ -24,7 +24,8 @@ GAIN_FG = "#FFFFFF"
 # floors), so the caller sends the app's own verdict and the card colours from that.
 NOISE_FLOOR_S = 10
 # The easy session's own guide, from a fixed enum (never free text): (big text, small label)
-GUIDE_WORDS = {"chatty": ("ZONE 2", "CHATTY PACE"), "recovery": ("ZONE 1", "SLOW AND LOOSE"), "steady": ("ZONE 3", "STEADY EFFORT")}
+# "steady" is the long run: zone 2, called Steady as in both apps (Ricki, 24-Dec). A label over 12 characters is cut off.
+GUIDE_WORDS = {"chatty": ("ZONE 2", "CHATTY PACE"), "recovery": ("ZONE 1", "SLOW AND LOOSE"), "steady": ("ZONE 2", "STEADY")}
 
 
 def _lane(kind: Any) -> str:

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -392,8 +393,8 @@ class _HowItWorksState extends State<_HowItWorks> {
                     style: RunSoloType.micro11.copyWith(color: t.inkSecondary),
                   ),
                   const Spacer(),
-                  Icon(
-                    _open ? Icons.expand_less : Icons.expand_more,
+                  LaneIcon(
+                    _open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                     color: t.inkSecondary,
                   ),
                 ],

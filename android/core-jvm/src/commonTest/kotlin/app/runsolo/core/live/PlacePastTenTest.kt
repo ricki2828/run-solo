@@ -109,4 +109,24 @@ class PlacePastTenTest {
         assertTrue(f.speak)
         assertTrue(f.text.startsWith("9th."), f.text)
     }
+
+    /** One past 5 km with splits (5:00 a km) and a quicker one, [quickMs], whose splits stop at km 1. */
+    private fun boardWithShortRun(quickMs: Double) = LiveBoard(
+        key = "be:5000", label = "5K", kind = LiveBoardKind.distance, targetM = 5_000.0,
+        entries = listOf(
+            LiveEntry("full", 0, fromStartSplitsMs = List(5) { k -> (k + 1) * 300_000L }, finalMetric = 1_500_000.0),
+            LiveEntry("short", 0, fromStartSplitsMs = listOf(290_000L), finalMetric = quickMs),
+        ),
+    )
+
+    @Test
+    fun `a lone compared run is your best only when it is`() {
+        fun said(quickMs: Double): String {
+            val coach = LiveCoach(ctx(boardWithShortRun(quickMs), predicted, "chase"), RunMode.intervals, goal)
+            return assertNotNull(coach.atCue(CueKind.projection, 3, 1_460_000.0, Phase.work, 0, 880_000, null)).text
+        }
+        assertTrue(said(1_400_000.0).startsWith("20 seconds up on your 5K pace"), said(1_400_000.0))
+        assertTrue(said(1_600_000.0).startsWith("20 seconds up on your best"), said(1_600_000.0))
+        assertEquals(false, LiveCompare.distance(boardWithShortRun(1_400_000.0), 3, 880_000)?.holdsBest)
+    }
 }

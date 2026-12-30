@@ -20,6 +20,9 @@ class SpeechClock {
         busyUntil = maxOf(busyUntil, nowMs) + words * MS_PER_WORD + pauses * CueComposer.BEAT_GAP_MS
     }
 
+    /** A line queued at [nowMs] as the [beats] it is said in ([CueComposer.beats]). */
+    fun queued(nowMs: Long, beats: List<String>) = queued(nowMs, beats.sumOf { CueComposer.words(it) }, beats.size - 1)
+
     /** The speech queued so far was cut off at [nowMs] (a flush): nothing is queued any more. */
     fun interrupt(nowMs: Long) {
         busyUntil = minOf(busyUntil, nowMs)

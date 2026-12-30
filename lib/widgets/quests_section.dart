@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../state/quests/quest_build.dart';
 import '../state/quests/quest_store.dart';
@@ -8,7 +9,6 @@ import '../theme/ledger_tokens.dart';
 import '../theme/theme.dart';
 import 'home_b/lane_block.dart';
 import 'recent_bars_chart.dart';
-import 'supreme_icon.dart';
 
 /// QUESTS on the Progress tab: the active quest (or this month's offer) and
 /// the last few finished. Light and calm: one quest, one number, one chart.
@@ -359,8 +359,8 @@ class _History extends StatelessWidget {
                     style: RunSoloType.label13.copyWith(color: t.inkSecondary),
                   ),
                 ),
-                Icon(
-                  open ? Icons.expand_less : Icons.expand_more,
+                LaneIcon(
+                  open ? LaneIcons.chevronUp : LaneIcons.chevronDown,
                   color: t.inkSecondary,
                 ),
               ],
@@ -373,8 +373,8 @@ class _History extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: Space.x8),
               child: Row(
                 children: [
-                  SupremeIcon(
-                    h.done ? SupremeGlyph.checkDone : SupremeGlyph.ring,
+                  LaneIcon(
+                    h.done ? LaneIcons.checkCircle : LaneIcons.ring,
                     size: 16,
                     color: h.done ? t.accentArc : t.inkMuted,
                   ),

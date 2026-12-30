@@ -12,6 +12,10 @@ import 'package:run_solo/widgets/delta_glyph.dart';
 import 'package:run_solo/widgets/lap_button.dart';
 import 'package:run_solo/widgets/pace_dial.dart';
 import 'package:run_solo/widgets/zone_gauge.dart';
+// The painter is the kit's own business; only its clock and colours are read.
+// ignore: implementation_imports
+import 'package:supreme_kit/src/zone_wipe.dart' show ZoneWipePainter;
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../helpers.dart';
 
@@ -39,13 +43,36 @@ Future<(FakeRecorderGateway, AppServices)> open(
   return (fake, services);
 }
 
-Color background(WidgetTester tester) => tester
-    .widget<AnimatedContainer>(find.byKey(const ValueKey('zone-background')))
-    .decoration!
-    .let((d) => (d as BoxDecoration).color!);
+ZoneWipe wipe(WidgetTester tester) =>
+    tester.widget<ZoneWipe>(find.byKey(const ValueKey('zone-background')));
 
-extension<T> on T {
-  R let<R>(R Function(T) f) => f(this);
+Color background(WidgetTester tester) => wipe(tester).color;
+
+ZoneWipePainter painter(WidgetTester tester) => tester
+    .widgetList<CustomPaint>(
+      find.descendant(
+        of: find.byKey(const ValueKey('zone-background')),
+        matching: find.byType(CustomPaint),
+      ),
+    )
+    .map((p) => p.painter)
+    .whereType<ZoneWipePainter>()
+    .single;
+
+/// Holds HR at [bpm] until the tracker's dwell lets the zone change, and
+/// stops on that frame.
+Future<void> toZone(
+  WidgetTester tester,
+  FakeRecorderGateway fake,
+  int bpm,
+  Color to,
+) async {
+  fake.scriptedHr = bpm;
+  for (var i = 0; i < 40 && background(tester) != to; i++) {
+    fake.advance(const Duration(milliseconds: 500));
+    await tester.pump();
+  }
+  expect(background(tester), to);
 }
 
 void main() {
@@ -149,24 +176,33 @@ void main() {
   });
 
   testWidgets('(d) reduced motion: zone changes are immediate', (tester) async {
-    await open(
+    final (fake, _) = await open(
       tester,
       mode: RecordMode.free,
       hr: 140,
       settings: const AppSettings(onboardingDone: true, reducedMotion: true),
     );
-    final c = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('zone-background')),
-    );
-    expect(c.duration, Duration.zero);
+    await tester.pump(const Duration(seconds: 1));
+    await toZone(tester, fake, 162, HrZones.background(4));
+    expect(painter(tester).ms, 720, reason: 'settled on the first frame');
   });
 
-  testWidgets('default zone crossfade is 600 ms', (tester) async {
-    await open(tester, mode: RecordMode.free, hr: 140);
-    final c = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('zone-background')),
-    );
-    expect(c.duration, const Duration(milliseconds: 600));
+  testWidgets('a zone change wipes across in 720 ms; ink to Bone is instant', (
+    tester,
+  ) async {
+    final (fake, _) = await open(tester, mode: RecordMode.free, hr: 140);
+    await tester.pump(const Duration(seconds: 1));
+    // Z3 to Z4, both under ink.
+    await toZone(tester, fake, 162, HrZones.background(4));
+    expect(painter(tester).ms, 0);
+    expect(painter(tester).from, HrZones.background(3));
+    await tester.pump(const Duration(milliseconds: 360));
+    expect(painter(tester).ms, closeTo(360, 1));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(painter(tester).ms, 720);
+    // Z4 to Z5: the figures turn Bone, so the flood turns with them.
+    await toZone(tester, fake, 178, HrZones.background(5));
+    expect(painter(tester).ms, 720);
   });
 
   testWidgets(
@@ -227,21 +263,16 @@ void main() {
     tester,
   ) async {
     final (fake, services) = await open(tester, mode: RecordMode.free, hr: 124);
-    Color floodNow() => tester
-        .widget<DecoratedBox>(
-          find.descendant(
-            of: find.byKey(const ValueKey('zone-background')),
-            matching: find.byType(DecoratedBox),
-          ),
-        )
-        .let((d) => (d.decoration as BoxDecoration).color!);
     var frames = 0;
     void sample(String when) {
       final t = Theme.of(
         tester.element(find.byKey(const ValueKey('vitals-hr'))),
       ).extension<RunSoloTokens>()!;
-      final ratio = HrZones.contrast(t.inkPrimary, floodNow());
-      expect(ratio, greaterThanOrEqualTo(4.5), reason: when);
+      final p = painter(tester);
+      for (final flood in [p.to, if (p.ms < 720) p.from]) {
+        final ratio = HrZones.contrast(t.inkPrimary, flood);
+        expect(ratio, greaterThanOrEqualTo(4.5), reason: when);
+      }
       frames++;
     }
 

@@ -598,6 +598,37 @@ void main() {
       expect(pb.id, 'pb:be:5000:${r2.id}');
       expect(pb.big, '5K');
       expect(pb.detail, contains('26:30'));
+      expect(pb.best?.previous, '27:30');
+      expect(pb.best?.value, '26:30');
+      expect(pb.best?.was, 'was 27:30 on Thu 1 Oct');
+    });
+
+    test('a True Pace best that was slower on the clock shows no old time', () {
+      final r1 = run(DateTime(2026, 10, 1, 7));
+      final r2 = run(DateTime(2026, 10, 9, 7));
+      final board = engine.Leaderboard.of(
+        'be:5000',
+        engine.BoardKind.bestEffort,
+        [
+          engine.BoardRun(
+            runId: r1.id,
+            date: r1.start,
+            metric: 1580,
+            adjMetric: 1575,
+          ),
+          engine.BoardRun(
+            runId: r2.id,
+            date: r2.start,
+            metric: 1590,
+            adjMetric: 1500,
+          ),
+        ],
+        metres: 5000,
+      );
+      final s = build([r1, r2], boards: {'be:5000': board});
+      final pb = s.pending.firstWhere((m) => m.kind == MomentKind.pb);
+      expect(pb.id, 'pb:be:5000:${r2.id}');
+      expect(pb.best, isNull);
     });
 
     test('a level-up appears once settled', () {

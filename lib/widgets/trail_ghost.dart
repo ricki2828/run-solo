@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../platform/platform_api.g.dart' show TrailProgress;
 import '../theme/supreme.dart';
@@ -151,7 +152,11 @@ class TrailGhostReadout extends StatelessWidget {
   /// Height of the page 1 readout at [size] (the run screen's plan fitting
   /// needs it before the widget exists): plate padding and border, the label,
   /// the figure and the second line when there is one.
-  static double heightFor(TrailProgress trail, double size) {
+  static double heightFor(
+    TrailProgress trail,
+    double size, [
+    TextScaler scaler = TextScaler.noScaling,
+  ]) {
     double text(double fs) {
       final p = TextPainter(
         text: TextSpan(
@@ -162,6 +167,7 @@ class TrailGhostReadout extends StatelessWidget {
           ),
         ),
         textDirection: TextDirection.ltr,
+        textScaler: scaler,
       )..layout();
       return p.height;
     }
@@ -169,6 +175,7 @@ class TrailGhostReadout extends StatelessWidget {
     final label = TextPainter(
       text: TextSpan(text: '0', style: RunSoloType.runLabel),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
     )..layout();
     final racingLast =
         trail.racing == 'last' &&
@@ -241,7 +248,7 @@ class TrailTurnCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.u_turn_left_rounded, size: size, color: ink),
+            LaneIcon(LaneIcons.uTurn, size: size, color: ink),
             const SizedBox(width: Space.x12),
             Expanded(
               child: FittedBox(

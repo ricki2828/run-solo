@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -91,7 +92,27 @@ class CountedRun {
         );
       }
     }
+    // An event run with no GPS window counts at its time on the 5K board.
+    final event = efforts.containsKey(engine.BestEffortDistance.k5)
+        ? null
+        : engine.Leaderboards.membership(i)[engine.BestEffortDistance.k5.key];
+    if (usable && event != null) {
+      windows.insert(
+        0,
+        CountedWindow(
+          label: '5K',
+          elapsedMs: (event.metric * 1000).round(),
+          hillsAdjusted: false,
+        ),
+      );
+    }
     final notes = <String>[
+      if (event != null && usable)
+        event.official
+            ? 'Official time'
+            : event.byClock
+            ? 'Start to finish time, no clean GPS 5K'
+            : 'Whole run, GPS read just under 5 km',
       for (final w
           in windows.isEmpty
               ? const <engine.BestEffort>[]
@@ -240,7 +261,7 @@ class _CountedRunsScreenState extends State<CountedRunsScreen> {
                     IconButton(
                       tooltip: 'Back',
                       onPressed: () => Navigator.of(context).maybePop(),
-                      icon: Icon(Icons.arrow_back, color: t.inkPrimary),
+                      icon: LaneIcon(LaneIcons.back, color: t.inkPrimary),
                     ),
                     Text(
                       'COUNTED RUNS',

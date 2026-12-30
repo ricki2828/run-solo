@@ -10,6 +10,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../app/format.dart';
 import '../platform/gateway.dart';
@@ -72,7 +73,7 @@ class StartReadout extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.u_turn_left, size: 18, color: lbl),
+                  LaneIcon(LaneIcons.undo, size: 18, color: lbl),
                   const SizedBox(width: Space.x4),
                   Flexible(
                     // Scaled down, never cut, at a large text scale.
@@ -115,8 +116,8 @@ class StartReadout extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isLevel(h)) ...[
-                    Icon(
-                      h > 0 ? Icons.arrow_upward : Icons.arrow_downward,
+                    LaneIcon(
+                      h > 0 ? LaneIcons.up : LaneIcons.down,
                       key: ValueKey(h > 0 ? 'height-up' : 'height-down'),
                       size: _figureSize * 0.8,
                       color: fg,

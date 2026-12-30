@@ -629,6 +629,8 @@ class _Hero extends StatelessWidget {
         if (pbRun.isEvent && eff == null) {
           return pbRun.official
               ? 'Official time'
+              : pbRun.byClock
+              ? 'Start to finish time: no clean GPS 5K'
               : off == null
               ? 'Watch time'
               : 'Watch time · official ${Fmt.clock((off * 1000).round())}';
@@ -761,6 +763,7 @@ class _Hero extends StatelessWidget {
                   text: kEventNames.parkrun,
                   color: t.typeGoal,
                 ),
+              if (pbRun.byClock) _Tag(text: 'no GPS 5K', color: t.inkSecondary),
               if (pbRun.official) _Tag(text: 'official', color: t.inkSecondary),
             ],
           ),
@@ -1353,6 +1356,12 @@ class _AllTable extends StatelessWidget {
                             key: ValueKey('board-row-event-${r.runId}'),
                             text: kEventNames.parkrun,
                             color: t.typeGoal,
+                          ),
+                        if (r.byClock)
+                          _Tag(
+                            key: ValueKey('board-row-clock-${r.runId}'),
+                            text: 'no GPS 5K',
+                            color: t.inkSecondary,
                           ),
                         if (r.official)
                           _Tag(text: 'official', color: t.inkSecondary),

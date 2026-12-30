@@ -65,7 +65,7 @@ void main() {
     kCompanionWeatherWho: [('Open-Meteo', 'Open-Meteo')],
     kCompanionWeatherHowLong: [
       ('30 days', '30 days'),
-      ('14 days', 'up to 14 days'),
+      ('15 days', 'up to 15 days'),
     ],
   };
 

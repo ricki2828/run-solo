@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/event_names.dart';
 import '../app/format.dart';
@@ -13,7 +14,6 @@ import '../widgets/board_pace_switch.dart';
 import '../widgets/chrome.dart';
 import '../widgets/delta_glyph.dart';
 import '../widgets/run_card.dart';
-import '../widgets/supreme_icon.dart';
 import 'run_detail_screen.dart';
 
 /// "23:20" for whole seconds.
@@ -79,6 +79,16 @@ class EventPanel extends StatelessWidget {
             detail: detail,
           ).then((changed) => changed ? onChanged() : null),
         ),
+        if (fiveKBoardNotice(detail, units: services.settings.settings.units)
+            case final line?)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.x8),
+            child: Text(
+              line,
+              key: const ValueKey('event-5k-line'),
+              style: RunSoloType.body15.copyWith(color: t.inkSecondary),
+            ),
+          ),
         if (board != null && rank != null && board.ranked.length > 1)
           _Row(
             key: const ValueKey('event-rank'),
@@ -151,7 +161,7 @@ class _Row extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+                LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
             ],
           ),
         ),
@@ -223,7 +233,7 @@ Future<bool> showCourseSheet(
                   minTileHeight: 56,
                   contentPadding: EdgeInsets.zero,
                   title: Text(labels.labelOf(c)),
-                  trailing: const SupremeIcon(SupremeGlyph.chevron),
+                  trailing: const LaneIcon(LaneIcons.chevronRight),
                   onTap: () async {
                     await services.history.setCourse(runId, c);
                     if (context.mounted) Navigator.of(context).pop(true);
@@ -264,7 +274,11 @@ Future<bool> showOfficialTimeSheet(
         final t = Theme.of(context).extension<RunSoloTokens>()!;
         Future<void> save() async {
           final s = parseFinishTime(text.text);
-          final problem = officialTimeProblem(s, gps);
+          final problem = officialTimeProblem(
+            s,
+            gps,
+            movingSeconds: gps == null ? eventMovingSeconds(detail) : null,
+          );
           if (problem != null) {
             setSheet(() => error = problem);
             return;
@@ -636,7 +650,7 @@ class _BoardRow extends StatelessWidget {
         MaterialPageRoute(builder: (_) => RunDetailScreen(runId: entry.run.id)),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
             SizedBox(

@@ -20,6 +20,7 @@ class InrunMomentOverlay extends StatefulWidget {
     required this.accent,
     this.reduced = false,
     this.onDone,
+    this.bandKey,
   });
 
   final InrunMoment moment;
@@ -29,8 +30,11 @@ class InrunMomentOverlay extends StatefulWidget {
   final bool reduced;
   final VoidCallback? onDone;
 
+  /// On the opaque band, so the screen can measure what it covers.
+  final GlobalKey? bandKey;
+
   /// How long a moment is on the screen.
-  static const Duration shownFor = Duration(milliseconds: 1500);
+  static const Duration shownFor = kMomentShownFor;
 
   /// Headline and label sizes (sp): both clear the 36 sp number floor.
   static const double headlineSize = 96;
@@ -49,6 +53,8 @@ class _InrunMomentOverlayState extends State<InrunMomentOverlay>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: InrunMomentOverlay.shownFor,
+    // The phone's "remove animations" must not cut the moment itself short.
+    animationBehavior: AnimationBehavior.preserve,
   );
 
   // 0 to 0.16 in, to 0.84 hold, to 1 out.
@@ -126,28 +132,32 @@ class _InrunMomentOverlayState extends State<InrunMomentOverlay>
                       opacity: fade,
                       child: Transform.scale(
                         scale: scale,
-                        child: Container(
-                          key: ValueKey('inrun-moment-${m.kind.name}'),
+                        child: SizedBox(
+                          key: widget.bandKey,
                           width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Space.x16,
-                            vertical: Space.x24,
-                          ),
-                          decoration: BoxDecoration(
-                            color: deep,
-                            boxShadow: reduced
-                                ? null
-                                : [
-                                    BoxShadow(
-                                      color: widget.accent.withValues(
-                                        alpha: 0.6,
+                          child: Container(
+                            key: ValueKey('inrun-moment-${m.kind.name}'),
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.x16,
+                              vertical: Space.x24,
+                            ),
+                            decoration: BoxDecoration(
+                              color: deep,
+                              boxShadow: reduced
+                                  ? null
+                                  : [
+                                      BoxShadow(
+                                        color: widget.accent.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                        blurRadius: 56,
+                                        spreadRadius: 8,
                                       ),
-                                      blurRadius: 56,
-                                      spreadRadius: 8,
-                                    ),
-                                  ],
+                                    ],
+                            ),
+                            child: _band(m, bone, figure),
                           ),
-                          child: _band(m, bone, figure),
                         ),
                       ),
                     ),

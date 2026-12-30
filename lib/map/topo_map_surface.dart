@@ -12,6 +12,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/routes.dart';
 import '../state/live_route.dart';
@@ -613,7 +614,7 @@ class _DownloadPrompt extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.download_outlined, size: 20, color: t.inkPrimary),
+              LaneIcon(LaneIcons.download, size: 20, color: t.inkPrimary),
               const SizedBox(width: Space.x8),
               Expanded(
                 child: Text(

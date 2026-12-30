@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart';
 
 import '../app/routes.dart';
 import '../app/services.dart';
@@ -635,7 +636,7 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
             tooltip: 'Back',
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            icon: const Icon(Icons.arrow_back, color: _ink),
+            icon: const LaneIcon(LaneIcons.back, size: 24, color: _ink),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const Spacer(),
@@ -886,8 +887,9 @@ class _Chip extends StatelessWidget {
               label,
               style: RunSoloType.runLabel.copyWith(color: Ledger.text2),
             ),
-            const Spacer(),
-            Flexible(
+            const SizedBox(width: Space.x12),
+            // All the space left, so every value ends at the same right edge.
+            Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,

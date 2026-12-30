@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -471,7 +472,7 @@ class _HeatLine extends StatelessWidget {
                 engine.CooperHeat.caveat,
                 '$kOpenMeteoAttribution (CC BY 4.0)',
               ]),
-              icon: Icon(Icons.info_outline, color: t.inkSecondary),
+              icon: LaneIcon(LaneIcons.info, color: t.inkSecondary),
               iconSize: 18,
               tooltip: 'About the heat adjustment',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),

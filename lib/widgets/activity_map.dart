@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/format.dart';
 import '../app/services.dart';
@@ -19,6 +22,16 @@ bool routeHasShape(RouteGeometry route) {
     }
   }
   return false;
+}
+
+/// True when [route], drawn north up, is a flat east-west line: at least eight
+/// times as wide as it is tall, so a 4:3 drawing of it would be nearly blank.
+bool routeIsFlat(RouteGeometry route) {
+  final b = route.bounds;
+  if (b == null) return false;
+  // Degrees of longitude shrink with latitude.
+  final wide = (b.east - b.west).abs() * math.cos(b.centre.lat * math.pi / 180);
+  return wide > 0 && (b.north - b.south).abs() <= wide / 8;
 }
 
 /// The map that leads a Home run card: full width, the route in the run
@@ -81,7 +94,7 @@ class ActivityMapHeader extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.terrain, size: 16, color: t.bgBase),
+                      LaneIcon(LaneIcons.terrain, size: 16, color: t.bgBase),
                       const SizedBox(width: Space.x4),
                       Text(
                         '${Fmt.elevation(climb, units)} CLIMB',

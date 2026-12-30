@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/routes.dart';
 import '../platform/gateway.dart';
@@ -7,7 +8,6 @@ import '../state/home_progress.dart';
 import '../state/settings.dart';
 import '../theme/lanes.dart';
 import '../theme/theme.dart';
-import 'supreme_icon.dart';
 import 'home_score_spark.dart';
 import 'section_card.dart';
 
@@ -184,7 +184,7 @@ class _LaneMark extends StatelessWidget {
     final t = Theme.of(context).extension<RunSoloTokens>()!;
     final colour = t.laneFill(lane);
     if (set) {
-      return SupremeIcon(SupremeGlyph.check, size: size + 2, color: colour);
+      return LaneIcon(LaneIcons.check, size: size + 2, color: colour);
     }
     return SizedBox(
       width: size + 2,
@@ -244,8 +244,7 @@ class _UnlockRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!set)
-                SupremeIcon(SupremeGlyph.chevron, color: t.inkSecondary),
+              if (!set) LaneIcon(LaneIcons.chevronRight, color: t.inkSecondary),
             ],
           ),
         ),

@@ -39,7 +39,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     // The entrance is 1.4 s at most; settle past it.
     await tester.pump(const Duration(milliseconds: 1600));
-    await tester.pump(const Duration(milliseconds: 200));
+    // A best's new figure is still landing after one long frame.
+    await tester.pump(const Duration(milliseconds: 600));
     await golden(tester, name);
   }
 
@@ -90,6 +91,28 @@ void main() {
         ),
       ),
       'moment_pb',
+    );
+  });
+
+  testWidgets('moment: personal best over a known time', (tester) async {
+    await shot(
+      tester,
+      const MomentScreen(
+        moment: Moment(
+          id: 'pb-5k-was',
+          kind: MomentKind.pb,
+          eyebrow: 'New PB',
+          big: '5K',
+          detail: 'Your fastest 5K yet, 26:41.',
+          lane: engine.IdentityLane.speed,
+          best: BestFigures(
+            previous: '27:55',
+            value: '26:41',
+            was: 'was 27:55 on Tue 8 Sep',
+          ),
+        ),
+      ),
+      'moment_pb_was',
     );
   });
 

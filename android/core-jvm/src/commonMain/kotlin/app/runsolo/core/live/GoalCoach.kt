@@ -74,8 +74,8 @@ class GoalCoach(private val spec: SessionSpec?, private val context: LiveContext
      * 10 seconds off 2nd." Null (the line says what it said before) when it is a new best or level with the best, after
      * a kill gap, with under two past runs (one run is "your best", never "2nd"), or past [HONEST_PLACE]: the live
      * board carries only the top 10 and the newest 10 ([app.runsolo.core.model.LiveContext.MAX_ENTRIES]), so from 11th
-     * on a run it does not carry may be ahead. The event's board also leaves out past runs with no km splits (the
-     * engine's `LivePlanner`), as its "new best" always has, so its place can read high by those.
+     * on a run it does not carry may be ahead. Of the event's past runs with no km splits
+     * only the fastest is on the board (the engine's `LivePlanner`), so its place can read high by the others.
      */
     private fun distancePlace(step: Step, timeMs: Long): String? {
         if (interrupted) return null

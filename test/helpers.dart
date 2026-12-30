@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:run_solo/widgets/inrun_moment.dart';
 import 'package:run_solo/app/services.dart';
 import 'package:run_solo/map/map_surface.dart';
 import 'package:run_solo/main.dart';
@@ -18,7 +19,6 @@ import 'package:run_solo/state/companion.dart';
 import 'package:run_solo/state/history_store.dart';
 import 'package:run_solo/state/live_context.dart';
 import 'package:run_solo/state/target_pace.dart';
-import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/state/progress/seen_moments_store.dart';
 import 'package:run_solo/state/quests/quest_store.dart';
 import 'package:run_solo/state/overlay_host.dart';
@@ -28,6 +28,7 @@ import 'package:run_solo/state/settings.dart';
 import 'package:run_solo/state/weather.dart';
 import 'package:run_solo/theme/ledger_tokens.dart';
 import 'package:run_solo/topo/pack_manager.dart';
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIconData;
 
 /// Fixed test clock so timer interpolation is zero and "3 days ago" is stable.
 final DateTime testNow = DateTime(2026, 9, 24, 10, 0);
@@ -244,6 +245,23 @@ Future<void> settleAnimations(
   await tester.pump(total);
 }
 
+/// Let an in-run moment (if any) finish and the numbers it cleared come back,
+/// so a record golden shows the page and not a frame of the change-over.
+Future<void> settleMoment(WidgetTester tester) async {
+  if (find.byType(InrunMomentOverlay).evaluate().isNotEmpty) {
+    await tester.pump(InrunMomentOverlay.shownFor);
+    await tester.pump();
+  }
+  final cleared = find.byKey(const ValueKey('moment-cleared'));
+  final waiting = tester.widgetList<FadeTransition>(
+    find.descendant(of: cleared, matching: find.byType(FadeTransition)),
+  );
+  if (waiting.any((f) => f.opacity.value < 1)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 /// Drag the first ListView until [finder] is built and on stage (ListView
 /// children are lazy, so `scrollUntilVisible` cannot see them yet).
 Future<void> scrollTo(
@@ -366,8 +384,8 @@ Future<void> scrollProgressTo(WidgetTester tester, Finder target) async {
   await pumpTimes(tester, 4);
 }
 
-/// A [SupremeIcon] of [glyph], the system's tick, chevron and rings.
-Finder findGlyph(SupremeGlyph glyph) => find.byWidgetPredicate(
-  (w) => w is SupremeIcon && w.glyph == glyph,
-  description: 'SupremeIcon $glyph',
+/// A [LaneIcon] of [icon].
+Finder findLane(LaneIconData icon) => find.byWidgetPredicate(
+  (w) => w is LaneIcon && w.icon == icon,
+  description: 'LaneIcon ${icon.name}',
 );

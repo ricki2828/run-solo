@@ -169,7 +169,15 @@ abstract final class LivePlanner {
       final entries = _entries(board, byId, kind, m, goal: goal);
       // A goal board needs one entry: GoalCoach only checks "beats every
       // entry" and nothing races it, so a second Half can hear "new best".
-      if (entries.length < (goal ? 1 : minEntries)) return;
+      // An event run with no km splits is a time to beat, not one to race.
+      final raceable = goal || kind != LiveBoardPlanKind.distance
+          ? entries.length
+          : entries
+                .where(
+                  (e) => e.fromStartSplitsMs!.length >= (m! / 1000).round(),
+                )
+                .length;
+      if (raceable < (goal ? 1 : minEntries)) return;
       final own = kind == LiveBoardPlanKind.distance
           ? _pbSplits(board, byId)
           : null;
@@ -186,7 +194,13 @@ abstract final class LivePlanner {
           targetM: m,
           entries: entries,
           pbSplitsMs: own ?? proxy?.$2,
-          pbSplitsLabel: own == null ? proxy?.$1 : null,
+          // Not the board's best (that one has no GPS window): worded "your
+          // 5K pace", never "your best".
+          pbSplitsLabel: own == null
+              ? proxy?.$1
+              : _raced(board, byId)?.runId == board.pb?.runId
+              ? null
+              : label,
         ),
       );
     }
@@ -397,8 +411,9 @@ abstract final class LivePlanner {
     Map<String, LiveCandidate> byId,
   ) {
     final d = BestEffortDistance.ofKey(board.key);
-    final pb = board.pb;
-    if (d == null || pb == null) return null;
+    if (d == null) return null;
+    final pb = _raced(board, byId);
+    if (pb == null) return null;
     final e = byId[pb.runId]?.input.efforts[d];
     if (e == null) return null;
     final km = (d.metres / 1000).round();
@@ -410,6 +425,21 @@ abstract final class LivePlanner {
       if (out[i] <= 0 || (i > 0 && out[i] <= out[i - 1])) return null;
     }
     return out;
+  }
+
+  /// The run whose window is raced: the board's best, but for an event run
+  /// placed by its clock or official time. That one has no GPS window, so the
+  /// best run that has one is raced instead.
+  static BoardRun? _raced(Leaderboard board, Map<String, LiveCandidate> byId) =>
+      board.ranked.where((r) => !_noWindow(board, r, byId)).firstOrNull;
+
+  static bool _noWindow(
+    Leaderboard board,
+    BoardRun r,
+    Map<String, LiveCandidate> byId,
+  ) {
+    final d = BestEffortDistance.ofKey(board.key);
+    return d != null && r.isEvent && byId[r.runId]?.input.efforts[d] == null;
   }
 
   static List<LiveEntryPlan> _entries(
@@ -429,7 +459,10 @@ abstract final class LivePlanner {
           final splits = c.derived.bestEfforts.fromStartSplitsMs;
           // A goal board keeps every entry (a short ghost is fine, nothing
           // races it): dropping the PB would let "new best" lie.
-          if (splits.length < km && !goal) return null;
+          // Nor does the 5K board drop an event run with no window.
+          if (splits.length < km && !goal && !_noWindow(board, r, byId)) {
+            return null;
+          }
           return LiveEntryPlan(
             runId: r.runId,
             date: r.date,
@@ -470,16 +503,32 @@ abstract final class LivePlanner {
     }
 
     // Only entries the live compare can read; then the best and the newest.
-    final usable = [
-      for (final r in board.ranked)
-        if (entry(r) case final e?) (r, e),
-    ];
+    // An event run with no window cannot be raced, so it never takes a
+    // raceable run's place: only the fastest one rides along, the time a
+    // "new best" has to beat.
+    final usable = <(BoardRun, LiveEntryPlan)>[];
+    LiveEntryPlan? toBeat;
+    for (final r in board.ranked) {
+      final e = entry(r);
+      if (e == null) continue;
+      final short =
+          kind == LiveBoardPlanKind.distance &&
+          e.fromStartSplitsMs!.length < (metres! / 1000).round();
+      if (short && _noWindow(board, r, byId)) {
+        toBeat ??= e;
+      } else {
+        usable.add((r, e));
+      }
+    }
     final top = usable.take(topN);
     final newest = [...usable]..sort((a, b) => b.$1.date.compareTo(a.$1.date));
     final picked = <String, LiveEntryPlan>{};
     for (final (r, e) in [...top, ...newest.take(newestN)]) {
       picked.putIfAbsent(r.runId, () => e);
     }
-    return picked.values.take(maxEntries).toList();
+    return [
+      ...picked.values.take(maxEntries - (toBeat == null ? 0 : 1)),
+      ?toBeat,
+    ];
   }
 }

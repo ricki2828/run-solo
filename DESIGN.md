@@ -3,14 +3,14 @@ version: alpha
 name: Run Supreme
 description: Light, flat, numeral-led running app. Saira Extra Condensed numerals on warm off-white Ledger cards; colour is data; motion confirms.
 colors:
-  bg: "#F6F5F1"
+  bg: "#F6F6F2"
   card: "#FFFFFF"
-  card2: "#ECEDF1"
-  divider: "#E1E3E8"
-  text: "#14161B"
+  card2: "#ECEAE2"
+  divider: "#E2DFD6"
+  text: "#111317"
   text2: "#4A4F5C"
   text3: "#626878"
-  success: "#1B7A44"
+  success: "#1A7842"
   warning: "#8A6100"
   error: "#C42B2B"
   hero: "#D5E0FF"

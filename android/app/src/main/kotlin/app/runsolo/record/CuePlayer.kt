@@ -471,7 +471,7 @@ class CuePlayer(
         }
         val full = if (tail != null && fresh) "${head.trimEnd()} $tail" else head
         // A km line is said in beats (distance/time/pace, the place, the extras) with a pause to digest between them.
-        val beats = if (kind == null && slot == CueSlot.km) composed.beats + listOfNotNull(tail?.takeIf { fresh }) else listOf(full)
+        val beats = CueComposer.beats(composed, kind, slot, tail?.takeIf { fresh })
         // Interval and plan cues (a kind) are structure: they always speak. A km or half km line can be dropped or merged.
         val line = TalkLine(slot, key ?: "${slot.name}:${seq++}", full, whole = composed.compareSpoken, pauses = beats.size - 1)
         val offered = budget.offer(line, t, speech.busyUntil, hardEffort)
@@ -488,7 +488,7 @@ class CuePlayer(
         val words = offered.text
         // Merged with an event by the budget: its text is no longer the beats, so it is said whole.
         val said = if (offered.pauses > 0 && words == full) beats else listOf(words)
-        speech.queued(t, CueComposer.words(words), said.size - 1)
+        speech.queued(t, said)
         say(kind, said.first(), line.key, boundary = kind == CueKind.start || kind == CueKind.phaseEnd, rest = said.drop(1))
         nudge?.let { followUp.offer(it, speech.busyUntil) }
         return if (words === head) composed else composed.copy(text = words)

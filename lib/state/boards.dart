@@ -235,14 +235,11 @@ class Boards {
 
   /// [i]'s time over [d] as its board has it, so the coach's pb and the chip
   /// never disagree: an event run's 5K is the board's entry (GPS effort, the
-  /// elapsed time of a run just short of 5 km, or the official time); every
+  /// elapsed time, or the official time), started or tagged as one; every
   /// other run's is its effort.
   static int? _effortMs(engine.BoardInput i, engine.BestEffortDistance d) {
-    final key = i.comparisonKey;
-    if (d == engine.BestEffortDistance.k5 &&
-        key != null &&
-        engine.ComparisonKey.isParkrun(key)) {
-      final m = engine.Leaderboards.membership(i)[d.key]?.metric;
+    if (d == engine.BestEffortDistance.k5 && i.isEvent) {
+      final m = engine.Leaderboards.event5kS(i);
       return m == null ? null : (m * 1000).round();
     }
     return i.efforts[d]?.elapsedMs;
@@ -340,6 +337,19 @@ class Boards {
         pb: false,
       ),
     ];
+  }
+
+  /// Whether [runId] leads any board it shares with an earlier run. Unlike
+  /// the chips it does not wait for every other run to be built: a missing
+  /// one can only make this true too often, never miss a best.
+  bool mayBeBest(String runId) {
+    final run = _inputs[runId];
+    if (run == null) return false;
+    final then = engine.Leaderboards.fold(
+      _inputs.values.where((i) => !i.date.isAfter(run.date)),
+    );
+    return engine.Leaderboards.membership(run).keys
+        .any((k) => then[k]!.length >= 2 && then[k]!.rankOf(runId) == 1);
   }
 
   /// A run's main board first: its own session or test board, the event

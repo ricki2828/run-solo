@@ -486,7 +486,9 @@ class RecordingController extends ChangeNotifier {
     ZoneMementoStore? zoneMemento,
   }) : _now = now ?? DateTime.now,
        _zones = zones ?? (() => engine.HrZones.percentMax(190)),
-       _zoneMemento = zoneMemento ?? MemoryZoneMementoStore();
+       _zoneMemento = zoneMemento ?? MemoryZoneMementoStore() {
+    moment.addListener(_holdCompare);
+  }
 
   final RecorderGateway _gateway;
   final DateTime Function() _now;
@@ -653,6 +655,8 @@ class RecordingController extends ChangeNotifier {
     // A feature of the display, never of the run: a failure here drops the
     // moment, not the event.
     try {
+      // Cut off by a pause: gone for good, even if no frame shows the pause.
+      if (_snap.paused) moment.value = null;
       if (!_snap.recording) return;
       final m = _moments.observe(_snap, momentUnits, eased: easedGoal);
       // A prompt owns the screen: the moment is dropped, never stacked on it.
@@ -702,6 +706,23 @@ class RecordingController extends ChangeNotifier {
   /// When [lastCompare] arrived: a card older than 2 s is never shown (a
   /// screen that wakes or is recreated late drops it, A10.1).
   DateTime? lastCompareAt;
+
+  DateTime? _momentAt;
+
+  /// The in-run moment clears the page, the compare card included, so the
+  /// card's 2 s stop while one is up: a km split still gets its full time.
+  void _holdCompare() {
+    final now = _now();
+    final from = _momentAt;
+    // Each moment counts by itself, one replacing another included.
+    _momentAt = moment.value == null ? null : now;
+    final at = lastCompareAt;
+    if (from == null || at == null) return;
+    final held = now.difference(at.isAfter(from) ? at : from);
+    // Never longer than a moment lasts: with the screen off its animation
+    // stops, and an old split must not come back when the phone wakes.
+    lastCompareAt = at.add(held < kMomentShownFor ? held : kMomentShownFor);
+  }
 
   /// The controller's clock ([lastCompareAt] is on it).
   DateTime now() => _now();

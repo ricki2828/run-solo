@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -37,7 +38,18 @@ class CompareCard extends StatelessWidget {
   static const Color ground = NightSession.overlayGround;
   static const Color border = NightSession.overlayBorder;
 
-  static double heightFor({required bool compact}) => compact ? 92 : 104;
+  /// The card's height: grown with the text setting [scaler], so its two
+  /// lines never run over the bottom edge.
+  static double heightFor({
+    required bool compact,
+    TextScaler scaler = TextScaler.noScaling,
+  }) {
+    final rank = rankStyle(compact: compact).fontSize!;
+    final detail = RunSoloType.body17.fontSize! * 1.2;
+    return (compact ? 92 : 104) +
+        math.max(0, scaler.scale(rank) - rank) +
+        math.max(0, scaler.scale(detail) - detail);
+  }
 
   static TextStyle rankStyle({required bool compact}) => RunSoloType.display44
       .copyWith(fontSize: RunSoloType.runSize(compact ? 36 : 44), color: ink);
@@ -56,7 +68,10 @@ class CompareCard extends StatelessWidget {
       label: card.semantics,
       child: ExcludeSemantics(
         child: Container(
-          height: heightFor(compact: compact),
+          height: heightFor(
+            compact: compact,
+            scaler: MediaQuery.textScalerOf(context),
+          ),
           padding: compact
               ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
               : const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -132,7 +147,8 @@ class CompareCard extends StatelessWidget {
 /// the one showing. An event already 2 s old when it is seen (a screen
 /// recreated late) is dropped. [enabled] false hides it at once (paused,
 /// END REP, the last 10 s of a recovery, Show while running off, tips
-/// muted); its time keeps running, so it never comes back late.
+/// muted); its time keeps running, so it never comes back late. Only [hold]
+/// stops the clock.
 class CompareCardHost extends StatefulWidget {
   const CompareCardHost({
     super.key,
@@ -140,6 +156,7 @@ class CompareCardHost extends StatefulWidget {
     required this.receivedAt,
     required this.now,
     required this.enabled,
+    this.hold,
     this.compact = false,
     this.reduced = false,
     this.units = Units.km,
@@ -151,6 +168,10 @@ class CompareCardHost extends StatefulWidget {
   final DateTime? Function() receivedAt;
   final DateTime Function() now;
   final bool enabled;
+
+  /// Not null while something covers the card (the in-run moment): it waits,
+  /// and takes the time it has left from [receivedAt] afterwards.
+  final ValueListenable<Object?>? hold;
   final bool compact;
   final bool reduced;
   final Units units;
@@ -187,6 +208,7 @@ class _CompareCardHostState extends State<CompareCardHost>
   void initState() {
     super.initState();
     widget.events.addListener(_onEvent);
+    widget.hold?.addListener(_onEvent);
     _onEvent();
   }
 
@@ -197,6 +219,10 @@ class _CompareCardHostState extends State<CompareCardHost>
       old.events.removeListener(_onEvent);
       widget.events.addListener(_onEvent);
     }
+    if (old.hold != widget.hold) {
+      old.hold?.removeListener(_onEvent);
+      widget.hold?.addListener(_onEvent);
+    }
   }
 
   void _onEvent() {
@@ -205,6 +231,7 @@ class _CompareCardHostState extends State<CompareCardHost>
     _out?.cancel();
     _end?.cancel();
     if (e == null || at == null || !e.overlay) return _clear();
+    if (widget.hold?.value != null) return _clear();
     final left = CompareCardHost.shown - widget.now().difference(at);
     if (left <= Duration.zero) return _clear();
     if (widget.reduced) {
@@ -235,6 +262,7 @@ class _CompareCardHostState extends State<CompareCardHost>
   @override
   void dispose() {
     widget.events.removeListener(_onEvent);
+    widget.hold?.removeListener(_onEvent);
     _out?.cancel();
     _end?.cancel();
     _fade.dispose();

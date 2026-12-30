@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/services.dart';
 import '../platform/gateway.dart' show Units;
@@ -186,7 +187,7 @@ class _Empty extends StatelessWidget {
         child: IconButton(
           key: const ValueKey('story-close'),
           tooltip: 'Close',
-          icon: Icon(Icons.close, color: ink),
+          icon: LaneIcon(LaneIcons.close, color: ink),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
@@ -270,7 +271,7 @@ class _Body extends StatelessWidget {
             IconButton(
               key: const ValueKey('story-close'),
               tooltip: 'Close',
-              icon: Icon(Icons.close, color: ink),
+              icon: LaneIcon(LaneIcons.close, color: ink),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ],

@@ -1,0 +1,3 @@
+# frames: the gallery capture (test/frames_test.dart); runs only with KIT_FRAMES=1.
+tags:
+  frames:

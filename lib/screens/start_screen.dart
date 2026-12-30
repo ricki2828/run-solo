@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
     show ValueNotifier, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../app/event_names.dart';
 import '../app/perf_diagnostics.dart';
@@ -43,7 +44,6 @@ import '../widgets/recovery_proposal_line.dart';
 import '../widgets/start_load_line.dart';
 import '../widgets/start_today_card.dart';
 import '../widgets/structure_glyph.dart';
-import '../widgets/supreme_icon.dart';
 import '../widgets/today_target_line.dart';
 import '../widgets/value_stepper.dart';
 import 'custom_builder_screen.dart';
@@ -446,7 +446,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                   // is what marks the pick.
                   selected: c == _course,
                   trailing: c == _course
-                      ? const SupremeIcon(SupremeGlyph.check)
+                      ? const LaneIcon(LaneIcons.check)
                       : null,
                   onTap: () => Navigator.of(context).pop((c,)),
                 ),
@@ -462,7 +462,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                 ),
                 selected: _course == null,
                 trailing: _course == null
-                    ? const SupremeIcon(SupremeGlyph.check)
+                    ? const LaneIcon(LaneIcons.check)
                     : null,
                 onTap: () => Navigator.of(context).pop((null,)),
               ),
@@ -1827,8 +1827,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                         Row(
                           children: [
                             if (HostCaps.strapPairing) ...[
-                              SupremeIcon(
-                                SupremeGlyph.heart,
+                              LaneIcon(
+                                LaneIcons.heart,
                                 size: 16,
                                 color: t.hrZone,
                               ),

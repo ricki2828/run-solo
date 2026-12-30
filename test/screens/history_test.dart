@@ -109,7 +109,7 @@ void main() {
       find.byKey(const ValueKey('history-totals-LAST WEEK')),
       findsOneWidget,
     );
-    expect(find.text('1 run · 5.0 km · 0:25'), findsOneWidget);
+    expect(find.text('1 run · 5.0 km · 25 min'), findsOneWidget);
 
     await tester.tap(find.text('Intervals'));
     await pumpTimes(tester);
@@ -171,11 +171,11 @@ void main() {
     await pumpTimes(tester);
     await tester.tap(find.byKey(const ValueKey('history-view-1')));
     await pumpTimes(tester);
-    expect(find.text('2 runs · 11.2 mi · 1:10'), findsOneWidget);
+    expect(find.text('2 runs · 11.2 mi · 1 h 10 min'), findsOneWidget);
     await tester.tap(find.text('Free'));
     await pumpTimes(tester);
-    expect(find.text('1 run · 5.0 mi · 0:40'), findsOneWidget);
-    expect(find.text('2 runs · 11.2 mi · 1:10'), findsNothing);
+    expect(find.text('1 run · 5.0 mi · 40 min'), findsOneWidget);
+    expect(find.text('2 runs · 11.2 mi · 1 h 10 min'), findsNothing);
   });
 
   testWidgets('File store: weeks, month fallback, totals from index rows', (
@@ -223,7 +223,7 @@ void main() {
     );
     expect(
       thisWeek.data,
-      matches(RegExp(r'^1 run · [\d.]+ km · 0:\d\d · \+\d+ m$')),
+      matches(RegExp(r'^1 run · [\d.]+ km · \d+ min · \+\d+ m$')),
     );
     final lastWeek = tester.widget<Text>(
       find.byKey(const ValueKey('history-totals-LAST WEEK')),

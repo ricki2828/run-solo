@@ -27,7 +27,7 @@
 <body>
 <main>
   <h1>Run Supreme privacy policy</h1>
-  <p class="meta">Applies to the Run Supreme Android app. Last updated 3 December 2026.</p>
+  <p class="meta">Applies to the Run Supreme Android app. Last updated 29 December 2026.</p>
 
   <p>Run Supreme is a running app with no account and no ads. The companion (section 2b) counts button taps and activity per tester; see "Counting taps and activity". This page says
   plainly what stays on your phone, what outside services receive so the app can work, and
@@ -120,7 +120,7 @@
   <p>In short: Google sees the map area you view and your IP address, like any maps app. Google does
   not receive your run file, your lap times or your heart rate from us. Google's handling of what it
   receives is covered by the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a>.
-  The map loads when you open a run's detail screen, map images for your recent runs load from Google when Home shows them and are kept on your phone, and the map loads while MAP is selected on the record
+  The map loads when you open a run's detail screen, map images for your recent runs load from Google when the Today tab shows them and are kept on your phone, and the map loads while MAP is selected on the record
   screen during a run. NUMBERS is the default, and no map loads while it is showing or while the
   screen is off. Run Supreme does not send your position to Google; Google only sees the map area
   the map asks for.</p>
@@ -160,7 +160,7 @@
     <li>duration, distance, pace and True Pace;</li>
     <li>the verdict, minutes in each heart rate zone, and climb;</li>
     <li><strong>for an interval session</strong>: the session's name, how many reps you did, your work pace (hills and
-    heat taken out, the number the verdict shows), the gap between your fastest and slowest rep, and your recovery pace.
+    heat taken out, the number the verdict shows) and the same pace as you ran it, the gap between your fastest and slowest rep, and your recovery pace.
     The name of one of the app's built-in sessions, such as Norwegian 4x4, goes as is. If you built the session yourself, its
     name is never sent: only a short code made from it (the words themselves never leave your phone), so the companion can
     tell it is the same session again. The writing service (Anthropic's Claude) is only told the name of a built-in session;</li>
@@ -243,7 +243,7 @@
   session, so both agree.</p>
   <p>The server keeps these as a small table (the kind, target, your best, progress, state, end date, the month it was offered and when you took it, and the trail name only with the place option).
   It deletes a quest 90 days after it ends, or 90 days after the month it was offered in if you never took it, and turning the place option off
-  deletes the names at once. The server also remembers which of your already uploaded runs finished a quest, so that run's card can carry the line. The quests are in the data the server returns about you, and Delete everything removes them. Backups can keep them for up to 14 days. They never go to the model provider (Anthropic) or the card renderer: every quest line is a fixed template filled in on our server.</p>
+  deletes the names at once. The server also remembers which of your already uploaded runs finished a quest, so that run's card can carry the line. The quests are in the data the server returns about you, and Delete everything removes them. Backups can keep them for up to 15 days. They never go to the model provider (Anthropic) or the card renderer: every quest line is a fixed template filled in on our server.</p>
   <p><strong>Paused weeks.</strong> The app's weekly streak can pause a week when you are sore or ill. If you answered a check-in with sore or ill, the
   server tells the app which weeks (as Monday dates, for the last 8 weeks that its 14-day check-in answers still cover) it counted as such, so the
   streak can pause. It does not say which of the two it was, or why. You can also pause a week yourself in the app, and that stays on your phone.</p>
@@ -263,7 +263,7 @@
   therefore still be recognised, or matched to streets, by someone who knows the route or who gets hold of our data. The cut ends
   protect exactly where you start and finish, not the route in between. If that matters to you, turn the switch off: your cards then show
   your splits and zone bar instead, and the app sends no outline. Turning it off deletes the outlines the server already holds
-  (as soon as your phone can reach it; backups can keep them for up to 14 days), and the app stops sending them. Outlines
+  (as soon as your phone can reach it; backups can keep them for up to 15 days), and the app stops sending them. Outlines
   already drawn into pictures in your Telegram chat stay there until you delete them. Your per-kilometre paces and rep times are
   separate from the outline and stay with the rest of the run summary.</p>
   <p>Turning on "Weather in suggestions" first shows a sheet with what is sent, to whom and why. With the switch off, no area
@@ -356,7 +356,7 @@
   <p><strong>Deleting it.</strong> Delete everything (in the app), DELETE (in the chat) or the web delete page removes all coach memory
   from the live server at once. In the app, Settings, Companion, Coach memory, Turn off memory deletes all of it at once and keeps your check-ins and
   the coach. Unticking "Keep health notes too" deletes the health notes and the chat summary at once. Coach memory is included in the nightly backup, so it
-  is gone from the live server immediately and from every backup within 14 days; if we ever restore a backup, we delete again what you had already deleted before the coach is switched back on.</p>
+  is gone from the live server immediately and from every backup within 15 days; if we ever restore a backup, we delete again what you had already deleted before the coach is switched back on.</p>
 
   <h3>Your phone number or Telegram chat</h3>
   <p>The companion has no account. It knows you by your chat. To connect, the app opens Telegram, you tap Start,
@@ -396,6 +396,7 @@
     policy applies to the chat.</li>
     <li><strong>Meta (WhatsApp)</strong>, only once WhatsApp is switched on and you choose it. Meta delivers the messages and
     keeps WhatsApp messages for up to 30 days. Meta's own privacy policy applies to the chat.</li>
+    <li><strong>Deepgram</strong>, an outside speech-to-text service, only for "Talk to Coach" memos from the owner's Cockpit (section 2d), with their option set not to keep the recording.</li>
   </ul>
   <p>We do not sell this data or use it for advertising. We share it only with the processors listed here, to run the companion for you.</p>
 
@@ -414,7 +415,7 @@
     time the app connects if you were offline.</li>
     <li>The rounded weather area: only the latest one is kept. It is deleted 30 days after the run it came from, when you turn
     "Weather in suggestions" off (as soon as your phone can reach our server, or the next time the app connects if you were
-    offline), when you re-connect the companion, and when you delete your data. Backups can keep it for up to 14 days.</li>
+    offline), when you re-connect the companion, and when you delete your data. Backups can keep it for up to 15 days.</li>
     <li>A niggle answer expires after 8 weeks.</li>
     <li>Quests (the kind, target, your best, progress, state, end date and, with the place option, the trail name) are kept until 90 days after the quest ends, or 90 days after the month
     it was offered in if you never took it. They are in the data the server returns about you. The names go at once when you turn the place option off.</li>
@@ -422,8 +423,8 @@
     for 14 days, then deleted. The record of which check-ins were sent goes after 14 days too. Neither is in the nightly backup.</li>
     <li>An unfinished connection (you never entered the code) is deleted after an hour.</li>
     <li>The cost of each call to the writing service is kept for 400 days, linked to you until you delete your data and anonymous after that. The slow-down record that pauses a flood is kept for 2 days. The count of people turned away when the test was full is kept for 90 days.</li>
-    <li>Backups: the server database is backed up each night, encrypted, and each backup is deleted after 14 days. Data you
-    delete is gone from the live server at once and from the backups within 14 days.</li>
+    <li>Backups: the server database is backed up each night, encrypted, and each backup is deleted within 15 days. Data you
+    delete is gone from the live server at once and from the backups within 15 days.</li>
     <li>Server logs hide phone numbers, chat ids and keys.</li>
   </ul>
   <p>Notes already in your Telegram or WhatsApp chat stay there until you delete them yourself.</p>
@@ -440,7 +441,7 @@
     even if the app is uninstalled.</li>
   </ul>
   <p>Deleting removes every row we hold about you from the live database. Meta may keep delivery records for up to 30 days,
-  and backups age out within 14 days, as above. In the app, Turn off and Delete everything both delete your data;
+  and backups age out within 15 days, as above. In the app, Turn off and Delete everything both delete your data;
   only STOP in the chat pauses the notes and keeps it. Turning "Weather in suggestions" off deletes just the stored weather area. Turning "Show route shape on cards" off deletes just
   the stored route outlines.</p>
 
@@ -489,12 +490,26 @@
     enough, and how much alcohol (none, a few, a lot). You can fill in the last three days. Nothing is typed.</li>
     <li><strong>What else it sends.</strong> The week of runs planned in the app (day, title and size), and your VO2 estimate with its date,
     so the app can show your week and a Health Age. Your birth year and sex are sent only while you turn on "Health Age uses my birth year and sex" in Settings. When you turn it off, the app tells your server to delete them, and Health Age is deleted with them.</li>
+    <li><strong>What Health Supreme sends.</strong> If you also link Health Supreme, a separate app by the same owner, it sends these to the
+    same server: for each night, your resting heart rate, heart rate variability, sleep length, the middle time of your sleep, and how much of the
+    night was measured; your step count for each finished day, unless your band counted some of its steps live or an import fills that day; each activity's start, end and kind, how it was recorded, the weekly slot it
+    confirms, and its average heart rate and strain when known; your check-in answers, if you give them there; and a daily Progress score, with how many parts made it up but not their values. It starts with the
+    night before you link. Earlier nights go only if you tap Send. The Progress score draws on up to 40 earlier days. It does not send this server your heart rate recordings. Imported nights and workouts are not sent. They can still affect figures through older days. If an import already fills a day, or overlaps a workout your band detected, the band's version may not be sent. Health Supreme also has a separate switch, "Send to my desk deck", which is off by default. If you turn it on, it sends one figure per day for recovery, strain (with today's target when known), weight and body fat, going back up to about 6 months (from Health Connect, only the last 30 days unless you also allow older history). Turning it off deletes those figures from the server.</li>
+    <li><strong>What it is used for.</strong> The nights and steps go into Health Age. The activities show in your timeline and weekly load in
+    Health Supreme. Run Supreme can show today's Progress score. The coach's fixed rules also use your activities and fixed days to plan your runs around them. That is arithmetic on our server, not Claude. For this, Health Supreme also sends your fixed days (sport, day, time, name, hard or not, legs or not), how hard you said an effort was, and a No to "Did you play?". The server keeps the planned week with the reasons. Nights, steps and Progress score are not used for this and do not go to Claude. For the desk deck, the server combines the figures from Health Supreme and Gym Supreme with run times, VO2 and Health Age it already has, and shows them on the owner's desk keys through the owner's own Cockpit program on the same server; those figures do not go to Claude either. From this section, Claude sees only your check-in answers and the resulting run and day. "Coach chat" lists what else it gets. It gets your other sports and the reason for a move only if you turn on "Coach may use my other sports".</li>
+    <li><strong>Gym Supreme.</strong> If you turn on "Send my gym sessions" in Gym Supreme, it sends each finished session's start and end, and whether you trained legs. The first time it also sends the last 14 days. That switch never sends your exercises, weights, notes or heart rate. Sessions are kept until you tap "Stop and remove", delete the session in Gym, or turn off "Daily check-in &amp; Health Age" in Run. If you turn that on again while Gym is still sending, the last 14 days are sent again. A separate switch, "Send my bests to my desk deck", is off by default. If you turn it on, it sends one bench press figure (estimated one-rep max) and one pull-up figure per day, going back up to about 6 months, and no other exercises, notes or heart rate. See "Switching off" below for how they are deleted.</li>
+    <li><strong>Your week in Run Supreme.</strong> With "Daily check-in &amp; Health Age" on, Run Supreme's Today tab shows this week's sessions of every sport the server has: the sport, the day, the length, and a strain figure. For runs and Gym sessions the strain is only the length times a fixed rate for that sport. A fixed day still to come has no figure. Run Supreme asks our server for it when you use the Today tab and keeps this list in memory only. The week plan that Run Supreme does save on your phone holds this week's runs, done and planned, next week's planned runs, and your fixed days (name, day, time, and whether you did them). Other sessions, such as Gym, are not in it. Both are gone from the phone when you turn the switch off. A 4-week plan you made in Run Supreme stays in the app.</li>
+    <li><strong>"Coach may use my other sports".</strong> Off until you turn it on. Claude, who writes the coach's chat and the messages it sends first, then gets your other sports of this week and last week (also from before you turned it on), your fixed days for the coming seven days, and why a run was moved. Per sport: the day, the length, hard or not, and for gym legs or not. No heart rate, no notes. Turning it off stops this. Our copy of the chat goes after 30 days; Telegram keeps its messages until you delete them. The coach's memory, if you use it, can keep a note for longer. How Anthropic keeps what it received is under "Coach chat".</li>
+    <li><strong>"Talk to Coach" from Cockpit.</strong> To turn a spoken memo into text, the owner's Cockpit sends the recording to Deepgram, an outside speech-to-text service, with their option set not to keep it; if Deepgram fails, the owner's own server does it. Cockpit deletes the recording after 30 days once it is typed out, but keeps the text until the memo is deleted there. That text goes into the same coach chat as Telegram, so what "Coach chat" says applies. The reply goes to Telegram and is shown in Cockpit.</li>
     <li><strong>Where it lives.</strong> Your daily answers, the week plan and your Health Age live on the companion server, and a copy on
-    your phone, until you delete them or switch this off. They are not removed by the 14-day clean-up that applies to check-ins.</li>
-    <li><strong>Who sees it.</strong> The coach, which is written by Claude, can read your daily answers and your Health Age when you chat
-    with it. Health Age itself is worked out by plain arithmetic on the server, not by a model. It is a wellness estimate and not a medical device.</li>
-    <li><strong>Switching off.</strong> Turning the switch off, or choosing Delete everything, deletes your daily answers, week plan and Health Age
-    from the server and the copy on your phone.</li>
+    your phone, until you delete them or switch this off. They are not removed by the 14-day clean-up that applies to check-ins.
+    The same goes for what Health Supreme and Gym Supreme send, including the desk deck figures. All of it is included in the server's encrypted nightly backup, which is deleted within 15 days.</li>
+    <li><strong>Who sees it.</strong> The coach, which is written by Claude, can read your daily answers when you chat
+    with it or when it messages you first. It is not given your Health Age or your desk deck figures. Health Age and the desk deck summaries are worked out by plain arithmetic on the server, not by a model, and the desk deck summaries are read only by the owner's Cockpit program on the same server. Health Age is a wellness estimate and not a medical device.</li>
+    <li><strong>Switching off.</strong> Turning "Daily check-in &amp; Health Age" off, or choosing Delete everything, deletes your daily answers, week plan, Health Age
+    and everything Health Supreme and Gym Supreme sent (including desk deck figures) from the server, and Run Supreme's copy on your phone. Turning off "Send to my desk deck" in Health Supreme, or "Send my bests to my desk deck" in Gym Supreme, deletes that app's desk deck figures from the server. Unlinking in Health Supreme deletes what that app sent from the server (including its desk deck figures), except check-in answers. Tapping "Stop and remove" on "Send my gym sessions" in Gym Supreme deletes its sessions and desk deck figures from the server, but if "Send my bests to my desk deck" is still on, Gym sends those figures again within about a day when the app is used. The same happens if "Daily check-in &amp; Health Age" is turned off in Run and on again while a desk deck switch is still on in Health Supreme or Gym Supreme: that app sends its figures again within about a day when used. Check-in answers, and any Health Age
+    already worked out, stay until you switch off or choose Delete everything in Run Supreme.
+    Copies in backups are gone within 15 days.</li>
   </ul>
 
   <h2>3. Weather from Open-Meteo</h2>
@@ -546,7 +561,7 @@
   <ul>
     <li><strong>Delete runs</strong>: in History, press and hold a run, then Delete, to remove it from the phone. Uninstalling the app, or clearing its storage in Android settings, removes every run and setting. Run companion data on our server is deleted separately, as in section 2b. What Google's Maps SDK already received (section 2) is held by Google, not us; your Google account's privacy controls apply to it.</li>
     <li><strong>Weather</strong>: Settings, Recording, "Weather for each run".</li>
-    <li><strong>Map</strong>: maps appear on a run's detail screen, behind your recent runs on Home (no setting turns that off), and on the record screen while you have MAP selected (NUMBERS is the default and each run type remembers your choice); do not use these if you would rather Google did not receive that map area.</li>
+    <li><strong>Map</strong>: maps appear on a run's detail screen, behind your recent runs on the Today tab (no setting turns that off), and on the record screen while you have MAP selected (NUMBERS is the default and each run type remembers your choice); do not use these if you would rather Google did not receive that map area.</li>
     <li><strong>Routes</strong>: Start, Follow a route lists the routes saved on your phone; the bin beside each one deletes it. Uninstalling the app removes them too.</li>
     <li><strong>Run companion</strong>: Settings, Companion. Turn off, or Delete everything to erase what the server holds. Details in section 2b.</li>
     <li><strong>Intervals.icu</strong>: Settings, Send runs to, Intervals.icu. Switch it off to stop automatic sending, or Disconnect to delete the key.</li>

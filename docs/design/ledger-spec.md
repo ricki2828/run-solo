@@ -3,29 +3,31 @@
 Status: DRAFT in ~/ai/plans only. Not copied into any repo. Supersedes the dark theme of `docs/design/ledger-spec.md` v1 (3-Dec) per Ricki, brief b_fd9b9cf4170a E1 ("light in all three apps"). Everything in v1 that this file does not mention is unchanged: fonts, type scale, components, motion, navigation, per-app review findings. When approved, it replaces v1 in all three repos in the same week (byte-identical, check with `git rev-parse <sha>:docs/design/ledger-spec.md`).
 Contrast ratios below were computed with the WCAG 2.1 formula on 9-Dec (script kept at ~/.cache/claude-tmp/fitness-unify/cr.py). Not yet checked in a rendered golden.
 
+Changed 29-Dec-2026 (design review, card b_3e1cd2bc00d8): warm-stone `bg`, `card2`, `divider`, `text` as already shipped in Run and Health; Push `#C41E83`; `success` one step darker (the old green is 4.45 on the warm `card2`); hero radius 28 in Gym. The Run and Health copies of this file still hold the old values.
+
 ## 1. Surfaces and text (replaces v1 section 1 "Surfaces and text")
 | Token | Hex | Use |
 |---|---|---|
-| `bg` | `#F6F5F1` | Screen canvas (warm off-white). |
+| `bg` | `#F6F6F2` | Screen canvas (warm off-white). |
 | `card` | `#FFFFFF` | Every card. No outline. Soft shadow (below). |
-| `card2` | `#ECEDF1` | Wells, secondary buttons, segmented track, chips. |
-| `divider` | `#E1E3E8` | 1 px row dividers inside a card. Decoration only. |
-| `text` | `#14161B` | Titles, numerals, labels. |
+| `card2` | `#ECEAE2` | Wells, secondary buttons, segmented track, chips. |
+| `divider` | `#E2DFD6` | 1 px row dividers inside a card. Decoration only. |
+| `text` | `#111317` | Titles, numerals, labels. |
 | `text2` | `#4A4F5C` | Secondary text. |
 | `text3` | `#626878` | Kickers, captions. (v1-style `#6A7080` fails on `card2`: 4.23.) |
-| `success` | `#1B7A44` | Positive deltas, Done chips. |
+| `success` | `#1A7842` | Positive deltas, Done chips. |
 | `warning` | `#8A6100` | Stale data, "rough" estimates. |
 | `error` | `#C42B2B` | Errors, destructive actions. |
-`shadowCard`: `0 1 3 rgba(20,22,27,.08), 0 6 16 rgba(20,22,27,.04)`. Needed because white on `bg` is only 1.09:1; v1's "no shadow" rule was for dark.
+`shadowCard`: `0 1 3 rgba(17,19,23,.08), 0 6 16 rgba(17,19,23,.04)`. Needed because white on `bg` is only 1.08:1; v1's "no shadow" rule was for dark.
 
 | Text | on `bg` | on `card` | on `card2` |
 |---|---|---|---|
-| `text` | 16.59 | 18.10 | 15.47 |
-| `text2` | 7.51 | 8.19 | 7.00 |
-| `text3` | 5.11 | 5.57 | 4.76 |
-| `success` | 4.92 | 5.37 | 4.59 |
-| `warning` | 5.08 | 5.54 | 4.74 |
-| `error` | 5.16 | 5.63 | 4.82 |
+| `text` | 17.16 | 18.59 | 15.44 |
+| `text2` | 7.56 | 8.19 | 6.80 |
+| `text3` | 5.14 | 5.57 | 4.62 |
+| `success` | 5.09 | 5.51 | 4.58 |
+| `warning` | 5.11 | 5.54 | 4.60 |
+| `error` | 5.20 | 5.63 | 4.68 |
 All pass AA 4.5.
 
 ## 2. Pastel heroes: unchanged hexes
@@ -46,12 +48,12 @@ Rule kept: green low, red high, Z1 blue ... Z5 red, everywhere. Z3 is a deeper g
 The dark neon set fails on white (Legs 1.27). Light set, graphic vs `card`:
 | Type | Hex | vs `card` | vs `card2` |
 |---|---|---|---|
-| Push | `#D6329A` | 4.39 | 3.75 |
-| Pull | `#2F6BDB` | 4.94 | 4.23 |
-| Legs | `#2E8F1F` | 4.15 | 3.54 |
-| Core | `#D9702E` | 3.33 | 2.85 |
-| Engine | `#7A35CC` | 6.54 | 5.59 |
-A type chip on light is `card2` fill + `text` label + a 10 px dot in the type colour (avoids label-contrast problems). Chart bars and body-map fills use the hex directly. Core is 2.85 on `card2`: do not place a Core bar on `card2`. To verify in a golden: types stay at least 90 apart in RGB from each other and from the PB colour (not computed).
+| Push | `#C41E83` | 5.44 | 4.52 |
+| Pull | `#2F6BDB` | 4.94 | 4.11 |
+| Legs | `#2E8F1F` | 4.15 | 3.44 |
+| Core | `#D9702E` | 3.33 | 2.76 |
+| Engine | `#7A35CC` | 6.54 | 5.43 |
+A type chip on light is `card2` fill + `text` label + a 10 px dot in the type colour (avoids label-contrast problems). Chart bars and body-map fills use the hex directly. Core is 2.76 on `card2`: do not place a Core bar on `card2`. To verify in a golden: types stay at least 90 apart in RGB from each other and from the PB colour (not computed).
 
 ## 5. Data colours for the combined score (Health Supreme Today)
 Component colours: Recovery violet, Training lime, Strength magenta, Body ice, Fuel amber. Fills may use the bright hex; as TEXT on `card` use the dark variant:
@@ -66,7 +68,7 @@ On `card2` use `text`, not the variant (lime 4.41, ice 4.21 fail there).
 
 ## 6. Photo tiles (new)
 For Today's workout and weekly strength cards (Ricki: photos wanted; free stock, no faces or logos).
-- 24 px radius, `shadowCard`. Text over a photo sits on a scrim: `#14161B` at 65% or more under the text area, white text (5.74:1 worst case over pure white). Never text straight on a photo.
+- 24 px radius, `shadowCard`. Text over a photo sits on a scrim: `#111317` at 65% or more under the text area, white text (5.74:1 worst case over pure white). Never text straight on a photo.
 - Photos bundled as WebP, at most 150 KB each, a handful in total; one per screen at most. Licence and source recorded in `assets/photos/CREDITS.md`. Photos are decoration: if one fails to load the tile falls back to the app's pastel hero colour.
 
 ## 7. System UI and goldens

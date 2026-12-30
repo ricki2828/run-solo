@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:run_solo/widgets/supreme_icon.dart';
 import 'package:run_solo/app/event_names.dart';
 import 'package:run_solo/app/routes.dart';
 import 'package:run_solo/app/services.dart';
@@ -39,6 +38,7 @@ import 'package:run_solo/widgets/zone_ladder.dart';
 import 'package:run_solo/widgets/weather_chip.dart';
 
 import 'package:run_solo/state/voice_coach_plan.dart' show CoachTarget;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcons;
 
 import '../helpers.dart';
 import '../screens/load_warning_test.dart' show hotWeek;
@@ -53,6 +53,11 @@ import '../screens/settings_support.dart';
 /// A missing PNG fails: CI renders every golden into the `goldens` artifact
 /// on the same run, so the fix is to commit that artifact, never to skip.
 Future<void> golden(WidgetTester tester, String name) async {
+  // These two are about the moment itself; the rest check the page under it.
+  if (!name.startsWith('record_distance_recovery') &&
+      !name.contains('_last400')) {
+    await settleMoment(tester);
+  }
   if (name.startsWith('record_')) expectLabelFloor(tester, name);
   final file = File('test/golden/goldens/$name.png');
   expect(
@@ -213,8 +218,8 @@ void main() {
     fake.strapDropped = true;
     fake.advance(const Duration(seconds: 1));
     await pumpTimes(tester, 5);
-    // Let the flood finish its 400 ms crossfade (the foreground flips at once).
-    await tester.pump(const Duration(milliseconds: 500));
+    // Let the flood finish its 720 ms wipe (the foreground flips at once).
+    await tester.pump(const Duration(milliseconds: 800));
     await golden(tester, 'record_faults');
     await fake.pause();
     await pumpTimes(tester, 5);
@@ -232,7 +237,7 @@ void main() {
     await pumpTimes(tester, 4);
     fake.advance(const Duration(seconds: 95));
     await pumpTimes(tester, 5);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800)); // the 720 ms wipe
     await golden(tester, 'record_laps_text13_360x640');
     await tester.tap(find.byType(LapButton));
     await tester.pump(const Duration(milliseconds: 400));
@@ -242,6 +247,8 @@ void main() {
     await golden(tester, 'record_laps_text13_lapped_360x640');
     await fake.pause();
     await pumpTimes(tester, 5);
+    // A pulse that changed on the last tick rolls for 200 ms.
+    await tester.pump(const Duration(milliseconds: 300));
     await golden(tester, 'record_laps_text13_paused_360x640');
   });
 
@@ -716,7 +723,7 @@ void main() {
       home: RunDetailScreen(runId: run.id),
     );
     await pumpTimes(tester, 6);
-    await scrollTo(tester, find.byKey(const ValueKey('splits-bars')));
+    await scrollTo(tester, find.byKey(const ValueKey('split-1')));
     await settleAnimations(tester);
     await golden(tester, 'detail_int_splits_360x640');
     final toggle = find.byKey(const ValueKey('all-splits-toggle'));
@@ -748,20 +755,24 @@ void main() {
       await pumpTimes(tester, 6);
       await scrollTo(
         tester,
-        find.byKey(ValueKey(mode == '4x4' ? 'rep-bars-chart' : 'splits-bars')),
+        find.byKey(
+          ValueKey(switch (mode) {
+            '4x4' => 'rep-bars-chart',
+            'free' => 'split-1',
+            _ => 'splits-bars',
+          }),
+        ),
       );
       await settleAnimations(tester);
       await golden(tester, 'detail_chart_${mode}_360x640');
-      if (mode != 'laps') {
-        final key = mode == '4x4' ? 'rep-chart-area' : 'splits-chart-area';
-        final rect = tester.getRect(find.byKey(ValueKey(key)));
-        await tester.tapAt(
-          mode == '4x4'
-              ? Offset(rect.left + 40, rect.top + 36 * 1.5)
-              : Offset(rect.left + rect.width * 2.5 / 8, rect.center.dy),
-        );
+      // Its rows open their own details; there is no table behind them.
+      if (mode == 'free') return;
+      if (mode == '4x4') {
+        final area = find.byKey(const ValueKey('rep-chart-area'));
+        final rect = tester.getRect(area);
+        await tester.tapAt(Offset(rect.left + 40, rect.top + 36 * 1.5));
         await pumpTimes(tester, 2);
-        await golden(tester, 'detail_chart_${mode}_tapped_360x640');
+        await golden(tester, 'detail_chart_4x4_tapped_360x640');
       }
       final toggle = find.byKey(const ValueKey('all-splits-toggle'));
       await scrollTo(tester, toggle);
@@ -1194,7 +1205,7 @@ void main() {
       home: ShellScreen(now: now, checkRecoveryOnOpen: false),
     );
     await pumpTimes(tester, 6);
-    await tester.tap(find.text('HISTORY'));
+    await tester.tap(find.text('History'));
     // The nav pill starts on the next frame and takes 220 ms to land.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -1898,7 +1909,7 @@ void main() {
     final row = find.byKey(ValueKey('start-course-$course'));
     expect(tester.widget<ListTile>(row).selected, isTrue);
     expect(
-      find.descendant(of: row, matching: findGlyph(SupremeGlyph.check)),
+      find.descendant(of: row, matching: findLane(LaneIcons.check)),
       findsOneWidget,
     );
     final none = find.byKey(const ValueKey('start-course-none'));
@@ -2028,6 +2039,7 @@ void main() {
       CompareEvent e,
       String name,
     ) async {
+      await settleMoment(tester);
       fake.emitCompare(e);
       await tester.pump();
       // The fade's ticker starts on the next frame, then runs 150 ms.

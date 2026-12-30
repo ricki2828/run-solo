@@ -3,12 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:run_engine/run_engine.dart' as engine;
+import 'package:supreme_kit/supreme_kit.dart' show LaneIcon, LaneIcons;
 
 import '../platform/gateway.dart';
 import '../theme/ledger_tokens.dart';
 import '../theme/supreme.dart';
 import '../theme/theme.dart';
-import 'supreme_icon.dart';
 import 'structure_glyph.dart';
 
 /// A tile's [base] height at the text setting: it grows with the text, or a
@@ -267,8 +267,8 @@ class ModeChip extends StatelessWidget {
                   ),
                   if (selected) ...[
                     const SizedBox(width: Space.x4),
-                    SupremeIcon(
-                      SupremeGlyph.check,
+                    LaneIcon(
+                      LaneIcons.check,
                       size: 18,
                       color: typeColor ?? t.inkPrimary,
                     ),

@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
   coach_consent_at TEXT,                           -- when the runner agreed to the coach chat in the app (consent 3); NULL = never, or withdrawn
   memory_health_optin INTEGER NOT NULL DEFAULT 0,  -- consent v4 "Keep health notes too" tick (default off); only meaningful at consent >= 4
   memory_sync_optin INTEGER NOT NULL DEFAULT 1,    -- consent v4 training-numbers sync switch (default on); only meaningful at consent >= 4
+  sports_optin INTEGER NOT NULL DEFAULT 0,         -- "The coach may see my other sports": the coach model gets them only while 1
   overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT/DELETE /v1/overlay)
   last_overlay_at TEXT,                            -- last overlay write; the idle purge counts it as activity (B5b)
   UNIQUE (channel, chat_ref)
@@ -409,7 +410,8 @@ CREATE TABLE IF NOT EXISTS coach_proposals (
   label TEXT NOT NULL,                      -- fixed words built in code, what the buttons show
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','confirmed','declined','expired','superseded')),
   offered INTEGER NOT NULL DEFAULT 0,       -- the Confirm / Decline message went out
-  created_at TEXT NOT NULL, decided_at TEXT
+  created_at TEXT NOT NULL, decided_at TEXT,
+  planned_day TEXT                          -- the day the session was planned for: tells it from another run on from_day. NULL = an old row
 );
 CREATE INDEX IF NOT EXISTS coach_proposals_user ON coach_proposals (user_id, state, id);
 -- "Share location" was offered after find_care found no place. The kind of care and a time only: the position itself is
@@ -526,14 +528,17 @@ CREATE TABLE IF NOT EXISTS overlay_activities (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   op_id TEXT NOT NULL,
   start_utc TEXT, end_utc TEXT,
-  kind TEXT CHECK (kind IN ('hockey','walk','cycle','padel','other')),
-  source TEXT CHECK (source IN ('strap_auto','manual','slot_confirm')),
+  kind TEXT CHECK (kind IN ('hockey','walk','cycle','padel','other','gym','swim','football')),
+  source TEXT CHECK (source IN ('strap_auto','manual','slot_confirm','gym')),
   avg_hr INTEGER,
   strain REAL,
   estimated INTEGER,
   slot_id TEXT,
   deleted_at TEXT,
   created_at TEXT NOT NULL,
+  hard INTEGER,                              -- the runner said it was hard (1) or not (0); NULL = not asked
+  legs INTEGER,                              -- gym only
+  owner_app TEXT NOT NULL DEFAULT 'health',  -- whose token wrote it: health | gym. An app deletes only its own rows
   CHECK (deleted_at IS NOT NULL OR (start_utc IS NOT NULL AND end_utc IS NOT NULL AND kind IS NOT NULL
          AND source IS NOT NULL AND strain IS NOT NULL AND estimated IS NOT NULL)),
   PRIMARY KEY (user_id, op_id)
@@ -547,7 +552,24 @@ CREATE TABLE IF NOT EXISTS overlay_fixed_slots (
   title TEXT NOT NULL,
   is_match INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
+  kind TEXT, hard INTEGER, legs INTEGER,     -- for the coach; kind NULL = the hub never said
   PRIMARY KEY (user_id, slot_id)
+);
+-- A fixed day that did not happen ("Did you play?" -> No). slot_id is the dated id, fx-<id>-<yyyymmdd>. No row = no answer.
+CREATE TABLE IF NOT EXISTS overlay_slot_missed (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slot_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, slot_id)
+);
+-- The coach's week as the runner was last shown it, planned around other sports (coach_week.py). The reasons in week_json name
+-- a sport and a day: wiped with the overlay and when Health or Gym is unlinked. Older weeks go when a newer one is saved.
+CREATE TABLE IF NOT EXISTS overlay_coach_weeks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  monday TEXT NOT NULL,
+  week_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, monday)
 );
 -- Health Supreme's daily Progress score (fitness-score-link plan): one row per local day, written by the hub only
 -- (PUT /v1/overlay/progress), shown to Run and Gym as `progress` in GET /v1/overlay for today only. The score (0-100, null =
@@ -562,6 +584,38 @@ CREATE TABLE IF NOT EXISTS overlay_progress (
   formula_v INTEGER NOT NULL,
   computed_at TEXT NOT NULL,
   PRIMARY KEY (user_id, day)
+);
+-- Deck fitness daily vitals (companion.deck_fitness, contract v1): recovery, strain (+ optional target low/high),
+-- weight_kg, body_fat_pct (health), bench_1rm_kg, chin_ups (gym), and vo2 (server, mirrored from overlay_profile).
+-- value IS NULL is a tombstone keeping computed_at so an older queued write cannot bring a deleted day back.
+-- Health data: never logged, never in a model prompt.
+CREATE TABLE IF NOT EXISTS overlay_vitals (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  metric TEXT NOT NULL CHECK (metric IN ('recovery','strain','weight_kg','body_fat_pct','bench_1rm_kg','chin_ups','vo2')),
+  owner_app TEXT NOT NULL CHECK (owner_app IN ('health','gym','server')),
+  value REAL,
+  low REAL,
+  high REAL,
+  computed_at TEXT NOT NULL,
+  CHECK (
+    (metric IN ('recovery','strain','weight_kg','body_fat_pct') AND owner_app = 'health') OR
+    (metric IN ('bench_1rm_kg','chin_ups') AND owner_app = 'gym') OR
+    (metric = 'vo2' AND owner_app = 'server')
+  ),
+  CHECK ((low IS NULL) = (high IS NULL)),
+  CHECK (low IS NULL OR (metric = 'strain' AND value IS NOT NULL AND low >= 0 AND high <= 21 AND low <= high)),
+  CHECK (
+    value IS NULL OR
+    (metric = 'recovery' AND value >= 0 AND value <= 100) OR
+    (metric = 'strain' AND value >= 0 AND value <= 21) OR
+    (metric = 'weight_kg' AND value >= 20 AND value <= 400) OR
+    (metric = 'body_fat_pct' AND value >= 2 AND value <= 70) OR
+    (metric = 'bench_1rm_kg' AND value >= 1 AND value <= 500) OR
+    (metric = 'chin_ups' AND value >= 1 AND value <= 100 AND value = CAST(value AS INTEGER)) OR
+    (metric = 'vo2' AND value >= 10 AND value <= 90)
+  ),
+  PRIMARY KEY (user_id, day, metric)
 );
 -- Tables below hold no user data (no user_id column).
 -- Opt-out counts by ISO week (Monday UTC): a runner who sends DELETE (chat, app or web) is erased, so the scorecard would
@@ -601,6 +655,19 @@ def connect(path: str) -> sqlite3.Connection:
     return c
 
 
+def _add_proposal_columns(c: sqlite3.Connection) -> None:
+    have = {r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")}
+    for col, decl in (("in_week", "INTEGER NOT NULL DEFAULT 0"),   # 1: written into the stored coach week
+                      ("shown_type", "TEXT")):                     # the kind of run it was about; NULL = from before this column
+        if col in have:
+            continue
+        try:
+            c.execute(f"ALTER TABLE coach_proposals ADD COLUMN {col} {decl}")
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e):
+                raise
+
+
 def migrate_week_slots_ownership(c: sqlite3.Connection) -> None:
     """S5: per-app ownership of week-plan slots. One transaction, idempotent: add owner_app / effort (duplicate-column safe), then
     give every legacy app_plan row (all Run's before Gym existed) owner_app='run' and the 'run:' slot_id prefix. A row that
@@ -627,11 +694,13 @@ def migrate_week_slots_ownership(c: sqlite3.Connection) -> None:
 
 _WIDEN_CHECKS = (("devices", "('run','gym')", "('run','gym','health')"),
                  ("enrolments", "('run','gym')", "('run','gym','health')"),
-                 ("daily_habits", "('run','gym','telegram')", "('run','gym','health','telegram')"))
+                 ("daily_habits", "('run','gym','telegram')", "('run','gym','health','telegram')"),
+                 ("overlay_activities", "('hockey','walk','cycle','padel','other')", "('hockey','walk','cycle','padel','other','gym','swim','football')"),
+                 ("overlay_activities", "('strap_auto','manual','slot_confirm')", "('strap_auto','manual','slot_confirm','gym')"))
 
 
 def widen_app_checks(c: sqlite3.Connection) -> None:
-    """Let `health` into the three CHECK lists. SQLite cannot alter a CHECK, so each old table is rebuilt from its own stored
+    """Let `health` into three CHECK lists, and gym, swim and football into the activities. SQLite cannot alter a CHECK, so each old table is rebuilt from its own stored
     SQL (every ALTER-added column kept) in one transaction. Idempotent: a table that already allows it is left alone."""
     c.commit()
     c.execute("PRAGMA foreign_keys=OFF")   # a no-op inside a transaction, so it is set before BEGIN
@@ -667,6 +736,12 @@ def init(path: str) -> None:
     c = connect(path)
     try:
         c.executescript(SCHEMA)
+        if "planned_day" not in [r["name"] for r in c.execute("PRAGMA table_info(coach_proposals)")]:
+            try:
+                c.execute("ALTER TABLE coach_proposals ADD COLUMN planned_day TEXT")
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e):
+                    raise
         cols = [r["name"] for r in c.execute("PRAGMA table_info(users)")]
         if "tz_set_at" not in cols:  # databases created before this column
             try:
@@ -706,7 +781,7 @@ def init(path: str) -> None:
                     raise
         for col, typ in (("tester_no", "INTEGER"), ("ops_paused", "INTEGER NOT NULL DEFAULT 0"), ("ops_paused_reason", "TEXT"),
                          ("coach_consent_at", "TEXT"), ("memory_health_optin", "INTEGER NOT NULL DEFAULT 0"), ("memory_sync_optin", "INTEGER NOT NULL DEFAULT 1"),
-                         ("overlay_optin", "INTEGER NOT NULL DEFAULT 0"), ("last_overlay_at", "TEXT")):
+                         ("overlay_optin", "INTEGER NOT NULL DEFAULT 0"), ("last_overlay_at", "TEXT"), ("sports_optin", "INTEGER NOT NULL DEFAULT 0")):
             if col not in cols:  # databases created before the tester rails
                 try:
                     c.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
@@ -730,6 +805,18 @@ def init(path: str) -> None:
         c.commit()
         migrate_week_slots_ownership(c)
         widen_app_checks(c)
+        _add_proposal_columns(c)
+        for tbl, new in (("overlay_activities", (("hard", "INTEGER"), ("legs", "INTEGER"), ("owner_app", "TEXT NOT NULL DEFAULT 'health'"))),
+                         ("overlay_fixed_slots", (("kind", "TEXT"), ("hard", "INTEGER"), ("legs", "INTEGER")))):
+            have = {r["name"] for r in c.execute(f"PRAGMA table_info({tbl})")}
+            for col, typ in new:   # databases created before the coach could see other sports
+                if col not in have:
+                    try:
+                        c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {typ}")
+                    except sqlite3.OperationalError as e:
+                        if "duplicate column" not in str(e):
+                            raise
+        c.commit()
         number_testers(c)
         if "triage" not in {r["name"] for r in c.execute("PRAGMA table_info(coach_jobs)")}:  # coach PR3
             try:

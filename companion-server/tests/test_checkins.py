@@ -950,6 +950,15 @@ def test_an_easy_session_always_sends_a_guide(penv):
     assert [f for k, f in penv.svc.media.calls if k == "today"][0]["guide"] == "chatty"
 
 
+def test_a_long_session_sends_the_zone_2_guide_and_never_a_pace_or_heart_rate(penv):
+    """Even when the app sent a pace with it: the guide is the only effort on the card, so nothing can disagree with it."""
+    with db.tx(penv.path) as c:
+        c.execute("UPDATE runs SET plan_next_type='long', plan_next_pace_lo=300, plan_next_pace_hi=310")
+    penv.step(at(2026, 10, 15, 6, 45))
+    facts = [f for k, f in penv.svc.media.calls if k == "today"][0]
+    assert facts["guide"] == "steady" and not {k for k in facts if "pace" in k or "hr" in k}
+
+
 def test_skip_with_a_reason_swaps_the_picture_to_moved_and_the_reason_never_reaches_the_renderer(penv):
     penv.step(at(2026, 10, 15, 6, 45))
     penv.tap("t.skip", at(2026, 10, 15, 6, 46))
