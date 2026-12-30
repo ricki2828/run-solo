@@ -39,6 +39,7 @@ def _activity(op):
 MATRIX = [
     ("POST", "/v1/runs", lambda c: run_payload("scope-r1"), ACCOUNT),
     ("PATCH", "/v1/runs/scope-r1/feel", lambda c: {"feel": "easy"}, ACCOUNT),
+    ("PATCH", "/v1/runs/scope-r1/work-pace", lambda c: {"work_pace_actual_s_per_km": 300.0}, ACCOUNT),
     ("GET", "/v1/me", None, ACCOUNT),
     ("GET", "/v1/me/next-session", None, ACCOUNT),
     ("GET", "/v1/me/briefing", None, ACCOUNT),
@@ -48,8 +49,16 @@ MATRIX = [
     ("PUT", "/v1/overlay", None, WRITE),
     ("GET", "/v1/overlay", None, READ),
     ("GET", "/v1/overlay?with=others", None, READ),
+    ("GET", "/v1/overlay/tiles", None, HUB),
     ("POST", "/v1/overlay/habits",
      lambda c: {"edits": [edit(f"op-scope-{c.n}", today_of(c) - timedelta(days=1), "food", "yes")]}, WRITE),
+    ("POST", "/v1/overlay/habits/v2",
+     lambda c: {"edits": [{"op_id": f"op-scope-v2-{c.n}", "day": today_of(c).isoformat(), "pillar": "sugar", "value": "none",
+                           "edited_at": iso(now_utc())}]}, WRITE),
+    ("GET", "/v1/overlay/habits/today", None, READ),
+    ("GET", "/v1/overlay/habits/history?days=7", None, READ),
+    ("POST", "/v1/overlay/habits/log", lambda c: {"op_id": f"op-scope-log-{c.n}", "day": today_of(c).isoformat(),
+                                                  "pillar": "sugar", "value": "none"}, WRITE),
     ("PUT", "/v1/overlay/profile", lambda c: {"birth_year": 1980}, WRITE),
     ("PUT", "/v1/overlay/week-plan", lambda c: {"monday": _monday(c), "slots": []}, {RUN}),
     ("POST", "/v1/overlay/measured", _measured, HUB),
@@ -72,7 +81,8 @@ MATRIX = [
     ("DELETE", "/v1/gym/bests", None, {GYM}),
 ]
 # Routes that delete or revoke (each tested on its own below), and the ones with no token at all.
-DESTRUCTIVE = [("DELETE", "/v1/me"), ("DELETE", "/v1/overlay"), ("DELETE", "/v1/overlay/app"),
+DESTRUCTIVE = [("DELETE", "/v1/me"), ("DELETE", "/v1/overlay"), ("POST", "/v1/overlay/off"),
+               ("DELETE", "/v1/overlay/data"), ("DELETE", "/v1/overlay/app"),
                ("POST", "/v1/devices/self/revoke")]
 GYM_ONLY = [("POST", "/v1/gym/edit")]   # the Gym token's one route; gate behaviour is tested in test_gym_edit.py
 NO_TOKEN = [("POST", "/v1/enrol/start"), ("POST", "/v1/enrol/status"), ("POST", "/v1/enrol/confirm")]
@@ -101,7 +111,7 @@ def refused(r):
 def test_every_v1_route_is_in_the_scope_table(three):
     """A new /v1 route must be added here (and to SCOPE) before it can ship."""
     covered = {(m, p.split("?")[0]) for m, p, _, _ in MATRIX} | set(DESTRUCTIVE) | set(NO_TOKEN) | set(GYM_ONLY)
-    covered = {(m, "/v1/runs/{run_id}/feel" if p.startswith("/v1/runs/") and p.endswith("/feel") else
+    covered = {(m, "/v1/runs/{run_id}/" + p.rsplit("/", 1)[1] if p.startswith("/v1/runs/") and p.endswith(("/feel", "/work-pace")) else
                 "/v1/overlay/activities/{op_id}" if p.startswith("/v1/overlay/activities/") else
                 "/v1/gym/session/{op_id}" if p.startswith("/v1/gym/session/") else p) for m, p in covered}
     live = {(m, r.path) for r in three.app.routes if getattr(r, "path", "").startswith("/v1/") for m in r.methods}
@@ -152,12 +162,14 @@ def test_a_health_or_gym_token_cannot_post_a_run_or_change_consent(three):
     assert q(three, "SELECT COUNT(*) n FROM runs")[0]["n"] == 0
 
 
-def test_only_run_can_wipe_every_apps_overlay_rows(three):
+def test_only_run_can_switch_off_or_wipe_every_apps_overlay_rows(three):
     for app in (HEALTH, GYM):
-        assert refused(three.delete("/v1/overlay", headers=auth(three.tokens[app])))
+        for m, p in (("DELETE", "/v1/overlay"), ("POST", "/v1/overlay/off"), ("DELETE", "/v1/overlay/data")):
+            assert refused(three.request(m, p, headers=auth(three.tokens[app])))
     assert q(three, "SELECT overlay_optin FROM users")[0]["overlay_optin"] == 1
-    assert three.delete("/v1/overlay", headers=auth(three.token)).json() == {"status": "off"}
+    assert three.delete("/v1/overlay", headers=auth(three.token)).json() == {"status": "off", "data": "kept"}
     assert q(three, "SELECT overlay_optin FROM users")[0]["overlay_optin"] == 0
+    assert three.delete("/v1/overlay/data", headers=auth(three.token)).json() == {"status": "deleted"}
 
 
 @pytest.mark.parametrize("app", APPS)
@@ -187,6 +199,7 @@ def test_a_refused_call_spends_none_of_the_runners_overlay_calls(three, monkeypa
 RUN_CALLS = [
     ("POST", "/v1/runs", lambda c: run_payload("client-r1")),
     ("PATCH", "/v1/runs/client-r1/feel", lambda c: {"feel": "right"}),
+    ("PATCH", "/v1/runs/client-r1/work-pace", lambda c: {"work_pace_actual_s_per_km": 300.0}),
     ("GET", "/v1/me", None),
     ("GET", "/v1/me/next-session", None),
     ("GET", "/v1/me/briefing", None),
@@ -201,7 +214,9 @@ RUN_CALLS = [
     ("PUT", "/v1/overlay/week-plan", lambda c: {"monday": _monday(c), "slots": [
         {"slot_id": "w1", "date": _monday(c), "kind": "run", "title": "Easy run"}]}),
     ("PUT", "/v1/overlay/profile", lambda c: {"birth_year": 1980, "sex": "m"}),
-    ("DELETE", "/v1/overlay", None),   # last but one: switches the overlay off
+    ("DELETE", "/v1/overlay", None),   # installed apps: switches the overlay off
+    ("POST", "/v1/overlay/off", None),   # newer apps: the same
+    ("DELETE", "/v1/overlay/data", None),   # last but one
     ("DELETE", "/v1/me", None),        # last: deletes the runner
 ]
 # Health (ricki2828/health-supreme main): lib/hs/overlay_host.dart (its transport rewrites GET /v1/overlay to
@@ -244,7 +259,7 @@ def test_a_gym_token_reaches_nothing_but_its_route_and_the_self_service_pair(thr
     """Every overlay/account route (read or write) is 404 for it; only gym/edit, gym sessions/bests, DELETE /v1/overlay/app and self-revoke answer."""
     for m, p, body, _ in [m for m in MATRIX if not (m[1].startswith("/v1/gym/session/") or m[1] == "/v1/gym/bests")]:
         assert refused(call(three, m, p, three.tokens[GYM], body)), (m, p)
-    for m, p in (("DELETE", "/v1/me"), ("DELETE", "/v1/overlay")):
+    for m, p in (("DELETE", "/v1/me"), ("DELETE", "/v1/overlay"), ("POST", "/v1/overlay/off"), ("DELETE", "/v1/overlay/data")):
         assert refused(three.request(m, p, headers=auth(three.tokens[GYM]))), (m, p)
     assert three.delete("/v1/overlay/app", headers=auth(three.tokens[GYM])).status_code == 200
     assert three.post("/v1/devices/self/revoke", headers=auth(three.tokens[GYM])).status_code == 200

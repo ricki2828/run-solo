@@ -14,15 +14,15 @@ from typing import Literal
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator
 
-from . import db, deck_fitness, gym_edit, logs
+from . import db, deck_fitness, deck_tiles, gym_edit, logs
 from .channels import Inbound, TelegramChannel, WhatsAppChannel, verify_wa_signature
 from .coach import llmhealth
 from .config import Settings
 from .notes import clean as clean_note
-from .overlay import (ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymBestsIn, GymSessionIn, HabitsIn,
-                      HealthVitalsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn,
+from .overlay import (ActivityIn, CoachWeekUndoIn, FixedSlotsIn, GymBestsIn, GymSessionIn, HabitLogIn, HabitsIn,
+                      HabitsV2In, HealthVitalsIn, MeasuredIn, OverlayOnIn, ProfileIn, ProgressIn, SlotMissedIn,
                       UserLimiter, WeekPlanIn)
 from .service import NotFound, RateLimited, RunIn, Service
 from .timeutil import now_utc, valid_zone
@@ -92,6 +92,11 @@ class EnrolStartIn(BaseModel):
 class FeelIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     feel: Literal["easy", "right", "hard"]
+
+
+class WorkPaceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    work_pace_actual_s_per_km: StrictFloat | StrictInt = Field(gt=0, lt=3600)
 
 
 class EnrolStatusIn(BaseModel):
@@ -166,7 +171,7 @@ class SettingsIn(BaseModel):
 # app gets 404, never 401/403 (B6: the apps wipe their token on those). Unscoped on purpose: enrolment (no token yet),
 # DELETE /v1/overlay/app and POST /v1/devices/self/revoke (every app must be able to switch itself off and unlink).
 SCOPE: dict[str, frozenset[str]] = {
-    "account": frozenset({"run"}),                    # /v1/runs*, /v1/me*, DELETE /v1/overlay (wipes every app's rows)
+    "account": frozenset({"run"}),                    # /v1/runs*, /v1/me*, DELETE /v1/overlay, POST /v1/overlay/off, DELETE /v1/overlay/data (wipes every app's rows)
     "overlay_read": frozenset({"run", "health"}),     # GET /v1/overlay (gym removed: its token reaches only /v1/gym/edit plus the unscoped self-service routes)
     "overlay_write": frozenset({"run", "health"}),    # PUT /v1/overlay, POST /v1/overlay/habits, PUT /v1/overlay/profile
     "week_plan": frozenset({"run"}),                  # PUT /v1/overlay/week-plan
@@ -304,6 +309,14 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             raise HTTPException(404, "unknown run")
         return {"status": "ok"}
 
+    @app.patch("/v1/runs/{run_id}/work-pace")
+    def patch_work_pace(run_id: str, body: WorkPaceIn, uid: str = Depends(current_user)):
+        try:
+            svc.set_work_pace_actual(uid, run_id, body.work_pace_actual_s_per_km)
+        except NotFound:
+            raise HTTPException(404, "unknown run")
+        return {"status": "ok"}
+
     @app.get("/v1/me")
     def get_me(uid: str = Depends(current_user)):
         try:
@@ -406,6 +419,7 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
 
     overlay_vitals_write = vitals_write_dep("hub", vitals_limiter)
     overlay_vitals_delete = vitals_delete_dep("hub")
+    tiles_read = vitals_write_dep("hub", UserLimiter())   # its own limiter: the widget never spends the hub's calls
     gym_bests_write = vitals_write_dep("gym_bests", gym_bests_limiter)
     gym_bests_delete = vitals_delete_dep("gym_bests")
 
@@ -466,9 +480,17 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         return JSONResponse(out, headers=NO_STORE)
 
     @app.delete("/v1/overlay")
+    @app.post("/v1/overlay/off")
     def overlay_off(uid: str = Depends(current_user)):   # not rate limited: switching off must never be refused
+        """Off, and every row is kept. Installed Run apps still send DELETE /v1/overlay for this; it deletes nothing any more.
+        New ones use POST .../off, which a server from before 30-Dec-2026 answers with 404 instead of wiping."""
         svc.overlay.turn_off(uid)   # always works, even with the flag off: switching off must never fail
-        return JSONResponse({"status": "off"}, headers=NO_STORE)
+        return JSONResponse({"status": "off", "data": "kept"}, headers=NO_STORE)
+
+    @app.delete("/v1/overlay/data")
+    def overlay_data_delete(uid: str = Depends(current_user)):   # not rate limited and not gated, like switching off
+        svc.overlay.delete_data(uid)
+        return JSONResponse({"status": "deleted"}, headers=NO_STORE)
 
     @app.delete("/v1/overlay/app")
     def overlay_app_off(authorization: str | None = Header(default=None)):
@@ -507,6 +529,38 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
     @app.post("/v1/overlay/habits")
     def overlay_habits(body: HabitsIn, dev: tuple[str, str] = Depends(overlay_write)):
         out = svc.overlay.apply_edits(dev[0], body.edits, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/habits/v2")
+    def overlay_habits_v2(body: HabitsV2In, dev: tuple[str, str] = Depends(overlay_write)):
+        out = svc.overlay.apply_v2_edits(dev[0], body.edits, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/v1/overlay/habits/today")
+    @app.get("/api/habits/today")
+    def api_habits_today(dev: tuple[str, str] = Depends(overlay_read)):
+        out = svc.overlay.get_habits_today(dev[0])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/v1/overlay/habits/log")
+    @app.post("/api/habits/log")
+    def api_habits_log(body: HabitLogIn, dev: tuple[str, str] = Depends(overlay_write)):
+        out = svc.overlay.apply_habit_log(dev[0], body, dev[1])
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/v1/overlay/habits/history")
+    @app.get("/api/habits/history")
+    def api_habits_history(days: int = Query(default=30, ge=1, le=183),
+                           dev: tuple[str, str] = Depends(overlay_read)):
+        out = svc.overlay.get_habits_history(dev[0], days=days)
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
@@ -630,6 +684,14 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
             raise _404()
         return JSONResponse({"status": "ok"}, headers=NO_STORE)
 
+    @app.get("/v1/overlay/tiles")
+    def overlay_tiles(dev: tuple[str, str] = Depends(tiles_read)):
+        """The desk deck's figures as ready tiles, for Health Supreme's home-screen widget."""
+        out = deck_tiles.read_tiles(svc.s.db_path, dev[0], enabled=svc.s.deck_fitness)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
     # --- local server-to-server deck routes (deck-fitness contract v1, sections 3 and 4) ---
     @app.get("/internal/deck/fitness", include_in_schema=False)
     def internal_deck_fitness(uid: str = Depends(deck_internal)):
@@ -646,6 +708,23 @@ def create_app(settings: Settings, http: httpx.Client | None = None, *, run_work
         if out is None:
             raise _404()
         return JSONResponse(out, headers=NO_STORE)
+
+    @app.get("/internal/deck/habits", include_in_schema=False)
+    def internal_deck_habits(uid: str = Depends(deck_internal)):
+        out = svc.overlay.get_deck_habits(uid)
+        if out is None:
+            raise _404()
+        return JSONResponse(out, headers=NO_STORE)
+
+    @app.post("/internal/deck/habits", include_in_schema=False)
+    def internal_deck_habits_tap(body: HabitLogIn, uid: str = Depends(deck_internal)):
+        out = svc.overlay.apply_habit_log(uid, body, "deck")
+        if out is None:
+            raise _404()
+        deck_state = svc.overlay.get_deck_habits(uid)
+        if deck_state is None:
+            raise _404()
+        return JSONResponse({"results": out["results"], "habits": deck_state}, headers=NO_STORE)
 
     @app.post("/internal/coach/message", include_in_schema=False)
     def internal_coach_message(body: DeckCoachMessageIn, uid: str = Depends(deck_internal)):

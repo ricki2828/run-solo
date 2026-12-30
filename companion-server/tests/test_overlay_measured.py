@@ -1,4 +1,5 @@
 """Health Supreme S2: the `health` app's enrolment and POST /v1/overlay/measured (B3, B7). Synthetic values only."""
+import re
 import sqlite3
 from datetime import timedelta
 
@@ -124,8 +125,10 @@ def test_export_backup_and_switch_off(hub, tmp_path):
     snap.deserialize(backup._snapshot(hub.svc.s.db_path))
     assert snap.execute("SELECT COUNT(*) FROM overlay_measured").fetchone()[0] == 1   # in the backup, like the other overlay tables
     assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200   # Run's switch-off; the hub's is /app
+    assert post(hub, night(today_of(hub)), hub.hub).status_code == 404   # nothing new is taken
+    assert q(hub, "SELECT rhr FROM overlay_measured") == [{"rhr": 57}]     # and what was there stays
+    assert hub.delete("/v1/overlay/data", headers=auth(hub.token)).status_code == 200
     assert q(hub, "SELECT COUNT(*) n FROM overlay_measured")[0]["n"] == 0
-    assert post(hub, night(today_of(hub)), hub.hub).status_code == 404
 
 
 def test_devices_without_the_app_column_are_added_then_widened(tmp_path):
@@ -158,8 +161,10 @@ def test_an_old_database_is_widened_once_and_keeps_its_rows(tmp_path):
     for _, narrow, wide in db._WIDEN_CHECKS:
         old = old.replace(wide, narrow)
     old = old.replace("  owner_app TEXT NOT NULL DEFAULT 'health',  -- whose token wrote it: health | gym. An app deletes only its own rows\n", "")
-    a = old.index("CREATE TABLE IF NOT EXISTS overlay_vitals (")
-    old = old[:a] + old[old.index(");", a) + 2:]
+    old = re.sub(r"CREATE INDEX IF NOT EXISTS habit_(entries|score)\w* ON [^;]*;", "", old)
+    for table in ("overlay_vitals", "habit_entries", "habit_entries_ops", "habit_score_daily"):   # newer than that database
+        a = old.index(f"CREATE TABLE IF NOT EXISTS {table} (")
+        old = old[:a] + old[old.index("\n);", a) + 3:]
     assert "'health'" not in old
     c = sqlite3.connect(path)
     c.executescript(old)
@@ -178,6 +183,7 @@ def test_an_old_database_is_widened_once_and_keeps_its_rows(tmp_path):
         c.execute("INSERT INTO devices (token_hash, user_id, created_at, app) VALUES ('h2','u_old','t','health')")
         c.execute("INSERT INTO enrolments (nonce, created_at, expires_at, poll_hash, app) VALUES ('n','t','t','p','health')")
         c.execute("UPDATE daily_habits SET source='health'")
+        assert c.execute("SELECT COUNT(*) FROM habit_entries").fetchone()[0] == 0
         assert c.execute("PRAGMA foreign_key_check").fetchall() == []
         assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert c.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='daily_habits' AND sql LIKE '%ON DELETE CASCADE%'").fetchone()[0] == 1

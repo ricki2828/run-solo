@@ -37,9 +37,11 @@ def n(c):
 
 
 # ------------------------------------------------------------------------------------------------- part 1: rollback prep
-def test_the_whole_overlay_switch_off_removes_it(hub):
+def test_the_whole_overlay_switch_off_keeps_it_and_the_delete_removes_it(hub):
     insert(hub, today_of(hub))
     assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200
+    assert n(hub) == 1
+    assert hub.delete("/v1/overlay/data", headers=auth(hub.token)).status_code == 200
     assert n(hub) == 0
 
 

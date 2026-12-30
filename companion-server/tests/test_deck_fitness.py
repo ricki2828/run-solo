@@ -366,11 +366,33 @@ def test_deletes_export_backup_and_app_delete_vitals_key(dc):
     assert {r["metric"] for r in q(dc, "SELECT metric FROM overlay_vitals")} == {"vo2"}
     assert "vitals" not in dc.delete("/v1/overlay/app", headers=auth(dc.hub)).json()
 
-    # DELETE /v1/overlay removes vo2 as well, and WAL is truncated on delete
+    # DELETE /v1/overlay/data removes vo2 as well, and WAL is truncated on delete
     assert dc.delete("/v1/overlay", headers=auth(dc.token)).status_code == 200
+    assert {r["metric"] for r in q(dc, "SELECT metric FROM overlay_vitals")} == {"vo2"}   # switched off: kept
+    assert dc.delete("/v1/overlay/data", headers=auth(dc.token)).status_code == 200
     assert q(dc, "SELECT * FROM overlay_vitals") == []
     wal = dc.svc.s.db_path + "-wal"
     assert not os.path.exists(wal) or os.path.getsize(wal) == 0
+
+
+def test_an_older_run_app_switched_off_and_on_does_not_take_the_vo2_history_with_it(oc):
+    """It forgets what it sent when it is switched off, so its first send after is vo2 null, then the value."""
+    t, h = today_of(oc), auth(oc.token)
+    on(oc)
+    object.__setattr__(oc.svc.s, "deck_fitness", True)
+
+    def vo2(value, day):
+        return {"vo2": value and {"value": value, "method": "vdot", "as_of": day.isoformat()}}
+    oc.put("/v1/overlay/profile", json={"birth_year": 1984, "sex": "m", **vo2(49.0, t - timedelta(days=30))}, headers=h)
+    oc.put("/v1/overlay/profile", json=vo2(51.0, t), headers=h)
+    before = q(oc, "SELECT day, value FROM overlay_vitals WHERE metric='vo2' ORDER BY day")
+    assert len(before) == 2
+    oc.delete("/v1/overlay", headers=h)
+    on(oc)
+    oc.put("/v1/overlay/profile", json={"vo2": None}, headers=h)
+    assert q(oc, "SELECT day, value FROM overlay_vitals WHERE metric='vo2'") == before[:1]   # only the reading it clears
+    oc.put("/v1/overlay/profile", json=vo2(51.0, t), headers=h)
+    assert q(oc, "SELECT day, value FROM overlay_vitals WHERE metric='vo2' ORDER BY day") == before
 
 
 def test_vo2_mirroring_and_health_age_removal_and_one_time_seed(oc):
@@ -506,7 +528,7 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     assert df.compute_colour("strain", 8.0, None, 0, low=8.0, high=12.0) == ("ok", "green")
     assert df.compute_colour("strain", 12.0, None, 0, low=8.0, high=12.0) == ("ok", "green")
     assert df.compute_colour("strain", 7.9, None, 0, low=8.0, high=12.0) == ("ok", "amber")
-    assert df.compute_colour("strain", 12.1, None, 0, low=8.0, high=12.0) == ("ok", "red")
+    assert df.compute_colour("strain", 12.1, None, 0, low=8.0, high=12.0) == ("ok", "green")
     assert df.compute_colour("strain", 10.0, None, 0, low=None, high=None) == ("ok", "none")
 
     # Fitness age: <= base-0.5 green, >= base+0.5 red, between amber
@@ -523,11 +545,11 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     assert df.compute_colour("vo2", 50.5, 50.0, 1) == ("ok", "amber")
     assert df.compute_colour("vo2", 49.4, 50.0, 1) == ("ok", "red")
 
-    # Run 5k: 7d else 28d; < base-25 green, > base+25 red; base_n < 3 building
-    assert df.compute_colour("run_5k_s", 1224.0, 1250.0, 3) == ("ok", "green")
-    assert df.compute_colour("run_5k_s", 1225.0, 1250.0, 3) == ("ok", "amber")
-    assert df.compute_colour("run_5k_s", 1276.0, 1250.0, 3) == ("ok", "red")
-    assert df.compute_colour("run_5k_s", 1200.0, 1250.0, 2) == ("building", "none")
+    # Run 5k: best of 30 days; to 22:00 green, to 23:00 amber, else red, on whole seconds; no history needed
+    for v, colour in ((1200.0, "green"), (1320.0, "green"), (1320.4, "green"), (1320.5, "amber"), (1380.0, "amber"),
+                      (1380.4, "amber"), (1380.5, "red"), (1500.0, "red")):
+        assert df.compute_colour("run_5k_s", v, None, 0) == ("ok", colour), v
+    assert df.compute_colour("run_5k_s", None, None, 0) == ("missing", "none")
 
     # Bench 1RM: best of 7d else 28d; > base*1.025 green, < base*0.975 red; base_n < 3 building
     assert df.compute_colour("bench_1rm_kg", 102.6, 100.0, 3) == ("ok", "green")
@@ -558,16 +580,19 @@ def test_pure_value_base_colour_and_dir_for_all_nine_metrics():
     w_res = df.summarize_metric("weight_kg", w_pts, today)
     assert w_res["window"] == "28d" and w_res["value"] == 78.0 and w_res["base"] == 80.0 and w_res["dir"] == "down"
 
-    # Multiple runs on the same day average per run in both window and baseline
+    # 5 km: the best of the last 30 days, never an older or a future one; equal bests take the newest day
     run_pts = [
-        (today - timedelta(days=40), 1300.0),
-        (today - timedelta(days=40), 1320.0),
-        (today - timedelta(days=20), 1280.0),
-        (today - timedelta(days=2), 1240.0),
+        (today - timedelta(days=30), 1200.0),
+        (today - timedelta(days=29), 1240.0),
+        (today - timedelta(days=20), 1240.0),
         (today - timedelta(days=2), 1260.0),
+        (today + timedelta(days=1), 1100.0),
     ]
     r_res = df.summarize_metric("run_5k_s", run_pts, today)
-    assert r_res["window"] == "7d" and r_res["value"] == 1250.0 and r_res["base"] == 1300.0 and r_res["base_n"] == 3 and r_res["colour"] == "green"
+    assert r_res == {"value": 1240.0, "base": None, "base_n": 0, "base_from": None, "as_of": (today - timedelta(days=20)).isoformat(),
+                     "window": None, "state": "ok", "colour": "green", "dir": None, "low": None, "high": None}
+    none = df.summarize_metric("run_5k_s", run_pts[:1], today)
+    assert (none["state"], none["value"], none["as_of"], none["colour"]) == ("missing", None, None, "none")
 
     # Bench 1RM best tie-breaks to the newest day in window, and falls back to 28d
     b_pts = [(today - timedelta(days=40), 90.0), (today - timedelta(days=35), 90.0), (today - timedelta(days=30), 90.0),
@@ -654,8 +679,8 @@ def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc)
         for i, d in enumerate((20, 40, 60)):
             add_run(f"base_{i}", d, "tempo", 6000, base_splits)
         add_run("recent_1", 2, "interval", 5400, fast_splits)
-        add_run("easy_ign", 1, "easy", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
-        add_run("stale_ign", 1, "race", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5), stale=1)
+        add_run("easy_fast", 1, "easy", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
+        add_run("late_fast", 1, "race", 8000, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5), stale=1)
         add_run("short_ign", 1, "race", 4900, json.dumps([{"km": 1.0, "pace_s": 200.0}] * 5))
         add_run("bad_json", 1, "tempo", 6000, "{broken-json")
 
@@ -671,8 +696,9 @@ def test_internal_deck_fitness_full_read_with_runs_health_age_and_bad_splits(dc)
     assert m["chin_ups"]["value"] == 12 and isinstance(m["chin_ups"]["value"], int)
     assert m["chin_ups"]["colour"] == "green" and m["chin_ups"]["window"] == "7d" and m["chin_ups"]["as_of"] == (t - timedelta(days=4)).isoformat()
     assert m["fitness_age"]["value"] == 39.0 and m["fitness_age"]["base"] == 40.0 and m["fitness_age"]["colour"] == "green"
-    assert m["run_5k_s"]["value"] == 1250.0 and m["run_5k_s"]["base"] == 1300.0 and m["run_5k_s"]["base_n"] == 3
-    assert m["run_5k_s"]["colour"] == "green" and m["run_5k_s"]["dir"] == "down"
+    # The best of every run, easy or late too, but only a full 5 km
+    assert m["run_5k_s"]["value"] == 1000.0 and m["run_5k_s"]["window"] is None and m["run_5k_s"]["base"] is None
+    assert m["run_5k_s"]["colour"] == "green" and m["run_5k_s"]["dir"] is None
     assert m["weight_kg"]["state"] == "missing" and m["weight_kg"]["colour"] == "none"
     assert m["body_fat_pct"]["state"] == "missing"
     assert m["vo2"]["state"] == "missing"
@@ -687,6 +713,7 @@ def test_internal_deck_fitness_dst_local_day(tmp_path, fakes):
     with TestClient(app) as c:
         tok = enrol(c)
         c.put("/v1/me/timezone", json={"zone_id": "Pacific/Auckland"}, headers=auth(tok))
+        c.put("/v1/overlay", headers=auth(tok))
         uid = sqlite3.connect(s.db_path).execute("SELECT id FROM users").fetchone()[0]
         object.__setattr__(app.state.svc.s, "deck_user", uid)
         with db.tx(s.db_path) as con:
@@ -948,7 +975,7 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
     today = date(2030, 1, 15)
     with db.tx(db_path) as c:
         c.execute(
-            "INSERT INTO users (id, channel, chat_ref, zone_id, created_at) VALUES (?,?,?,?,?)",
+            "INSERT INTO users (id, channel, chat_ref, zone_id, created_at, overlay_optin) VALUES (?,?,?,?,?,1)",
             (uid, "telegram", "111222333", "UTC", "2029-01-01T00:00:00Z"),
         )
         for k in range(1, 16):
@@ -1047,7 +1074,7 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
         add_run("r_slow", 2, "interval", 6000, json.dumps([{"km": 1.0, "pace_s": 260.0}] * 5))
         add_run("r_fast", 2, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 248.0}] * 5))
         add_run("r_easy", 1, "easy", 6000, json.dumps([{"km": 1.0, "pace_s": 210.0}] * 5))
-        add_run("r_stale", 1, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 210.0}] * 5), stale=1)
+        add_run("r_late", 3, "race", 6000, json.dumps([{"km": 1.0, "pace_s": 208.0}] * 5), stale=1)
         add_run("r_bad", 1, "tempo", 6000, "{bad")
 
     expected_fitness = {
@@ -1062,18 +1089,25 @@ def test_read_fitness_unchanged_full_snapshot_after_shared_reader(tmp_path):
             "chin_ups": {"value": 12, "base": 10.0, "base_n": 3, "base_from": "2029-12-06", "as_of": "2030-01-12", "window": "7d", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
             "vo2": {"value": 49.5, "base": 48.0, "base_n": 1, "base_from": "2029-11-16", "as_of": "2030-01-10", "window": "latest", "state": "ok", "colour": "green", "dir": "up", "low": None, "high": None},
             "fitness_age": {"value": 37.2, "base": 38.0, "base_n": 14, "base_from": "2030-01-01", "as_of": "2030-01-15", "window": "day", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
-            "run_5k_s": {"value": 1270.0, "base": 1320.0, "base_n": 3, "base_from": "2029-11-11", "as_of": "2030-01-13", "window": "7d", "state": "ok", "colour": "green", "dir": "down", "low": None, "high": None},
+            "run_5k_s": {"value": 1040.0, "base": None, "base_n": 0, "base_from": None, "as_of": "2030-01-12", "window": None, "state": "ok", "colour": "green", "dir": None, "low": None, "high": None},
+            "run_8k_s": {"value": None, "base": None, "base_n": 0, "base_from": None, "as_of": None, "window": None, "state": "missing", "colour": "none", "dir": None, "low": None, "high": None},
+            "x4_pace_s": {"value": None, "base": None, "base_n": 0, "base_from": None, "as_of": None, "window": None, "state": "missing", "colour": "none", "dir": None, "low": None, "high": None},
+            "sleep_min": {"value": None, "base": None, "base_n": 0, "base_from": None, "as_of": None, "window": "7d", "state": "missing", "colour": "none", "dir": None, "low": None, "high": None},
         },
     }
     got = df.read_fitness(db_path, uid, now=now, enabled=True)
+    habits = got["metrics"].pop("habit_score")   # newer than this snapshot; nothing is logged here
+    assert habits["value"] is None
     assert got == expected_fitness
     assert json.dumps(got, sort_keys=True) == json.dumps(expected_fitness, sort_keys=True)
     assert isinstance(got["metrics"]["chin_ups"]["value"], int)
 
-    # Reading trend on the same DB uses the same source rows (fastest for run_5k_s) and leaves read_fitness unchanged
+    # Reading trend on the same DB shows hard runs only (the easy best is not in it) and leaves read_fitness unchanged
     r5_trend = df.read_trend(db_path, uid, "run_5k_s", now=now, enabled=True)
     assert r5_trend["points"][-1] == ["2030-01-13", 1240.0]
-    assert df.read_fitness(db_path, uid, now=now, enabled=True) == expected_fitness
+    again = df.read_fitness(db_path, uid, now=now, enabled=True)
+    again["metrics"].pop("habit_score")
+    assert again == expected_fitness
 
 
 def test_internal_deck_trend_never_logs_values_or_token(dc, caplog):
@@ -1320,15 +1354,21 @@ def test_privacy_page_talk_to_coach_and_deepgram_disclosure():
 def test_privacy_page_switching_off_resend_and_gym_paragraph_no_repeat():
     html = _privacy_html()
 
-    off = _section_li(html, "Switching off.")
-    assert "stop and remove" in off and "send my gym sessions" in off
-    assert "send my bests to my desk deck" in off and "still on" in off
-    assert "sends those figures again" in off and "within about a day" in off
-    assert "turned off in run and on again" in off
-    assert "health supreme" in off and "sends its figures again" in off
+    off = _section_li(html, "Switching off keeps your data.")
+    assert "stays there" in off and "comes back when you turn it on again" in off
+    assert "stops the apps sending" in off and "stops claude reading" in off
+
+    gone = _section_li(html, "Deleting.")
+    assert "delete my health data" in gone and "delete everything" in gone and "whoop history" in gone
+    assert "stop and remove" in gone and "send my gym sessions" in gone
+    assert "send my bests to my desk deck" in gone and "still on" in gone
+    assert "sends those figures again" in gone and "within about a day" in gone
+    assert "health supreme" in gone and "sends its figures again" in gone
+    assert 'if you tap "delete my health data" in run and turn "daily check-in & health age" on again' in gone
+    assert "while a desk deck switch is still on" in gone
+    assert "copies in backups are gone within 15 days" in gone
 
     gym = _section_li(html, "Gym Supreme.")
-    assert "turning that switch off" not in gym
     assert "choosing delete everything" not in gym
     assert "copies in backups are gone within 15 days" not in gym
-    assert "switching off" in gym
+    assert "deleting" in gym and "switching off" not in gym   # the section it points to

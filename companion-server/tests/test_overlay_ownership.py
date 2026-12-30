@@ -264,6 +264,8 @@ def test_the_whole_overlay_delete_still_wipes_every_apps_rows(oc):
     put(oc, run, [slot("a", mon)])
     put(oc, gym, [slot("g", mon, kind="gym")])
     assert oc.delete("/v1/overlay", headers=auth(run)).status_code == 200
+    assert q(oc, "SELECT COUNT(*) n FROM week_slots")[0]["n"] == 2   # switched off: kept
+    assert oc.delete("/v1/overlay/data", headers=auth(run)).status_code == 200
     assert q(oc, "SELECT COUNT(*) n FROM week_slots")[0]["n"] == 0
 
 

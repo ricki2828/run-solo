@@ -215,3 +215,38 @@ def test_read_trend_uses_single_transaction_and_never_mixes_formula_versions(dc,
     assert ro_opens == 1
     assert res["points"] == [[(t - timedelta(days=2)).isoformat(), 41.2], [t.isoformat(), 41.0]]
     assert res["older"] == {"label": "estimated", "points": [[(t - timedelta(days=10)).isoformat(), 42.1]]}
+
+
+def test_switched_off_the_deck_shows_nothing_kept_and_all_of_it_again_when_on(dc):
+    """Switching off keeps the rows, so every deck reader has to hide them itself: health and gym figures, sleep, Health Age,
+    the habit score and the imported WHOOP days. The runner's own runs are not part of the switch."""
+    t = today_of(dc)
+    with db.tx(dc.svc.s.db_path) as c:
+        for k in range(1, 21):
+            c.execute("INSERT INTO whoop_daily VALUES (?,?,72.0,13.5,54.0,65.0,420.0,180.0)", (dc.uid, (t - timedelta(days=k)).isoformat()))
+            c.execute("INSERT INTO habit_score_daily (user_id, day, formula_v, score, band, status, base_score, alcohol_mult, "
+                      "logged_n, total_n, parts_json, computed_at) VALUES (?,?,?,70,'amber','final',70,1.0,5,5,'{}','t')",
+                      (dc.uid, (t - timedelta(days=k)).isoformat(), df.hs.FORMULA_V))
+        _ins_ha(c, dc.uid, t - timedelta(days=3), 3, 39.2, estimated=1)
+        _ins_ha(c, dc.uid, t, 3, 38.5)
+        for k in range(6):
+            c.execute("INSERT INTO overlay_measured (user_id, day, source, sleep_min, coverage_pct) VALUES (?,?,'strap',430,100)",
+                      (dc.uid, (t - timedelta(days=k)).isoformat()))
+        c.execute("INSERT INTO runs (user_id, run_id, start_utc, end_utc, utc_offset_min, zone_id, type, duration_s, distance_m, session_name, "
+                  "reps_done, work_pace_s_per_km, received_at) SELECT ?, 'r4', ?, ?, 0, zone_id, 'interval', 2400, 6000, ?, ?, 250, 't' FROM users "
+                  "WHERE id=?", (dc.uid, *[df.iso(now_utc() - timedelta(days=1))] * 2, df.X4_NAME, df.X4_REPS, dc.uid))
+    assert dc.post("/v1/overlay/vitals", json={"items": [vital_item(t, "recovery", 64.0)]}, headers=auth(dc.hub)).status_code == 200
+
+    def look():
+        fit = dc.get("/internal/deck/fitness", headers=deck_auth()).json()["metrics"]
+        trend = {m: dc.get(f"/internal/deck/trend?metric={m}", headers=deck_auth()).json() for m in df.METRICS}
+        return {m for m, v in fit.items() if v["value"] is not None}, {m for m, v in trend.items() if v["points"] or v.get("older")}
+
+    on_now = look()
+    assert {"recovery", "fitness_age", "sleep_min", "x4_pace_s"} <= on_now[0]
+    assert {"recovery", "strain", "fitness_age", "sleep_min", "habit_score", "x4_pace_s"} <= on_now[1]
+    assert dc.delete("/v1/overlay", headers=auth(dc.token)).status_code == 200
+    assert look() == ({"x4_pace_s"}, {"x4_pace_s"})
+    assert dc.get("/internal/deck/habits", headers=deck_auth()).status_code == 404
+    assert dc.put("/v1/overlay", headers=auth(dc.token)).status_code == 200
+    assert look() == on_now

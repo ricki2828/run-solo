@@ -63,7 +63,7 @@ TREND_AFTER = 14
 # Today's snapshot waits until yesterday is complete (its three rows are in) or this local time, whichever comes first, so a
 # snapshot taken just after midnight does not freeze before the 07:30 habits message has been answered.
 COMPUTE_AFTER_MIN = 12 * 60
-ALCOHOL_G = {"none": 0.0, "few": 20.0, "lot": 60.0}
+ALCOHOL_G = {"none": 0.0, "few": 20.0, "mod": 49.0, "lot": 60.0}
 
 # (input, years) knots, linear between them, flat past the ends
 Z13_KNOTS = ((0.0, 3.7), (75.0, 1.5), (150.0, 0.0), (450.0, -1.2))        # Arem 2015; moderate-eq min/wk (running = 2x vigorous)
@@ -287,8 +287,18 @@ def combine(factors: Sequence[Mapping[str, Any]]) -> float:
     return min(max(fit + hab, -TOTAL_CAP), TOTAL_CAP)
 
 
+def _valid_measured_sleep_days(measured: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Days where a measured night (coverage >= 60%) satisfies the sleep gate (P0-2)."""
+    days: set[str] = set()
+    for n in measured:
+        if n.get("sleep_min") is not None and (n.get("coverage_pct") or 0) >= MIN_COVERAGE:
+            days.add(n["day"])
+    return days
+
+
 def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str, Any]], runs_28: Sequence[Any],
-          today: date) -> list[str]:
+          today: date, measured: Sequence[Mapping[str, Any]] = (),
+          sleep_night_days: set[str] | frozenset[str] = frozenset()) -> list[str]:
     """What still blocks the first number: need_profile, need_vo2, need_answers, need_run. [] = a number may be shown."""
     why = []
     p = profile or {}
@@ -299,7 +309,17 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
     by_day: dict[str, set[str]] = {}
     for r in habit_rows_7:
         by_day.setdefault(r["day"], set()).add(r["row"])
-    if sum(1 for rows in by_day.values() if {"food", "sleep", "alcohol"} <= rows) < MIN_ANSWERED_OF_7:
+    measured_sleep = _valid_measured_sleep_days(measured)
+    answered_days = 0
+    for d_str, rows in by_day.items():
+        has_food = "food" in rows
+        has_alc = "alcohol" in rows
+        # The sleep answer of day D is the night after it, so the night that ENDS on D+1 stands in for it. One night, one day.
+        next_day = (date.fromisoformat(d_str) + timedelta(days=1)).isoformat()
+        has_sleep = ("sleep" in rows) or (next_day in measured_sleep) or (next_day in sleep_night_days)
+        if has_food and has_alc and has_sleep:
+            answered_days += 1
+    if answered_days < MIN_ANSWERED_OF_7:
         why.append("need_answers")
     if not runs_28:
         why.append("need_run")
@@ -308,7 +328,8 @@ def gates(profile: Mapping[str, Any] | None, habit_rows_7: Sequence[Mapping[str,
 
 def compute(profile: Mapping[str, Any] | None, habit_rows: Sequence[Mapping[str, Any]], runs: Sequence[Mapping[str, Any]],
             today: date, measured: Sequence[Mapping[str, Any]] = (),
-            strength_per_week: float | None = None) -> dict:
+            strength_per_week: float | None = None,
+            sleep_night_days: set[str] | frozenset[str] = frozenset()) -> dict:
     """Pure: everything one day's snapshot needs. habit_rows: the 28 days [today-28, today-1], cleared dropped. measured:
     overlay_measured rows [today-34, today]. strength_per_week: gym sessions/wk from strength_rate(), or None."""
     ref = chrono_age_and_referent(profile, today)
@@ -322,7 +343,8 @@ def compute(profile: Mapping[str, Any] | None, habit_rows: Sequence[Mapping[str,
         factors += extra
     offset = combine(factors)
     last7 = {(today - timedelta(days=k)).isoformat() for k in range(1, 8)}
-    why = gates(profile, [r for r in habit_rows if r["day"] in last7], runs, today)
+    why = gates(profile, [r for r in habit_rows if r["day"] in last7], runs, today,
+                measured=measured, sleep_night_days=sleep_night_days)
     return {"chrono_age": chrono, "offset_y": round(offset, 2),
             "health_age": round(chrono + offset, 1) if chrono is not None else None,
             "factors": [with_source({**f, "years": None if f["years"] is None else round(f["years"], 2)}) for f in factors],
@@ -330,11 +352,51 @@ def compute(profile: Mapping[str, Any] | None, habit_rows: Sequence[Mapping[str,
 
 
 # ------------------------------------------------------------------------------------------------- storage
+def _merge_habit_rows(c, uid: str, lo: str, hi: str) -> tuple[list[dict], set[str]]:
+    """Merge daily_habits with habit_entries using the B3 same-bucket conflict rule (preserves 'mod' 49g over coarse 'lot')."""
+    from . import habit_score as hs
+
+    leg_by_key: dict[tuple[str, str], dict] = {}
+    for r in c.execute(
+        "SELECT day, row, value, edited_at, source FROM daily_habits WHERE user_id=? AND day>=? AND day<=?",
+        (uid, lo, hi),
+    ):
+        leg_by_key[(r["day"], r["row"])] = dict(r)
+
+    v2_by_key: dict[tuple[str, str], dict] = {}
+    sleep_night_days: set[str] = set()
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='habit_entries'").fetchone():
+        for r in c.execute(
+            "SELECT day, pillar, value, edited_at, source FROM habit_entries WHERE user_id=? AND day>=? AND day<=?",
+            (uid, lo, hi),
+        ):
+            if r["pillar"] == "sleep_night" and r["value"] != hs.CLEARED:
+                sleep_night_days.add(r["day"])
+            elif r["pillar"] in ("nutrition", "alcohol"):
+                v2_by_key[(r["day"], r["pillar"])] = dict(r)
+
+    out: list[dict] = []
+    # Legacy sleep rows stay untouched for self-report sleep factor when no strap data exists
+    for (d, row), r in leg_by_key.items():
+        if row == "sleep" and r["value"] != "cleared":
+            out.append({"day": d, "row": "sleep", "value": r["value"]})
+
+    # Nutrition / food and alcohol resolved across habit_entries and daily_habits
+    all_days = {d for d, _ in leg_by_key} | {d for d, _ in v2_by_key}
+    for d in sorted(all_days):
+        nut_val, _, _ = hs.resolve_effective_pillar("nutrition", v2_by_key.get((d, "nutrition")), leg_by_key.get((d, "food")))
+        if nut_val is not None:
+            out.append({"day": d, "row": "food", "value": "yes" if nut_val == "clean" else "no"})
+        alc_val, _, _ = hs.resolve_effective_pillar("alcohol", v2_by_key.get((d, "alcohol")), leg_by_key.get((d, "alcohol")))
+        if alc_val is not None:
+            out.append({"day": d, "row": "alcohol", "value": alc_val})
+    return out, sleep_night_days
+
+
 def _inputs(c, uid: str, today: date, zone_id: str, now: datetime):
     prof = c.execute("SELECT birth_year, sex, vo2, vo2_method, vo2_as_of FROM overlay_profile WHERE user_id=?", (uid,)).fetchone()
     lo, hi = (today - timedelta(days=WINDOW_DAYS)).isoformat(), (today - timedelta(days=1)).isoformat()
-    rows = [dict(r) for r in c.execute("SELECT day, row, value FROM daily_habits WHERE user_id=? AND day>=? AND day<=? AND value<>'cleared'",
-                                       (uid, lo, hi))]
+    rows, _sleep_night_days = _merge_habit_rows(c, uid, lo, hi)
     since = iso(now - timedelta(days=WINDOW_DAYS))
     # every real run in the window, a late upload (stale=1) included; a run the coach replay created (real_upload=0) is not one
     runs = [dict(r) for r in c.execute("SELECT type, duration_s, zone_min, start_utc, zone_id FROM runs WHERE user_id=? AND start_utc>=? "
@@ -412,6 +474,8 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
             if newest is not None and newest > stamp:
                 stamp = newest
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"], now)
+        lo_m, hi_m = (today - timedelta(days=WINDOW_DAYS)).isoformat(), today.isoformat()   # last night is stored under today
+        _, sleep_night_days = _merge_habit_rows(c, uid, lo_m, hi_m)
         if existing is None and loc.hour * 60 + loc.minute < COMPUTE_AFTER_MIN:
             if c.execute("SELECT 1 FROM devices WHERE user_id=? AND app='health' AND instr(token_hash, ':')=0", (uid,)).fetchone():
                 # a hub runner waits for last night's upload (B2); the habit rows alone must not freeze the day
@@ -419,11 +483,14 @@ def ensure_today(db_path: str, uid: str, now: datetime) -> dict | None:
                             for n in nights)
             else:
                 yday = (today - timedelta(days=1)).isoformat()
-                ready = len({r["row"] for r in rows if r["day"] == yday}) >= 3
+                y_rows = {r["row"] for r in rows if r["day"] == yday}
+                meas_days = _valid_measured_sleep_days(nights)
+                has_sleep = ("sleep" in y_rows) or (today.isoformat() in meas_days) or (today.isoformat() in sleep_night_days)
+                ready = ("food" in y_rows) and ("alcohol" in y_rows) and has_sleep
             if not ready:
                 return None   # wait (the tile keeps showing the newest stored snapshot)
         strength = strength_rate(_gym_starts(c, uid, now), now)
-        res = compute(prof, rows, runs, today, nights, strength_per_week=strength)
+        res = compute(prof, rows, runs, today, nights, strength_per_week=strength, sleep_night_days=sleep_night_days)
         if not res["why"]:
             c.execute("INSERT INTO health_age_daily (user_id, local_date, formula_v, chrono_age, offset_y, health_age, "
                       "factors_json, computed_at, estimated) VALUES (?,?,?,?,?,?,?,?,0) "
@@ -445,8 +512,12 @@ def tile(c, uid: str, today: date) -> tuple[dict | None, list[str]]:
         u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
         prof, rows, runs = _inputs(c, uid, today, u["zone_id"] if u else "UTC",
                                    parse_iso(f"{today.isoformat()}T23:59:59Z"))
+        nights = _nights(c, uid, today)
+        lo_m, hi_m = (today - timedelta(days=WINDOW_DAYS)).isoformat(), today.isoformat()   # last night is stored under today
+        _, sleep_night_days = _merge_habit_rows(c, uid, lo_m, hi_m)
         last7 = {(today - timedelta(days=k)).isoformat() for k in range(1, 8)}
-        return None, gates(prof, [r for r in rows if r["day"] in last7], runs, today)
+        return None, gates(prof, [r for r in rows if r["day"] in last7], runs, today,
+                           measured=nights, sleep_night_days=sleep_night_days)
     n = c.execute("SELECT COUNT(*) FROM health_age_daily WHERE user_id=? AND formula_v=? AND estimated=0",
                   (uid, FORMULA_V)).fetchone()[0]
     back = c.execute("SELECT offset_y FROM health_age_daily WHERE user_id=? AND formula_v=? AND estimated=0 AND local_date<=? "

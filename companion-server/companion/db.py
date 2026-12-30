@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS users (
   memory_health_optin INTEGER NOT NULL DEFAULT 0,  -- consent v4 "Keep health notes too" tick (default off); only meaningful at consent >= 4
   memory_sync_optin INTEGER NOT NULL DEFAULT 1,    -- consent v4 training-numbers sync switch (default on); only meaningful at consent >= 4
   sports_optin INTEGER NOT NULL DEFAULT 0,         -- "The coach may see my other sports": the coach model gets them only while 1
-  overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT/DELETE /v1/overlay)
+  overlay_optin INTEGER NOT NULL DEFAULT 0,        -- the fitness overlay switch (PUT /v1/overlay, POST /v1/overlay/off); 0 hides the kept rows
   last_overlay_at TEXT,                            -- last overlay write; the idle purge counts it as activity (B5b)
   UNIQUE (channel, chat_ref)
 );
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS runs (
   plan_next_session_id TEXT, plan_next_session_ref TEXT, plan_next_session_name TEXT,  -- which session it is, when the app says so (ref: opaque, never shown)
   plan_next_pace_lo REAL, plan_next_pace_hi REAL, plan_next_pace_method TEXT,  -- the work pace the app targets for it (True Pace s/km), when it says so
   feel TEXT,
-  goal_reached INTEGER, goal_target_s INTEGER, goal_target_from TEXT, goal_retarget_s INTEGER, goal_eased INTEGER, session_name TEXT, work_pace_s_per_km REAL, reps_done INTEGER, rep_spread_s REAL, recovery_pace_s_per_km REAL,  -- an interval session, from the app's verdict numbers
+  goal_reached INTEGER, goal_target_s INTEGER, goal_target_from TEXT, goal_retarget_s INTEGER, goal_eased INTEGER, session_name TEXT, work_pace_s_per_km REAL, work_pace_actual_s_per_km REAL, reps_done INTEGER, rep_spread_s REAL, recovery_pace_s_per_km REAL,  -- an interval session, from the app's verdict numbers
   received_at TEXT NOT NULL,
   stale INTEGER NOT NULL DEFAULT 0,
   real_upload INTEGER,  -- 1 the app uploaded it; 0 a coach replay created it from an export; NULL rows from before this column
@@ -440,7 +440,7 @@ CREATE TABLE IF NOT EXISTS cost_ledger (
 CREATE INDEX IF NOT EXISTS cost_ledger_ts ON cost_ledger (ts);
 CREATE INDEX IF NOT EXISTS cost_ledger_user ON cost_ledger (user_id, ts);
 -- Fitness overlay (companion.overlay, eng-review fitness-overlay-p1). Only for a runner past the overlay gate (flag, allowlist,
--- overlay_optin). Kept while the overlay is on: the 14-day check-in purge does not touch these (B5a). DELETE /v1/overlay and
+-- overlay_optin). Kept with the overlay on or off: the 14-day check-in purge does not touch these (B5a). DELETE /v1/overlay/data and
 -- DELETE /v1/me remove them. Exported under habits / week_slots / overlay_profile / health_age. In the nightly backup (B5c, Ricki 24-Nov).
 -- daily_habits: one row per (day, row). day = the local day the food and drink belong to; sleep = the night after day (B7).
 -- value 'cleared' is a tombstone that keeps edited_at, so an older queued edit cannot bring the row back. Readers treat it as unknown.
@@ -466,6 +466,54 @@ CREATE TABLE IF NOT EXISTS habit_ops (
   PRIMARY KEY (user_id, op_id)
 );
 CREATE INDEX IF NOT EXISTS habit_ops_age ON habit_ops (applied_at);
+-- Daily Habit Score v2 entries (additive, zero mutation to daily_habits). sleep_night is strictly the night ENDING morning
+-- of day D (completely isolated from legacy daily_habits.sleep). Value 'cleared' is a tombstone preserving edited_at.
+CREATE TABLE IF NOT EXISTS habit_entries (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  pillar TEXT NOT NULL CHECK (pillar IN ('alcohol','nutrition','sugar','sleep_night','exercise')),
+  value TEXT NOT NULL CHECK (
+    (pillar = 'alcohol' AND value IN ('none','few','mod','lot','cleared')) OR
+    (pillar = 'nutrition' AND value IN ('clean','mixed','poor','cleared')) OR
+    (pillar = 'sugar' AND value IN ('none','little','lot','cleared')) OR
+    (pillar = 'sleep_night' AND value IN ('great','okay','poor','cleared')) OR
+    (pillar = 'exercise' AND value IN ('workout','active','rest','none','cleared'))
+  ),
+  edited_at TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('run','gym','health','telegram','deck')),
+  op_id TEXT,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (user_id, day, pillar)
+);
+CREATE INDEX IF NOT EXISTS habit_entries_user_day ON habit_entries (user_id, day);
+-- op_ids already applied for habit_entries (8d replay dedupe; ids and dates only, no value).
+CREATE TABLE IF NOT EXISTS habit_entries_ops (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  op_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  pillar TEXT NOT NULL,
+  applied_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, op_id)
+);
+CREATE INDEX IF NOT EXISTS habit_entries_ops_age ON habit_entries_ops (applied_at);
+-- Materialized Daily Habit Score (0-100), formula_v=1. Recomputed lazily on read after 04:00 rollover and on writes.
+CREATE TABLE IF NOT EXISTS habit_score_daily (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  formula_v INTEGER NOT NULL,
+  score INTEGER CHECK (score IS NULL OR score BETWEEN 0 AND 100),
+  band TEXT NOT NULL CHECK (band IN ('green','amber','red','none')),
+  status TEXT NOT NULL CHECK (status IN ('final','provisional','incomplete','unlogged')),
+  base_score REAL,
+  alcohol_mult REAL NOT NULL,
+  logged_n INTEGER NOT NULL,
+  total_n INTEGER NOT NULL,
+  used_neutral_rest INTEGER NOT NULL DEFAULT 0,
+  parts_json TEXT NOT NULL,
+  computed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, day, formula_v)
+);
+CREATE INDEX IF NOT EXISTS habit_score_daily_status ON habit_score_daily (user_id, formula_v, status, day);
 -- The runner's week: the app's planned sessions (source app_plan, replaced whole by each PUT /v1/overlay/week-plan, B3).
 CREATE TABLE IF NOT EXISTS week_slots (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -619,7 +667,7 @@ CREATE TABLE IF NOT EXISTS overlay_vitals (
   PRIMARY KEY (user_id, day, metric)
 );
 -- Imported WHOOP history (scripts/import_whoop.py): used for Health Age backfill and deck trend "older" points.
--- Health data: never logged, never in a model prompt. Exported under whoop_daily / whoop_runs; deleted with the user.
+-- Health data: never logged, never in a model prompt. Exported under whoop_daily / whoop_runs; deleted with the user or by DELETE /v1/overlay/data.
 CREATE TABLE IF NOT EXISTS whoop_daily (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   day TEXT NOT NULL,
@@ -858,6 +906,7 @@ def init(path: str) -> None:
                          ("plan_next_m", "INTEGER"), ("plan_next_session_id", "TEXT"), ("plan_next_session_ref", "TEXT"), ("plan_next_session_name", "TEXT"),
                          ("plan_next_pace_lo", "REAL"), ("plan_next_pace_hi", "REAL"), ("plan_next_pace_method", "TEXT"),
                          ("session_name", "TEXT"), ("work_pace_s_per_km", "REAL"), ("reps_done", "INTEGER"),
+                         ("work_pace_actual_s_per_km", "REAL"),
                          ("rep_spread_s", "REAL"), ("recovery_pace_s_per_km", "REAL"), ("goal_reached", "INTEGER"),
                          ("goal_target_s", "INTEGER"), ("goal_target_from", "TEXT"), ("goal_retarget_s", "INTEGER"), ("goal_eased", "INTEGER"),
                          ("load", "REAL"), ("load_basis", "TEXT"), ("pb_s", "INTEGER")):

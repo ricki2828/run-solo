@@ -231,6 +231,8 @@ def fill_every_overlay_table(c):
     y = today_of(c) - timedelta(days=1)
     c.post("/v1/overlay/habits", json={"edits": [{"op_id": "op-fill-0001", "day": y.isoformat(), "row": "food", "value": "yes",
                                                   "edited_at": iso(now_utc())}]}, headers=auth(c.hub))
+    c.post("/v1/overlay/habits/v2", json={"edits": [{"op_id": "op-fill-v2-0001", "day": y.isoformat(), "pillar": "sugar",
+                                                     "value": "none", "edited_at": iso(now_utc())}]}, headers=auth(c.hub))
     c.put("/v1/overlay/week-plan", json={"monday": "2026-11-23", "slots": [
         {"slot_id": "w1s1", "date": "2026-11-24", "kind": "run", "title": "Easy run"}]}, headers=auth(c.token))
     c.put("/v1/overlay/profile", json={"birth_year": 1982, "sex": "m"}, headers=auth(c.token))
@@ -256,7 +258,7 @@ def counts(c, tables):
         return {t: con.execute(f"SELECT COUNT(*) FROM {t} WHERE user_id=?", (c.uid,)).fetchone()[0] for t in tables}
 
 
-@pytest.mark.parametrize("path", ["overlay_off", "account_delete", "idle_purge"])
+@pytest.mark.parametrize("path", ["overlay_data", "account_delete", "idle_purge"])
 def test_every_user_keyed_table_is_emptied(hub, path):
     fill_every_overlay_table(hub)
     assert all(counts(hub, OVERLAY_TABLES).values()), counts(hub, OVERLAY_TABLES)
@@ -264,8 +266,12 @@ def test_every_user_keyed_table_is_emptied(hub, path):
         every = db.user_tables(con)
     assert set(OVERLAY_TABLES) <= set(every)
     assert {t for t in every if t.startswith("overlay_")} <= set(OVERLAY_TABLES)
-    if path == "overlay_off":
-        assert hub.delete("/v1/overlay", headers=auth(hub.token)).status_code == 200   # Run's switch-off (token scope)
+    if path == "overlay_data":
+        for m, p in (("DELETE", "/v1/overlay"), ("POST", "/v1/overlay/off")):   # switching off empties none of them
+            before = counts(hub, OVERLAY_TABLES)
+            assert hub.request(m, p, headers=auth(hub.token)).status_code == 200
+            assert counts(hub, OVERLAY_TABLES) == before
+        assert hub.delete("/v1/overlay/data", headers=auth(hub.token)).status_code == 200   # Run's token only (token scope)
         tables = OVERLAY_TABLES
     elif path == "account_delete":
         hub.delete("/v1/me", headers=auth(hub.token))
@@ -275,3 +281,29 @@ def test_every_user_keyed_table_is_emptied(hub, path):
         tables = every
     left = {t: n for t, n in counts(hub, tables).items() if n and t not in db.ANONYMISE_ON_DELETE}
     assert left == {}
+
+
+@pytest.mark.parametrize("off", ["optin", "flag", "allowlist"])
+def test_a_held_session_can_be_deleted_whatever_is_off(hub, off):
+    assert add(hub, entry("op-off-001", 5)).status_code == 200
+    if off == "optin":
+        assert hub.post("/v1/overlay/off", headers=auth(hub.token)).status_code == 200
+    elif off == "flag":
+        object.__setattr__(hub.svc.s, "overlay", False)
+    else:
+        object.__setattr__(hub.svc.s, "overlay_allowlist", frozenset())
+    assert hub.delete("/v1/overlay/activities/op-off-002", headers=auth(hub.hub)).status_code == 404   # not held
+    assert hub.delete("/v1/overlay/activities/op-off-001", headers=auth(hub.hub)).json() == {"status": "deleted"}
+    assert q(hub, "SELECT start_utc FROM overlay_activities WHERE op_id='op-off-001'")[0]["start_utc"] is None
+
+
+def test_vitals_deleted_while_switched_off_take_their_points_with_them(hub, monkeypatch):
+    from companion import habit_score as hs
+    days = []
+    monkeypatch.setattr(hs, "recompute_from", lambda c, uid, day, *a: days.append(day.isoformat()) or [])
+    with db.tx(hub.svc.s.db_path) as c:
+        c.execute("INSERT INTO overlay_vitals (user_id, day, metric, owner_app, value, computed_at) "
+                  "SELECT id, '2026-11-20', 'strain', 'health', 9, '2026-11-20T10:00:00Z' FROM users")
+    assert hub.post("/v1/overlay/off", headers=auth(hub.token)).status_code == 200
+    assert hub.delete("/v1/overlay/vitals", headers=auth(hub.hub)).json()["removed"] == 1
+    assert days == ["2026-11-20"]
