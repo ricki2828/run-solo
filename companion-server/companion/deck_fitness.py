@@ -257,16 +257,6 @@ def compute_colour(
         if value >= base + 0.5 - _EPS:
             return "ok", "red"
         return "ok", "amber"
-    if metric == "habit_score":
-        # Show today's score if logged, else fall back to yesterday's final score (never red morning 0)
-        todays = [v for d, v in valid if d == today]
-        if todays:
-            return todays[-1], today, "day", today
-        yday = today - timedelta(days=1)
-        ydays = [v for d, v in valid if d == yday]
-        if ydays:
-            return ydays[-1], yday, "day", yday
-        return None, None, "day", today
 
     if metric == "vo2":
         if value > base + 0.5 + _EPS:
@@ -549,15 +539,19 @@ def _read_source_rows(
 
 def read_fitness(db_path: str, uid: str, now: datetime | None = None, *, enabled: bool = True) -> dict[str, Any] | None:
     """Read all nine deck fitness metrics for `uid` on their local day, or None if the runner does not exist."""
-    loaded = _read_source_rows(db_path, uid, now or now_utc(), enabled=enabled)
+    now = now or now_utc()
+    loaded = _read_source_rows(db_path, uid, now, enabled=enabled)
     if loaded is None:
         return None
     today, vital_points, strain_low, strain_high = loaded
+    with db.ro(db_path) as c:
+        u = c.execute("SELECT zone_id FROM users WHERE id=?", (uid,)).fetchone()
+    habit_day = hs.habit_today(u["zone_id"], now) if u else today   # a habit day runs to 04:00, the others to midnight
     metrics = {
         m: summarize_metric(
             m,
             vital_points[m],
-            today,
+            habit_day if m == "habit_score" else today,
             low=strain_low if m == "strain" else None,
             high=strain_high if m == "strain" else None,
         )
