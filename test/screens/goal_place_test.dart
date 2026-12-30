@@ -24,6 +24,7 @@ CompareEvent place(
   rank: rank,
   of: of,
   deltaMs: behind,
+  deltaSecPerKm: 320,
   value: clear?.toDouble(),
   text: lone,
   overlay: false,
@@ -79,6 +80,7 @@ void main() {
     expect(find.text('20 s'), findsOneWidget);
     expect(find.text('behind 2nd'), findsOneWidget);
     expect(find.text('CURRENT PACE'), findsOneWidget);
+    expect(find.text('5:20'), findsWidgets, reason: 'the average native sent');
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 10));
     expect(panel, findsOneWidget, reason: 'held all run, not a 2 s card');

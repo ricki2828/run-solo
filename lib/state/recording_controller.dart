@@ -554,7 +554,8 @@ class LivePlace {
       other.lone == lone;
 
   @override
-  int get hashCode => Object.hash(rank, of, behindMs, clearMs, avgSecPerKm, lone);
+  int get hashCode =>
+      Object.hash(rank, of, behindMs, clearMs, avgSecPerKm, lone);
 }
 
 class RecordingController extends ChangeNotifier {
