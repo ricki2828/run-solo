@@ -404,6 +404,7 @@ class OverlayHost extends ChangeNotifier {
   Future<void> setAgeSex(bool value) async {
     if (!kOverlaySendsAgeSex || !on || _busy) return;
     _busy = true;
+    problem = null;
     try {
       _ageSex = value;
       await companion.store.write(ageSexName, value ? '1' : '0');

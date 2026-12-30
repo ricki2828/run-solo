@@ -24,7 +24,7 @@ const String kOverlayOffBody =
 
 const String kOverlayDeleteLabel = 'Delete my health data';
 const String kOverlayDeleteBlurb =
-    'Separate from the switch above, which keeps everything.';
+    'Not the same as switching the daily check-in off: that keeps your data.';
 const String kOverlayDeleteTitle = 'Delete your health data?';
 const String kOverlayDeleteBody =
     'This deletes for good from your server: your daily answers, habit '
