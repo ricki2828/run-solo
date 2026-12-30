@@ -171,7 +171,7 @@ def test_unlinking_health_keeps_the_gym_sessions(sc):
     out = sc.delete("/v1/overlay/app", headers=auth(sc.hub)).json()
     assert (out["activities"], out["fixed_slots"], out["slots_missed"]) == (1, 2, 1)
     assert [r["op_id"] for r in q(sc, "SELECT op_id FROM overlay_activities")] == ["gym-0001"]
-    assert sc.delete("/v1/overlay", headers=auth(sc.token)).status_code == 200
+    assert sc.delete("/v1/overlay/data", headers=auth(sc.token)).status_code == 200
     assert q(sc, "SELECT * FROM overlay_activities") == [] == q(sc, "SELECT * FROM overlay_slot_missed")
 
 
@@ -263,3 +263,31 @@ def test_the_hub_reads_its_fixed_days_back_as_it_sent_them(sc):
 
 def test_switched_off_the_hub_reply_has_no_fixed_days(off):
     assert "fixed_slots" not in off.get("/v1/overlay", headers=auth(off.hub)).json()
+
+
+def test_a_session_moved_to_a_later_day_leaves_the_old_day(sc):
+    """The habit score of the day it was first saved on is worked out again too."""
+    from datetime import datetime, timezone
+
+    from companion import habit_score as hs
+    t = hs.habit_today("UTC", now_utc())
+    with db.ro(sc.svc.s.db_path) as c:
+        zone = c.execute("SELECT zone_id FROM users").fetchone()["zone_id"]
+    noon = lambda d: (now_utc() - datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc)).total_seconds() / 3600  # noqa: E731
+    first, later = t - timedelta(days=3), t - timedelta(days=2)
+    day = lambda d: hs.habit_today(zone, datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc)).isoformat()  # noqa: E731
+
+    def parts():
+        with db.ro(sc.svc.s.db_path) as c:
+            return {r["day"]: r["parts_json"] for r in c.execute("SELECT day, parts_json FROM habit_score_daily")}
+    with db.tx(sc.svc.s.db_path) as c:   # an answer on both days, so that they have a score
+        uid = c.execute("SELECT id FROM users").fetchone()["id"]
+        for d in (first, later):
+            for p, v in (("alcohol", "none"), ("nutrition", "clean"), ("sugar", "none"), ("sleep_night", "great")):
+                hs.upsert_entry(c, uid, d, p, v, now_utc(), "health", f"move-{d}-{p}", now_utc())
+    assert gym(sc, op="gym-move1", hours_ago=noon(first)).json() == {"status": "applied"}
+    before = parts()
+    assert gym(sc, op="gym-move1", hours_ago=noon(later)).json() == {"status": "applied"}
+    after = parts()
+    assert before[day(first)] != after[day(first)], "the old day still has the workout"
+    assert after[day(later)] == before[day(first)]

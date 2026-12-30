@@ -50,6 +50,7 @@ from .writer import Writer, Written, digest_lines
 from .coach.chat import COACH_PAUSED, CoachChat
 from .coach_week import CoachWeek
 from .overlay import OP_KEEP_DAYS as OVERLAY_OP_KEEP_DAYS, Overlay
+from . import habit_score as cv_habit_score
 from . import health_age as cv_health_age
 from .coach.ext import actions as coach_actions
 
@@ -420,7 +421,8 @@ EXPORTED_TABLES = {
     "feedback": "feedback", "quests": "quests", "inbound_events": "activity", "survey_answers": "survey_answers",
     "ops_sends": "ops_messages", "coach_messages": "coach_chat_30d", "health_flags": "health_flags",
     "coach_memory": "coach_memory", "coach_proposals": "coach_proposals",
-    "daily_habits": "habits", "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
+    "daily_habits": "habits", "habit_entries": "habit_entries", "habit_score_daily": "habit_scores",
+    "week_slots": "week_slots", "overlay_profile": "overlay_profile", "health_age_daily": "health_age",
     "overlay_measured": "measured",
     "overlay_activities": "activities", "overlay_fixed_slots": "fixed_slots", "overlay_slot_missed": "slots_missed", "overlay_coach_weeks": "coach_weeks", "overlay_progress": "progress", "overlay_vitals": "vitals",
     "whoop_daily": "whoop_daily", "whoop_runs": "whoop_runs",
@@ -443,12 +445,13 @@ NOT_EXPORTED_TABLES = {  # operational plumbing: no run, location or message con
     "coach_briefings": "the coach's spoken-briefing template for the next planned session: words with slots, never a number",
     "coach_loc_wait": "a waiting 'Share location' request: the kind of care wanted and a time, never a position",
     "habit_ops": "ids of habit edits already applied (8 days), so a resent edit is not applied twice; no answer",
+    "habit_entries_ops": "ids of v2 habit edits already applied (8 days), so a resent edit is not applied twice; no answer",
 }
 
 
 # goes_to line while the overlay is on and the coach is on: the coach model reads the habit answers (decision A2).
 HABITS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your daily habit answers "
-                   "(food, sleep, drinks) for the last 28 days, kept while the fitness overlay is on")
+                   "(food, sleep, drinks) for the last 28 days, only while the fitness overlay is on")
 # goes_to line while the runner's own switch for it is on (coach_week.for_coach).
 SPORTS_TO_COACH = ("The coach model (same provider as the coach chat), for the coach chat: your other sports of this and last week and "
                    "your fixed days (which sport, day, length, hard or not, legs or not) and why a run was moved for them. What it said about them stays in "
@@ -1483,6 +1486,12 @@ class Service(CheckinMixin, MeasureMixin):
                     c.execute("UPDATE users SET zone_id=?, utc_offset_min=? WHERE id=?",
                               (run.zone_id, run.utc_offset_min, uid))
             self._keep_quest(c, uid, run, now, stale)   # after the zone update: the offer card's evening is the runner's own
+            if not replay and run.duration_s >= cv_habit_score.MIN_RUN_DURATION_S:
+                ov_u = c.execute("SELECT overlay_optin, zone_id FROM users WHERE id=?", (uid,)).fetchone()
+                # switched off the scores are kept, so they must follow the runs
+                if ov_u and (ov_u["overlay_optin"] or c.execute("SELECT 1 FROM habit_score_daily WHERE user_id=?", (uid,)).fetchone()):
+                    run_day = cv_habit_score.habit_today(run.zone_id or ov_u["zone_id"], run.start_utc)
+                    cv_habit_score.recompute_from(c, uid, run_day, now, ov_u["zone_id"])
             if not stale:
                 c.execute("INSERT OR IGNORE INTO outbox (user_id, kind, due_at, dedupe_key, ref) VALUES (?,?,?,?,?)",
                           (uid, "run_card", iso(now), f"card:{uid}:{run.run_id}", run.run_id))
@@ -1547,6 +1556,14 @@ class Service(CheckinMixin, MeasureMixin):
             return
         c.execute("DELETE FROM convo_area WHERE user_id=?", (uid,))
         c.execute("INSERT INTO convo_area (user_id, run_id, lat, lon) VALUES (?,?,?,?)", (uid, run_id, at[0], at[1]))
+
+    def set_work_pace_actual(self, uid: str, run_id: str, pace: float) -> None:
+        """The work reps as run, hills and heat left in (work_pace_s_per_km is the app's true pace when it has one).
+        Its own call and not a field of the upload: a second upload of a run is ignored, so old runs could never get it."""
+        with db.tx(self.s.db_path) as c:
+            cur = c.execute("UPDATE runs SET work_pace_actual_s_per_km=? WHERE user_id=? AND run_id=?", (pace, uid, run_id))
+            if cur.rowcount == 0:
+                raise NotFound()
 
     def set_feel(self, uid: str, run_id: str, feel: str) -> None:
         with db.tx(self.s.db_path) as c:
@@ -2788,6 +2805,7 @@ class Service(CheckinMixin, MeasureMixin):
             c.execute("DELETE FROM feedback_mode WHERE expires_at < ?", (iso(now - timedelta(hours=1)),))
             self.coach_week.purge(c, now)
             c.execute("DELETE FROM habit_ops WHERE applied_at < ?", (iso(now - timedelta(days=OVERLAY_OP_KEEP_DAYS)),))
+            c.execute("DELETE FROM habit_entries_ops WHERE applied_at < ?", (iso(now - timedelta(days=OVERLAY_OP_KEEP_DAYS)),))
             idle = [r["id"] for r in c.execute(
                 # B5b: overlay use counts as activity. Every MAX argument is non-NULL (multi-argument MAX is NULL if any is).
                 "SELECT id FROM users WHERE MAX(COALESCE(last_run_utc, ''), COALESCE(last_overlay_at, ''), created_at) < ? "
@@ -2807,6 +2825,10 @@ class Service(CheckinMixin, MeasureMixin):
             cv_health_age.tick(self.s.db_path, now, self.overlay.gate, replay_hold(now))
         except Exception as e:   # never stop the outbox loop for a score
             log.error("health age tick failed: %s", type(e).__name__)
+        try:
+            cv_habit_score.tick(self.s.db_path, now, self.overlay.gate, replay_hold(now))
+        except Exception as e:
+            log.error("habit score tick failed: %s", type(e).__name__)
 
     def tick(self, now: datetime | None = None) -> None:
         now = now or now_utc()

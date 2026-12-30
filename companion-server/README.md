@@ -23,7 +23,7 @@ Dependencies are hash-pinned: `pip install --require-hashes -r requirements-dev.
 | `coach/` | coach chat (C1, off by default): gate, red-flag rail, job worker, Sonnet agent loop with read tools, chat validator, cost ledger |
 | `checkin_service.py` | planning, the at-most-once send, taps that edit in place, the next-session view, the 14-day purge |
 
-API: `POST /v1/enrol/start` (returns nonce + poll_secret), `POST /v1/enrol/status`, `POST /v1/enrol/confirm` (chat code, returns the token), `POST /v1/runs`, `PATCH /v1/runs/{id}/feel`, `GET|DELETE /v1/me`,
+API: `POST /v1/enrol/start` (returns nonce + poll_secret), `POST /v1/enrol/status`, `POST /v1/enrol/confirm` (chat code, returns the token), `POST /v1/runs`, `PATCH /v1/runs/{id}/feel`, `PATCH /v1/runs/{id}/work-pace` (an interval session's work pace as run; the upload carries the true pace), `GET|DELETE /v1/me`,
 `PUT /v1/me/settings`, webhooks `/hooks/telegram` and `/hooks/whatsapp`. See `DEPLOY.md` for deployment.
 
 ### `GET /v1/me/next-session` (read-only, device token, same as `POST /v1/runs`)
