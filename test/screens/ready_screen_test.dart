@@ -95,6 +95,25 @@ void main() {
     expect(find.text('STRAP CONNECTED'), findsOneWidget);
   });
 
+  testWidgets('heart rate through Health shows without a strap saved here', (
+    tester,
+  ) async {
+    final services = fakeServices(
+      settings: const AppSettings(
+        onboardingDone: true,
+        lastMode: RecordMode.free,
+      ),
+      ble: FakeBleGateway()
+        ..connected = true
+        ..lastHr = 72,
+    );
+    await openReady(tester, services);
+    await pumpTimes(tester, 3);
+    expect(find.text('72 BPM'), findsOneWidget);
+    expect(find.text('STRAP CONNECTED'), findsOneWidget);
+    expect(find.text('NONE'), findsNothing);
+  });
+
   testWidgets('a weak fix says WEAK and still warns', (tester) async {
     final services = fakeServices(
       settings: const AppSettings(

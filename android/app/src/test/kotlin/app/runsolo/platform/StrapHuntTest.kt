@@ -62,7 +62,7 @@ class StrapHuntTest {
     }
 
     @Test
-    fun `with the Health Supreme bus on, Ready does not hunt the strap directly`() {
+    fun `with the Health Supreme bus on, Ready does not hunt the strap directly at first`() {
         val strap = FakeStrap()
         val api = RecorderApiImpl(context, strap, hsVerified = { true }, hsBuildAllows = true)
         api.startStrapHunt()
