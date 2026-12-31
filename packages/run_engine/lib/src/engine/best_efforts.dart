@@ -642,8 +642,9 @@ class BestEffortFinder {
       if (efforts.containsKey(d) || goalM != d.metres) continue;
       final bridged = _bridged(run, d.metres);
       if (bridged == null) continue;
-      final whole = _cutJumps([bridged]);
-      final found = _fastest(whole, d, bridged: true) ?? _startToGoal(whole, d);
+      final found =
+          _fastest(_cutJumps([bridged]), d, bridged: true) ??
+          _startToGoal(bridged, d);
       if (found != null) efforts[d] = build(found.$1, found.$2, d);
     }
     final continuous =
@@ -845,6 +846,14 @@ class BestEffortFinder {
           _Break(_dAtT(p, start) - pts.first.d, EffortMissKind.gpsJump),
         );
       }
+    }
+    // Nothing cut the run, yet no window fits: its edges fall in short
+    // dropouts. The last one, by the goal mark, is the one to name.
+    if (breaks.isEmpty && !anyLength && goalM != null && short.isNotEmpty) {
+      final d = short.last;
+      breaks.add(
+        _Break(d.fromD - pts.first.d, EffortMissKind.gpsDropped, ms: d.ms),
+      );
     }
     if (breaks.isEmpty) return null;
     // A goal run is bridged over short pauses: if pauses before the goal
@@ -1268,15 +1277,15 @@ class BestEffortFinder {
   /// few metres: a dropout at the start and one across the goal mark refuse
   /// them all ([_holesOk]). This one runs from Start to the first fix past the
   /// goal distance, so it holds both dropouts whole. It is a little longer
-  /// than [d], so its time is never faster than the run was.
-  static (List<_Pt>, _Window)? _startToGoal(
-    List<List<_Pt>> pool,
-    BestEffortDistance d,
-  ) {
-    if (pool.length != 1) return null; // a GPS jump cut it
-    final s = pool.single;
+  /// than [d], so its time is never faster than the run was; a fix further
+  /// past than [fiveKTolerance] would read too slow, so that one is a miss.
+  /// Null with any GPS jump in it.
+  (List<_Pt>, _Window)? _startToGoal(List<_Pt> s, BestEffortDistance d) {
+    if (_jumpSpans(s).isNotEmpty) return null;
     final k = s.indexWhere((p) => p.d - s.first.d >= d.metres);
-    if (k < 0) return null;
+    if (k < 0 || s[k].d - s.first.d > d.metres * (1 + fiveKTolerance)) {
+      return null;
+    }
     final w = _Window(s.first.t, s[k].t, s.first.d);
     final holes = [
       for (var i = 1; i <= k; i++)
