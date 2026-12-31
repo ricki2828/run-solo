@@ -10,10 +10,7 @@ import app.runsolo.ble.HsHrFeed
 import app.runsolo.ble.HsLiveHrClient
 import app.runsolo.ble.LiveHrReply
 import app.runsolo.ble.ReadyHr
-import app.runsolo.core.model.RunMode
-import app.runsolo.core.model.Units
 import app.runsolo.record.RecorderService
-import app.runsolo.record.RecordingSession
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.Executors
@@ -77,8 +74,9 @@ class ReadyHrTest {
 
     @After
     fun tearDown() {
-        RecorderService.pending?.abortStart() // its recorder thread and tick end with the test
-        RecorderService.pending = null
+        val run = RecorderService.pending
+        RecorderService.pending = null // first: nothing below may leave it to the next test
+        run?.abortStart() // its recorder thread and tick end with the test
         api.stopStrapHunt()
         shadowOf(looper).idleFor(Duration.ofSeconds(10))
         // The process-wide strap client keeps this test's context (and its trail file): the next test class needs its own.
@@ -159,7 +157,7 @@ class ReadyHrTest {
     fun `back on Ready within the handover, the strap is let go and Health is asked first again`() {
         api.startStrapHunt()
         pass(6_000)
-        assertEquals(null, api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null).error)
+        assertEquals(null, api.start(RecordMode.TREADMILL, null, Units.KM, null, null, null).error)
         api.stopStrapHunt()
         RecorderService.pending!!.abortStart() // discarded at once
         RecorderService.pending = null
@@ -173,7 +171,7 @@ class ReadyHrTest {
     fun `a Start opened over a run leaves the handover running`() {
         api.startStrapHunt()
         pass(6_000)
-        assertEquals(null, api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null).error)
+        assertEquals(null, api.start(RecordMode.TREADMILL, null, Units.KM, null, null, null).error)
         api.stopStrapHunt()
         api.startStrapHunt()
         assertEquals(1, feeds)
@@ -216,7 +214,7 @@ class ReadyHrTest {
 
     @Test
     fun `during a run no second Health lease is taken`() {
-        RecorderService.pending = RecordingSession(context, "r1", RunMode.treadmill, null, Units.km, null, volumeKeyLaps = false)
+        assertEquals(null, api.start(RecordMode.TREADMILL, null, Units.KM, null, null, null).error)
         api.startStrapHunt()
         assertEquals(0, feeds)
         assertNull(ReadyHr.current)
@@ -227,7 +225,7 @@ class ReadyHrTest {
         api.startStrapHunt()
         pass(6_000)
         assertEquals(1, strap.wants)
-        val r = api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null)
+        val r = api.start(RecordMode.TREADMILL, null, Units.KM, null, null, null)
         assertEquals(null, r.error)
         assertNull(ReadyHr.current)
         api.stopStrapHunt() // the screens go
@@ -244,7 +242,7 @@ class ReadyHrTest {
         pass(6_000)
         assertEquals(1, strap.wants)
         File(context.filesDir, "journals").writeText("") // a file where the folder must go: the journal cannot open
-        val r = api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null)
+        val r = api.start(RecordMode.TREADMILL, null, Units.KM, null, null, null)
         assertEquals(StartError.START_FAILED, r.error)
         assertEquals("a second feed, for the Ready still on screen", 2, feeds)
         assertEquals(1, strap.releases)
