@@ -23,29 +23,69 @@ def test_every_tile_metric_has_cases():
     assert {c["metric"] for c in CASES} == {row[0] for row in dt.LAYOUT}
 
 
-def test_line_is_a_90_day_average():
-    t = date(2030, 5, 30)
-    p = lambda n, v: [(t - timedelta(days=n)).isoformat(), v]  # noqa: E731
+T = date(2030, 5, 30)
+
+
+def p(n, v):
+    return [(T - timedelta(days=n)).isoformat(), v]
+
+
+def test_usual_is_a_90_day_average():
     # 184 days, the older half at 40 and the newer at 80: each day averages itself and the 89 before it.
-    got = dict(dt.averages("recovery", [p(n, 40 if n >= 90 else 80) for n in range(183, -1, -1)], t, 90))
-    assert len(got) == 90 and got[t] == 80 and got[t - timedelta(days=45)] == pytest.approx((45 * 80 + 45 * 40) / 90)
-    assert got[t - timedelta(days=89)] == pytest.approx((80 + 89 * 40) / 90)
-    # Weeks without readings do not break it, and one odd day hardly moves it.
-    gap = dt.line("recovery", [p(n, 100 if n == 5 else 60) for n in range(183, -1, -1) if not 20 < n < 50], t, 90)
-    assert len(gap) == 1 and len(gap[0]) == 90 and all(0.4 < y < 0.6 for _, y in gap[0])
-    assert [x for x, _ in gap[0]] == sorted(x for x, _ in gap[0]) and (gap[0][0][0], gap[0][-1][0]) == (0.0, 1.0)
-    # Too few readings: no line yet. A reading of tomorrow does not count.
-    assert dt.line("recovery", [p(n, 60) for n in range(12, -1, -1)], t, 90) == []
-    assert dt.averages("recovery", [p(n, 60) for n in range(20, -1, -1)] + [p(-1, 0)], t, 90)[-1] == (t, 60)
+    got = dict(dt.averages("recovery", [p(n, 40 if n >= 90 else 80) for n in range(183, -1, -1)], T, 90))
+    assert len(got) == 90 and got[T] == 80 and got[T - timedelta(days=45)] == pytest.approx((45 * 80 + 45 * 40) / 90)
+    assert dt.averages("recovery", [p(n, 60) for n in range(20, -1, -1)] + [p(-1, 0)], T, 90)[-1] == (T, 60)     # not tomorrow
+
+
+def test_daily_line_is_a_7_day_average_with_gaps():
+    vals = [p(n, 50 if n >= 40 else 80) for n in range(120, -1, -1)]
+    got = dt.trend("recovery", vals, T, 30)
+    assert (got["period"], got["change"], got["dir"]) == ("30d", "steady", "")
+    assert len(got["line"]) == 1 and len(got["line"][0]) == 30 and got["line"][0][-1][0] == 1.0 and 0 <= got["line"][0][0][0] < 0.05
+    assert len({y for _, y in got["line"][0]}) == 1 and got["usual"][0][0][1] < got["usual"][0][-1][1] < got["line"][0][0][1]
+    # Ten days without a reading: two pieces, and the usual runs on through.
+    gap = dt.trend("recovery", [v for n, v in zip(range(120, -1, -1), vals) if not 10 <= n < 20], T, 30)
+    assert len(gap["line"]) == 2 and len(gap["usual"]) == 1 and len(gap["usual"][0]) == 30
+    for piece in gap["line"] + gap["usual"]:
+        assert all(0 <= x <= 1 and 0 <= y <= 1 for x, y in piece)
+
+
+def test_a_line_that_starts_late_says_so():
+    """Old readings, a month off, then two weeks: the change is over the two weeks, so the label is too."""
+    got = dt.trend("recovery", [p(n, 60) for n in range(120, 60, -1)] + [p(n, 60) for n in range(14, -1, -1)], T, 30)
+    assert (got["period"], got["line"][0][0][0]) == ("12d", 0.0)
+
+
+def test_change_in_words():
+    ramp = lambda m, a, b: dt.trend(m, [p(n, a if n > 29 else b if n < 7 else (a + b) / 2) for n in range(60, -1, -1)], T, 30)  # noqa: E731
+    w = lambda r: (r["period"], r["change"], r["dir"])  # noqa: E731
+    assert w(ramp("sleep_min", 400, 435)) == ("30d", "33 min", "up")     # day 29 back already holds one middle day
+    assert w(ramp("recovery", 60, 50)) == ("30d", "9 pts", "down")
+    assert dt._change("recovery", 1.2) == ("1 pt", "up")
+    assert dt._change("strain", -1.24) == ("1.2", "down") and dt._change("strain", 0.04) == ("steady", "")
+    assert dt._change("run_5k_s", -60) == ("12s faster", "up") and dt._change("run_8k_s", 48) == ("6s slower", "down")
+    assert dt._change("x4_pace_s", -0.4) == ("steady", "")
+
+
+def test_strain_line_stops_yesterday():
+    """The day's strain is still growing: a morning's 1.0 must not pull the line down."""
+    got = dt.trend("strain", [p(n, 12) for n in range(60, 0, -1)] + [p(0, 1)], T, 30)
+    assert (got["change"], got["dir"]) == ("steady", "") and got["line"][0][-1][0] < 1
 
 
 def test_line_of_runs():
-    t = date(2030, 5, 30)
-    p = lambda n, v: [(t - timedelta(days=n)).isoformat(), v]  # noqa: E731
-    runs = [p(100, 1500), p(20, 1400), p(10, 1300), p(0, 1200)]
-    assert dt.averages("run_5k_s", runs, t, 90) == [(t - timedelta(days=20), 1450), (t - timedelta(days=10), 1350), (t, 1300)]
-    assert dt.line("run_5k_s", runs, t, 90) == [[[0.0, 0.0], [0.5, 0.667], [1.0, 1.0]]]       # faster is up
-    assert dt.line("run_5k_s", runs[2:], t, 90) == []
+    runs = [p(100, 1500), p(80, 1500), p(20, 1400), p(10, 1300), p(0, 1200)]
+    assert dt.recent("run_5k_s", runs[::-1], T, 90) == [[(T - timedelta(days=80), 1500), (T - timedelta(days=20), pytest.approx(4400 / 3)),
+                                                       (T - timedelta(days=10), 1400), (T, 1300)]]
+    got = dt.trend("run_5k_s", runs, T, 90)
+    assert (got["period"], got["change"], got["dir"]) == ("90d", "40s faster", "up")
+    ys = [y for _, y in got["line"][0]]
+    assert ys == sorted(ys) and ys[-1] == 1.0                                          # faster is up
+    assert dt.trend("run_5k_s", runs[3:], T, 90) == dt._NO_TREND
+    # A short history says how short, and still fills the tile.
+    young = dt.trend("x4_pace_s", [p(28, 250), p(14, 247), p(2, 244)], T, 90)
+    assert (young["period"], young["line"][0][0][0]) == ("28d", 0.0)
+    assert dt.trend("x4_pace_s", [p(50, 250), p(30, 247), p(10, 244)], T, 90)["period"] == "50d"
 
 
 def get(dc, tok=None):  # noqa: F811
@@ -66,8 +106,9 @@ def test_route(dc):  # noqa: F811
     by = {x["key"]: x for x in j["tiles"]}
     assert (j["v"], j["day"]) == (1, t.isoformat()) and abs(j["made_at"]) > 1_000_000_000
     assert by["recovery"] == {"key": "recovery", "title": "Recovery", "app": "health", "big": "60%", "colour": "amber", "as_of": t.isoformat(),
-                              "words": "today", "with_day": False, "day_only": True, "line": by["recovery"]["line"]}
-    assert len(by["recovery"]["line"][0]) == 7          # from the 14th reading on
+                              "words": "today", "with_day": False, "day_only": True, "line": by["recovery"]["line"],
+                              "usual": by["recovery"]["usual"], "period": "17d", "change": by["recovery"]["change"], "dir": "down"}
+    assert len(by["recovery"]["line"][0]) == 18 and len(by["recovery"]["usual"][0]) == 7      # from the 3rd reading on; from the 14th
     assert (by["strain"]["words"], by["strain"]["colour"]) == ("target 8-11", "green")
     assert (by["body_fat_pct"]["big"], by["body_fat_pct"]["with_day"], by["body_fat_pct"]["as_of"]) == ("17.5%", True, (t - timedelta(days=9)).isoformat())
     assert len(json.dumps(j)) < 20_000
@@ -98,6 +139,7 @@ def test_sample_reply(monkeypatch):
     metrics = {k: real(k, [] if v is None else [(t - timedelta(days=ago.get(k, 0) + n), v) for n in range(7 if k == "sleep_min" else 1)][::-1], t, low=14.0 if k == "strain" else None,
                        high=17.0 if k == "strain" else None) for k, v in values.items()}
     monkeypatch.setattr(dt, "now_utc", lambda: now)
+    monkeypatch.setattr(dt.df, "x4_is_true_pace", lambda *a: False)
     monkeypatch.setattr(dt.df, "read_fitness", lambda *a, **k: {"v": 1, "day": t.isoformat(), "metrics": metrics})
     monkeypatch.setattr(dt.df, "read_trend", lambda db_path, uid, m, **k: {
         "points": [] if values[m] is None else [[(t - timedelta(days=n)).isoformat(), values[m] * (1 + (n % 5) / 20)] for n in (range(28, -1, -4) if m in dt._TIME else range(182, -1, -2))]})

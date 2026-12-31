@@ -471,12 +471,16 @@ def _read_source_rows_c(
                 vital_points["sleep_min"].append((date.fromisoformat(day), float(n["sleep_min"])))
 
     if "x4_pace_s" in wanted:
-        for r in c.execute(
-            "SELECT start_utc, zone_id, work_pace_s_per_km AS pace FROM runs WHERE user_id=? AND session_name=? "
-            "AND reps_done>=? AND work_pace_s_per_km>0 ORDER BY start_utc",
+        rows = c.execute(
+            "SELECT start_utc, zone_id, work_pace_actual_s_per_km AS actual, work_pace_s_per_km AS true_pace FROM runs "
+            "WHERE user_id=? AND session_name=? AND reps_done>=? ORDER BY start_utc",
             (uid, X4_NAME, X4_REPS),
-        ):
-            vital_points["x4_pace_s"].append((to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date(), float(r["pace"])))
+        ).fetchall()
+        # The pace as run. True pace (hills and heat out) only while the app has sent no pace as run at all: never both in one line.
+        col = "actual" if any(r["actual"] for r in rows) else "true_pace"
+        for r in rows:
+            if r[col] and r[col] > 0:
+                vital_points["x4_pace_s"].append((to_local(parse_iso(r["start_utc"]), r["zone_id"] or zone_id).date(), float(r[col])))
 
     if wanted & RUN_BEST_KM.keys():
         for r in c.execute(
@@ -603,6 +607,13 @@ def _read_older_points(
     if not pts:
         return None
     return {"label": label, "points": pts}
+
+
+def x4_is_true_pace(db_path: str, uid: str) -> bool:
+    """Whether the 4x4 figure still stands on true pace, because no run has its pace as run yet."""
+    with db.ro(db_path) as c:
+        return c.execute("SELECT 1 FROM runs WHERE user_id=? AND session_name=? AND reps_done>=? AND work_pace_actual_s_per_km>0 LIMIT 1",
+                         (uid, X4_NAME, X4_REPS)).fetchone() is None
 
 
 def read_trend(
