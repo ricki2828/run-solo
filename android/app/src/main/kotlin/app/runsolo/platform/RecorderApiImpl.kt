@@ -98,49 +98,64 @@ class RecorderApiImpl(
      * The strap is let go of 5 s after the last want ends ([app.runsolo.ble.BleHrClient]).
      */
     override fun startStrapHunt() {
-        cancelStrapHandover()
-        if (readyHr != null) return
+        hunting = true
+        if (!inFront || readyHr != null) return
         // With the Health Supreme bus on, Health owns the strap: a direct connect here would compete with it
         // (single-connection straps). Ready asks Health, as the run will; the strap is only started by the
         // selector's fallback, after 5 s without a sample.
         val makeFeed = readyFeed ?: hsHrFeedFactory()
         when {
-            makeFeed == null -> strap.wants()
+            makeFeed == null -> wantStrap()
             // A run owns the heart rate: a second Health lease would take the recorder's away.
-            active() == null -> startReadyHr(makeFeed)
+            active() != null -> Unit
+            else -> {
+                if (strapHeld) releaseStrap() // from a Ready just before: the new feed decides again
+                readyHr = ReadyHr(::wantStrap, ::releaseStrap, makeFeed).also { it.start() }
+            }
         }
     }
 
     override fun stopStrapHunt() {
+        hunting = false
         stopReadyHr()
-        if (strapHandover != null) return
-        if (strapForRun && active() != null) {
+        when {
+            strapHandover != null -> Unit
             // The run's own feed asks for the strap only after 5 s without Health: hold the link Ready made until then.
-            strapHandover = Runnable {
-                strapHandover = null
-                strap.releases()
-            }.also { main.postDelayed(it, STRAP_HANDOVER_MS) }
-        } else {
-            strap.releases()
+            strapHeld && active() != null -> strapHandover = Runnable { releaseStrap() }.also { main.postDelayed(it, STRAP_HANDOVER_MS) }
+            else -> releaseStrap()
         }
-        strapForRun = false
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private var hunting = false // Start/Ready wants a heart rate
     private var readyHr: ReadyHr? = null
-    private var strapForRun = false // Ready ended with the strap connected directly, and a run took over
+    private var strapHeld = false // the direct strap is wanted for Start/Ready
     private var strapHandover: Runnable? = null
 
-    private fun startReadyHr(makeFeed: (HrSink) -> HsHrFeed) {
-        strapForRun = false
-        readyHr = ReadyHr(strap::wants, strap::releases, makeFeed).also { it.start() }
+    /** Whether the Activity is started: Start/Ready asks nothing of Health or the strap from the background. */
+    internal var inFront = true
+        set(value) {
+            field = value
+            if (value && hunting) startStrapHunt() // asked for while in the background
+        }
+
+    /** The "Use Health Supreme for strap HR" choice changed while Start/Ready may be underneath: ask again by the new rule. */
+    internal fun refreshStrapHunt() {
+        if (!hunting || active() != null) return
+        stopStrapHunt()
+        startStrapHunt()
     }
 
-    private fun stopReadyHr() {
-        val r = readyHr ?: return
-        readyHr = null
-        r.stop()
-        strapForRun = r.onStrap
+    private fun wantStrap() {
+        cancelStrapHandover()
+        strapHeld = true
+        strap.wants()
+    }
+
+    private fun releaseStrap() {
+        cancelStrapHandover()
+        strapHeld = false
+        strap.releases()
     }
 
     private fun cancelStrapHandover() {
@@ -148,16 +163,16 @@ class RecorderApiImpl(
         strapHandover = null
     }
 
+    private fun stopReadyHr() {
+        readyHr?.stop()
+        readyHr = null
+    }
+
     /** Ready's lease ends before the run takes its own; a run that did not start gives Ready its heart rate back. */
     private fun handOverHr(start: () -> StartResult): StartResult {
         val had = readyHr != null
         stopReadyHr()
-        return start().also {
-            if (had && it.error != null) {
-                if (strapForRun) strap.releases() // the new feed decides again whether the strap is needed
-                startStrapHunt()
-            }
-        }
+        return start().also { if (had && it.error != null) startStrapHunt() }
     }
 
     /** Whether the Start/Ready GPS probe is requesting fixes (tests). */

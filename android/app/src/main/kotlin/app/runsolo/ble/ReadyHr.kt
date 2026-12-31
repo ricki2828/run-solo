@@ -28,19 +28,19 @@ class ReadyHr(
     private var linked = false
     private var bpm: Int? = null
 
-    /** The feed fell back to the strap and holds it (still true after [stop], for the handover to a run). */
-    var onStrap = false
-        private set
+    /** The feed fell back to the strap and holds it. */
+    private var onStrap = false
 
     private val feed = makeFeed(this)
 
     fun start() {
         if (stopped) return
+        current?.stop() // one lease: never two of these polling
         current = this
         feed.start()
     }
 
-    /** Ends the lease and silences the feed. Leaves a held strap to the caller ([onStrap]). Idempotent. */
+    /** Ends the lease and silences the feed. A strap it wanted stays wanted: the caller lets go of it. Idempotent. */
     fun stop() {
         if (stopped) return
         stopped = true
@@ -48,11 +48,9 @@ class ReadyHr(
         feed.stop()
     }
 
-    /** Health's link when it has one to show; otherwise the strap's own ([direct]). */
-    fun status(direct: HrLinkStatus): HrLinkStatus = when {
-        linked && (bpm != null || !direct.connected) -> HrLinkStatus(true, bpm)
-        else -> direct
-    }
+    /** The link of the source in use: Health's, or the strap's own ([direct]) while the feed is on the strap and it is up. */
+    fun status(direct: HrLinkStatus): HrLinkStatus =
+        if (linked && !(onStrap && direct.connected)) HrLinkStatus(true, bpm) else direct
 
     override fun reading(reading: HrReading) {
         if (!stopped) bpm = reading.bpm

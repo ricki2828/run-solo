@@ -79,8 +79,15 @@ class MainActivity : FlutterActivity() {
         super.onStop()
         if (::recorder.isInitialized) {
             recorder.stopGpsProbe()
-            recorder.stopStrapHunt() // nor the strap want: Dart asks again when Start/Ready is back in front
+            // Nor Ready's heart rate: Dart asks again when Start/Ready is back in front.
+            recorder.stopStrapHunt()
+            recorder.inFront = false
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::recorder.isInitialized) recorder.inFront = true
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -119,6 +126,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "setLiveHrOverride" -> {
                     app.runsolo.ble.HsLiveHrSetting.setOverride(hsPrefs(), call.arguments as? Boolean)
+                    recorder.refreshStrapHunt()
                     result.success(null)
                 }
                 // A typed healthsupreme:// link; false when Health has no activity for it

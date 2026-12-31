@@ -77,8 +77,10 @@ class ReadyHrTest {
 
     @After
     fun tearDown() {
+        RecorderService.pending?.abortStart() // its recorder thread and tick end with the test
         RecorderService.pending = null
         api.stopStrapHunt()
+        shadowOf(looper).idleFor(Duration.ofSeconds(10))
         // The process-wide strap client keeps this test's context (and its trail file): the next test class needs its own.
         BleHolder::class.java.getDeclaredField("client").apply { isAccessible = true }.set(null, null)
     }
@@ -139,6 +141,63 @@ class ReadyHrTest {
         repeat(10) { fresh(70) } // Health is back for good: the strap is Health's again
         assertEquals(1, strap.releases)
         assertEquals(HrLinkStatus(true, 70), shown())
+        // The strap's link lingers a few seconds after Health is back: its last bpm never stands in for Health's silence.
+        emit(LiveHrReply.NoContact(++seq))
+        shadowOf(looper).idle()
+        assertEquals(HrLinkStatus(true, null), ReadyHr.current!!.status(HrLinkStatus(true, 88)))
+    }
+
+    @Test
+    fun `one stray Health sample does not replace a working strap`() {
+        api.startStrapHunt()
+        pass(6_000)
+        fresh(72)
+        assertEquals(HrLinkStatus(true, 135), ReadyHr.current!!.status(HrLinkStatus(true, 135)))
+    }
+
+    @Test
+    fun `back on Ready within the handover, the strap is let go and Health is asked first again`() {
+        api.startStrapHunt()
+        pass(6_000)
+        assertEquals(null, api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null).error)
+        api.stopStrapHunt()
+        RecorderService.pending!!.abortStart() // discarded at once
+        RecorderService.pending = null
+        api.startStrapHunt()
+        assertEquals(1, strap.wants)
+        assertEquals(1, strap.releases)
+        assertEquals(2, feeds)
+    }
+
+    @Test
+    fun `a Start opened over a run leaves the handover running`() {
+        api.startStrapHunt()
+        pass(6_000)
+        assertEquals(null, api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null).error)
+        api.stopStrapHunt()
+        api.startStrapHunt()
+        assertEquals(1, feeds)
+        shadowOf(looper).idleFor(Duration.ofMillis(6_000))
+        assertEquals(1, strap.releases)
+    }
+
+    @Test
+    fun `asked for in the background, it waits for the app to be in front`() {
+        api.inFront = false
+        api.startStrapHunt()
+        assertEquals(0, feeds)
+        api.inFront = true
+        assertEquals(1, feeds)
+    }
+
+    @Test
+    fun `changing the setting over Ready asks again, and does nothing off Ready`() {
+        api.refreshStrapHunt()
+        assertEquals(0, feeds)
+        api.startStrapHunt()
+        api.refreshStrapHunt()
+        assertEquals(2, feeds)
+        assertNotNull(ReadyHr.current)
     }
 
     @Test
