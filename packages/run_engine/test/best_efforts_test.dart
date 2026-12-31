@@ -482,8 +482,8 @@ void main() {
     });
   });
 
-  test('derived data version 13 rebuilds old runs for the 5K tolerance', () {
-    expect(RunDerived.currentVersion, 13);
+  test('derived data version 14 rebuilds old runs for the 5K board', () {
+    expect(RunDerived.currentVersion, 14);
   });
 
   test('indoor and noisy runs have no best efforts', () {
@@ -644,6 +644,219 @@ void main() {
       final r = find(run);
       expect(effort(r, BestEffortDistance.k5).elapsedMs, closeTo(1250000, 5));
       expect(r.miss, isNull);
+    });
+
+    /// [goalRun] with the GPS gone (distance frozen, then the chord) for each
+    /// (first second, seconds).
+    RunFile holed(List<(int, int)> holes) {
+      final run = goalRun();
+      final src = run.samples;
+      final samples = [...src];
+      for (final (from, secs) in holes) {
+        for (var i = from; i < from + secs; i++) {
+          samples[i] = Sample(tMs: src[i].tMs, distM: src[from - 1].distM);
+        }
+      }
+      return RunFile(
+        id: run.id,
+        device: run.device,
+        app: run.app,
+        start: run.start,
+        end: run.end,
+        tz: run.tz,
+        mode: run.mode,
+        session: goal5k,
+        units: run.units,
+        laps: run.laps,
+        samples: samples,
+      );
+    }
+
+    test('GPS lost at the start and again across the 5 km mark: counted, '
+        'never faster than it was run', () {
+      // 5.012 km: only 12 m of slack, all of it inside the first hole, and
+      // the 5 km mark (1250 s) inside the second.
+      final r = find(holed([(1, 12), (1244, 8)]));
+      final k5 = effort(r, BestEffortDistance.k5);
+      // Start press to the first fix past 5 km, 2 s after the true crossing.
+      expect(k5.startMs, 0);
+      expect(k5.elapsedMs, 1252000);
+      expect(k5.splitsMs, hasLength(4));
+      expect(r.miss, isNull);
+    });
+
+    test('a first fix far past 5 km is refused, and the miss says so', () {
+      // 1245 s to 1252 s true crossing 1250 s; the fix is back 40 m past it.
+      final base = goalRun();
+      final src = base.samples;
+      final last = src.last;
+      final samples = [
+        for (final s in src)
+          if ((s.tMs > 0 && s.tMs <= 12000) || s.tMs >= 1245000)
+            Sample(tMs: s.tMs, distM: s.tMs <= 12000 ? 0 : 4976)
+          else
+            s,
+        for (var t = last.tMs + 1000; t < 1260000; t += 1000)
+          Sample(tMs: t, distM: 4976),
+        Sample(tMs: 1260000, lat: -33.87, lon: 151.21, accM: 5, distM: 5040),
+      ];
+      final r = find(
+        RunFile(
+          id: base.id,
+          device: base.device,
+          app: base.app,
+          start: base.start,
+          end: base.start.add(const Duration(milliseconds: 1260000)),
+          tz: base.tz,
+          mode: base.mode,
+          session: goal5k,
+          units: base.units,
+          laps: base.laps,
+          samples: samples,
+        ),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
+      expect(r.miss!.atM, closeTo(4976, 1));
+    });
+
+    /// 9.6 m/s for the first 11 s (a smeared GPS jump to 105.6 m), 4 m/s
+    /// after, and a dropout from [holeFrom] s to the last fix at [end] s.
+    RunFile jumpStart(int holeFrom, int end) {
+      final base = goalRun();
+      double at(int s) => s <= 11 ? s * 9.6 : 105.6 + (s - 11) * 4;
+      return RunFile(
+        id: base.id,
+        device: base.device,
+        app: base.app,
+        start: base.start,
+        end: base.start.add(Duration(seconds: end)),
+        tz: base.tz,
+        mode: base.mode,
+        session: goal5k,
+        units: base.units,
+        laps: base.laps,
+        samples: [
+          for (var s = 0; s <= end; s++)
+            if (s >= holeFrom && s < end)
+              Sample(tMs: s * 1000, distM: at(holeFrom - 1))
+            else
+              Sample(
+                tMs: s * 1000,
+                lat: -33.87,
+                lon: 151.21,
+                accM: 5,
+                distM: at(s),
+              ),
+        ],
+      );
+    }
+
+    test('a GPS jump off the start never gives a Start-to-goal time', () {
+      // 5001.6 m with the jump in it: only 4896 m after it.
+      final r = find(jumpStart(1224, 1235));
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsJump);
+    });
+
+    test('after a cut jump, a window still cannot end inside the dropout', () {
+      // 5016 m after the jump: the one honest 5 km ends on the last fix.
+      final k5 = effort(find(jumpStart(1215, 1265)), BestEffortDistance.k5);
+      expect(k5.startMs + k5.elapsedMs, 1265000);
+      expect(k5.elapsedMs, 1250000);
+    });
+
+    /// A goal run from (second, metres) fixes joined at an even pace, with no
+    /// fix inside each of [holes] (first second, last second).
+    RunFile traced(
+      List<(int, double)> marks,
+      List<(int, int)> holes, {
+      List<Span> pauses = const [],
+    }) {
+      final base = goalRun();
+      double at(int s) {
+        for (var i = 1; i < marks.length; i++) {
+          final (a, b) = (marks[i - 1], marks[i]);
+          if (s <= b.$1) {
+            return a.$2 + (s - a.$1) / (b.$1 - a.$1) * (b.$2 - a.$2);
+          }
+        }
+        return marks.last.$2;
+      }
+
+      final samples = <Sample>[];
+      for (var s = 0; s <= marks.last.$1; s++) {
+        final t = s * 1000;
+        if (pauses.any((p) => t > p.t0Ms && t < p.t1Ms)) continue;
+        final hole = holes.where((h) => s >= h.$1 && s <= h.$2).firstOrNull;
+        samples.add(
+          hole != null
+              ? Sample(tMs: t, distM: at(hole.$1 - 1))
+              : Sample(tMs: t, lat: -33.87, lon: 151.21, accM: 5, distM: at(s)),
+        );
+      }
+      return RunFile(
+        id: base.id,
+        device: base.device,
+        app: base.app,
+        start: base.start,
+        end: base.start.add(Duration(seconds: marks.last.$1)),
+        tz: base.tz,
+        mode: base.mode,
+        session: goal5k,
+        units: base.units,
+        laps: base.laps,
+        pauses: pauses,
+        samples: samples,
+      );
+    }
+
+    test('the miss names the dropout over the goal mark, not a later one', () {
+      final r = find(
+        traced(
+          [(0, 0), (26, 104), (1244, 4976), (1260, 5040), (1280, 5060)],
+          [(1, 25), (1245, 1259), (1277, 1278)],
+        ),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
+      expect(r.miss!.atM, closeTo(4976, 1));
+      expect(r.miss!.durationMs, 16000);
+    });
+
+    test('the miss names that dropout, not a short pause that was bridged', () {
+      final r = find(
+        traced(
+          [
+            (0, 0),
+            (12, 48),
+            (500, 2000),
+            (520, 2000),
+            (1264, 4976),
+            (1280, 5040),
+          ],
+          [(1, 11), (1265, 1279)],
+          pauses: [const Span(500000, 520000)],
+        ),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
+      expect(r.miss!.atM, closeTo(4976, 1));
+    });
+
+    test('a jump hidden in a short dropout is called a jump', () {
+      // 133 m in 14 s with no fix: too fast to run, too slow for one step.
+      final r = find(
+        traced([(0, 0), (1, 4), (15, 137), (1237, 5025)], [(2, 14)]),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsJump);
+    });
+
+    test('the same two holes are still refused when one is too long', () {
+      final r = find(holed([(1, 12), (1180, 70)]));
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
     });
 
     test('a recording gap (kill and resume) is never bridged', () {

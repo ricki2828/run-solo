@@ -642,7 +642,9 @@ class BestEffortFinder {
       if (efforts.containsKey(d) || goalM != d.metres) continue;
       final bridged = _bridged(run, d.metres);
       if (bridged == null) continue;
-      final found = _fastest(_cutJumps([bridged]), d, bridged: true);
+      final found =
+          _fastest(_cutJumps([bridged]), d, bridged: true) ??
+          _startToGoal(bridged, d);
       if (found != null) efforts[d] = build(found.$1, found.$2, d);
     }
     final continuous =
@@ -843,6 +845,44 @@ class BestEffortFinder {
         breaks.add(
           _Break(_dAtT(p, start) - pts.first.d, EffortMissKind.gpsJump),
         );
+      }
+    }
+    // Nothing cut the goal run (short pauses are bridged), yet no window
+    // fits: a jump inside a bridged dropout, or window edges that fall in
+    // short dropouts. Then the one over the goal mark is the one to name.
+    if (!anyLength &&
+        goalM != null &&
+        short.isNotEmpty &&
+        breaks.every((b) => b.kind == EffortMissKind.pause) &&
+        run.pauses.fold<int>(0, (a, p) => a + p.durationMs) <=
+            maxBridgedInterruptMs) {
+      final hidden = [
+        for (final p in _cleanStretches(run, bridge: true))
+          for (final (start, _) in _jumpSpans(p)) _dAtT(p, start),
+      ];
+      if (hidden.isNotEmpty) {
+        breaks.add(_Break(hidden.first - pts.first.d, EffortMissKind.gpsJump));
+      } else {
+        final mark = pts.first.d + goalM;
+        final d =
+            short
+                .where((x) => x.fromD < mark && x.toD >= mark)
+                .where((x) => x.ms > minTrackedDropoutMs)
+                .firstOrNull ??
+            (breaks.isEmpty
+                ? short.reduce((a, b) => b.ms > a.ms ? b : a)
+                : null);
+        if (d != null) {
+          breaks
+            ..clear()
+            ..add(
+              _Break(
+                d.fromD - pts.first.d,
+                EffortMissKind.gpsDropped,
+                ms: d.ms,
+              ),
+            );
+        }
       }
     }
     if (breaks.isEmpty) return null;
@@ -1167,7 +1207,7 @@ class BestEffortFinder {
     // window ending there still counts (and is refused for) the whole of it.
     int gapAt(double t) {
       for (final q in p) {
-        if (q.t >= t) return q.t > t ? q.gapMs : 0;
+        if (q.t >= t) return q.gapMs;
       }
       return 0;
     }
@@ -1261,6 +1301,27 @@ class BestEffortFinder {
       }
     }
     return best;
+  }
+
+  /// A goal run stops just past its distance, so its windows can only slide a
+  /// few metres: a dropout at the start and one across the goal mark refuse
+  /// them all ([_holesOk]). This one runs from Start to the first fix past the
+  /// goal distance, so it holds both dropouts whole. It is a little longer
+  /// than [d], so its time is never faster than the run was; a fix further
+  /// past than [fiveKTolerance] would read too slow, so that one is a miss.
+  /// Null with any GPS jump in it.
+  (List<_Pt>, _Window)? _startToGoal(List<_Pt> s, BestEffortDistance d) {
+    if (_jumpSpans(s).isNotEmpty) return null;
+    final k = s.indexWhere((p) => p.d - s.first.d >= d.metres);
+    if (k < 0 || s[k].d - s.first.d > d.metres * (1 + fiveKTolerance)) {
+      return null;
+    }
+    final w = _Window(s.first.t, s[k].t, s.first.d);
+    final holes = [
+      for (var i = 1; i <= k; i++)
+        if (s[i].gapMs > 0) (s[i - 1].t, s[i].t, s[i].gapMs),
+    ];
+    return _holesOk(holes, w) ? (s, w) : null;
   }
 
   /// GPS dropout time (each longer than [minTrackedDropoutMs]) that window
