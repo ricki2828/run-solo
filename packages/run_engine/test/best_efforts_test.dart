@@ -759,6 +759,13 @@ void main() {
       expect(r.miss!.kind, EffortMissKind.gpsJump);
     });
 
+    test('after a cut jump, a window still cannot end inside the dropout', () {
+      // 5016 m after the jump: the one honest 5 km ends on the last fix.
+      final k5 = effort(find(jumpStart(1215, 1265)), BestEffortDistance.k5);
+      expect(k5.startMs + k5.elapsedMs, 1265000);
+      expect(k5.elapsedMs, 1250000);
+    });
+
     test('the same two holes are still refused when one is too long', () {
       final r = find(holed([(1, 12), (1180, 70)]));
       expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);

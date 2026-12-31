@@ -1177,7 +1177,7 @@ class BestEffortFinder {
     // window ending there still counts (and is refused for) the whole of it.
     int gapAt(double t) {
       for (final q in p) {
-        if (q.t >= t) return q.t > t ? q.gapMs : 0;
+        if (q.t >= t) return q.gapMs;
       }
       return 0;
     }
