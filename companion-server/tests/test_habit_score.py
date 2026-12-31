@@ -41,21 +41,21 @@ LIVE_COMPANION_DB = Path("/home/ricki28/companion-data/companion.db")
 # ===========================================================================
 SCENARIO_CASES = [
     # (name, DayInput, expected_score, expected_band, expected_status)
-    ("1. Perfect Day", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=15, sleep_cov=99, exercise="workout"), 100, "green", "final"),
-    ("2. Earned Rest Day", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=440, sleep_mid_dev=20, sleep_cov=99, exercise="rest", distinct_workout_days_6d=4, neutral_rest_days_6d=0, consecutive_rest_days=0), 100, "green", "final"),
-    ("3. Earned Rest + Walk (monotonicity)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=440, sleep_mid_dev=20, sleep_cov=99, exercise="active", distinct_workout_days_6d=4, neutral_rest_days_6d=0, consecutive_rest_days=0), 100, "green", "final"),
-    ("4. Great Day + 1-2 Drinks", hs.DayInput(nutrition="clean", sugar="none", alcohol="few", sleep_min=435, sleep_mid_dev=20, sleep_cov=99, exercise="workout"), 85, "green", "final"),
-    ("5. Active Walk + Mixed + Little Sugar", hs.DayInput(nutrition="mixed", sugar="little", alcohol="none", sleep_min=425, sleep_mid_dev=25, sleep_cov=99, exercise="active", distinct_workout_days_6d=2), 76, "green", "final"),
-    ("6. Typical Good Day + 1-2 Drinks", hs.DayInput(nutrition="mixed", sugar="little", alcohol="few", sleep_min=400, sleep_mid_dev=30, sleep_cov=99, exercise="workout"), 67, "amber", "final"),
-    ("7. 3rd Consecutive Rest Day (cap hit)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=435, sleep_mid_dev=20, sleep_cov=99, exercise="rest", distinct_workout_days_6d=3, neutral_rest_days_6d=2, consecutive_rest_days=2), 70, "amber", "final"),
-    ("8. Great Day + 3-4 Drinks", hs.DayInput(nutrition="clean", sugar="none", alcohol="mod", sleep_min=450, sleep_mid_dev=15, sleep_cov=99, exercise="workout"), 58, "amber", "final"),
-    ("9. Exercise + High Sugar + Poor Sleep", hs.DayInput(nutrition="mixed", sugar="lot", alcohol="none", sleep_min=310, sleep_mid_dev=55, sleep_cov=99, exercise="workout"), 55, "amber", "final"),
-    ("10. Typical Day + 3-4 Drinks", hs.DayInput(nutrition="mixed", sugar="little", alcohol="mod", sleep_min=390, sleep_mid_dev=40, sleep_cov=99, exercise="active", distinct_workout_days_6d=2), 41, "red", "final"),
-    ("11. Great Day + Heavy 5+", hs.DayInput(nutrition="clean", sugar="none", alcohol="lot", sleep_min=450, sleep_mid_dev=15, sleep_cov=99, exercise="workout"), 30, "red", "final"),
-    ("12. Big Night Out (5+)", hs.DayInput(nutrition="poor", sugar="lot", alcohol="lot", sleep_min=300, sleep_mid_dev=95, sleep_cov=99, exercise="none", distinct_workout_days_6d=2), 2, "red", "final"),
-    ("13. Sleepless Night (90m, 99% cov)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=90, sleep_mid_dev=None, sleep_cov=99, exercise="workout"), 72, "amber", "final"),
-    ("14. Noon CLEAN DAY (open day)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=430, sleep_mid_dev=18, sleep_cov=99, exercise=None, day_closed=False), 100, "green", "provisional"),
-    ("15. Legacy Client (food=no, alc=few)", hs.DayInput(nutrition="no", sugar=None, alcohol="few", sleep_manual=None, sleep_min=410, sleep_mid_dev=20, sleep_cov=99, exercise="workout", day_closed=True), 73, "amber", "incomplete"),
+    ("1. Perfect Day", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99, exercise="workout"), 100, "green", "final"),
+    ("2. Earned Rest Day", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=440, sleep_cov=99, exercise="rest", distinct_workout_days_6d=4, neutral_rest_days_6d=0, consecutive_rest_days=0), 100, "green", "final"),
+    ("3. Earned Rest + Walk (monotonicity)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=440, sleep_cov=99, exercise="active", distinct_workout_days_6d=4, neutral_rest_days_6d=0, consecutive_rest_days=0), 100, "green", "final"),
+    ("4. Great Day + 1-2 Drinks", hs.DayInput(nutrition="clean", sugar="none", alcohol="few", sleep_min=435, sleep_cov=99, exercise="workout"), 85, "green", "final"),
+    ("5. Active Walk + Mixed + Little Sugar", hs.DayInput(nutrition="mixed", sugar="little", alcohol="none", sleep_min=425, sleep_cov=99, exercise="active", distinct_workout_days_6d=2), 76, "green", "final"),
+    ("6. Typical Good Day + 1-2 Drinks", hs.DayInput(nutrition="mixed", sugar="little", alcohol="few", sleep_min=400, sleep_cov=99, exercise="workout"), 67, "amber", "final"),
+    ("7. 3rd Consecutive Rest Day (cap hit)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=435, sleep_cov=99, exercise="rest", distinct_workout_days_6d=3, neutral_rest_days_6d=2, consecutive_rest_days=2), 70, "amber", "final"),
+    ("8. Great Day + 3-4 Drinks", hs.DayInput(nutrition="clean", sugar="none", alcohol="mod", sleep_min=450, sleep_cov=99, exercise="workout"), 58, "amber", "final"),
+    ("9. Exercise + High Sugar + Poor Sleep", hs.DayInput(nutrition="mixed", sugar="lot", alcohol="none", sleep_min=310, sleep_cov=99, exercise="workout"), 53, "amber", "final"),
+    ("10. Typical Day + 3-4 Drinks", hs.DayInput(nutrition="mixed", sugar="little", alcohol="mod", sleep_min=390, sleep_cov=99, exercise="active", distinct_workout_days_6d=2), 41, "red", "final"),
+    ("11. Great Day + Heavy 5+", hs.DayInput(nutrition="clean", sugar="none", alcohol="lot", sleep_min=450, sleep_cov=99, exercise="workout"), 30, "red", "final"),
+    ("12. Big Night Out (5+)", hs.DayInput(nutrition="poor", sugar="lot", alcohol="lot", sleep_min=300, sleep_cov=99, exercise="none", distinct_workout_days_6d=2), 2, "red", "final"),
+    ("13. Sleepless Night (90m, 99% cov)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=90, sleep_cov=99, exercise="workout"), 72, "amber", "final"),
+    ("14. Noon CLEAN DAY (open day)", hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=430, sleep_cov=99, exercise=None, day_closed=False), 100, "green", "provisional"),
+    ("15. Legacy Client (food=no, alc=few)", hs.DayInput(nutrition="no", sugar=None, alcohol="few", sleep_manual=None, sleep_min=410, sleep_cov=99, exercise="workout", day_closed=True), 73, "amber", "incomplete"),
 ]
 
 
@@ -81,7 +81,7 @@ def test_earned_rest_monotonicity_and_5_day_cap():
         if day_idx <= 3:
             res = hs.score_day(hs.DayInput(
                 nutrition="clean", sugar="none", alcohol="none",
-                sleep_min=440, sleep_mid_dev=15, sleep_cov=99, exercise="workout",
+                sleep_min=440, sleep_cov=99, exercise="workout",
                 distinct_workout_days_6d=day_idx - 1,
             ))
         else:
@@ -94,7 +94,7 @@ def test_earned_rest_monotonicity_and_5_day_cap():
                 k -= 1
             res = hs.score_day(hs.DayInput(
                 nutrition="clean", sugar="none", alcohol="none",
-                sleep_min=440, sleep_mid_dev=15, sleep_cov=99, exercise="rest",
+                sleep_min=440, sleep_cov=99, exercise="rest",
                 distinct_workout_days_6d=w6, neutral_rest_days_6d=nr6, consecutive_rest_days=consec,
             ))
             if res.used_neutral_rest:

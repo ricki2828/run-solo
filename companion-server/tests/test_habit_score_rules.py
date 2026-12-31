@@ -93,6 +93,17 @@ def test_the_measured_night_wins_and_the_tap_only_fills_a_gap(sleep_min, coverag
     assert (r.score, r.status) == ((100, "incomplete") if points is None else (hs.math.floor(72 + points + 0.5), "final"))
 
 
+def test_the_same_hours_give_the_same_points_whatever_the_bedtime(dc):  # noqa: F811
+    now = now_utc()
+    t = hs.habit_today("UTC", now)
+    for k in range(1, 9):
+        night(dc, t - timedelta(days=k), 390, now - timedelta(minutes=9), mid=180 if k > 1 else 420)   # the last one four hours later
+    with db.ro(dc.svc.s.db_path) as c:
+        got = [d.pillars["sleep_night"] for d in hs.compute_days_window(c, dc.uid, "UTC", t - timedelta(days=8), t - timedelta(days=1), now)]
+    assert got[-1]["auto_mid_dev_min"] == 240
+    assert {(p["points"], p["detail"]) for p in got} == {(22.9, "6h30 · strap auto")}
+
+
 def test_a_tap_fills_a_gap_until_the_night_arrives_and_again_when_it_is_removed(dc):  # noqa: F811
     now = now_utc()
     day = hs.habit_today("UTC", now) - timedelta(days=1)
@@ -115,7 +126,7 @@ def test_a_tap_fills_a_gap_until_the_night_arrives_and_again_when_it_is_removed(
 
 
 def test_the_rest_of_the_day_is_rescaled_not_given_for_free():
-    base = dict(nutrition="poor", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=0, sleep_cov=99,
+    base = dict(nutrition="poor", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99,
                 distinct_workout_days_6d=3, neutral_rest_days_6d=0, consecutive_rest_days=0)
     rest = hs.score_day(hs.DayInput(exercise="rest", **base))
     assert rest.used_neutral_rest and rest.score == 66   # (28 + 0 + 18) of 70, not 76
@@ -152,7 +163,7 @@ def test_neutral_rest_counts_over_seven_days(dc, plan, want):  # noqa: F811
 def test_a_workout_seven_days_back_no_longer_earns_a_rest(dc):  # noqa: F811
     assert seq(dc, "WWWRRRRR")[:5] == "wwwnn"
     # day 9 looks back over days 3 to 8
-    assert hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=0, sleep_cov=99,
+    assert hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99,
                                     exercise="rest", distinct_workout_days_6d=2)).used_neutral_rest is False
 
 
@@ -266,7 +277,7 @@ def test_the_averages_do_not_depend_on_how_much_history_is_asked_for(dc):  # noq
 
 
 def test_an_earned_rest_is_left_out_of_both_counts():
-    r = hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=0, sleep_cov=99,
+    r = hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99,
                                  exercise="rest", distinct_workout_days_6d=3))
     assert (r.logged_pillars, r.total_pillars) == (4, 4)
 

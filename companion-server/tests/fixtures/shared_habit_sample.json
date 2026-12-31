@@ -72,7 +72,7 @@
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 5.0,
           "mode": "auto",
-          "detail": "7h24 \u00b7 \u00b15m reg \u00b7 strap auto",
+          "detail": "7h24 \u00b7 strap auto",
           "source": "strap",
           "edited_at": null,
           "points": 28.0,
@@ -142,7 +142,7 @@
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 0.0,
           "mode": "auto",
-          "detail": "7h24 \u00b7 \u00b10m reg \u00b7 strap auto",
+          "detail": "7h24 \u00b7 strap auto",
           "source": "strap",
           "edited_at": null,
           "points": 28.0,
@@ -213,7 +213,7 @@
             "auto_sleep_min": 448,
             "auto_mid_dev_min": 0.0,
             "mode": "auto",
-            "detail": "7h28 \u00b7 \u00b10m reg \u00b7 strap auto",
+            "detail": "7h28 \u00b7 strap auto",
             "source": "strap",
             "edited_at": null,
             "points": 28.0,
@@ -283,7 +283,7 @@
             "auto_sleep_min": 450,
             "auto_mid_dev_min": 0.0,
             "mode": "auto",
-            "detail": "7h30 \u00b7 \u00b10m reg \u00b7 strap auto",
+            "detail": "7h30 \u00b7 strap auto",
             "source": "strap",
             "edited_at": null,
             "points": 28.0,
@@ -353,7 +353,7 @@
             "auto_sleep_min": 444,
             "auto_mid_dev_min": 0.0,
             "mode": "auto",
-            "detail": "7h24 \u00b7 \u00b10m reg \u00b7 strap auto",
+            "detail": "7h24 \u00b7 strap auto",
             "source": "strap",
             "edited_at": null,
             "points": 28.0,
@@ -423,7 +423,7 @@
             "auto_sleep_min": 444,
             "auto_mid_dev_min": 5.0,
             "mode": "auto",
-            "detail": "7h24 \u00b7 \u00b15m reg \u00b7 strap auto",
+            "detail": "7h24 \u00b7 strap auto",
             "source": "strap",
             "edited_at": null,
             "points": 28.0,
@@ -792,17 +792,17 @@
       },
       {
         "day": "2029-12-27",
-        "score": 11,
+        "score": 9,
         "band": "red",
         "status": "final",
-        "base_score": 35.3,
+        "base_score": 30.8,
         "alcohol_mult": 0.3,
         "logged_n": 5,
         "total_n": 5,
         "used_neutral_rest": false,
         "parts": {
           "exercise": 24.0,
-          "sleep": 11.3,
+          "sleep": 6.8,
           "nutrition": 0.0,
           "sugar": 0.0
         }
@@ -843,17 +843,17 @@
       },
       {
         "day": "2029-12-30",
-        "score": 69,
+        "score": 68,
         "band": "amber",
         "status": "final",
-        "base_score": 80.7,
+        "base_score": 80.3,
         "alcohol_mult": 0.85,
         "logged_n": 5,
         "total_n": 5,
         "used_neutral_rest": false,
         "parts": {
           "exercise": 30.0,
-          "sleep": 26.7,
+          "sleep": 26.3,
           "nutrition": 14.0,
           "sugar": 10.0
         }
@@ -1028,7 +1028,7 @@
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 5.0,
           "mode": "auto",
-          "detail": "7h24 \u00b7 \u00b15m reg \u00b7 strap auto",
+          "detail": "7h24 \u00b7 strap auto",
           "source": "strap",
           "edited_at": null,
           "points": 28.0,
@@ -1098,7 +1098,7 @@
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 0.0,
           "mode": "auto",
-          "detail": "7h24 \u00b7 \u00b10m reg \u00b7 strap auto",
+          "detail": "7h24 \u00b7 strap auto",
           "source": "strap",
           "edited_at": null,
           "points": 28.0,
@@ -1192,17 +1192,17 @@
       },
       {
         "day": "2029-12-27",
-        "score": 11,
+        "score": 9,
         "band": "red",
         "status": "final",
-        "base_score": 35.3,
+        "base_score": 30.8,
         "alcohol_mult": 0.3,
         "logged_n": 5,
         "total_n": 5,
         "used_neutral_rest": false,
         "parts": {
           "exercise": 24.0,
-          "sleep": 11.3,
+          "sleep": 6.8,
           "nutrition": 0.0,
           "sugar": 0.0
         }
@@ -1243,17 +1243,17 @@
       },
       {
         "day": "2029-12-30",
-        "score": 69,
+        "score": 68,
         "band": "amber",
         "status": "final",
-        "base_score": 80.7,
+        "base_score": 80.3,
         "alcohol_mult": 0.85,
         "logged_n": 5,
         "total_n": 5,
         "used_neutral_rest": false,
         "parts": {
           "exercise": 30.0,
-          "sleep": 26.7,
+          "sleep": 26.3,
           "nutrition": 14.0,
           "sugar": 10.0
         }
@@ -1364,7 +1364,7 @@
   },
   "deck_fitness_habit_score": {
     "value": 85,
-    "base": 82.14,
+    "base": 81.93,
     "base_n": 14,
     "base_from": "2029-12-22",
     "as_of": "2030-01-05",
@@ -1402,7 +1402,7 @@
       ],
       [
         "2029-12-27",
-        11
+        9
       ],
       [
         "2029-12-28",
@@ -1414,7 +1414,7 @@
       ],
       [
         "2029-12-30",
-        69
+        68
       ],
       [
         "2029-12-31",
