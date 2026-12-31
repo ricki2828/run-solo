@@ -847,13 +847,43 @@ class BestEffortFinder {
         );
       }
     }
-    // Nothing cut the run, yet no window fits: its edges fall in short
-    // dropouts. The last one, by the goal mark, is the one to name.
-    if (breaks.isEmpty && !anyLength && goalM != null && short.isNotEmpty) {
-      final d = short.last;
-      breaks.add(
-        _Break(d.fromD - pts.first.d, EffortMissKind.gpsDropped, ms: d.ms),
-      );
+    // Nothing cut the goal run (short pauses are bridged), yet no window
+    // fits: a jump inside a bridged dropout, or window edges that fall in
+    // short dropouts. Then the one over the goal mark is the one to name.
+    if (!anyLength &&
+        goalM != null &&
+        short.isNotEmpty &&
+        breaks.every((b) => b.kind == EffortMissKind.pause) &&
+        run.pauses.fold<int>(0, (a, p) => a + p.durationMs) <=
+            maxBridgedInterruptMs) {
+      final hidden = [
+        for (final p in _cleanStretches(run, bridge: true))
+          for (final (start, _) in _jumpSpans(p)) _dAtT(p, start),
+      ];
+      if (hidden.isNotEmpty) {
+        breaks.add(_Break(hidden.first - pts.first.d, EffortMissKind.gpsJump));
+      } else {
+        final mark = pts.first.d + goalM;
+        final d =
+            short
+                .where((x) => x.fromD < mark && x.toD >= mark)
+                .where((x) => x.ms > minTrackedDropoutMs)
+                .firstOrNull ??
+            (breaks.isEmpty
+                ? short.reduce((a, b) => b.ms > a.ms ? b : a)
+                : null);
+        if (d != null) {
+          breaks
+            ..clear()
+            ..add(
+              _Break(
+                d.fromD - pts.first.d,
+                EffortMissKind.gpsDropped,
+                ms: d.ms,
+              ),
+            );
+        }
+      }
     }
     if (breaks.isEmpty) return null;
     // A goal run is bridged over short pauses: if pauses before the goal

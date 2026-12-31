@@ -766,6 +766,93 @@ void main() {
       expect(k5.elapsedMs, 1250000);
     });
 
+    /// A goal run from (second, metres) fixes joined at an even pace, with no
+    /// fix inside each of [holes] (first second, last second).
+    RunFile traced(
+      List<(int, double)> marks,
+      List<(int, int)> holes, {
+      List<Span> pauses = const [],
+    }) {
+      final base = goalRun();
+      double at(int s) {
+        for (var i = 1; i < marks.length; i++) {
+          final (a, b) = (marks[i - 1], marks[i]);
+          if (s <= b.$1) {
+            return a.$2 + (s - a.$1) / (b.$1 - a.$1) * (b.$2 - a.$2);
+          }
+        }
+        return marks.last.$2;
+      }
+
+      final samples = <Sample>[];
+      for (var s = 0; s <= marks.last.$1; s++) {
+        final t = s * 1000;
+        if (pauses.any((p) => t > p.t0Ms && t < p.t1Ms)) continue;
+        final hole = holes.where((h) => s >= h.$1 && s <= h.$2).firstOrNull;
+        samples.add(
+          hole != null
+              ? Sample(tMs: t, distM: at(hole.$1 - 1))
+              : Sample(tMs: t, lat: -33.87, lon: 151.21, accM: 5, distM: at(s)),
+        );
+      }
+      return RunFile(
+        id: base.id,
+        device: base.device,
+        app: base.app,
+        start: base.start,
+        end: base.start.add(Duration(seconds: marks.last.$1)),
+        tz: base.tz,
+        mode: base.mode,
+        session: goal5k,
+        units: base.units,
+        laps: base.laps,
+        pauses: pauses,
+        samples: samples,
+      );
+    }
+
+    test('the miss names the dropout over the goal mark, not a later one', () {
+      final r = find(
+        traced(
+          [(0, 0), (26, 104), (1244, 4976), (1260, 5040), (1280, 5060)],
+          [(1, 25), (1245, 1259), (1277, 1278)],
+        ),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
+      expect(r.miss!.atM, closeTo(4976, 1));
+      expect(r.miss!.durationMs, 16000);
+    });
+
+    test('the miss names that dropout, not a short pause that was bridged', () {
+      final r = find(
+        traced(
+          [
+            (0, 0),
+            (12, 48),
+            (500, 2000),
+            (520, 2000),
+            (1264, 4976),
+            (1280, 5040),
+          ],
+          [(1, 11), (1265, 1279)],
+          pauses: [const Span(500000, 520000)],
+        ),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
+      expect(r.miss!.atM, closeTo(4976, 1));
+    });
+
+    test('a jump hidden in a short dropout is called a jump', () {
+      // 133 m in 14 s with no fix: too fast to run, too slow for one step.
+      final r = find(
+        traced([(0, 0), (1, 4), (15, 137), (1237, 5025)], [(2, 14)]),
+      );
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsJump);
+    });
+
     test('the same two holes are still refused when one is too long', () {
       final r = find(holed([(1, 12), (1180, 70)]));
       expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);

@@ -436,10 +436,12 @@ class IndexRow {
   /// 22: [goalEased] (an eased goal run is an easy run: no Age Norms).
   /// 23: [eventClockMs] (an event run with a break in its trace keeps a place
   /// on the 5K board); rebuilds old rows.
+  /// 24: the finder changed (derived data 14: dropouts at the ends of a 5K);
+  /// rebuilds old rows.
   /// The row also keeps whether the finder has a GPS 5K (through
   /// `EventClock.of`): bump this too when `BestEffortFinder` changes what it
   /// finds, not only `RunDerived.currentVersion`.
-  static const int currentVersion = 23;
+  static const int currentVersion = 24;
 
   final int version;
   final int lapCount;
