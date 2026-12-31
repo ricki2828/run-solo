@@ -78,3 +78,57 @@ def test_the_deck_keeps_last_nights_score_until_the_habit_day_ends(sc, hour, wan
     tile = got["metrics"]["habit_score"]
     assert (tile["value"], tile["as_of"]) == ((80, want) if want else (None, None))
     assert got["day"] == date(2026, 11, 24).isoformat()   # the other figures stay on the calendar day
+
+
+def put(c, day, score, status="final"):
+    with db.tx(c.svc.s.db_path) as con:
+        con.execute("INSERT OR REPLACE INTO habit_score_daily (user_id, day, formula_v, score, band, status, base_score, alcohol_mult, "
+                    "logged_n, total_n, used_neutral_rest, parts_json, computed_at) VALUES (?,?,?,?,'green',?,80,1,5,5,0,'{}','t')",
+                    (c.uid, day, hs.FORMULA_V, score, status))
+
+
+def trend_of(c, now):
+    return df.read_trend(c.svc.s.db_path, c.uid, "habit_score", now)
+
+
+def test_the_trend_has_today_from_the_first_answer_on(sc):  # noqa: F811
+    day = answer(sc, 0).isoformat()
+    got = trend_of(sc, now_utc())
+    assert [d for d, _ in got["points"]] == [day] and got["live_day"] == got["day"] == day
+    assert (got["avg_7d"], got["avg_30d"]) == (None, None)   # today can still change
+
+
+def test_a_day_without_a_whole_score_is_no_point_and_a_real_zero_is(sc, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(hs, "ensure_finalized", lambda *a: None)   # the rows as they stand
+    put(sc, "2026-11-20", 0)
+    put(sc, "2026-11-21", None, "unlogged")
+    put(sc, "2026-11-22", 40, "incomplete")
+    got = trend_of(sc, now_utc())
+    assert got["points"] == [["2026-11-20", 0]]
+    assert (got["live_day"], got["avg_7d"], got["avg_30d"]) == (None, 0, 0)
+
+
+@pytest.mark.parametrize("hour, day, live", [(3, "2026-11-23", "2026-11-23"), (4, "2026-11-24", None)])
+def test_the_trend_uses_the_habit_day_to_0400(sc, monkeypatch, hour, day, live):  # noqa: F811
+    monkeypatch.setattr(hs, "ensure_finalized", lambda *a: None)
+    with db.tx(sc.svc.s.db_path) as c:
+        c.execute("UPDATE users SET zone_id='UTC'")
+    put(sc, "2026-11-22", 60)
+    put(sc, "2026-11-23", 90, "provisional" if hour < 4 else "final")
+    got = trend_of(sc, datetime(2026, 11, 24, hour, tzinfo=timezone.utc))
+    assert (got["day"], got["live_day"]) == (day, live)
+    assert [v for _, v in got["points"]] == [60, 90]
+    assert got["avg_7d"] == (60 if hour < 4 else 75)
+
+
+def test_switched_off_the_trend_gives_no_score_and_no_average(sc):  # noqa: F811
+    put(sc, "2026-11-20", 70)
+    answer(sc, 0)
+    before, kept = trend_of(sc, now_utc()), stored(sc)
+    assert len(before["points"]) == 2
+    assert sc.post("/v1/overlay/off", headers=auth(sc.token)).status_code == 200
+    off = trend_of(sc, now_utc())
+    assert (off["points"], off["live_day"], off["avg_7d"], off["avg_30d"]) == ([], None, None, None)
+    assert stored(sc) == kept
+    assert sc.put("/v1/overlay", headers=auth(sc.token)).status_code == 200
+    assert trend_of(sc, now_utc()) == before

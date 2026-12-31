@@ -544,7 +544,9 @@ def test_generate_and_verify_shared_habit_sample(tmp_path, fakes):
         assert overlay_habit_score["yesterday"]["status"] == "final"
         assert deck_fitness["metrics"]["habit_score"]["value"] == 85
         assert deck_fitness["metrics"]["habit_score"]["colour"] == "green"
-        assert len(deck_trend["points"]) == 14  # strictly final days, today's provisional excluded from trend!
+        assert len(deck_trend["points"]) == 15 and deck_trend["points"][-1] == ["2030-01-05", 85]   # 14 final days and today so far
+        assert deck_trend["live_day"] == "2030-01-05"
+        assert [deck_trend[k] for k in ("avg_7d", "avg_30d")] == [overlay_habit_score[k] for k in ("avg_7d", "avg_30d")]
 
         sample = {
             "meta": {

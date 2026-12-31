@@ -773,7 +773,8 @@ def test_internal_deck_trend_all_nine_metrics_rounding_and_no_strain_target(dc):
     for m in df.METRICS:
         r = dc.get(f"/internal/deck/trend?metric={m}", headers=deck_auth())
         assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-        assert r.json() == {"v": 1, "day": t.isoformat(), "metric": m, "points": []}
+        habit = {"live_day": None, "avg_7d": None, "avg_30d": None} if m == "habit_score" else {}
+        assert r.json() == {"v": 1, "day": t.isoformat(), "metric": m, "points": [], **habit}
 
     # Health vitals (gaps left empty; strain has target that must NOT appear in trend)
     assert dc.post("/v1/overlay/vitals", json={"items": [

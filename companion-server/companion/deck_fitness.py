@@ -499,20 +499,8 @@ def _read_source_rows_c(
                     vital_points[m].append((run_day, best))
 
     if "habit_score" in wanted:
-        # Trend uses strictly final days (P1-2); summary uses today's live score or yesterday's final score.
-        if all_runs:
-            vital_points["habit_score"] = hs.read_habit_score_points_c(c, uid, now)
-        else:
-            lo_h = (today - timedelta(days=TREND_DAYS)).isoformat()
-            for r in c.execute(
-                "SELECT day, score FROM habit_score_daily "
-                "WHERE user_id=? AND formula_v=? AND status='final' AND score IS NOT NULL AND day>=?",
-                (uid, hs.FORMULA_V, lo_h),
-            ):
-                try:
-                    vital_points["habit_score"].append((date.fromisoformat(r["day"]), float(r["score"])))
-                except (TypeError, ValueError):
-                    continue
+        # Final days plus today's live score, for the key and for the trend alike. A day without a score has no point.
+        vital_points["habit_score"] = hs.read_habit_score_points_c(c, uid, now)
 
     return today, vital_points, strain_low, strain_high, max_v
 
@@ -639,8 +627,11 @@ def read_trend(
             if loaded is None:
                 return None
             today, vital_points, _, _, max_v = loaded
+            u = c.execute("SELECT zone_id, overlay_optin FROM users WHERE id=?", (uid,)).fetchone()
+            if metric == "habit_score":
+                today = hs.habit_today(u["zone_id"], now)   # a habit day runs to 04:00
             points = compute_trend(metric, vital_points[metric], today)
-            shown = metric in RUN_METRICS or c.execute("SELECT overlay_optin FROM users WHERE id=?", (uid,)).fetchone()[0]
+            shown = metric in RUN_METRICS or u["overlay_optin"]
             older = None if not shown else _read_older_points(
                 c,
                 uid,
@@ -661,6 +652,11 @@ def read_trend(
     }
     if older is not None:
         out["older"] = older
+    if metric == "habit_score":
+        # What Health Supreme's 30-day trend shows beside the bars. Today can still change and is not in the averages.
+        done = [(d, v) for d, v in vital_points[metric] if d < today]
+        out["live_day"] = today.isoformat() if points and points[-1][0] == today.isoformat() else None
+        out["avg_7d"], out["avg_30d"] = hs.average_of(done, today, 7)[0], hs.average_of(done, today, 30)[0]
     return out
 
 
