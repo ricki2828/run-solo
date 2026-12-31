@@ -68,6 +68,7 @@
         },
         "sleep_night": {
           "value": null,
+          "can_set": false,
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 5.0,
           "mode": "auto",
@@ -137,6 +138,7 @@
         },
         "sleep_night": {
           "value": null,
+          "can_set": false,
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 0.0,
           "mode": "auto",
@@ -207,6 +209,7 @@
           },
           "sleep_night": {
             "value": null,
+            "can_set": false,
             "auto_sleep_min": 448,
             "auto_mid_dev_min": 0.0,
             "mode": "auto",
@@ -276,6 +279,7 @@
           },
           "sleep_night": {
             "value": null,
+            "can_set": false,
             "auto_sleep_min": 450,
             "auto_mid_dev_min": 0.0,
             "mode": "auto",
@@ -345,6 +349,7 @@
           },
           "sleep_night": {
             "value": null,
+            "can_set": false,
             "auto_sleep_min": 444,
             "auto_mid_dev_min": 0.0,
             "mode": "auto",
@@ -414,6 +419,7 @@
           },
           "sleep_night": {
             "value": null,
+            "can_set": false,
             "auto_sleep_min": 444,
             "auto_mid_dev_min": 5.0,
             "mode": "auto",
@@ -1018,6 +1024,7 @@
         },
         "sleep_night": {
           "value": null,
+          "can_set": false,
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 5.0,
           "mode": "auto",
@@ -1087,6 +1094,7 @@
         },
         "sleep_night": {
           "value": null,
+          "can_set": false,
           "auto_sleep_min": 444,
           "auto_mid_dev_min": 0.0,
           "mode": "auto",

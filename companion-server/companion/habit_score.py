@@ -8,7 +8,8 @@ Locked specification (card b_204fd303cd9c + Claude cross-engine review CLEAR):
   <2 consecutive neutral rest days before D. Walking on an earned day is monotonic (walk >= rest).
 - Auto-pull Sleep (overlay_measured, judged by coverage_pct >= 60% so very short nights score 0/28)
   and Exercise (runs >= 600s, active overlay_activities, strain >= 10 / steps >= 7500 / strain >= 6),
-  with 1-tap manual overrides on sleep_night and exercise.
+  with a 1-tap manual override on exercise. A measured night always counts, so days can be compared; the sleep_night
+  tap is kept and only counts on a day without a usable night.
 - Backward-compatible additive storage (habit_entries, habit_entries_ops, habit_score_daily):
   * Never mutates daily_habits CHECK constraints.
   * Never reads legacy daily_habits.sleep (which means "night after day D").
@@ -302,12 +303,11 @@ def score_day(inp: DayInput) -> ScoreResult:
     """Compute 0-100 Daily Habit Score satisfying all locked D1-D4 + P0/P1 invariants."""
     manual_logged = sum(x is not None for x in (inp.nutrition, inp.sugar, inp.alcohol))
 
-    if inp.sleep_manual is not None:
-        if inp.sleep_manual not in SLEEP_MANUAL_FRAC:
-            raise ValueError(f"unsupported sleep_night value: {inp.sleep_manual}")
-        sleep_pts: float | None = WEIGHTS["sleep"] * SLEEP_MANUAL_FRAC[inp.sleep_manual]
-    else:
-        sleep_pts = sleep_auto_points(inp.sleep_min, inp.sleep_mid_dev, inp.sleep_cov)
+    if inp.sleep_manual is not None and inp.sleep_manual not in SLEEP_MANUAL_FRAC:
+        raise ValueError(f"unsupported sleep_night value: {inp.sleep_manual}")
+    sleep_pts = sleep_auto_points(inp.sleep_min, inp.sleep_mid_dev, inp.sleep_cov)
+    if sleep_pts is None and inp.sleep_manual is not None:   # no usable night: his own answer, never a silent zero
+        sleep_pts = WEIGHTS["sleep"] * SLEEP_MANUAL_FRAC[inp.sleep_manual]
 
     nut_pts = None if inp.nutrition is None else WEIGHTS["nutrition"] * NUTRITION_FRAC[inp.nutrition]
     sug_pts = None if inp.sugar is None else WEIGHTS["sugar"] * SUGAR_FRAC[inp.sugar]
@@ -661,14 +661,15 @@ def compute_days_window(
         if cur >= start_day:
             # Build auto-source display metadata (no sensitive text logged)
             slp_auto_pts = sleep_auto_points(m.get("sleep_min"), mid_dev, m.get("coverage_pct"))
-            if slp_man is not None:
-                sleep_mode = "override"
-                sleep_detail = {"great": "Great (override)", "okay": "Okay (override)", "poor": "Poor (override)"}[slp_man]
-            elif slp_auto_pts is not None:
+            if slp_auto_pts is not None:
+                slp_man = slp_src = slp_at = None   # kept in the store, but not what this day shows or counts
                 sleep_mode = "auto"
                 dur_txt = _fmt_sleep(m.get("sleep_min")) or ""
                 reg_txt = f" · ±{round(mid_dev)}m reg" if mid_dev is not None and (m.get("sleep_min") or 0) >= 120 else ""
                 sleep_detail = f"{dur_txt}{reg_txt} · strap auto"
+            elif slp_man is not None:
+                sleep_mode = "manual"
+                sleep_detail = f"{slp_man.title()} · set by you, no strap night"
             else:
                 sleep_mode = "missing"
                 sleep_detail = "No strap night yet"
@@ -723,6 +724,7 @@ def compute_days_window(
                 },
                 "sleep_night": {
                     "value": slp_man,
+                    "can_set": slp_auto_pts is None,   # false: a measured night counts and a tap changes nothing
                     "auto_sleep_min": m.get("sleep_min") if slp_auto_pts is not None else None,
                     "auto_mid_dev_min": round(mid_dev, 1) if mid_dev is not None and slp_auto_pts is not None else None,
                     "mode": sleep_mode,
