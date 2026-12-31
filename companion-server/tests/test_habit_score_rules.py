@@ -50,28 +50,83 @@ def test_an_older_press_that_arrives_late_never_wins(dc):  # noqa: F811
         assert c.execute("SELECT value FROM daily_habits WHERE user_id=? AND day=? AND row='alcohol'", (dc.uid, day.isoformat())).fetchone()["value"] == "none"
 
 
-def test_sleep_and_exercise_go_back_to_automatic(dc):  # noqa: F811
+def night(dc, day, minutes, at, coverage=99.0, mid=180):
+    r = dc.post("/v1/overlay/measured", headers=auth(dc.hub), json={
+        "day": day.isoformat(), "source": "strap", "computed_at": iso(at), "sleep_min": minutes, "sleep_mid_min": mid, "coverage_pct": coverage})
+    assert r.status_code == 200, r.text
+
+
+def test_exercise_goes_back_to_automatic_and_a_sleep_tap_never_beats_the_night(dc):  # noqa: F811
     now = now_utc()
     day = hs.habit_today("UTC", now) - timedelta(days=1)
-    night = lambda minutes, at: dc.post("/v1/overlay/measured", headers=auth(dc.hub), json={  # noqa: E731
-        "day": day.isoformat(), "source": "strap", "computed_at": iso(at), "sleep_min": minutes, "sleep_mid_min": 180, "coverage_pct": 99.0})
-    assert night(450, now - timedelta(minutes=9)).status_code == 200
+    night(dc, day, 450, now - timedelta(minutes=9))
     add_run(dc, "auto-run", day)
     five = [edit(f"auto-{p}", day, p, v, now - timedelta(minutes=8)) for p, v in (("alcohol", "none"), ("nutrition", "clean"), ("sugar", "none"))]
     assert send(dc, *five)["habit_score"]["yesterday"]["score"] == 100
     y = send(dc, edit("over-slp", day, "sleep_night", "poor", now - timedelta(minutes=7)),
              edit("over-exe", day, "exercise", "none", now - timedelta(minutes=7)))["habit_score"]["yesterday"]
-    assert (y["pillars"]["sleep_night"]["mode"], y["pillars"]["exercise"]["mode"]) == ("override", "override")
-    assert y["score"] == 42   # 24 + 18: both set to nothing
-    assert night(440, now - timedelta(minutes=6)).status_code == 200
-    assert stored(dc, day)[0] == 42, "a new night does not undo what he said himself"
-    y = send(dc, edit("back-slp", day, "sleep_night", None, now - timedelta(minutes=5)),
-             edit("back-exe", day, "exercise", None, now - timedelta(minutes=5)))["habit_score"]["yesterday"]
-    assert (y["pillars"]["sleep_night"]["mode"], y["pillars"]["exercise"]["mode"], y["score"]) == ("auto", "auto", 100)
+    s = y["pillars"]["sleep_night"]
+    assert (s["mode"], s["value"], s["can_set"], s["points"], s["source"], s["edited_at"]) == ("auto", None, False, 28.0, "strap", None)
+    assert y["pillars"]["exercise"]["mode"] == "override"
+    assert y["score"] == stored(dc, day)[0] == 70   # only the exercise is gone
+    night(dc, day, 90, now - timedelta(minutes=6))
+    assert stored(dc, day)[0] == 42, "a new night counts by itself"
+    y = send(dc, edit("back-exe", day, "exercise", None, now - timedelta(minutes=5)))["habit_score"]["yesterday"]
+    assert (y["pillars"]["exercise"]["mode"], y["score"]) == ("auto", 72)
+
+
+@pytest.mark.parametrize("sleep_min, coverage, tap, points", [
+    (90, 99, "great", 0.0),        # a very short night is a real zero, whatever he taps
+    (450, 99, "poor", 28.0),
+    (450, 60, "poor", 28.0),       # 60% is enough
+    (450, 59.9, "okay", 17.0),     # too little of the night was measured: his answer
+    (450, None, "okay", 17.0),
+    (None, 99, "great", 28.0),
+    (None, None, "poor", 0.0),
+    (450, 59.9, None, None),       # neither: left out, not zero
+    (None, None, None, None),
+])
+def test_the_measured_night_wins_and_the_tap_only_fills_a_gap(sleep_min, coverage, tap, points):
+    r = hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", exercise="workout",
+                                 sleep_min=sleep_min, sleep_cov=coverage, sleep_manual=tap))
+    assert r.parts["sleep"] == points
+    assert (r.score, r.status) == ((100, "incomplete") if points is None else (hs.math.floor(72 + points + 0.5), "final"))
+
+
+def test_the_same_hours_give_the_same_points_whatever_the_bedtime(dc):  # noqa: F811
+    now = now_utc()
+    t = hs.habit_today("UTC", now)
+    for k in range(1, 9):
+        night(dc, t - timedelta(days=k), 390, now - timedelta(minutes=9), mid=180 if k > 1 else 420)   # the last one four hours later
+    with db.ro(dc.svc.s.db_path) as c:
+        got = [d.pillars["sleep_night"] for d in hs.compute_days_window(c, dc.uid, "UTC", t - timedelta(days=8), t - timedelta(days=1), now)]
+    assert got[-1]["auto_mid_dev_min"] == 240
+    assert {(p["points"], p["detail"]) for p in got} == {(22.9, "6h30 · strap auto")}
+
+
+def test_a_tap_fills_a_gap_until_the_night_arrives_and_again_when_it_is_removed(dc):  # noqa: F811
+    now = now_utc()
+    day = hs.habit_today("UTC", now) - timedelta(days=1)
+    add_run(dc, "gap-run", day)
+    y = send(dc, *[edit(f"gap-{p}", day, p, v, now - timedelta(minutes=8)) for p, v in
+                   (("alcohol", "none"), ("nutrition", "clean"), ("sugar", "none"), ("sleep_night", "okay"))])["habit_score"]["yesterday"]
+    s = y["pillars"]["sleep_night"]
+    assert (s["mode"], s["value"], s["can_set"], s["points"], s["auto_sleep_min"]) == ("manual", "okay", True, 17.0, None)
+    assert stored(dc, day) == (89, "final")
+    night(dc, day, 450, now - timedelta(minutes=7), coverage=40.0)
+    assert stored(dc, day) == (89, "final"), "half a night is not a night"
+    night(dc, day, 450, now - timedelta(minutes=6))
+    assert stored(dc, day) == (100, "final"), "the stored score follows the late night without anyone reading"
+    with db.tx(dc.svc.s.db_path) as c:
+        assert c.execute("SELECT value FROM habit_entries WHERE user_id=? AND day=? AND pillar='sleep_night'",
+                         (dc.uid, day.isoformat())).fetchone()["value"] == "okay", "what he said is kept"
+        c.execute("DELETE FROM overlay_measured WHERE user_id=?", (dc.uid,))
+        hs.recompute_from(c, dc.uid, day, now, "UTC")
+    assert stored(dc, day) == (89, "final")
 
 
 def test_the_rest_of_the_day_is_rescaled_not_given_for_free():
-    base = dict(nutrition="poor", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=0, sleep_cov=99,
+    base = dict(nutrition="poor", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99,
                 distinct_workout_days_6d=3, neutral_rest_days_6d=0, consecutive_rest_days=0)
     rest = hs.score_day(hs.DayInput(exercise="rest", **base))
     assert rest.used_neutral_rest and rest.score == 66   # (28 + 0 + 18) of 70, not 76
@@ -108,7 +163,7 @@ def test_neutral_rest_counts_over_seven_days(dc, plan, want):  # noqa: F811
 def test_a_workout_seven_days_back_no_longer_earns_a_rest(dc):  # noqa: F811
     assert seq(dc, "WWWRRRRR")[:5] == "wwwnn"
     # day 9 looks back over days 3 to 8
-    assert hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=0, sleep_cov=99,
+    assert hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99,
                                     exercise="rest", distinct_workout_days_6d=2)).used_neutral_rest is False
 
 
@@ -222,7 +277,7 @@ def test_the_averages_do_not_depend_on_how_much_history_is_asked_for(dc):  # noq
 
 
 def test_an_earned_rest_is_left_out_of_both_counts():
-    r = hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_mid_dev=0, sleep_cov=99,
+    r = hs.score_day(hs.DayInput(nutrition="clean", sugar="none", alcohol="none", sleep_min=450, sleep_cov=99,
                                  exercise="rest", distinct_workout_days_6d=3))
     assert (r.logged_pillars, r.total_pillars) == (4, 4)
 

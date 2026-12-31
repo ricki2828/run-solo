@@ -8,7 +8,8 @@ Locked specification (card b_204fd303cd9c + Claude cross-engine review CLEAR):
   <2 consecutive neutral rest days before D. Walking on an earned day is monotonic (walk >= rest).
 - Auto-pull Sleep (overlay_measured, judged by coverage_pct >= 60% so very short nights score 0/28)
   and Exercise (runs >= 600s, active overlay_activities, strain >= 10 / steps >= 7500 / strain >= 6),
-  with 1-tap manual overrides on sleep_night and exercise.
+  with a 1-tap manual override on exercise. A measured night always counts, so days can be compared; the sleep_night
+  tap is kept and only counts on a day without a usable night.
 - Backward-compatible additive storage (habit_entries, habit_entries_ops, habit_score_daily):
   * Never mutates daily_habits CHECK constraints.
   * Never reads legacy daily_habits.sleep (which means "night after day D").
@@ -213,13 +214,13 @@ def circular_diff_min(a: float, b: float) -> float:
 
 def sleep_auto_points(
     sleep_min: float | None,
-    midpoint_dev_min: float | None = None,
     coverage_pct: float | None = 100.0,
 ) -> float | None:
     """Objective sleep score (0..28 pts) from strap/HC night ending morning of day D.
 
     P1-3: judge validity by coverage_pct >= 60%, NOT a 120-min floor.
     Very short nights (e.g. 90 min at 99% coverage) score 0/28 instead of vanishing.
+    Hours only: the same hours give the same points on every day, whatever the bedtime.
     """
     if sleep_min is None or coverage_pct is None or coverage_pct < MIN_COVERAGE:
         return None
@@ -231,11 +232,7 @@ def sleep_auto_points(
         over_h = (sleep_min - 540.0) / 60.0
         dur_frac = max(0.72, 1.0 - 0.10 * over_h)
 
-    if midpoint_dev_min is None or sleep_min < 120.0:
-        return WEIGHTS["sleep"] * dur_frac
-
-    reg_frac = 1.0 if midpoint_dev_min <= 30.0 else max(0.0, (90.0 - midpoint_dev_min) / 60.0)
-    return 22.0 * dur_frac + 6.0 * reg_frac
+    return WEIGHTS["sleep"] * dur_frac
 
 
 def is_earned_rest(
@@ -276,7 +273,6 @@ class DayInput:
     alcohol: str | None = None
     sleep_manual: str | None = None  # great | okay | poor | None (NEVER daily_habits.sleep)
     sleep_min: float | None = None
-    sleep_mid_dev: float | None = None
     sleep_cov: float | None = None
     exercise: str | None = None      # workout | active | rest | none | None
     distinct_workout_days_6d: int = 0
@@ -302,12 +298,11 @@ def score_day(inp: DayInput) -> ScoreResult:
     """Compute 0-100 Daily Habit Score satisfying all locked D1-D4 + P0/P1 invariants."""
     manual_logged = sum(x is not None for x in (inp.nutrition, inp.sugar, inp.alcohol))
 
-    if inp.sleep_manual is not None:
-        if inp.sleep_manual not in SLEEP_MANUAL_FRAC:
-            raise ValueError(f"unsupported sleep_night value: {inp.sleep_manual}")
-        sleep_pts: float | None = WEIGHTS["sleep"] * SLEEP_MANUAL_FRAC[inp.sleep_manual]
-    else:
-        sleep_pts = sleep_auto_points(inp.sleep_min, inp.sleep_mid_dev, inp.sleep_cov)
+    if inp.sleep_manual is not None and inp.sleep_manual not in SLEEP_MANUAL_FRAC:
+        raise ValueError(f"unsupported sleep_night value: {inp.sleep_manual}")
+    sleep_pts = sleep_auto_points(inp.sleep_min, inp.sleep_cov)
+    if sleep_pts is None and inp.sleep_manual is not None:   # no usable night: his own answer, never a silent zero
+        sleep_pts = WEIGHTS["sleep"] * SLEEP_MANUAL_FRAC[inp.sleep_manual]
 
     nut_pts = None if inp.nutrition is None else WEIGHTS["nutrition"] * NUTRITION_FRAC[inp.nutrition]
     sug_pts = None if inp.sugar is None else WEIGHTS["sugar"] * SUGAR_FRAC[inp.sugar]
@@ -602,7 +597,7 @@ def compute_days_window(
         slp_man, slp_src, slp_at = resolve_effective_pillar("sleep_night", v2_d.get("sleep_night"), None)
         ex_man, ex_src, ex_at = resolve_effective_pillar("exercise", v2_d.get("exercise"), None)
 
-        # Sleep midpoint deviation from prior 14 days
+        # Sleep midpoint deviation from prior 14 days: sent along, not scored
         prior_mids: list[float] = []
         for k in range(1, 15):
             pm = measured.get((cur - timedelta(days=k)).isoformat(), {})
@@ -642,7 +637,6 @@ def compute_days_window(
                 alcohol=alc_val,
                 sleep_manual=slp_man,
                 sleep_min=m.get("sleep_min"),
-                sleep_mid_dev=mid_dev,
                 sleep_cov=m.get("coverage_pct"),
                 exercise=ex_eff,
                 distinct_workout_days_6d=w6,
@@ -660,15 +654,15 @@ def compute_days_window(
 
         if cur >= start_day:
             # Build auto-source display metadata (no sensitive text logged)
-            slp_auto_pts = sleep_auto_points(m.get("sleep_min"), mid_dev, m.get("coverage_pct"))
-            if slp_man is not None:
-                sleep_mode = "override"
-                sleep_detail = {"great": "Great (override)", "okay": "Okay (override)", "poor": "Poor (override)"}[slp_man]
-            elif slp_auto_pts is not None:
+            slp_auto_pts = sleep_auto_points(m.get("sleep_min"), m.get("coverage_pct"))
+            if slp_auto_pts is not None:
+                slp_man = slp_src = slp_at = None   # kept in the store, but not what this day shows or counts
                 sleep_mode = "auto"
                 dur_txt = _fmt_sleep(m.get("sleep_min")) or ""
-                reg_txt = f" · ±{round(mid_dev)}m reg" if mid_dev is not None and (m.get("sleep_min") or 0) >= 120 else ""
-                sleep_detail = f"{dur_txt}{reg_txt} · strap auto"
+                sleep_detail = f"{dur_txt} · strap auto"
+            elif slp_man is not None:
+                sleep_mode = "manual"
+                sleep_detail = f"{slp_man.title()} · set by you, no strap night"
             else:
                 sleep_mode = "missing"
                 sleep_detail = "No strap night yet"
@@ -723,6 +717,7 @@ def compute_days_window(
                 },
                 "sleep_night": {
                     "value": slp_man,
+                    "can_set": slp_auto_pts is None,   # false: a measured night counts and a tap changes nothing
                     "auto_sleep_min": m.get("sleep_min") if slp_auto_pts is not None else None,
                     "auto_mid_dev_min": round(mid_dev, 1) if mid_dev is not None and slp_auto_pts is not None else None,
                     "mode": sleep_mode,
