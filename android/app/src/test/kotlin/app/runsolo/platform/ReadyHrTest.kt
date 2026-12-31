@@ -3,6 +3,7 @@ package app.runsolo.platform
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.runsolo.ble.BleHolder
 import app.runsolo.ble.HrLinkStatus
 import app.runsolo.ble.HrSourceSelector
 import app.runsolo.ble.HsHrFeed
@@ -22,12 +23,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
 /**
  * Start/Ready with Health Supreme holding the strap: the chip read only the direct strap link, which is never opened then,
@@ -66,10 +69,18 @@ class ReadyHrTest {
         })
     })
 
+    @Before
+    fun setUp() {
+        // Robolectric reports an empty disk: every start would be refused as low on storage.
+        ShadowStatFs.registerStats(context.filesDir.path, 1_000_000, 1_000_000, 1_000_000)
+    }
+
     @After
     fun tearDown() {
         RecorderService.pending = null
         api.stopStrapHunt()
+        // The process-wide strap client keeps this test's context (and its trail file): the next test class needs its own.
+        BleHolder::class.java.getDeclaredField("client").apply { isAccessible = true }.set(null, null)
     }
 
     private fun fresh(bpm: Int) {
@@ -158,7 +169,7 @@ class ReadyHrTest {
         pass(6_000)
         assertEquals(1, strap.wants)
         val r = api.start(RecordMode.TREADMILL, null, app.runsolo.platform.Units.KM, null, null, null)
-        assertNull(r.error)
+        assertEquals(null, r.error)
         assertNull(ReadyHr.current)
         api.stopStrapHunt() // the screens go
         assertEquals(0, strap.releases)
