@@ -759,21 +759,22 @@ class _ReadyScreenState extends State<ReadyScreen> with WidgetsBindingObserver {
 
   Widget _strapChip(AppSettings s) {
     final saved = s.strap;
-    final connected = saved != null && (_ble?.connected ?? false);
+    // Also without a strap saved here: Health Supreme may be the one holding it.
+    final connected = _ble?.connected ?? false;
     final hr = _ble?.lastHr;
     return _Chip(
       key: const ValueKey('ready-strap'),
       label: connected ? 'STRAP CONNECTED' : 'HR STRAP',
       // The reading is as big as GPS's GOOD.
-      value: saved == null
-          ? 'NONE'
-          : connected
+      value: connected
           ? (hr == null ? 'NO READING' : '$hr BPM')
+          : saved == null
+          ? 'NONE'
           : 'CONNECTING',
-      dot: saved == null
-          ? NightSession.inkMuted
-          : connected
+      dot: connected
           ? NightSession.semImproving
+          : saved == null
+          ? NightSession.inkMuted
           : NightSession.semWarn,
     );
   }

@@ -77,7 +77,10 @@ class MainActivity : FlutterActivity() {
     /** The pre-start GPS probe never runs in the background (no service, no battery drain). */
     override fun onStop() {
         super.onStop()
-        if (::recorder.isInitialized) recorder.stopGpsProbe()
+        if (::recorder.isInitialized) {
+            recorder.stopGpsProbe()
+            recorder.stopStrapHunt() // nor the strap want: Dart asks again when Start/Ready is back in front
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
