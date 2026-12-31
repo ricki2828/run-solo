@@ -642,7 +642,8 @@ class BestEffortFinder {
       if (efforts.containsKey(d) || goalM != d.metres) continue;
       final bridged = _bridged(run, d.metres);
       if (bridged == null) continue;
-      final found = _fastest(_cutJumps([bridged]), d, bridged: true);
+      final whole = _cutJumps([bridged]);
+      final found = _fastest(whole, d, bridged: true) ?? _startToGoal(whole, d);
       if (found != null) efforts[d] = build(found.$1, found.$2, d);
     }
     final continuous =
@@ -1261,6 +1262,27 @@ class BestEffortFinder {
       }
     }
     return best;
+  }
+
+  /// A goal run stops just past its distance, so its windows can only slide a
+  /// few metres: a dropout at the start and one across the goal mark refuse
+  /// them all ([_holesOk]). This one runs from Start to the first fix past the
+  /// goal distance, so it holds both dropouts whole. It is a little longer
+  /// than [d], so its time is never faster than the run was.
+  static (List<_Pt>, _Window)? _startToGoal(
+    List<List<_Pt>> pool,
+    BestEffortDistance d,
+  ) {
+    if (pool.length != 1) return null; // a GPS jump cut it
+    final s = pool.single;
+    final k = s.indexWhere((p) => p.d - s.first.d >= d.metres);
+    if (k < 0) return null;
+    final w = _Window(s.first.t, s[k].t, s.first.d);
+    final holes = [
+      for (var i = 1; i <= k; i++)
+        if (s[i].gapMs > 0) (s[i - 1].t, s[i].t, s[i].gapMs),
+    ];
+    return _holesOk(holes, w) ? (s, w) : null;
   }
 
   /// GPS dropout time (each longer than [minTrackedDropoutMs]) that window

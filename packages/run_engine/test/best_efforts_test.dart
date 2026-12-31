@@ -482,8 +482,8 @@ void main() {
     });
   });
 
-  test('derived data version 13 rebuilds old runs for the 5K tolerance', () {
-    expect(RunDerived.currentVersion, 13);
+  test('derived data version 14 rebuilds old runs for the 5K board', () {
+    expect(RunDerived.currentVersion, 14);
   });
 
   test('indoor and noisy runs have no best efforts', () {
@@ -644,6 +644,51 @@ void main() {
       final r = find(run);
       expect(effort(r, BestEffortDistance.k5).elapsedMs, closeTo(1250000, 5));
       expect(r.miss, isNull);
+    });
+
+    /// [goalRun] with the GPS gone (distance frozen, then the chord) for each
+    /// (first second, seconds).
+    RunFile holed(List<(int, int)> holes) {
+      final run = goalRun();
+      final src = run.samples;
+      final samples = [...src];
+      for (final (from, secs) in holes) {
+        for (var i = from; i < from + secs; i++) {
+          samples[i] = Sample(tMs: src[i].tMs, distM: src[from - 1].distM);
+        }
+      }
+      return RunFile(
+        id: run.id,
+        device: run.device,
+        app: run.app,
+        start: run.start,
+        end: run.end,
+        tz: run.tz,
+        mode: run.mode,
+        session: goal5k,
+        units: run.units,
+        laps: run.laps,
+        samples: samples,
+      );
+    }
+
+    test('GPS lost at the start and again across the 5 km mark: counted, '
+        'never faster than it was run', () {
+      // 5.012 km: only 12 m of slack, all of it inside the first hole, and
+      // the 5 km mark (1250 s) inside the second.
+      final r = find(holed([(1, 12), (1244, 8)]));
+      final k5 = effort(r, BestEffortDistance.k5);
+      // Start press to the first fix past 5 km, 2 s after the true crossing.
+      expect(k5.startMs, 0);
+      expect(k5.elapsedMs, 1252000);
+      expect(k5.splitsMs, hasLength(4));
+      expect(r.miss, isNull);
+    });
+
+    test('the same two holes are still refused when one is too long', () {
+      final r = find(holed([(1, 12), (1180, 70)]));
+      expect(r.efforts.containsKey(BestEffortDistance.k5), isFalse);
+      expect(r.miss!.kind, EffortMissKind.gpsDropped);
     });
 
     test('a recording gap (kill and resume) is never bridged', () {

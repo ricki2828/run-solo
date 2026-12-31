@@ -261,7 +261,10 @@ class RunDerived {
   /// - 13: a clean whole run within 0.5% under 5 km counts as a 5K
   ///   (pro-rated to 5000 m; phone GPS under-reads); rebuild old runs so
   ///   the 5K board and MID credit them.
-  static const int currentVersion = 13;
+  /// - 14: a 5K/10K goal run with a short GPS dropout both at the start and
+  ///   across the goal mark counts, Start to the first fix past the goal;
+  ///   rebuild old runs so the 5K board has them.
+  static const int currentVersion = 14;
 
   /// The version this data was built at; JSON without one is 1.
   final int version;
