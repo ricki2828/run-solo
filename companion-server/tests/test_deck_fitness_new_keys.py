@@ -7,7 +7,7 @@ import pytest
 from companion import db
 from companion import deck_fitness as df
 from companion.timeutil import iso
-from tests.test_deck_fitness import dc, deck_auth, oc, today_of  # noqa: F401
+from tests.test_deck_fitness import auth, dc, deck_auth, oc, today_of  # noqa: F401
 
 T = date(2030, 1, 15)
 
@@ -80,3 +80,16 @@ def test_read_from_the_database(dc):  # noqa: F811
     s = trend("sleep_min")
     assert [p[1] for p in s["points"]] == [440.0, 380.0, 420.0, 400.0]
     assert s["older"] == {"label": "WHOOP", "points": [[day(40), 430.0]]}
+    # True pace stands in only until the app has sent a pace as run; from then on only paces as run count.
+    db_path = dc.svc.s.db_path
+    tile = lambda: next((x["big"], x["words"]) for x in dc.get("/v1/overlay/tiles", headers=auth(dc.hub)).json()["tiles"] if x["key"] == "x4_pace_s")  # noqa: E731
+    assert df.x4_is_true_pace(db_path, dc.uid) and tile() == ("4:05", "true pace, ")
+    with db.tx(db_path) as c:
+        c.execute("UPDATE runs SET work_pace_actual_s_per_km=199.0 WHERE run_id IN ('x_short','x_other')")
+    assert df.x4_is_true_pace(db_path, dc.uid)          # not a whole 4x4: says nothing
+    with db.tx(db_path) as c:
+        c.execute("UPDATE runs SET work_pace_actual_s_per_km=252.0 WHERE run_id='x_new'")
+    assert trend("x4_pace_s")["points"] == [[day(5), 252.0]] and tile() == ("4:12", "per km, ")
+    with db.tx(db_path) as c:
+        c.execute("UPDATE runs SET work_pace_actual_s_per_km=249.0 WHERE run_id='x_old'")
+    assert trend("x4_pace_s")["points"] == [[day(9), 249.0], [day(5), 252.0]]
