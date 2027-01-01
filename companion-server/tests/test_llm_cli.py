@@ -253,6 +253,7 @@ def server(tmp_path):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         srvs.append(srv)
         return sock
+    start.srvs = srvs
     yield start
     for s in srvs:
         s.shutdown()
@@ -459,3 +460,158 @@ def test_quota_matching_is_narrow():
     assert B.classify_failure("5-hour limit reached \u00b7 resets 3pm").code == "quota"
     assert B.classify_failure("Session limit reached").code == "quota"
     assert B.classify_failure("tool quota field missing; limit reached for retries").code == "claude_error"
+
+
+# ------------------------------------------------------------------------------------------------ why it failed, and the self-restart
+@pytest.mark.parametrize("text,types", [
+    ("Failed to connect to bus: No such file or directory", "bus_unreachable,no_such_file"),
+    ("Failed to connect to user scope bus via local transport: No such file or directory", "bus_unreachable,no_such_file"),
+    ("Failed to find executable /nope/claude: No such file or directory", "executable_missing,no_such_file"),
+    ("Claude configuration file at /h/.claude.json is corrupted: JSON Parse error: Expected '}'", "claude_config_bad,json_error"),
+    ("Error: System prompt file not found: /x/system.txt", "system_prompt_missing"),
+    ("EROFS: read-only file system, open '/home/x/.claude.json'", "read_only_disk"),
+    ("something nobody has seen", "unrecognised"), ("  \n", "no_error_text"),
+])
+def test_error_text_becomes_types(text, types):
+    """The first five are what the real claude and systemd-run printed when provoked on 1 Jan."""
+    assert B.error_types(text) == types
+
+
+@pytest.mark.parametrize("kw", [
+    dict(rc=3, raw="", stderr="EACCES: cannot read MARKER-words sk-ant-MARKER ricki@MARKER.com"),
+    dict(rc=3, is_error=True, result="permission denied MARKER-words"),
+    dict(rc=3, raw="MARKER-words not json, permission denied"),
+])
+def test_a_failure_logs_its_type_and_exit_code_and_none_of_the_text(tmp_path, server, caplog, kw):
+    sock = server(fake_claude(tmp_path, **kw))
+    req = body()
+    req["messages"] = [{"role": "system", "content": "MARKER-system"}, {"role": "user", "content": "MARKER-hello"}]
+    with caplog.at_level("DEBUG"):
+        r = uds(sock).post("http://x/v1/chat/completions", json=req)
+    assert r.status_code == 502 and "MARKER" not in r.text
+    [line] = [x.getMessage() for x in caplog.records if "llm call failed" in x.getMessage()]
+    assert "code=claude_error" in line and "exit=3 types=permission_denied" in line
+    assert "MARKER" not in caplog.text
+
+
+def test_an_error_result_with_exit_0_is_explained_too(tmp_path):
+    with pytest.raises(B.BrokerError) as e:
+        broker(tmp_path, fake_claude(tmp_path, is_error=True, result="API Error: Overloaded", api_status=529)).complete(body(), 20)
+    assert "exit=0 types=overloaded api_status=529" in e.value.detail
+
+
+def rb(tmp_path, **kw) -> B.Broker:
+    return broker(tmp_path, "/nonexistent/claude", restart_file=str(tmp_path / "restarts.json"), **kw)
+
+
+def note(b, *codes):
+    for c in codes:
+        b._note(c)
+
+
+def test_three_failures_in_a_row_ask_for_a_restart_and_an_answer_starts_the_count_again(tmp_path):
+    b = rb(tmp_path)
+    note(b, "claude_error", "timeout")
+    assert not b.claim_restart()
+    note(b, None, "claude_error", "claude_error")
+    assert not b.claim_restart()
+    note(b, "claude_error")
+    assert b.claim_restart() and b.health()["restarts_24h"] == 1
+
+
+@pytest.mark.parametrize("code", ["quota", "rate_limited"])
+def test_a_usage_limit_never_restarts(tmp_path, code):
+    b = rb(tmp_path)
+    note(b, *[code] * 20)
+    assert not b.claim_restart() and not (tmp_path / "restarts.json").exists()
+    assert b.health()["consecutive_failures"] == 20 and b.health()["ok_state"] is False   # the health alert is unchanged
+    note(b, "claude_error", "claude_error", code, "claude_error")
+    assert not b.claim_restart()
+
+
+def test_restarts_back_off_across_new_processes(tmp_path):
+    t, took = 1_800_000_000.0, []
+    for minute in range(0, 24 * 60, 5):           # claude stays broken all day; every restart is a new process
+        b = rb(tmp_path)
+        note(b, *["claude_error"] * 3)
+        if b.claim_restart(t + minute * 60):
+            took.append(minute)
+    assert took == [0, 15, 75, 75 + 360, 75 + 720, 75 + 1080]
+
+
+@pytest.mark.parametrize("content", ["{broken", "7", '{"a": 1}', "[null]"])
+def test_no_restart_when_the_record_cannot_be_trusted(tmp_path, content):
+    (tmp_path / "restarts.json").write_text(content)
+    b = rb(tmp_path)
+    note(b, *["claude_error"] * 3)
+    assert not b.claim_restart()
+
+
+def test_no_restart_when_it_cannot_be_recorded(tmp_path):
+    b = broker(tmp_path, "/nonexistent/claude", restart_file=str(tmp_path / "gone" / "restarts.json"))
+    note(b, *["claude_error"] * 3)
+    assert not b.claim_restart()
+
+
+def test_a_broken_work_folder_counts_and_an_uncounted_call_does_not(tmp_path):
+    b = broker(tmp_path, fake_claude(tmp_path, rc=1, raw=""), restart_file=str(tmp_path / "restarts.json"))
+    for _ in range(3):
+        with pytest.raises(B.BrokerError):
+            b.complete(body(), 20, count=False)
+    assert not b.claim_restart()
+    shutil.rmtree(tmp_path / "work")
+    for _ in range(3):
+        with pytest.raises(FileNotFoundError):
+            b.complete(body(), 20)
+    assert b.health()["last_error"] == "broker_error" and b.claim_restart()
+    assert B.crash_type(FileNotFoundError(2, "x", "/secret/path")) == "FileNotFoundError:ENOENT"
+
+
+def test_an_open_call_is_answered_before_the_server_stops(tmp_path, server):
+    sock = server(fake_claude(tmp_path, result="still here", sleep=2))
+    srv = server.srvs[0]
+    srv_broker = srv.broker
+    srv_broker.restart_file = str(tmp_path / "restarts.json")
+    got = []
+    t = threading.Thread(target=lambda: got.append(uds(sock).post("http://x/v1/chat/completions", json=body(), timeout=20)))
+    t.start()
+    time.sleep(0.5)
+    srv_broker.claude = "/nonexistent/claude"     # from here every new call fails at once
+    for _ in range(3):
+        assert uds(sock).post("http://x/v1/chat/completions", json=body()).status_code == 502
+    assert srv.restarting is False                # three in a row, but one call is still open
+    t.join()
+    assert got[0].status_code == 200 and srv.restarting is False   # it was answered, and that cleared the count
+
+
+def test_the_process_exits_for_systemd_after_the_third_answer_and_not_again_at_once(tmp_path):
+    short = tempfile.mkdtemp(prefix="cl-", dir="/tmp")
+    sock = os.path.join(short, "llm", "llm.sock")
+    claude = fake_claude(tmp_path, rc=1, raw="", stderr="EROFS: read-only file system")
+
+    def start():
+        p = subprocess.Popen([sys.executable, "-m", "companion.llm_broker", "--socket", sock, "--claude", claude,
+                              "--workdir", str(tmp_path / "w"), "--no-scope"], stderr=subprocess.PIPE, text=True)
+        for _ in range(100):
+            try:
+                if uds(sock).get("http://x/healthz").status_code == 200:
+                    return p
+            except httpx.HTTPError:
+                time.sleep(0.1)
+        raise AssertionError("did not start")
+    p = None
+    try:
+        p = start()
+        assert [uds(sock).post("http://x/v1/chat/completions", json=body()).status_code for _ in range(3)] == [502] * 3
+        assert p.wait(timeout=10) == B.RESTART_EXIT
+        log_text = p.stderr.read()
+        assert log_text.count("types=read_only_disk") == 3 and "restarting: 3 failures in a row, restart 1 in 24h" in log_text
+        p = start()
+        assert [uds(sock).post("http://x/v1/chat/completions", json=body()).status_code for _ in range(4)] == [502] * 4
+        time.sleep(1)
+        assert p.poll() is None and uds(sock).get("http://x/healthz").json()["restarts_24h"] == 1
+    finally:
+        if p and p.poll() is None:
+            p.kill()
+            p.wait()
+        shutil.rmtree(short, ignore_errors=True)
