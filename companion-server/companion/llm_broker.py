@@ -390,7 +390,7 @@ class Broker:
             return []
         except (OSError, ValueError):
             return None
-        if not isinstance(ts, list) or not all(type(t) in (int, float) and math.isfinite(t) for t in ts):
+        if not isinstance(ts, list) or not all(type(t) is int or type(t) is float and math.isfinite(t) for t in ts):
             return None
         # A time ahead of the clock (it was set back) counts as now: that holds a restart, never allows one early.
         return sorted(min(t, now) for t in ts if t > now - RESTART_WINDOW_S)

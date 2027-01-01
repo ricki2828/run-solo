@@ -539,7 +539,7 @@ def test_restarts_back_off_across_new_processes(tmp_path):
     assert took == [0, 15, 75, 75 + 360, 75 + 720, 75 + 1080]
 
 
-@pytest.mark.parametrize("content", ["{broken", "", "7", '{"a": 1}', "{}", '"123"', "[null]", "[true]", "[NaN]", '["1"]'])
+@pytest.mark.parametrize("content", ["{broken", "", "7", '{"a": 1}', "{}", '"123"', "[null]", "[true]", "[NaN]", '["1"]', "[1" + "0" * 400 + "]"])
 def test_no_restart_when_the_record_cannot_be_trusted(tmp_path, content):
     (tmp_path / "restarts.json").write_text(content)
     b = rb(tmp_path)

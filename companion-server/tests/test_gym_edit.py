@@ -313,12 +313,13 @@ def test_broker_gym_calls_do_not_touch_health_counters():
     br = b.Broker.__new__(b.Broker)
     import threading
     br._lock = threading.Lock()
+    br._streak = 0
     br.stats = {"calls_ok": 0, "calls_failed": 0, "consecutive_failures": 0, "last_error": None, "last_ok_at": None, "last_error_at": None}
     br._complete = lambda *a: (_ for _ in ()).throw(b.BrokerError(504, "timeout"))
     for _ in range(3):
         with pytest.raises(b.BrokerError):
             br.complete({"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "x"}]}, 5, count=False)
-    assert br.stats["consecutive_failures"] == 0 and br.stats["calls_failed"] == 0
+    assert br.stats["consecutive_failures"] == 0 and br.stats["calls_failed"] == 0 and br._streak == 0
     with pytest.raises(b.BrokerError):
         br.complete({"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "x"}]}, 5)
     assert br.stats["consecutive_failures"] == 1
