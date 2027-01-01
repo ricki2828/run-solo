@@ -17,14 +17,22 @@ Rules it keeps (memory: pattern-claude-p-from-capped-service):
 
 Errors keep HTTP meaning for the client: 400 bad request, 401 login problem, 402 Max quota/usage limit, 403 wrong peer,
 502 claude failed or gave unusable output, 503 busy or low memory, 504 deadline. GET /healthz reports the state.
-Nothing here logs a prompt or a reply.
+Nothing here logs a prompt or a reply, nor claude's own error text (it may quote either). A failed call logs only what
+went wrong in words from this file: the error types it recognised (ERROR_TYPES), the exit code and the output sizes.
+
+A long-running sidecar can go bad while claude works everywhere else on the host (31 Dec: 10 calls in a row, 26 hours,
+cured by a restart). After RESTART_AFTER failures in a row it exits with RESTART_EXIT once its open calls are answered,
+and systemd (Restart=on-failure) starts it again with a fresh view of the disk. Restarts are spaced by RESTART_GAPS_S,
+kept in a file beside the socket so the spacing survives the restart; a usage or rate limit never counts towards one.
 """
 from __future__ import annotations
 
 import argparse
+import errno
 import http.server
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -36,6 +44,7 @@ import tempfile
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,6 +62,39 @@ MODEL_RE = re.compile(r"^(?:anthropic/)?claude-(haiku|sonnet|opus)\b", re.I)
 QUOTA_RE = re.compile(r"usage limit|hit your (?:usage |weekly )?limit|(?:5-hour|session|weekly|opus) limit reached|"
                       r"out of (?:extra )?usage|credit balance is too low|weekly limit", re.I)
 AUTH_RE = re.compile(r"not logged in|/login|log ?in again|invalid api key|authenticat|oauth|token (?:has )?expired|unauthori[sz]ed", re.I)
+
+# What a failure log may say: these labels, never the text that matched. Add one when a log says "unrecognised".
+ERROR_TYPES = tuple((label, re.compile(rx, re.I)) for label, rx in (
+    ("bus_unreachable", r"failed to connect to (?:\S+ )*bus|no medium found"),
+    ("scope_failed", r"failed to start transient|unit \S+ (?:already exists|was already loaded)|failed to parse \w+="),
+    ("executable_missing", r"failed to find executable|failed to execute|command not found|\bexec\b.*(?:no such file|failed)"),
+    ("claude_config_bad", r"configuration file at .* is corrupted|configuration error in"),
+    ("system_prompt_missing", r"system prompt file not found"),
+    ("bad_option", r"unknown option|unknown argument|invalid (?:option|value|argument)|argument missing"),
+    ("no_such_file", r"ENOENT|no such file or directory"),
+    ("read_only_disk", r"EROFS|read-only file system"),
+    ("permission_denied", r"EACCES|EPERM|permission denied|operation not permitted"),
+    ("disk_full", r"ENOSPC|EDQUOT|no space left|quota exceeded"),
+    ("too_many_files", r"EMFILE|ENFILE|too many open files"),
+    ("file_busy", r"EBUSY|ETXTBSY|text file busy|resource busy"),
+    ("stale_file", r"ESTALE|stale file handle"),
+    ("no_more_processes", r"EAGAIN|resource temporarily unavailable"),
+    ("out_of_memory", r"ENOMEM|out of memory|cannot allocate memory|heap limit"),
+    ("dns_failed", r"ENOTFOUND|EAI_AGAIN|getaddrinfo"),
+    ("network_failed", r"ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|connection error|unable to connect|fetch failed|socket hang up"),
+    ("certificate_failed", r"certificate|CERT_"),
+    ("overloaded", r"overloaded"),
+    ("prompt_too_long", r"prompt is too long"),
+    ("json_error", r"JSON Parse error|unexpected (?:token|end of)"),
+    ("crash", r"segmentation fault|illegal instruction|core dumped|panic|\b(?:Type|Reference|Syntax|Range)Error\b"),
+))
+
+RESTART_AFTER = 3
+RESTART_EXIT = 75                       # EX_TEMPFAIL: any non-zero exit makes Restart=on-failure start it again
+RESTART_GAPS_S = (0, 900, 3600, 21600)  # wait since the last restart, by how many there were in the last day (then the last one)
+RESTART_WINDOW_S = 86400
+# Claude started, reached Anthropic and was told to wait: a restart cannot help.
+LIMIT_CODES = ("quota", "rate_limited")
 
 ENVELOPE = {
     "type": "object",
@@ -78,9 +120,22 @@ Available tools (JSON):
 
 
 class BrokerError(Exception):
-    def __init__(self, status: int, code: str):
+    def __init__(self, status: int, code: str, detail: str = ""):
         super().__init__(code)
-        self.status, self.code = status, code
+        self.status, self.code, self.detail = status, code, detail   # detail is logged: labels and numbers only
+
+
+def error_types(text: str) -> str:
+    """The ERROR_TYPES labels found in claude's (or systemd-run's) error text. The text itself never leaves here."""
+    if not (text or "").strip():
+        return "no_error_text"
+    return ",".join(label for label, rx in ERROR_TYPES if rx.search(text)) or "unrecognised"
+
+
+def crash_type(e: BaseException) -> str:
+    """An exception as its class, plus the errno name for an OSError; never its message (that carries paths)."""
+    no = getattr(e, "errno", None)
+    return type(e).__name__ + (f":{errno.errorcode[no]}" if isinstance(no, int) and no in errno.errorcode else "")
 
 
 # ------------------------------------------------------------------------------------------------ request -> claude
@@ -205,6 +260,12 @@ def classify_failure(text: str, api_status: Any = None) -> BrokerError:
     return BrokerError(502, "claude_error")
 
 
+def failure_detail(rc: int, text: str, api_status: Any, out_n: int, err_n: int) -> str:
+    """One log-safe line: the exit code (negative = killed by that signal), the recognised error types, numbers."""
+    api = api_status if isinstance(api_status, int) and not isinstance(api_status, bool) else None
+    return f"exit={rc} types={error_types(text)} api_status={api} out_chars={out_n} err_bytes={err_n}"
+
+
 def to_response(raw: str, plan: Plan, model_name: str) -> dict:
     """claude's --output-format json -> an OpenAI chat-completions dict. Raises BrokerError on anything unusable."""
     try:
@@ -216,7 +277,9 @@ def to_response(raw: str, plan: Plan, model_name: str) -> dict:
     if d.get("is_error") or d.get("subtype") not in (None, "success"):
         if d.get("subtype") == "error_max_turns":
             raise BrokerError(502, "bad_output")
-        raise classify_failure(str(d.get("result") or ""), d.get("api_error_status"))
+        e = classify_failure(str(d.get("result") or ""), d.get("api_error_status"))
+        e.detail = failure_detail(0, str(d.get("result") or ""), d.get("api_error_status"), len(raw), 0)
+        raise e
     message: dict[str, Any] = {"role": "assistant", "content": None}
     if plan.mode == "text":
         if not isinstance(d.get("result"), str):
@@ -284,12 +347,14 @@ class Broker:
     max_parallel: int = MAX_PARALLEL
     min_free_mb: int = MIN_FREE_MB
     mem: Any = mem_available_mb
+    restart_file: str | None = None   # where restart times are kept; None = never ask for a restart (tests, one-offs)
     stats: dict = field(default_factory=lambda: {"calls_ok": 0, "calls_failed": 0, "consecutive_failures": 0, "last_error": None,
                                                   "last_ok_at": None, "last_error_at": None})
 
     def __post_init__(self):
         self.sem = threading.BoundedSemaphore(self.max_parallel)
         self.inflight = 0
+        self._streak = 0              # failures in a row that a restart might cure
         self._lock = threading.Lock()
         os.makedirs(self.workdir, mode=0o700, exist_ok=True)
         os.chmod(self.workdir, 0o700)
@@ -298,6 +363,7 @@ class Broker:
         with self._lock:
             st = dict(self.stats)
             st["inflight"] = self.inflight
+        st["restarts_24h"] = len(self._restarts(time.time()) or [])
         st["claude_found"] = os.access(self.claude, os.X_OK)
         st["ok_state"] = st["claude_found"] and st["consecutive_failures"] < 3
         return st
@@ -306,10 +372,63 @@ class Broker:
         with self._lock:
             now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             if err is None:
+                self._streak = 0
                 self.stats.update(calls_ok=self.stats["calls_ok"] + 1, consecutive_failures=0, last_ok_at=now)
             else:
+                self._streak = 0 if err in LIMIT_CODES else self._streak + 1
                 self.stats.update(calls_failed=self.stats["calls_failed"] + 1, consecutive_failures=self.stats["consecutive_failures"] + 1,
                                   last_error=err, last_error_at=now)
+
+    def _restarts(self, now: float) -> list[float] | None:
+        """Restart times in the last day, oldest first; None when the file cannot be read for sure (then: no restart)."""
+        if self.restart_file is None:
+            return None
+        try:
+            with open(self.restart_file, encoding="utf-8") as f:
+                ts = json.load(f)
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            return None
+        if not isinstance(ts, list) or not all(type(t) is int or type(t) is float and math.isfinite(t) for t in ts):
+            return None
+        # A time ahead of the clock (it was set back) counts as now: that holds a restart, never allows one early.
+        return sorted(min(t, now) for t in ts if t > now - RESTART_WINDOW_S)
+
+    def restart_due(self, now: float) -> list[float] | None:
+        """The restarts of the last day when another one is due and allowed now, else None."""
+        with self._lock:
+            streak = self._streak
+        if streak < RESTART_AFTER or self.restart_file is None:
+            return None
+        past = self._restarts(now)
+        if past is None:
+            log.error("restart skipped: restart file unreadable")
+            return None
+        gap = RESTART_GAPS_S[min(len(past), len(RESTART_GAPS_S) - 1)]
+        if past and now - past[-1] < gap:
+            log.warning("restart held: %d failures in a row, %d restarts in 24h, next allowed in %ds",
+                        streak, len(past), gap - (now - past[-1]))
+            return None
+        return past
+
+    def claim_restart(self, now: float | None = None) -> bool:
+        """True when a restart is due and allowed, and only once its time is on disk: a restart that cannot be recorded
+        could loop, so it does not happen."""
+        now = time.time() if now is None else now
+        past = self.restart_due(now)
+        if past is None:
+            return False
+        tmp = f"{self.restart_file}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(past + [now], f)
+            os.replace(tmp, self.restart_file)
+        except OSError as e:
+            log.error("restart skipped: cannot record it (%s)", crash_type(e))
+            return False
+        log.error("restarting after %d or more failures in a row, restart %d in 24h", RESTART_AFTER, len(past) + 1)
+        return True
 
     def complete(self, body: Any, deadline_s: float, count: bool = True) -> dict:
         """count=False (the Gym sentence box): the call never touches the health counters, so a slow or failing optional
@@ -322,6 +441,10 @@ class Broker:
         except BrokerError as e:
             if e.status != 503 and count:   # busy / low memory is load, not a broken backend
                 self._note(e.code)
+            raise
+        except Exception:   # e.g. the work folder is gone: as broken as a failed claude; the handler logs its type
+            if count:
+                self._note("broker_error")
             raise
         if count:
             self._note(None)
@@ -367,11 +490,16 @@ class Broker:
             text = out.decode("utf-8", "replace")
             if proc.returncode != 0:
                 # claude prints its JSON result even on most failures; classify from it, else from stderr
+                errtext = err.decode("utf-8", "replace")
                 try:
                     d = json.loads(text)
-                    raise classify_failure(str(d.get("result") or ""), d.get("api_error_status"))
+                    said, api = str(d.get("result") or ""), d.get("api_error_status")
+                    e = classify_failure(said, api)
                 except (ValueError, AttributeError):
-                    raise classify_failure(err.decode("utf-8", "replace")[-2000:] + text[-2000:]) from None
+                    said, api = text[-2000:], None
+                    e = classify_failure(errtext[-2000:] + said)
+                e.detail = failure_detail(proc.returncode, errtext[-4000:] + "\n" + said, api, len(text), len(err))
+                raise e
             return to_response(text, plan, model_name)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -396,6 +524,7 @@ class Broker:
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "companion-llm"
     protocol_version = "HTTP/1.1"
+    timeout = 30   # seconds a read or write may stall: a half-sent body must not hold a restart up for ever
 
     def address_string(self) -> str:   # unix socket: no client address
         return "unix"
@@ -419,6 +548,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send(404, {"error": {"message": "not_found"}})
 
     def do_POST(self) -> None:
+        with self.server.call() as open_:
+            if open_:
+                self._post()
+            else:   # on its way out: 503 is "busy" to the client, and no claude is started only to be orphaned
+                self.close_connection = True
+                self._send(503, {"error": {"message": "restarting", "code": 503}})
+
+    def _post(self) -> None:
         if self.path != "/v1/chat/completions":
             self._send(404, {"error": {"message": "not_found"}})
             return
@@ -441,11 +578,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send(200, out)
         except BrokerError as e:
             self.close_connection = True   # the body may be unread (early 400): never reuse this connection
-            log.warning("llm call failed status=%d code=%s %.1fs", e.status, e.code, time.monotonic() - t0)
+            log.warning("llm call failed status=%d code=%s %.1fs%s", e.status, e.code, time.monotonic() - t0,
+                        f" {e.detail}" if e.detail else "")
             self._send(e.status, {"error": {"message": e.code, "code": e.status}})
         except Exception as e:   # never take the server down
             self.close_connection = True
-            log.error("llm call crashed: %s", type(e).__name__)
+            log.error("llm call crashed: %s", crash_type(e))
             self._send(502, {"error": {"message": "broker_error", "code": 502}})
 
 
@@ -455,6 +593,10 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     def __init__(self, path: str, broker: Broker, uid: int | None = None):
         self.broker = broker
         self.uid = os.getuid() if uid is None else uid
+        self.draining = False     # a restart is due: no new calls, the open ones are still answered
+        self.restarting = False
+        self._open = 0
+        self._open_lock = threading.Lock()
         d = os.path.dirname(path)
         os.makedirs(d, mode=0o700, exist_ok=True)
         os.chmod(d, 0o700)
@@ -466,6 +608,26 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         finally:
             os.umask(old)
         os.chmod(path, 0o600)
+
+    @contextmanager
+    def call(self):
+        """Around one POST. Once a restart is due, new calls are refused (steady traffic must not put it off) and the open
+        ones finish. After the last one: still due -> stop serving, and main() exits; an answer came after all -> carry on."""
+        with self._open_lock:
+            ok = not self.draining
+            self._open += ok
+        try:
+            yield ok
+        finally:
+            if ok:
+                with self._open_lock:
+                    self._open -= 1
+                    self.draining = self.draining or self.broker.restart_due(time.time()) is not None
+                    if self.draining and self._open == 0:
+                        self.restarting = self.draining = self.broker.claim_restart()
+                    stop = self.restarting
+                if stop:
+                    self.shutdown()   # this is a handler thread, so serve_forever can finish its loop
 
     def verify_request(self, request, client_address) -> bool:
         try:
@@ -488,9 +650,13 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if os.path.realpath(a.workdir).startswith(os.path.realpath(os.path.expanduser("~")) + os.sep):
         raise SystemExit("workdir must be outside $HOME (claude -p would load ~/CLAUDE.md on every call)")
-    srv = Server(a.socket, Broker(a.claude, a.workdir, scope=not a.no_scope))
+    srv = Server(a.socket, Broker(a.claude, a.workdir, scope=not a.no_scope,
+                                  restart_file=os.path.join(os.path.dirname(os.path.abspath(a.socket)), "restarts.json")))
     log.info("companion-llm listening on %s (claude=%s, parallel=%d)", a.socket, a.claude, MAX_PARALLEL)
     srv.serve_forever()
+    srv.server_close()
+    if srv.restarting:
+        raise SystemExit(RESTART_EXIT)
 
 
 if __name__ == "__main__":

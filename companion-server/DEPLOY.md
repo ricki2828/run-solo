@@ -174,6 +174,14 @@ OpenRouter) or until a restart.
 `/healthz` carries `coach_llm_failing`. Health watch: `cd ~/services/run-supreme-companion && patch -p1 < deploy/health-watch-llm.patch`
 (health-watch.sh is host-only; the patch adds the streak and the sidecar's own healthz).
 
+Why a call failed: `journalctl --user -u companion-llm -n 50`. A failed line ends with `exit=` (negative = signal), `types=`
+(labels from ERROR_TYPES in llm_broker.py; `unrecognised` = add one) and `api_status=`. Claude's own text is never logged.
+
+Self-restart: after 3 failures in a row the sidecar refuses new calls (503), answers its open ones, exits 75 and systemd starts it again. Spacing
+since the last restart: none, 15 min, 1 h, then 6 h, counted over 24 h in `~/companion-data/llm/restarts.json`; if that
+file cannot be read or written it does not restart (delete a damaged one). Usage and rate limits never count. `restarts_24h`
+is in the sidecar's healthz.
+
 Scope: on claude-cli, model-written run/evening cards go only to the coach allowlist and operators; every other runner gets the
 template (`backend_scope`). Chat, briefings and proactive already need the allowlist. Pause after a 401/402: 5 h on
 claude-cli (Max limits reset), 24 h on OpenRouter.
