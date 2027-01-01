@@ -539,7 +539,7 @@ def test_restarts_back_off_across_new_processes(tmp_path):
     assert took == [0, 15, 75, 75 + 360, 75 + 720, 75 + 1080]
 
 
-@pytest.mark.parametrize("content", ["{broken", "7", '{"a": 1}', "[null]"])
+@pytest.mark.parametrize("content", ["{broken", "", "7", '{"a": 1}', "{}", '"123"', "[null]", "[true]", "[NaN]", '["1"]'])
 def test_no_restart_when_the_record_cannot_be_trusted(tmp_path, content):
     (tmp_path / "restarts.json").write_text(content)
     b = rb(tmp_path)
@@ -567,21 +567,38 @@ def test_a_broken_work_folder_counts_and_an_uncounted_call_does_not(tmp_path):
     assert B.crash_type(FileNotFoundError(2, "x", "/secret/path")) == "FileNotFoundError:ENOENT"
 
 
-def test_an_open_call_is_answered_before_the_server_stops(tmp_path, server):
-    sock = server(fake_claude(tmp_path, result="still here", sleep=2))
+def test_a_clock_set_back_holds_the_restart(tmp_path):
+    (tmp_path / "restarts.json").write_text("[1800000000.0]")
+    b = rb(tmp_path)
+    note(b, *["claude_error"] * 3)
+    assert not b.claim_restart(1_800_000_000.0 - 3600)
+    assert b.claim_restart(1_800_000_000.0 + 2 * B.RESTART_WINDOW_S)      # a day later the old one is forgotten
+
+
+@pytest.mark.parametrize("rc,status", [(0, 200), (1, 502)])
+def test_a_due_restart_refuses_new_calls_and_answers_the_open_one_first(tmp_path, server, rc, status):
+    """New calls are refused, or steady overlapping traffic could put the restart off for ever (review P1)."""
+    sock = server(fake_claude(tmp_path, result="still here", sleep=2, rc=rc))
     srv = server.srvs[0]
-    srv_broker = srv.broker
-    srv_broker.restart_file = str(tmp_path / "restarts.json")
+    srv.broker.restart_file = str(tmp_path / "restarts.json")
     got = []
-    t = threading.Thread(target=lambda: got.append(uds(sock).post("http://x/v1/chat/completions", json=body(), timeout=20)))
+
+    def post():
+        return uds(sock).post("http://x/v1/chat/completions", json=body(), timeout=20)
+    t = threading.Thread(target=lambda: got.append(post()))
     t.start()
-    time.sleep(0.5)
-    srv_broker.claude = "/nonexistent/claude"     # from here every new call fails at once
-    for _ in range(3):
-        assert uds(sock).post("http://x/v1/chat/completions", json=body()).status_code == 502
-    assert srv.restarting is False                # three in a row, but one call is still open
+    time.sleep(0.7)
+    good, srv.broker.claude = srv.broker.claude, "/nonexistent/claude"     # from here every new call fails at once
+    assert [post().status_code for _ in range(3)] == [502] * 3
+    r = post()
+    assert r.status_code == 503 and r.json()["error"]["message"] == "restarting" and srv.restarting is False
     t.join()
-    assert got[0].status_code == 200 and srv.restarting is False   # it was answered, and that cleared the count
+    time.sleep(0.2)
+    assert got[0].status_code == status
+    assert srv.restarting is (rc == 1) and (tmp_path / "restarts.json").exists() is (rc == 1)
+    if rc == 0:                                    # it worked after all: no restart, and calls are taken again
+        srv.broker.claude = good
+        assert post().status_code == 200
 
 
 def test_the_process_exits_for_systemd_after_the_third_answer_and_not_again_at_once(tmp_path):
@@ -605,7 +622,7 @@ def test_the_process_exits_for_systemd_after_the_third_answer_and_not_again_at_o
         assert [uds(sock).post("http://x/v1/chat/completions", json=body()).status_code for _ in range(3)] == [502] * 3
         assert p.wait(timeout=10) == B.RESTART_EXIT
         log_text = p.stderr.read()
-        assert log_text.count("types=read_only_disk") == 3 and "restarting: 3 failures in a row, restart 1 in 24h" in log_text
+        assert log_text.count("types=read_only_disk") == 3 and "restarting after 3 or more failures in a row, restart 1 in 24h" in log_text
         p = start()
         assert [uds(sock).post("http://x/v1/chat/completions", json=body()).status_code for _ in range(4)] == [502] * 4
         time.sleep(1)

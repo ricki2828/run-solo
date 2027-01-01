@@ -177,7 +177,7 @@ OpenRouter) or until a restart.
 Why a call failed: `journalctl --user -u companion-llm -n 50`. A failed line ends with `exit=` (negative = signal), `types=`
 (labels from ERROR_TYPES in llm_broker.py; `unrecognised` = add one) and `api_status=`. Claude's own text is never logged.
 
-Self-restart: after 3 failures in a row the sidecar answers its open calls, exits 75 and systemd starts it again. Spacing
+Self-restart: after 3 failures in a row the sidecar refuses new calls (503), answers its open ones, exits 75 and systemd starts it again. Spacing
 since the last restart: none, 15 min, 1 h, then 6 h, counted over 24 h in `~/companion-data/llm/restarts.json`; if that
 file cannot be read or written it does not restart (delete a damaged one). Usage and rate limits never count. `restarts_24h`
 is in the sidecar's healthz.

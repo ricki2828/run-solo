@@ -32,6 +32,7 @@ import errno
 import http.server
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -385,28 +386,38 @@ class Broker:
         try:
             with open(self.restart_file, encoding="utf-8") as f:
                 ts = json.load(f)
-            return sorted(float(t) for t in ts if now - RESTART_WINDOW_S < float(t) <= now)
         except FileNotFoundError:
             return []
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError):
             return None
+        if not isinstance(ts, list) or not all(type(t) in (int, float) and math.isfinite(t) for t in ts):
+            return None
+        # A time ahead of the clock (it was set back) counts as now: that holds a restart, never allows one early.
+        return sorted(min(t, now) for t in ts if t > now - RESTART_WINDOW_S)
+
+    def restart_due(self, now: float) -> list[float] | None:
+        """The restarts of the last day when another one is due and allowed now, else None."""
+        with self._lock:
+            streak = self._streak
+        if streak < RESTART_AFTER or self.restart_file is None:
+            return None
+        past = self._restarts(now)
+        if past is None:
+            log.error("restart skipped: restart file unreadable")
+            return None
+        gap = RESTART_GAPS_S[min(len(past), len(RESTART_GAPS_S) - 1)]
+        if past and now - past[-1] < gap:
+            log.warning("restart held: %d failures in a row, %d restarts in 24h, next allowed in %ds",
+                        streak, len(past), gap - (now - past[-1]))
+            return None
+        return past
 
     def claim_restart(self, now: float | None = None) -> bool:
         """True when a restart is due and allowed, and only once its time is on disk: a restart that cannot be recorded
         could loop, so it does not happen."""
         now = time.time() if now is None else now
-        with self._lock:
-            streak = self._streak
-        if streak < RESTART_AFTER or self.restart_file is None:
-            return False
-        past = self._restarts(now)
+        past = self.restart_due(now)
         if past is None:
-            log.error("restart skipped: restart file unreadable")
-            return False
-        gap = RESTART_GAPS_S[min(len(past), len(RESTART_GAPS_S) - 1)]
-        if past and now - past[-1] < gap:
-            log.warning("restart held: %d failures in a row, %d restarts in 24h, next allowed in %ds",
-                        streak, len(past), gap - (now - past[-1]))
             return False
         tmp = f"{self.restart_file}.tmp"
         try:
@@ -416,7 +427,7 @@ class Broker:
         except OSError as e:
             log.error("restart skipped: cannot record it (%s)", crash_type(e))
             return False
-        log.error("restarting: %d failures in a row, restart %d in 24h", streak, len(past) + 1)
+        log.error("restarting after %d or more failures in a row, restart %d in 24h", RESTART_AFTER, len(past) + 1)
         return True
 
     def complete(self, body: Any, deadline_s: float, count: bool = True) -> dict:
@@ -513,6 +524,7 @@ class Broker:
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "companion-llm"
     protocol_version = "HTTP/1.1"
+    timeout = 30   # seconds a read or write may stall: a half-sent body must not hold a restart up for ever
 
     def address_string(self) -> str:   # unix socket: no client address
         return "unix"
@@ -581,6 +593,7 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     def __init__(self, path: str, broker: Broker, uid: int | None = None):
         self.broker = broker
         self.uid = os.getuid() if uid is None else uid
+        self.draining = False     # a restart is due: no new calls, the open ones are still answered
         self.restarting = False
         self._open = 0
         self._open_lock = threading.Lock()
@@ -598,9 +611,10 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
     @contextmanager
     def call(self):
-        """Around one POST. After the last open one is answered, stop serving if a restart is due; main() then exits."""
+        """Around one POST. Once a restart is due, new calls are refused (steady traffic must not put it off) and the open
+        ones finish. After the last one: still due -> stop serving, and main() exits; an answer came after all -> carry on."""
         with self._open_lock:
-            ok = not self.restarting
+            ok = not self.draining
             self._open += ok
         try:
             yield ok
@@ -608,8 +622,10 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
             if ok:
                 with self._open_lock:
                     self._open -= 1
-                    stop = self._open == 0 and self.broker.claim_restart()
-                    self.restarting = self.restarting or stop
+                    self.draining = self.draining or self.broker.restart_due(time.time()) is not None
+                    if self.draining and self._open == 0:
+                        self.restarting = self.draining = self.broker.claim_restart()
+                    stop = self.restarting
                 if stop:
                     self.shutdown()   # this is a handler thread, so serve_forever can finish its loop
 
